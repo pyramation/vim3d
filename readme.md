@@ -23,6 +23,8 @@ zoom, or right-drag to pan.
 
 ## Guides
 
+- [The scene format](docs/SPEC.md): what a scene file is and what each command does, with
+  the core commands, time and channels, and the known pitfalls. Check scenes against it.
 - [Build and run](docs/build.md) — dependencies, platform notes, and launch paths.
 - [Interactive controls and commands](docs/basic-commands.md) — keyboard, mouse,
   and a first modeling exercise; see also the [command cheat sheet](docs/cheet-sheet.md).

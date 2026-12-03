@@ -1,0 +1,63 @@
+# The Constructive mark: six cubes, the brand kit's MARK_GRID
+# (https://github.com/constructive-io/brand-kit), rows top to bottom.
+# A filled cell at row r, column c is a cube at x = -10 c, y = 10 (3 - r).
+
+view bgcolor 0.004 0.631 1.0
+
+add cube
+name c1
+compute
+m -10 30 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add cube
+name c2
+compute
+m -20 30 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add cube
+name c3
+compute
+m 0 20 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add cube
+name c4
+compute
+m 0 10 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add cube
+name c5
+compute
+m -10 0 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add cube
+name c6
+compute
+m -20 0 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+
+add light
+name key
+m -60 90 -80
+diffuse 1 1 1 1
+
+add light
+name fill
+m 60 30 -40
+diffuse 0.35 0.45 0.6 1
+
+s Cam0
+fovy 30
+position 70 75 -110
+camera lookat -5 20 5
+up 0 1 0
