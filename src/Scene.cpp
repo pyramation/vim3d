@@ -36,6 +36,26 @@ unsigned long int Scene::recorded = 0;
 int Scene::recordW = 0;
 int Scene::recordH = 0;
 bool Scene::recordPng = false;
+vector<Scene::timed_t> Scene::timed;
+
+/* at <frame> <command ...>: the command runs when the frame clock reaches the frame */
+void Scene::at(unsigned long int frame, String command) {
+    timed_t one = {frame, command};
+    timed.push_back(one);
+}
+
+void Scene::runAt(unsigned long int frame) {
+    /* in the order they were written; a command may add more for this frame, which run too */
+    for (unsigned int i = 0; i < timed.size(); i++) {
+        if (timed[i].frame != frame) continue;
+        String line = timed[i].command;
+        /* checked when its at line was read */
+        bool checking = Check::on;
+        Check::on = false;
+        Term::parse(line, true);
+        Check::on = checking;
+    }
+}
 unsigned long int Scene::end=81000;
 
 int Scene::gridSize = 200;
@@ -129,6 +149,7 @@ void Scene::timerFunc(int value) {
             if (time >= Render::end) curSTATE&=~RENDERING;
         }
         time++;
+        runAt(time);
         animCallbackFunc();
         refCallbackFunc();
         glutPostRedisplay();
@@ -717,6 +738,7 @@ void Scene::record(String dir, unsigned long int frames, int width, int height) 
     recordH = height;
     curSTATE = DISPLAY_STATE;
     time = 0;
+    runAt(time);
     animCallbackFunc();
     refCallbackFunc();
     glutReshapeWindow(width, height);
@@ -757,6 +779,7 @@ void Scene::captureFrame() {
     if (recorded % 30 == 0) { fprintf(stderr, "recorded %lu of %lu\n", recorded, recordFrames); }
     if (recorded >= recordFrames) { fprintf(stderr, "recorded %lu frames\n", recorded); exit(0); }
     time++;
+    runAt(time);
     animCallbackFunc();
     refCallbackFunc();
     glutPostRedisplay();

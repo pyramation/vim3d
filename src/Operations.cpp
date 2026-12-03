@@ -2068,6 +2068,16 @@ void Operations::Record(vector<String>args) {
     } else outbuf_ = String("record <dir> <frames> [<w> <h> [png]]");
 }
 
+/* at <frame> <command ...>: run the command when the frame clock reaches the frame */
+void Operations::At(vector<String>args) {
+    if (args.size() >= 2 && atoi(args[0].c_str()) >= 0) {
+        String command = args[1];
+        for (unsigned int i = 2; i < args.size(); i++) command += String(" ") + args[i];
+        Scene::at((unsigned long int) atoi(args[0].c_str()), command);
+        outbuf_ = String("at ") + args[0] + String(": ") + command;
+    } else outbuf_ = String("at <frame> <command ...>");
+}
+
 /* strict: every line from here on is checked before it runs (see Check.h) */
 void Operations::Strict(vector<String>args) { outbuf_ = String("strict"); }
 

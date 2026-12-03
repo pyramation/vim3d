@@ -98,6 +98,7 @@ cmd_t cmds[] = {
     {"render",      Operations::Render},
     {"record",      Operations::Record},
     {"strict",      Operations::Strict},
+    {"at",          Operations::At},
     {"export",      Operations::Export},
     {"timeline",    Operations::Timeline},
     {"time",        Operations::Timeline},

@@ -13,6 +13,8 @@ bool dry = false;
 int problems = 0;
 String file = String("scene");
 int line = 0;
+/* checking a command that runs later (at): what is current then is not known now */
+static bool later = false;
 
 void report(const String &message) {
     problems++;
@@ -113,7 +115,7 @@ struct Checker {
             wrong(name + String(": no file '") + args[i] + "' (read from the folder vim3d started in)");
     }
     void current(const char *what, bool ok) {
-        if (!ok) wrong(name + String(": the current object is not ") + what);
+        if (!ok && !later) wrong(name + String(": the current object is not ") + what);
     }
 };
 
@@ -319,6 +321,22 @@ bool command(const String &name, const vector<String> &args) {
         if (k.count("export <file.json> [<frames>] [quit]", 1, 2, 3)) {
             if (args.size() >= 2) k.numbers(1, 2);
             if (args.size() == 3 && args[2] != "quit") k.wrong(String("export: the third word is quit"));
+        }
+    } else if (name == "at") {
+        if (args.size() < 2) k.wrong(String("at <frame> <command ...>"));
+        else {
+            char *end = NULL;
+            long frame = strtol(args[0].c_str(), &end, 10);
+            if (!end || *end || frame < 0) k.wrong(String("at: '") + args[0] + "' is not a frame (0 or more)");
+            /* the command itself, as it is now; the names it uses must already exist */
+            vector<String> rest(args.begin() + 2, args.end());
+            if (args[1] == "at" || args[1] == "strict" || args[1] == "record" || args[1] == "export")
+                k.wrong(String("at: ") + args[1] + " cannot run at a frame");
+            else {
+                later = true;
+                if (!command(args[1], rest)) k.fine = false;
+                later = false;
+            }
         }
     } else if (name == "quit" || name == "q" || name == "strict") {
         k.count("takes nothing", 0);
