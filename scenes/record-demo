@@ -1,0 +1,14 @@
+load channel Channels/zeroToOne.chan
+name ramp
+add sphere 4
+name ball
+diffuse 0.2 0.55 1 1
+register ball tx ramp 1 20 -10
+add light
+translate 0 15 -20
+add camera
+name recordCam
+position 0 6 -30
+camera lookat 0 0 0
+fovy 55
+record out 101 320 240

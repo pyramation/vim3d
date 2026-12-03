@@ -1,90 +1,62 @@
+# Interactive controls and commands
 
-## basic commands
+Press `:` to enter a command, **Enter** to run it, or **Esc** to close command
+mode. Use **Up** and **Down** in command mode to browse history. Commands
+below do not include the `:` key.
 
-### Scenes
+## Mouse and keyboard
 
-#### Load a scene file
+| Input | Action |
+| --- | --- |
+| Left / middle / right drag | Orbit / zoom / pan in the model view. |
+| `x` / `z` | Toggle zoom / pan on left drag instead of orbit. |
+| `i` or `1` | Start a curve. Left-click to place points; press Enter or right-click to finish. |
+| `8` / `l` | Toggle orthogonal snapping / cycle the curve preview style. |
+| `m` / `r` | Toggle mouse translation / rotation on the selected object. |
+| `*` | Toggle mouse selection mode. |
+| `j` / `k` | Cycle to the previous / next object for mouse manipulation. Use `select <name>` for command targets. |
+| `u` / `v` | Undo / redo. |
+| `2` / `h` | Switch to top view / reset the camera. |
+| `w` / `s` | Toggle wireframe / smooth shading. |
+| Space | Toggle timeline playback. |
+| `q` | Quit. |
 
-    load <sceneName>
+## First modeling exercise
 
-#### Write out a scene file
+1. Press `i`, left-click to place several curve points, then press Enter.
+   You can also load [`scenes/tutorial`](../scenes/tutorial) to see the exercise
+   scripted from start to finish.
+2. Enter `bspline 5` to interpolate the curve and `name mycurve` to refer to
+   it later. Try `bezier 5` or `bezier2 5` as alternatives.
+3. Run the following commands to extrude a grid face and copy the extrusion
+   along the curve:
 
-    save <sceneName>
+   ```text
+   add grid 0 0 1 4
+   extrude 0 0 0 10
+   name mygrid
+   copy mygrid mycurve geo align
+   ```
 
-### Geometry Objects
+4. Enter `Vexplore`, `add camera`, and `position 100 100 100` to add another
+   view.
 
-#### add a cube an assign it a name
+## Common commands
 
-    add cube
-    name Geo0
+| Task | Command |
+| --- | --- |
+| Load or save a scene | `load <sceneFile>`, `save <sceneFile>` |
+| Add geometry | `add cube`, `add sphere`, `add grid`, `add circle` |
+| Name or select an object | `name <name>`, `select <name>` |
+| Move the selected object | `translate <x> <y> <z>` |
+| Import OBJ geometry | `file <objFile>` (aliases: `open`, `o`) |
+| Export the selected geometry or channel | `write <filename>` |
+| Export a selected geometry hierarchy as OBJ | `geo write <filename>` |
+| Load an animation channel | `load channel <channelFile>` |
+| Generate or scale texture coordinates | `poly texture <s> <t>`, `poly st <s> <t>` |
+| Apply a PPM texture | `texture <filename>` |
+| Inspect the scene or selection | `list`, `pinfo`, `minfo`, `history` |
 
-#### Basic Objects in Vim3D
-
-    add grid [<divisionsX> <divisionsZ> <step> <dx> <dz>]
-    add sphere
-    add cube
-    add circle
-
-### Geometry Files
-
-#### Open an obj file
-
-    file <objName>
-
-There are shortcut commands for this:
-
-    o <objName>
-
-#### Write out an obj file
-
-First select the object of interest, then type
-
-    write <objName>
-
-#### Write out a hierarchical group (recursive) as a single .obj
-
-First select the object of interest, then type
-    geo write <somelobj>
-    
-### Channels
-
-#### Load in a channel for animation
-
-    load channel <Channelfile>
-
-#### Write out an channel file
-
-First select the channel object of interest, then type
-
-    write <chanName>
-
-### insert mode
-
-[http://www.vim3d.com/pages/13/insert_mode/](http://www.vim3d.com/pages/13/insert_mode/)
-
-### curves
-
-[http://www.vim3d.com/pages/25/curves/](http://www.vim3d.com/pages/25/curves/)
-
-While in insert mode, hit the l key to cycle through different curve interpolation previews. When finished drawing, to interpolate specify one of the following commands: Interpolations
-
-    bezier <lod>
-    bezier2 <lod>
-    bspline <lod>
-
-### textures
-
-[http://www.vim3d.com/pages/14/texturing/](http://www.vim3d.com/pages/14/texturing/)
-
-Multiply texture coordinates
-
-    poly st <s> <t>
-
-Generate texture coordinates
-    
-    poly texture <s> <t>
-
-Texture an Object
-
-    texture <filename>
-    
+See the [cheat sheet](cheet-sheet.md) for more commands,
+the [scene guide](scenes.md) for scripting, and the
+[recorder guide](recording.md) for image sequences.
