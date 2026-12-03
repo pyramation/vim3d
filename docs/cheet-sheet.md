@@ -1,15 +1,12 @@
 
 # vim3D cheat-sheet
 
-This is simply a list, more organized docs to come. 
+For a first exercise, see [interactive controls and commands](basic-commands.md).
 
 ## camera movement
 
-tumble is default behavior when mouse movement occurs. 
-
-press `x` to toggle zoom/tumble when mouse movement occurs
-
-press `z` to toggle pan/tumble when mouse movement occurs
+Left-drag to orbit, middle-drag to zoom, and right-drag to pan.
+Press `x` to toggle zoom on left drag or `z` to toggle pan on left drag.
 
 
 ## commands
@@ -80,9 +77,9 @@ convert geometry
 
 	convert <obj> <type>
 
-modify geometry parameters
+copy geometry along a template (see the [modeling exercise](basic-commands.md#first-modeling-exercise))
 
-	copy <target> <template>
+	copy <target> <template> [geo] [align] [keep] [points]
 
 deletes the current object
 
@@ -190,7 +187,7 @@ set the position for the current camera
 
 lists the properties of the current object
 
-	properties
+	pinfo
 
 quits the program
 
@@ -216,9 +213,13 @@ register an animation
 
 	register <object> <param> <channel> [<freqScalar> <scalar> <offset> <timeShift> <start> <end>]
 
-render
+capture the current screen as a still image
 
-	render
+	render [<filename>]
+
+record an unattended frame sequence (see the [recorder guide](recording.md))
+
+	record <dir> <frames> [<width> <height>]
 
 revolves the current geometry around an arbitrary axis
 
@@ -263,10 +264,6 @@ sets the specular property for the current object
 sweep transformation
 
 	sweep <crossSection> [<hallway> <onpath>]
-
-run a test
-
-	testing
 
 applies a texture to the current selected geometry
 
@@ -313,10 +310,10 @@ Here are a list of some of the keyboard commands (not vim3d commands) to toggle 
 #### workflow
 		
     :		enter command mode
-	esc		exit command code
+	esc		exit command mode
 	u		undo
 	v		redo
-	m		(hold) toggles moving tool
+	m		toggle the moving tool
 
 #### view hotkeys
 
@@ -331,8 +328,8 @@ Here are a list of some of the keyboard commands (not vim3d commands) to toggle 
 
 #### selection
 
-	j		select previous object
-	l		select next object
+	j		cycle to previous object for mouse manipulation
+	k		cycle to next object for mouse manipulation
 
 #### display options (and writing to disk)
 
@@ -344,5 +341,5 @@ Here are a list of some of the keyboard commands (not vim3d commands) to toggle 
 	p		points display
 	5		toggle display lists on/off
 	6		toggle terminal display on/off
-	9		capture current frame buffer to disk
+	9		capture current frame buffer to disk as CaptureNNNNN.ppm
 	0		toggle display mode
