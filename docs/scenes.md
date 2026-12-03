@@ -2,6 +2,9 @@
 
 This is the introduction. [SPEC.md](SPEC.md) is the full definition of the format.
 
+A file that starts with `vim3d 2` may also `include` other files and `repeat` lines
+(SPEC.md §1.2).
+
 A scene file is plain text containing Vim3D commands, evaluated in order. It
 does not require an extension or a header. Use one command per line, separate
 arguments with spaces, and omit the interactive `:` prefix. Prefer LF line

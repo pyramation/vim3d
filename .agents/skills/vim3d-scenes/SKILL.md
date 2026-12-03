@@ -40,7 +40,12 @@ writing a scene; the rules below are the ones that most often go wrong.
 8. **Change things at a frame with `at`**: `at 90 s logo` then `at 90 diffuse 1 0 0 1`
    runs at frame 90 in a recording, an export and the window alike. Select in
    the `at` lines; add objects up front (an object added by `at` is not exported).
-9. **Paths in a scene are read from where Vim3D starts**: run it from the
+9. **Repeat and include in version 2** (`vim3d 2` as the first line):
+   `repeat N` … `end` with `$i` (0, 1, …) in names and file names, and
+   `include FILE` from the including file's folder. No arithmetic: place
+   repeated things with a channel each (`x$i.chan`), a curve, or `copy … align`.
+   Keep a scene flat unless the repetition is real.
+10. **Paths in a scene are read from where Vim3D starts**: run it from the
    scene's folder, or use absolute paths.
 
 ## Run and check it
