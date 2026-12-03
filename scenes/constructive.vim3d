@@ -50,11 +50,13 @@ add light
 name key
 m -60 90 -80
 diffuse 1 1 1 1
+light atten 1 0 0
 
 add light
 name fill
 m 60 30 -40
 diffuse 0.35 0.45 0.6 1
+light atten 1 0 0
 
 s Cam0
 fovy 30

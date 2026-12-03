@@ -844,22 +844,12 @@ void Operations::scale(vector<String>args) {
             float sx, sy, sz;
             threeFloats(args, &sx, &sy, &sz);
             if ( sx && sy && sz) {
-                O(selOBJ)->M.a00 *= sx;
-                O(selOBJ)->M.a11 *= sy;
-                O(selOBJ)->M.a22 *= sz;
-                if(G(selOBJ)->p){
-                    mat4 Nmult;				
-                    for(unsigned int i = 0; i<G(selOBJ)->p->normals.size(); i++){
-                        G(selOBJ)->p->scaleNormals(sx, sy, sz);
-                    }
-                }
-                for(unsigned int i =0; i<OBJS(G(selOBJ)).size();i++){
-                    if(isGeo(OBJS(G(selOBJ))[i])){
-                        if(G(OBJS(G(selOBJ))[i])->p){
-                            G(OBJS(G(selOBJ))[i])->p->scaleNormals(sx, sy, sz);
-                        }
-                    }
-                }	
+                /* along the object's own axes, so a turned object scales as it is turned; OpenGL keeps
+                   the normals at length one (GL_NORMALIZE), so lighting is not scaled with it */
+                mat4 &M = O(selOBJ)->M;
+                M.a00 *= sx; M.a10 *= sx; M.a20 *= sx;
+                M.a01 *= sy; M.a11 *= sy; M.a21 *= sy;
+                M.a02 *= sz; M.a12 *= sz; M.a22 *= sz;
             } else outbuf_ = String("cannot scale by 0");
         } else outbuf_ = String(NO_GEO_SELECTED);
     } else outbuf_ = wrong_args(OP_SCALE);

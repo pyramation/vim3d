@@ -626,6 +626,8 @@ void Scene::init() {
 
     /* enable hidden-surface removal */
     glEnable(GL_DEPTH_TEST);
+    /* normals stay length one under scale, so a scaled object is lit as it should be */
+    glEnable(GL_NORMALIZE);
     //glEnable(GL_CULL_FACE);
 }
 

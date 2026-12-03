@@ -132,7 +132,7 @@ which is `Cam0` unless a scene changes it, whatever is current.
 | `m X Y Z` (`translate`, `mv`) | moves the current object **by** (X, Y, Z); a camera's eye and focus move together |
 | `position X Y Z` | puts the current object **at** (X, Y, Z); for a camera, its eye |
 | `rotate DEG X Y Z` | turns the current object or light DEG degrees about the axis (X, Y, Z) through its own origin |
-| `scale X Y Z` | multiplies the object's matrix diagonal; use it only on an object that is not yet turned, and prefer a primitive's own size (`add sphere 4`), since `scale` also changes lighting (§10) |
+| `scale X Y Z` | stretches the current object along its own axes, turned or not; its lighting is not changed |
 | `matrix M0 … M15` | sets the whole matrix, 16 numbers column by column |
 
 ## 6. What things look like
@@ -156,7 +156,11 @@ alpha):
 
 A light's `diffuse`, `ambient` and `specular` are the colours it gives.
 A new light is white (`diffuse 1 1 1 1`, `specular 1 1 1 1`, `ambient 0.1 0.1 0.1 0.1`).
-Lights do not fade with distance unless told to.
+A light **fades with distance** unless told not to: at d units it gives
+1 / (1 + 0.1 d) of its strength (`constant 1`, `linear 0.1`, `quadratic 0`), so a
+light 100 units off gives about a ninth. A scene lit from far away, as most
+scenes framed from a distance are, should say `light atten 1 0 0`: full
+strength at any distance.
 
 | Command | Does |
 | --- | --- |
@@ -281,12 +285,8 @@ A window opens either way, so a screen is needed (on Linux with none, Xvfb).
 
 ## 10. Known behaviour to work around
 
-- **The cube primitive draws dark** in Vim3D's own window, whatever its
-  material. It renders correctly when exported: Blender shows
-  `scenes/constructive.vim3d` as white cubes. For a bright preview, prefer
-  spheres, grids or OBJ geometry.
-- **`scale` changes lighting**: it rescales the normals as well, which can
-  wash a lit object out. Prefer a primitive's own size.
+- **Lights fade** (§6.2). A scene that looks dark is most often lit from too
+  far: give its lights `light atten 1 0 0`.
 - **Turning is relative** (§7.3): `rx`, `ry` and `rz` follow how a channel
   *changes*, not its value. To hold an angle, keep the channel still.
 - **A channel repeats** when the scene is longer than it.
@@ -337,6 +337,7 @@ diffuse 1 1 1 1
 add light
 name key
 m -60 90 -80
+light atten 1 0 0
 
 s Cam0
 fovy 30
@@ -353,6 +354,11 @@ Engine's examples animate the mark to music.
 ## 13. Versions
 
 This document is version 1 of the format, with strict mode (§1.1).
+
+Before the lighting fixes, the `cube` primitive drew three of its faces lit from
+inside (they now face out), `scale` changed how brightly an object was lit, and
+`scale` on a turned object stretched it along the world's axes. Scenes that
+relied on any of those now look as they were meant to.
 
 Scenes saved by Vim3D before strict mode wrote `zNear` and `zFar`; both are
 read as `znear` and `zfar`. `save` now writes those, and selects `Cam0`

@@ -28,9 +28,10 @@ writing a scene; the rules below are the ones that most often go wrong.
    origin; a sphere's radius is 10 unless given (`add sphere 4`). From a
    camera at negative z, positive x is on the left. `m` moves *by*,
    `position` puts *at*.
-6. **Light it**: at least one `add light` with `diffuse 1 1 1 1`, and give
-   objects an `ambient` so their shadowed sides are not black. Avoid `scale`
-   on lit objects; use a primitive's size.
+6. **Light it**: at least one `add light` with `diffuse 1 1 1 1` and
+   `light atten 1 0 0`: lights fade with distance by default, and a scene
+   lit from far off comes out dark. Give objects an `ambient` so their
+   shadowed sides are not black.
 7. **Animate with channels.** A channel is a file of `x y` rows, one a frame,
    repeating when the scene is longer. `register OBJ ty CH 1 SCALE OFFSET`
    *sets* a value each frame; `rx`/`ry`/`rz` *turn by how much the channel
@@ -57,9 +58,6 @@ a missing name), so check every scene:
 4. For positions and names, end with `export out.json 3 quit` in place of
    `record` and read the JSON: every drawn object, and its matrix each frame.
 5. Report the paths of what you made and anything you could not check.
-
-Known: the `cube` primitive draws dark in Vim3D's own window whatever its
-material, and renders correctly in Blender. See SPEC.md §10.
 
 ## Animate here, render there
 
