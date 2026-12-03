@@ -15,9 +15,10 @@ writing a scene; the rules below are the ones that most often go wrong.
    background colour, two lights and a camera) and
    [`record-demo`](../../../scenes/record-demo) are short and current. Name new
    files `*.vim3d`.
-2. **One command a line, split on spaces.** No tabs, no comment after a
-   command (a comment is a whole line starting with `#`), no spaces or colons
-   in names.
+2. **One command a line, words split on spaces or tabs.** `# …` comments may
+   follow a command; quote a path with spaces (`file "my models/ship.obj"`).
+   What each command takes is in [docs/commands.md](../../../docs/commands.md),
+   made from the same table Vim3D runs and checks from.
 3. **Create, name, set.** `add`, `file`, `load channel` and `begin draw … end`
    make the new thing current; `name` it at once, then set it. Use `s NAME`
    to go back to something. Names must be unique: a taken name is silently

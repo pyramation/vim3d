@@ -162,7 +162,7 @@ class Scene {
         static void recordIdle();
         static void drawFrame();
         /* commands that run at a frame (at <frame> <command ...>) */
-        typedef struct { unsigned long int frame; String command; } timed_t;
+        typedef struct { unsigned long int frame; String command; String file; int line; } timed_t;
         static vector<timed_t> timed;
         static void at(unsigned long int frame, String command);
         static void runAt(unsigned long int frame);
