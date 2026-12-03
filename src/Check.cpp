@@ -310,8 +310,9 @@ bool command(const String &name, const vector<String> &args) {
             }
         }
     } else if (name == "record") {
-        if (k.count("record <dir> <frames> [<width> <height>]", 2, 4)) {
-            k.numbers(1);
+        if (k.count("record <dir> <frames> [<width> <height> [png]]", 2, 4, 5)) {
+            k.numbers(1, 4);
+            if (args.size() == 5 && args[4] != "png") k.wrong(String("record: the fifth word is png"));
             if (!exists(args[0])) k.wrong(String("record: no folder '") + args[0] + "': make it first");
         }
     } else if (name == "export") {

@@ -1,9 +1,11 @@
 # Record a scene without keyboard input
 
-Put `record <dir> <frames> [<width> <height>]` on the last line of a scene.
+Put `record <dir> <frames> [<width> <height> [png]]` on the last line of a scene.
 Vim3D starts at frame 0, applies animation once per captured frame, and exits
 after writing exactly the requested count on a successful run. It writes
-binary RGB PPM files named `frame000000.ppm`, `frame000001.ppm`, and so on,
+binary RGB PPM files named `frame000000.ppm`, `frame000001.ppm`, and so on (or
+PNG files, `frame000000.png` …, when the line ends in `png`: smaller, and opened
+by anything; PPM is quicker to write),
 without the editor terminal, axes, or selection overlay. Use positive integers
 and pass both dimensions for a predictable output size; otherwise Vim3D takes
 the current dimensions.

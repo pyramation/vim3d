@@ -154,6 +154,7 @@ class Scene {
         static String recordDir;
         static unsigned long int recordFrames, recorded;
         static int recordW, recordH;
+        static bool recordPng;
         static void record(String dir, unsigned long int frames, int width, int height);
         static void captureFrame();
         /* export: the drawn scene, frame by frame, as JSON for another program */

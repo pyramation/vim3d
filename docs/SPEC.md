@@ -149,7 +149,7 @@ alpha):
 | `specular R G B A` | the colour of its highlight |
 | `emission R G B A` | light it gives off itself |
 | `shininess S` | how tight the highlight is, 0 to 128 |
-| `texture FILE.ppm` | a picture laid on it, for geometry with texture coordinates |
+| `texture FILE` | a picture laid on it (PNG, JPG, PPM, BMP, TGA or GIF), for geometry with texture coordinates |
 | `compute` | works out its normals, one to a face (`compute smooth` blends them across corners) |
 
 ### 6.2 Lights
@@ -267,7 +267,7 @@ These are the last line of a scene that is to be run without a person.
 
 | Command | Does |
 | --- | --- |
-| `record DIR FRAMES [W H]` | plays the scene from frame 0 and writes each frame to `DIR/frame000000.ppm` …, drawing only the scene, then quits. DIR **must** exist. Exits 2 when the window cannot be made W × H. See [recording](recording.md) |
+| `record DIR FRAMES [W H [png]]` | plays the scene from frame 0 and writes each frame to `DIR/frame000000.ppm` … (`.png` with `png`), drawing only the scene, then quits. DIR **must** exist. Exits 2 when the window cannot be made W × H. See [recording](recording.md) |
 | `export FILE.json [FRAMES] [quit]` | writes the scene as it is drawn, frame by frame, for another renderer. See [export](export.md) |
 | `quit` | closes the window, and Vim3D with it |
 
@@ -354,6 +354,10 @@ Engine's examples animate the mark to music.
 ## 13. Versions
 
 This document is version 1 of the format, with strict mode (§1.1).
+
+Textures were read only from PPM, with red and blue swapped and the picture
+shifted by a header line it skipped; they are now read by stb_image, in their
+own colours. Scenes with PPM textures (`wolf`) now show them as they are.
 
 Before the lighting fixes, the `cube` primitive drew three of its faces lit from
 inside (they now face out), `scale` changed how brightly an object was lit, and
