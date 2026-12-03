@@ -109,7 +109,8 @@ exactly what the Vim3D preview showed.
 
 ## Render it well
 
-Vim3D is the quick preview. For final frames, the
+See [docs/blender.md](../../../docs/blender.md) for the whole path to Blender,
+its lighting and what carries over. Vim3D is the quick preview. For final frames, the
 [Constructive Media Engine](https://github.com/constructive-io/media-engine)
 renders the same file with Blender, exporting it to glTF on the way:
 
