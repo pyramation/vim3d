@@ -63,6 +63,22 @@ Then, for example, `ffmpeg -framerate 30 -i out/frame%06d.ppm -pix_fmt yuv420p o
 A window still opens while it records, so it needs a display. The window must fit on the screen
 at the size asked for.
 
+## export a scene for another program
+
+`export <file.json> [<frames>] [quit]` writes the scene as it is drawn, so another program
+(Blender, through a glTF file) can render it:
+
+* every drawn object, its polygons as triangles in its own space, in each of its materials;
+* every light: point, spot or directional, its cone and its colour;
+* each object's matrix relative to its parent, and each light's and object's colour, at each
+  frame, and the camera's eye, focus, up and field of view;
+
+stepped from time 0 exactly as `record` steps them, so frame N of an export is frame N of a
+recording. Matrices are 16 numbers, column by column, as OpenGL takes them. `quit` exits once it
+is written, for use as the last line of a scene file.
+
+    export out/scene.json 300 quit
+
 ## quickstart / mini tutorial
 
 open vim3d in the shell
