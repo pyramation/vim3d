@@ -1,29 +1,76 @@
 ---
 name: vim3d-scenes
-description: Author and edit Vim3D scenes and animation channels, run the viewer or unattended recorder, and verify rendered frame sequences.
+description: Author, edit and check Vim3D scenes (.vim3d), the plain-text 3D scene format of vi-style commands; animate them with channels, record frames, and export them for Blender. Use when asked to "write a Vim3D scene", "make a 3D scene in text", "animate the Constructive logo", "build something cube by cube", "make a scene move to music", "record a Vim3D scene", "export a Vim3D scene to Blender", "fix a Vim3D scene", or to check what a scene draws.
 ---
 
 # Use Vim3D
 
-1. Work from the repository root. Follow the [build guide](../../../docs/build.md)
-   to build `src/vim3d`; check whether a display is available before launching.
-2. Start with a nearby [example](../../../docs/scenes.md#bundled-examples).
-   Write plain-text commands in order. Use explicit object names and select
-   the intended target before edits. Check that all input paths exist relative
-   to the working directory. Keep channel files nonempty and provide numeric
-   `x y` rows for animation.
-3. For a render, set an explicit camera and light, then add
-   `record <dir> <frames> <width> <height>` at the end. Create a fresh writable
-   directory first. Start with a small preview. Use Xvfb and a timeout on
-   headless Linux; see the [recorder guide](../../../docs/recording.md).
-4. Check the exit code and frame count, then confirm that the files have the
-   requested dimensions. Inspect a frame for framing and lighting, and inspect
-   multiple frames when motion is requested. Report the actual artifact paths
-   and any checks you could not perform.
+The format is defined in [docs/SPEC.md](../../../docs/SPEC.md). Read it before
+writing a scene; the rules below are the ones that most often go wrong.
 
-To render a scene somewhere else, end it with `export <file.json> <frames> quit`
-in place of `record`; see the [export guide](../../../docs/export.md).
+## Write a scene
 
-For command spelling and interactive controls, see the
-[command cheat sheet](../../../docs/cheet-sheet.md) and
-[controls guide](../../../docs/basic-commands.md).
+1. **Start from an example** in [scenes/](../../../scenes):
+   [`constructive.vim3d`](../../../scenes/constructive.vim3d) (six cubes, a
+   background colour, two lights and a camera) and
+   [`record-demo`](../../../scenes/record-demo) are short and current. Name new
+   files `*.vim3d`.
+2. **One command a line, split on spaces.** No tabs, no comment after a
+   command (a comment is a whole line starting with `#`), no spaces or colons
+   in names.
+3. **Create, name, set.** `add`, `file`, `load channel` and `begin draw … end`
+   make the new thing current; `name` it at once, then set it. Use `s NAME`
+   to go back to something. Names must be unique: a taken name is silently
+   not given.
+4. **Set up the camera by selecting `Cam0`:** `s Cam0`, `position`,
+   `camera lookat`, `up`, `fovy 30`–`50`. Never `add cam` and name it `Cam0`.
+5. **Know the sizes.** Y is up. A cube is 10 units from its corner at the
+   origin; a sphere's radius is 10 unless given (`add sphere 4`). From a
+   camera at negative z, positive x is on the left. `m` moves *by*,
+   `position` puts *at*.
+6. **Light it**: at least one `add light` with `diffuse 1 1 1 1`, and give
+   objects an `ambient` so their shadowed sides are not black. Avoid `scale`
+   on lit objects; use a primitive's size.
+7. **Animate with channels.** A channel is a file of `x y` rows, one a frame,
+   repeating when the scene is longer. `register OBJ ty CH 1 SCALE OFFSET`
+   *sets* a value each frame; `rx`/`ry`/`rz` *turn by how much the channel
+   changed*. `path OBJ CURVE` moves one curve point a frame. `ref` makes one
+   value follow another.
+8. **Paths in a scene are read from where Vim3D starts**: run it from the
+   scene's folder, or use absolute paths.
+
+## Run and check it
+
+Version 1 does not fail on a mistake: an unknown command, a wrong argument
+count or a missing name does nothing. So check what the scene makes:
+
+1. Make a fresh folder and end the scene with `record DIR 3 320 180`. Run it
+   with a timeout (`timeout 60 ./src/vim3d scene.vim3d`; Xvfb where there is
+   no screen). Exit 0 and three `frame00000N.ppm` files of the right size mean
+   it ran.
+2. **Open a frame and look**: the objects, the framing, the light. For motion,
+   compare frames far apart.
+3. For positions and names, end with `export out.json 3 quit` in place of
+   `record` and read the JSON: every drawn object, and its matrix each frame.
+4. Report the paths of what you made and anything you could not check.
+
+Known: the `cube` primitive draws dark in Vim3D's own window whatever its
+material, and renders correctly in Blender. See SPEC.md §10.
+
+## Render it well
+
+Vim3D is the quick preview. For final frames, the
+[Constructive Media Engine](https://github.com/constructive-io/media-engine)
+renders the same file with Blender, exporting it to glTF on the way:
+
+```sh
+media draw scene.vim3d out/preview --frames 0-89 --video                      # Vim3D, seconds
+media draw scene.vim3d out/final --frames 0-89 --video --renderer blender     # Blender, Cycles
+media visualize song.wav out/song.mp4 --scene scene.vim3d                     # moved by a recording
+```
+
+Under `media visualize` the scene gets the recording's channels by name
+(`loudness`, `bass`, `mid`, `treble`, `onset`, `travel`) before its own lines.
+
+For command spelling see the [cheat sheet](../../../docs/cheet-sheet.md); for
+the interactive window see the [controls guide](../../../docs/basic-commands.md).

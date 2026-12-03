@@ -1,5 +1,7 @@
 # Scene files and examples
 
+This is the introduction. [SPEC.md](SPEC.md) is the full definition of the format.
+
 A scene file is plain text containing Vim3D commands, evaluated in order. It
 does not require an extension or a header. Use one command per line, separate
 arguments with spaces, and omit the interactive `:` prefix. Prefer LF line
@@ -52,6 +54,7 @@ Run any of these with `./src/vim3d scenes/<name>` from the repository root:
 
 | Scene | What to look for |
 | --- | --- |
+| [`constructive.vim3d`](../scenes/constructive.vim3d) | The Constructive mark: six cubes from the brand kit's grid, a background colour, two lights and a camera. |
 | [`tutorial`](../scenes/tutorial) | Scripted points, spline interpolation, extrusion, and copies along a curve. |
 | [`animate`](../scenes/animate) | Channels driving geometry, camera motion, and light properties. |
 | [`demoday`](../scenes/demoday) | A larger scene with OBJ assets, multiple cameras, and a channel. |

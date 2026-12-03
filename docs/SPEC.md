@@ -1,0 +1,331 @@
+# The Vim3D scene format, version 1
+
+This is the reference for what a Vim3D scene file is and what each line of it
+does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
+is the gentler introduction; this is what to check a scene against.
+
+The words **must**, **should** and **may** mean what they usually mean in a
+specification. A *core* command is one this document defines and promises to
+keep working; the others are listed at the end and may change.
+
+## 1. Files
+
+- A scene is a plain text file, ASCII or UTF-8, with LF line endings. It
+  **should** be named with the extension `.vim3d`. Files with no extension (as
+  in `scenes/`) are read the same way.
+- A scene is a list of commands, one a line. Each line is read up to 511
+  bytes; a longer line is cut.
+- A line is split into words on **spaces and colons**. Tabs are **not**
+  separators: a line must not be indented with tabs. A leading `:` (as typed
+  in the window) is allowed and ignored.
+- The first word is the command; the rest are its arguments. Arguments are
+  numbers or names. Names **must not** contain spaces or colons.
+- A line whose first word begins with `#` is a comment. A comment **must** be a
+  whole line: a `#` after a command's arguments becomes an argument.
+- Blank lines do nothing.
+- Paths (to channels, OBJ files, textures, scenes) are read from the folder
+  Vim3D was **started in**, not the scene's own folder. Run Vim3D from the
+  scene's folder, or use absolute paths. (The Constructive Media Engine runs
+  each scene from its own folder.)
+
+### 1.1 Errors
+
+Version 1 has no errors. A command that is not known does nothing. A command
+with the wrong number of arguments, or naming an object that does not exist,
+usually does nothing and leaves a message in the window's status line, which
+an unattended run never shows. A scene can therefore be wrong and still run.
+Check a scene by what it draws (§9) until Vim3D has a strict mode.
+
+## 2. How a scene runs
+
+1. Vim3D opens its window and makes the default camera, `Cam0`.
+2. The scene's commands run once, top to bottom, in order. Each acts on the
+   scene as the commands before it left it.
+3. Then time runs. Each frame, every animation (§7) is applied, then the frame
+   is drawn. Interactively a frame is a tick of a 30-a-second clock.
+   `record` and `export` (§8) step frame by frame from time 0 instead, as fast
+   as they can, so a frame number always means the same moment.
+
+## 3. The current object
+
+Most commands act on **the current object**:
+
+- `add`, `file`, `load channel` and `begin` … `end` make the thing they
+  create the current object.
+- `s NAME` (or `select NAME`) makes the object called `NAME` current.
+- Nothing else changes it.
+
+So a scene is a run of *create, name, set*:
+
+```
+add sphere 4
+name ball
+m 0 4 0
+diffuse 0.2 0.5 1 1
+```
+
+Commands that take names (`s`, `register`, `ref`, `path`, `lookat`, `copy`,
+`sweep`) find objects by name, wherever they are in the file. The camera
+commands `fovy`, `znear` and `zfar` act on the camera being looked through,
+which is `Cam0` unless a scene changes it, whatever is current.
+
+## 4. Names
+
+- `name NAME` names the current object. Names **must** be unique: naming a
+  second object with a name already taken does nothing, and the object keeps
+  its own name.
+- Objects that are never named get names of their own (`Geo3`, `Chan0`, …),
+  which a scene **should not** rely on.
+- The default camera is `Cam0`. To set it up, select it: `s Cam0`. Do not
+  `add cam` and name it `Cam0`; that makes a second camera, which keeps its
+  own name.
+- Name an object straight after it is made, before anything refers to it.
+
+## 5. Space
+
+- Right-handed, **y up**, as in OpenGL. Units have no size of their own; the
+  primitives below set the scale.
+- From a camera at negative z looking toward positive z, positive x is on the
+  **left** of the picture.
+- Every object has a 4×4 matrix (its position, turn and size) relative to its
+  parent; a top-level object's parent is the world.
+
+| Primitive | Made by | Size and place |
+| --- | --- | --- |
+| cube | `add cube` | 10 units on a side, from its corner at the origin to (10, 10, 10) |
+| sphere | `add sphere [R]` or `add sphere [W H]` | radius 10 unless given, centred on the origin |
+| grid | `add grid N`, `add grid NX NZ SIZE [TX TZ]` | a flat grid in x and z, N divisions of SIZE units (10 when not given) |
+| empty | `add geo` | nothing drawn; a parent, a path follower, or a target to look at |
+| light | `add light` | a point light at the origin |
+| camera | `add cam` | another camera (rarely needed: set up `Cam0` instead) |
+
+### 5.1 Placing and turning
+
+| Command | Does |
+| --- | --- |
+| `m X Y Z` (`translate`, `mv`) | moves the current object **by** (X, Y, Z); a camera's eye and focus move together |
+| `position X Y Z` | puts the current object **at** (X, Y, Z); for a camera, its eye |
+| `rotate DEG X Y Z` | turns the current object or light DEG degrees about the axis (X, Y, Z) through its own origin |
+| `scale X Y Z` | multiplies the object's matrix diagonal; use it only on an object that is not yet turned, and prefer a primitive's own size (`add sphere 4`), since `scale` also changes lighting (§10) |
+| `matrix M0 … M15` | sets the whole matrix, 16 numbers column by column |
+
+## 6. What things look like
+
+### 6.1 Materials
+
+On the current object, each colour four numbers from 0 to 1 (red, green, blue,
+alpha):
+
+| Command | Sets |
+| --- | --- |
+| `diffuse R G B A` | its colour under light |
+| `ambient R G B A` | its colour in shadow |
+| `specular R G B A` | the colour of its highlight |
+| `emission R G B` | light it gives off itself |
+| `shininess S` | how tight the highlight is, 0 to 128 |
+| `texture FILE.ppm` | a picture laid on it, for geometry with texture coordinates |
+| `compute` | works out its normals (`compute meld` also joins shared corners) |
+
+### 6.2 Lights
+
+A light's `diffuse`, `ambient` and `specular` are the colours it gives.
+A new light is white (`diffuse 1 1 1 1`, `specular 1 1 1 1`, `ambient 0.1 0.1 0.1 0.1`).
+Lights do not fade with distance unless told to.
+
+| Command | Does |
+| --- | --- |
+| `light spot X Y Z` | makes it a spot light, shining along (X, Y, Z) |
+| `light cutoff DEG` | a spot light's cone, half-angle in degrees |
+| `light ltype N` | 0 directional (from its position toward the origin), 1 point, 2 spot |
+| `light atten C L Q` | how it fades: constant, linear, quadratic |
+| `light constant C`, `light linear L`, `light quadratic Q` | one of those |
+
+### 6.3 The camera
+
+Select it first (`s Cam0`), then:
+
+| Command | Does |
+| --- | --- |
+| `position X Y Z` | where the eye is |
+| `camera lookat X Y Z` | the point it looks at |
+| `up X Y Z` | which way is up in the picture |
+| `fovy DEG` | how tall the view is, in degrees (default 90: wide; 30 to 50 looks natural) |
+| `znear N`, `zfar N` | the nearest and farthest it sees |
+
+### 6.4 The picture
+
+| Command | Does |
+| --- | --- |
+| `view bgcolor R G B` | the background colour |
+| `display none` | draws only the scene (no grid, axes or terminal), as `record` does |
+
+## 7. Shape and motion
+
+### 7.1 Curves and shapes from curves
+
+```
+begin draw
+0 0 0
+10 5 0
+20 0 0
+end
+name arc
+bezier 30
+```
+
+Between `begin draw` and `end`, each line is a point: `X Y Z`, or `X Z` (y
+0), or a single `Y` (x counting up). Then on the current curve:
+
+| Command | Does |
+| --- | --- |
+| `bezier N`, `bezier2 N`, `bspline N` | smooths it, N points a span |
+| `extrude X Y Z` | pulls it into a surface along (X, Y, Z) |
+| `revolve DEG X Y Z` | turns it into a surface of revolution |
+| `sweep CROSS [hallway] [onpath]` | sweeps the curve named CROSS along the current one |
+| `copy THING CURVE [align] [geo]` | puts a copy of THING at every point of CURVE; `align` turns each copy along the curve, `geo` copies the whole object rather than its polygons. The copies are children of a new object, which is current |
+| `children lookat NAME` | each child of the current object turns to face NAME, every frame |
+| `file FILE.obj` | reads geometry from an OBJ file (with its MTL materials) |
+
+### 7.2 Time and channels
+
+A **channel** is a list of numbers, one a frame. It is a text file with two
+numbers a line, `x y`; only the `y` values are used, in the order they are
+written. It **must** have at least one line.
+
+```
+load channel ramp.chan
+name ramp
+```
+
+Frame numbers start at 0. At frame `t`, an animation reads row
+`(freq × t + shift) mod length`: a channel shorter than the scene **repeats**.
+
+### 7.3 Animations
+
+All of these are set up once and then act every frame, from frame `START` to
+frame `END` when those are given (from the start, for ever, when not).
+
+**`register OBJECT PARAM CHANNEL [FREQ SCALE OFFSET SHIFT START END]`**
+drives one of OBJECT's values with CHANNEL. Defaults: FREQ 1, SCALE 1,
+OFFSET 0, SHIFT 0.
+
+- For `tx ty tz` (where it is), the colours `diffr diffg diffb diffa`,
+  `specr …`, `ambr …`, and `shine`, the value **is** `SCALE × row + OFFSET`
+  every frame. So `register ball ty bass 1 16 2` holds the ball's height
+  between 2 and 18. (`tx`, `ty`, `tz` on a camera move its eye.)
+- For `rx ry rz` (turning), each frame turns OBJECT about its own axis by
+  `SCALE × (row before − row now)` degrees: the channel says **how far round
+  it has gone**, and a steady climb makes a steady spin.
+
+**`ref REF REFPARAM TARGET PARAM [FREQ SCALE OFFSET SHIFT START END]`**
+(`reference`) makes TARGET's PARAM follow REF's REFPARAM:
+`target = SCALE × ref + OFFSET` every frame. `ref l0 tx l0 diffr 10 0.0039 0`
+makes a light redder the further it goes along x.
+
+**`path TARGET CURVE [DX DY DZ FREQ SHIFT START END]`** moves TARGET along the
+points of CURVE, **one point a frame** (times FREQ), offset by (DX, DY, DZ),
+and round again at the end. A curve smoothed to 30 points goes round once a
+second.
+
+**`lookat OBJECT TARGET`** turns OBJECT to face TARGET every frame.
+
+## 8. Unattended runs
+
+These are the last line of a scene that is to be run without a person.
+
+| Command | Does |
+| --- | --- |
+| `record DIR FRAMES [W H]` | plays the scene from frame 0 and writes each frame to `DIR/frame000000.ppm` …, drawing only the scene, then quits. DIR **must** exist. Exits 2 when the window cannot be made W × H. See [recording](recording.md) |
+| `export FILE.json [FRAMES] [quit]` | writes the scene as it is drawn, frame by frame, for another renderer. See [export](export.md) |
+| `quit` | closes the window, and Vim3D with it |
+
+A window opens either way, so a screen is needed (on Linux with none, Xvfb).
+
+## 9. Checking a scene
+
+Since version 1 does not fail on a mistake (§1.1), check what it makes:
+
+1. Record a few frames small (`record out 3 320 180`) and look at one. Look
+   for the objects, the camera's framing and the light.
+2. For motion, look at frames apart from each other, and check that they
+   differ where they should.
+3. `export out.json 3 quit` lists every object that is drawn, with its
+   position each frame. Check names and positions there rather than by eye.
+
+## 10. Known behaviour to work around
+
+- **The cube primitive draws dark** in Vim3D's own window, whatever its
+  material. It renders correctly when exported: Blender shows
+  `scenes/constructive.vim3d` as white cubes. For a bright preview, prefer
+  spheres, grids or OBJ geometry.
+- **`scale` changes lighting**: it rescales the normals as well, which can
+  wash a lit object out. Prefer a primitive's own size.
+- **Turning is relative** (§7.3): `rx`, `ry` and `rz` follow how a channel
+  *changes*, not its value. To hold an angle, keep the channel still.
+- **A channel repeats** when the scene is longer than it.
+- **Paths are read from where Vim3D started** (§1), so a scene that works from
+  one folder may load nothing from another.
+
+## 11. Commands outside the core
+
+These exist and work interactively, but are not part of the format a scene
+should be written in. They may change, or need the window:
+
+`Vexplore`, `Sexplore`, `view model`, `view channel`, `draw`, `clear`,
+`clearall`, `delete`, `help`, `h`, `list`, `ls`, `minfo`, `pinfo`, `history`,
+`hinfo`, `tree`, `properties`, `save`, `write`, `load SCENE`, `open`/`o` (use
+`file`), `render`, `raytrace`, `timeline`, `time`, `display` (but `display
+none`), `disp`, `geo`, `poly`, `convert`, `eval`, `testing`, `cloth`,
+`channel EXPR`, `chan`, `c`, `normalmap`, `invertNormals`, `reflection`,
+`refl`, `refraction`, `server`, `connect`, `send`, `obj`, `object`, `cam`
+with a view name.
+
+## 12. A worked example: the Constructive mark
+
+The [Constructive](https://github.com/constructive-io/brand-kit) mark is a C made of six unit
+cubes: the brand kit's `MARK_GRID`, rows top to bottom.
+
+```
+0 1 1
+1 0 0
+1 0 0
+0 1 1
+```
+
+A filled cell at row `r`, column `c` is a cube at `x = −10 c`, `y = 10 (3 − r)`.
+Negative x puts the C's back on the left, seen from in front (§5). The
+camera sits up and to the side, toward the brand's isometric diagonal.
+See [`scenes/constructive.vim3d`](../scenes/constructive.vim3d):
+
+```
+# The Constructive mark: six cubes, the brand kit's MARK_GRID.
+view bgcolor 0.004 0.631 1.0
+
+add cube
+name c1
+m -10 30 0
+diffuse 1 1 1 1
+# … one block like this for each filled cell …
+
+add light
+name key
+m -60 90 -80
+
+s Cam0
+fovy 30
+position 70 75 -110
+camera lookat -5 20 5
+up 0 1 0
+```
+
+To build it cube by cube on the beats of a recording, give each cube a
+channel that holds it out of sight, then drops it to its place on a beat, and
+register it: `register c1 ty drop1 1 1 0`. That is how the Constructive Media
+Engine's examples animate the mark to music.
+
+## 13. Versions
+
+This document is version 1 of the format. It describes Vim3D as of the
+`export` command. A later version will add a first line naming the version and
+a strict mode that fails, with a line number, on an unknown command, a missing
+object or a wrong argument.
