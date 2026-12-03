@@ -4,3 +4,4 @@ vim3d
 .DS_Store
 src/dump
 dump
+out/

@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenGL, GLUT and a virtual screen
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev xvfb xauth
+      - name: Build
+        run: make -C src CC="g++ -std=c++14"
+      - name: Check every scene
+        run: tests/check-scenes.sh
+      - name: Record a scene on a virtual screen
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/record-demo.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -C src
+      - name: Check every scene
+        run: tests/check-scenes.sh

@@ -60,6 +60,9 @@ a missing name), so check every scene:
    `record` and read the JSON: every drawn object, and its matrix each frame.
 5. Report the paths of what you made and anything you could not check.
 
+When you change Vim3D itself, run `tests/check-scenes.sh` and `tests/record-demo.sh`
+(see [docs/build.md](../../../docs/build.md#tests)); CI runs them on every pull request.
+
 ## Animate here, render there
 
 **Animate in Vim3D, render once in Blender.** Vim3D works out the motion
