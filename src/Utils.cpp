@@ -67,10 +67,14 @@ String Utils::GeoProperties(Geo * g) {
 String Utils::CamProperties(Camera * c) {
     char fd[2048];
     sprintf(fd,"#camera\n");
-    sprintf(fd,"%sadd camera\n",fd);
-    sprintf(fd,"%sname %s\n", fd,c->name.c_str());
-    sprintf(fd, "%szNear %f\n", fd,c->zNear);
-    sprintf(fd, "%szFar %f\n",fd, c->zFar);
+    /* the camera every scene starts with is selected, not made again */
+    if (c->name == String("Cam0")) sprintf(fd,"%ss Cam0\n",fd);
+    else {
+        sprintf(fd,"%sadd camera\n",fd);
+        sprintf(fd,"%sname %s\n", fd,c->name.c_str());
+    }
+    sprintf(fd, "%sznear %f\n", fd,c->zNear);
+    sprintf(fd, "%szfar %f\n",fd, c->zFar);
     sprintf(fd, "%sfovy %f\n", fd,c->fovy);
     sprintf(fd, "%sposition %f %f %f\n", fd,c->eye.x, c->eye.y, c->eye.z);
     sprintf(fd, "%scamera lookat %f %f %f\n", fd,c->focus.x, c->focus.y, c->focus.z);

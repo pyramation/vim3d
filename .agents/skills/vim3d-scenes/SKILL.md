@@ -41,18 +41,22 @@ writing a scene; the rules below are the ones that most often go wrong.
 
 ## Run and check it
 
-Version 1 does not fail on a mistake: an unknown command, a wrong argument
-count or a missing name does nothing. So check what the scene makes:
+By default a mistake does nothing (an unknown command, a wrong argument count,
+a missing name), so check every scene:
 
-1. Make a fresh folder and end the scene with `record DIR 3 320 180`. Run it
+1. `vim3d --check scene.vim3d` from the folder the scene's paths are read
+   from. It opens no window. Fix every `FILE:LINE: message` until it prints
+   `fine`. Put `strict` as the first line of a scene you hand to someone else,
+   so a run with a problem stops (exit 2) instead of drawing something wrong.
+2. Make a fresh folder and end the scene with `record DIR 3 320 180`. Run it
    with a timeout (`timeout 60 ./src/vim3d scene.vim3d`; Xvfb where there is
    no screen). Exit 0 and three `frame00000N.ppm` files of the right size mean
    it ran.
-2. **Open a frame and look**: the objects, the framing, the light. For motion,
+3. **Open a frame and look**: the objects, the framing, the light. For motion,
    compare frames far apart.
-3. For positions and names, end with `export out.json 3 quit` in place of
+4. For positions and names, end with `export out.json 3 quit` in place of
    `record` and read the JSON: every drawn object, and its matrix each frame.
-4. Report the paths of what you made and anything you could not check.
+5. Report the paths of what you made and anything you could not check.
 
 Known: the `cube` primitive draws dark in Vim3D's own window whatever its
 material, and renders correctly in Blender. See SPEC.md §10.
