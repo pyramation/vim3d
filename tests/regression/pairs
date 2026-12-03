@@ -1,0 +1,2 @@
+# Scenes that must draw the same frames and export the same, a pair a line.
+scenes/constructive.vim3d scenes/constructive-v2.vim3d

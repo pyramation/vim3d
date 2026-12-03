@@ -63,8 +63,11 @@ void Term::parse(String& str, bool hist) {
 
         // catch begin clauses (stricly for files)
         if (!command.compare("end")) {
+            /* an end with no begin open closes nothing */
+            if (Check::on && !(ivMODE & BEGIN_MODE)) Check::report(String("end with no begin, repeat or define open"));
             ivMODE&=~BEGIN_MODE;
-            if (selOBJ) G(selOBJ)->recook();
+            /* only geometry is cooked (a camera or light current here used to crash) */
+            if (isGeo(selOBJ)) G(selOBJ)->recook();
         }
         if ((ivMODE & BEGIN_MODE) && Check::on && command.compare("end")) Check::point(tokens);
         if (ivMODE & BEGIN_MODE) {
