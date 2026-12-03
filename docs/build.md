@@ -41,3 +41,15 @@ file. Paths inside a scene should not contain spaces.
 
 Vim3D needs an OpenGL-capable display. On a machine without a desktop, use
 [unattended recording with Xvfb](recording.md#linux-without-a-desktop).
+
+## Tests
+
+From the repository root, after building:
+
+```sh
+tests/check-scenes.sh                                   # vim3d --check on every bundled scene
+tests/record-demo.sh                                    # records scenes/record-demo and checks the frames
+xvfb-run -a -s "-screen 0 1280x1024x24" tests/record-demo.sh   # the same on Linux with no screen
+```
+
+CI runs both on Ubuntu (the recording under Xvfb) and the check on macOS, for every pull request.
