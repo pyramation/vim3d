@@ -112,6 +112,7 @@ class Operations {
         static void Render(vector<String>args);
         static void Record(vector<String>args);
         static void Export(vector<String>args);
+        static void Strict(vector<String>args);
         static void RayTrace(vector<String>args);
 
         static void Timeline(vector<String>args);

@@ -10,6 +10,10 @@ names are not shell-quoted; use names without whitespace or colons. Blank
 lines and standalone `#` notes are fine between commands; do not put comments
 inside point blocks or after command arguments.
 
+Check a scene with `./src/vim3d --check path/to/scene`: it prints each problem as
+`FILE:LINE: message`, or `fine`, and opens no window. A `strict` line in a
+scene makes a run with a problem stop before drawing. See [SPEC.md §1.1](SPEC.md#11-errors).
+
 Launch with `./src/vim3d path/to/scene` or use `load path/to/scene` inside an
 open session to run commands against the current scene. Run from the repository
 root for all bundled asset paths. Give objects explicit unique names before

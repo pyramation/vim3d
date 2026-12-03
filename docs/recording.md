@@ -49,6 +49,12 @@ the screen size or request smaller dimensions if the recorder reports a
 window-size mismatch (exit 2). If it reports `record: cannot write ...` (exit
 1), check that the directory exists and is writable.
 
+## Check the scene first
+
+`./src/vim3d --check scene` finds misspelled commands, wrong arguments, missing
+names and missing files without opening a window. With `strict` as a scene's first
+line, a recording with a problem stops (exit 2) before writing any frame.
+
 ## Verify a recording
 
 Use an empty directory to rule out stale frames. Check the process exit code,

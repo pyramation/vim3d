@@ -2075,6 +2075,9 @@ void Operations::Record(vector<String>args) {
     } else outbuf_ = String("record <dir> <frames> [<w> <h>]");
 }
 
+/* strict: every line from here on is checked before it runs (see Check.h) */
+void Operations::Strict(vector<String>args) { outbuf_ = String("strict"); }
+
 /* export <file.json> [<frames>] [quit] */
 void Operations::Export(vector<String>args) {
     if (args.size() < 1 || args.size() > 3) { outbuf_ = String("export <file.json> [<frames>] [quit]"); return; }

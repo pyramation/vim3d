@@ -1,4 +1,5 @@
 #include "Term.h"
+#include "Check.h"
 #include "Func.h"
 #include "Primitives.h"
 #include "Scene.h"
@@ -29,6 +30,9 @@ cmd_t cmds[] = {
     {"write",       Operations::write},
     {"znear",       Operations::zNear},
     {"zfar",        Operations::zFar},
+    /* as scenes saved before were written */
+    {"zNear",       Operations::zNear},
+    {"zFar",        Operations::zFar},
     {"fovy",        Operations::fovy},
     {"texture",     Operations::texture},
     {"draw",        Operations::draw},
@@ -93,6 +97,7 @@ cmd_t cmds[] = {
     {"poly",        Operations::PolyOp},
     {"render",      Operations::Render},
     {"record",      Operations::Record},
+    {"strict",      Operations::Strict},
     {"export",      Operations::Export},
     {"timeline",    Operations::Timeline},
     {"time",        Operations::Timeline},
@@ -179,6 +184,7 @@ void Term::parse(String& str, bool hist) {
             ivMODE&=~BEGIN_MODE;
             if (selOBJ) G(selOBJ)->recook();
         }
+        if ((ivMODE & BEGIN_MODE) && Check::on && command.compare("end")) Check::point(tokens);
         if (ivMODE & BEGIN_MODE) {
             if (!Scene::curve) Scene::addCurve();
             if (tokens.size() == 3) {
@@ -201,6 +207,20 @@ void Term::parse(String& str, bool hist) {
 
             function_handle func = lookup_cmd(command);
             tokens.erase(tokens.begin());
+            if (!command.compare("strict")) Check::on = true;
+            if (Check::on) {
+                bool fine = Check::command(command, tokens);
+                /* checking only: nothing is recorded, exported, saved or quit */
+                if (Check::dry && (!command.compare("record") || !command.compare("export") ||
+                                   !command.compare("quit") || !command.compare("q") || !command.compare("save") ||
+                                   !command.compare("write") || !command.compare("render") ||
+                                   !command.compare("raytrace") || !command.compare("server") ||
+                                   !command.compare("connect") || !command.compare("send"))) return;
+                /* a strict run with problems records, exports and quits nothing */
+                if (!Check::dry && (!command.compare("record") || !command.compare("export")))
+                    Check::stopIfProblems(command.c_str());
+                if (!fine) return;
+            }
             func(tokens);
         }
     }

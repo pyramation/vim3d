@@ -64,7 +64,7 @@ diffuse 1 0 0 1
 position 23 2 0
 light constant 0.1
 light linear 0.0
-light quadradic 0.0
+light quadratic 0.0
 
 
 # add light and cam

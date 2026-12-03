@@ -1,4 +1,5 @@
 #include "Scene.h"
+#include "Check.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -866,6 +867,24 @@ void Scene::axis() {
 
 int Scene::go(int argc, char* argv[]) {
 
+    /* vim3d --check scene: every line checked, nothing drawn, no window */
+    if (argc == 3 && !strcmp(argv[1], "--check")) {
+        Check::on = Check::dry = true;
+        Scene::camera = new Camera();
+        Scene::window = new WindowManager();
+        Scene::addCamera(camera);
+        Scene::window->setCamera(Scene::camera);
+        FILE * fd = fopen(argv[2], "r");
+        if (!fd) { fprintf(stderr, "%s: no such scene\n", argv[2]); return 2; }
+        fclose(fd);
+        loadScene(argv[2]);
+        Check::file = argv[2];
+        Check::stopIfProblems(NULL);
+        printf("%s: fine\n", argv[2]);
+        exit(0);
+    }
+    if (argc == 2 && !strcmp(argv[1], "--check")) { fprintf(stderr, "vim3d --check <scene>\n"); return 2; }
+
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
     glutInitWindowPosition(20,20);
@@ -877,6 +896,8 @@ int Scene::go(int argc, char* argv[]) {
         loadScene(argv[1]);
     } else
         loadScene((char *) "scene1");
+    /* a strict scene with problems stops before anything is drawn */
+    if (Check::on) Check::stopIfProblems("drawing");
 
     glutDisplayFunc(display);
     glutSpecialFunc(specialKey);
@@ -911,13 +932,26 @@ void Scene::addChannel(Channel * c) { allObjects.push_back(GEN(c));setActive(GEN
 
 void Scene::loadScene(String filename) {
     FILE * fd = fopen(filename.c_str(), "r");
-    if (!fd) return;
+    if (!fd) {
+        if (Check::on) Check::report(String("no scene '") + filename + "'");
+        return;
+    }
+    String wasFile = Check::file;
+    int wasLine = Check::line;
+    Check::file = filename;
+    Check::line = 0;
     char s[512];
     while((fgets(s, 512, fd)) != NULL) {
+        Check::line++;
         String str = String(s);
+        if (Check::on && strlen(s) == 511 && s[510] != '\n')
+            Check::report(String("the line is longer than 511 bytes, and is cut"));
         Term::parse(str, false);
     }
     fclose(fd);
+    if (Check::on && (ivMODE & BEGIN_MODE)) Check::report(String("begin with no end"));
+    Check::file = wasFile;
+    Check::line = wasLine;
 
     FILE * history = fopen(String(".history").c_str(), "r");
     if (history) {

@@ -1,7 +1,6 @@
 #created by Dan Lynch
 #camera
-add camera
-name Cam0
+s Cam0
 zNear 0.100000
 zFar 500.000000
 fovy 90.000000

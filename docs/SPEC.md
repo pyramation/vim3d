@@ -30,11 +30,37 @@ keep working; the others are listed at the end and may change.
 
 ### 1.1 Errors
 
-Version 1 has no errors. A command that is not known does nothing. A command
-with the wrong number of arguments, or naming an object that does not exist,
-usually does nothing and leaves a message in the window's status line, which
-an unattended run never shows. A scene can therefore be wrong and still run.
-Check a scene by what it draws (§9) until Vim3D has a strict mode.
+By default a scene has no errors. A command that is not known does nothing. A
+command with the wrong number of arguments, or naming an object that does not
+exist, usually does nothing and leaves a message in the window's status line,
+which an unattended run never shows. A scene can be wrong and still run.
+
+**Strict mode** checks each line before it runs:
+
+- `vim3d --check scene.vim3d` checks a whole scene and runs nothing that
+  draws, records, exports or quits. No window opens. It prints
+  `scene.vim3d: fine` and exits 0, or one line for each problem and exits 2.
+- A line `strict` in a scene checks every line after it, for that run. A
+  strict run with problems stops with exit 2 before it records, exports or
+  draws anything.
+
+Each problem is printed as `FILE:LINE: message`. Strict mode finds:
+
+- a command that is not known (a misspelling, or a tab or a CR in the line);
+- the wrong number of arguments, or a word where a number should be;
+- a name that nothing has, where a name is needed (`s`, `register`, `ref`,
+  `path`, `copy`, `lookat`, `children`, `sweep`), a `register` channel that is
+  not a channel, and a value that cannot move (`register ball tz2 …`);
+- `name` with a name already taken, or with nothing current;
+- a command for the wrong kind of current object (`up` with no camera
+  selected, `light …` with no light);
+- a file that is not there (`load`, `load channel`, `file`, `texture`), a
+  `record` folder that is not there, and a point between `begin` and `end`
+  that is not one to three numbers;
+- a `begin` with no `end`, and a line longer than 511 bytes.
+
+Commands outside the core (§11) are known, so they are not problems, but
+their arguments are not checked.
 
 ## 2. How a scene runs
 
@@ -121,10 +147,10 @@ alpha):
 | `diffuse R G B A` | its colour under light |
 | `ambient R G B A` | its colour in shadow |
 | `specular R G B A` | the colour of its highlight |
-| `emission R G B` | light it gives off itself |
+| `emission R G B A` | light it gives off itself |
 | `shininess S` | how tight the highlight is, 0 to 128 |
 | `texture FILE.ppm` | a picture laid on it, for geometry with texture coordinates |
-| `compute` | works out its normals (`compute meld` also joins shared corners) |
+| `compute` | works out its normals, one to a face (`compute smooth` blends them across corners) |
 
 ### 6.2 Lights
 
@@ -134,6 +160,7 @@ Lights do not fade with distance unless told to.
 
 | Command | Does |
 | --- | --- |
+| `light point`, `light dir`, `light spot` | makes it a point, directional or spot light (a spot shining along (−1, −1, 0)) |
 | `light spot X Y Z` | makes it a spot light, shining along (X, Y, Z) |
 | `light cutoff DEG` | a spot light's cone, half-angle in degrees |
 | `light ltype N` | 0 directional (from its position toward the origin), 1 point, 2 spot |
@@ -180,6 +207,7 @@ Between `begin draw` and `end`, each line is a point: `X Y Z`, or `X Z` (y
 | --- | --- |
 | `bezier N`, `bezier2 N`, `bspline N` | smooths it, N points a span |
 | `extrude X Y Z` | pulls it into a surface along (X, Y, Z) |
+| `extrude FACE X Y Z` | pulls one face (by number) out along (X, Y, Z) |
 | `revolve DEG X Y Z` | turns it into a surface of revolution |
 | `sweep CROSS [hallway] [onpath]` | sweeps the curve named CROSS along the current one |
 | `copy THING CURVE [align] [geo]` | puts a copy of THING at every point of CURVE; `align` turns each copy along the curve, `geo` copies the whole object rather than its polygons. The copies are children of a new object, which is current |
@@ -243,13 +271,12 @@ A window opens either way, so a screen is needed (on Linux with none, Xvfb).
 
 ## 9. Checking a scene
 
-Since version 1 does not fail on a mistake (§1.1), check what it makes:
-
-1. Record a few frames small (`record out 3 320 180`) and look at one. Look
+1. `vim3d --check scene.vim3d` (§1.1). Fix every problem it prints.
+2. Record a few frames small (`record out 3 320 180`) and look at one. Look
    for the objects, the camera's framing and the light.
-2. For motion, look at frames apart from each other, and check that they
+3. For motion, look at frames apart from each other, and check that they
    differ where they should.
-3. `export out.json 3 quit` lists every object that is drawn, with its
+4. `export out.json 3 quit` lists every object that is drawn, with its
    position each frame. Check names and positions there rather than by eye.
 
 ## 10. Known behaviour to work around
@@ -325,7 +352,8 @@ Engine's examples animate the mark to music.
 
 ## 13. Versions
 
-This document is version 1 of the format. It describes Vim3D as of the
-`export` command. A later version will add a first line naming the version and
-a strict mode that fails, with a line number, on an unknown command, a missing
-object or a wrong argument.
+This document is version 1 of the format, with strict mode (§1.1).
+
+Scenes saved by Vim3D before strict mode wrote `zNear` and `zFar`; both are
+read as `znear` and `zfar`. `save` now writes those, and selects `Cam0`
+(`s Cam0`) rather than making a second camera with that name.

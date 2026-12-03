@@ -15,6 +15,7 @@ repository root:
 sudo apt-get install build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev
 make -C src CC="g++ -std=c++14"
 ./src/vim3d scenes/tutorial
+./src/vim3d --check scenes/tutorial   # check a scene without opening a window
 ```
 
 Press **:** to enter a command, **Enter** to run it, and **Esc** to cancel.
