@@ -64,6 +64,13 @@ writing a scene; the rules below are the ones that most often go wrong.
 10. **Paths in a scene are read from where Vim3D starts**: run it from the
    scene's folder, or use absolute paths.
 
+## Pictures on surfaces
+
+Draw an outline, `extrude` it into a surface (or `poly close` it into a face), then
+`poly texture S T` and `texture FILE`. PNG, JPG, HDR and the like load as they are;
+TIFF, HEIC, WebP and AVIF load when `ffmpeg` (or a Mac's `sips`) is there to convert
+them. A picture it cannot read shows as a checkerboard, with the reason printed.
+
 ## Run and check it
 
 By default a mistake does nothing (an unknown command, a wrong argument count,

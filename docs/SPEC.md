@@ -233,7 +233,7 @@ alpha):
 | `specular R G B A` | the colour of its highlight |
 | `emission R G B A` | light it gives off itself |
 | `shininess S` | how tight the highlight is, 0 to 128 |
-| `texture FILE` | a picture laid on it (PNG, JPG, PPM, BMP, TGA or GIF), for geometry with texture coordinates |
+| `texture FILE` | a picture laid on it, for geometry with texture coordinates (`poly texture`): PNG, JPG, PPM, BMP, TGA, GIF, HDR, PSD, PIC and PNM as they are, and anything `ffmpeg` (or, on a Mac, `sips`) can read, such as TIFF, HEIC, WebP and AVIF, by way of a PNG |
 | `compute` | works out its normals, one to a face (`compute smooth` blends them across corners) |
 
 ### 6.2 Lights

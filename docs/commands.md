@@ -33,7 +33,7 @@ How the arguments are written:
 | `znear` | `zNear` | `FLOAT` |  | the nearest the camera sees |
 | `zfar` | `zFar` | `FLOAT` |  | the farthest the camera sees |
 | `fovy` |  | `FLOAT` |  | how tall the view is, in degrees |
-| `texture` |  | `PATH` |  | lays a picture on the current geometry (PNG, JPG, PPM, ...) |
+| `texture` |  | `PATH` |  | lays a picture on the current geometry: PNG, JPG, HDR, PSD, ...; WebP, TIFF, HEIC and more by ffmpeg or sips |
 | `bezier2` |  | `INT` | geometry | smooths the current curve by halving, N times |
 | `bezier` |  | `INT` | geometry | smooths the current curve, N points a span |
 | `bspline` |  | `INT` | geometry | smooths the current curve as a B-spline, N points a span |
