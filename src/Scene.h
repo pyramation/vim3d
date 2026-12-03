@@ -156,6 +156,8 @@ class Scene {
         static int recordW, recordH;
         static void record(String dir, unsigned long int frames, int width, int height);
         static void captureFrame();
+        /* export: the drawn scene, frame by frame, as JSON for another program */
+        static bool exportScene(String file, unsigned long int frames);
 
         static bool toggleRMouse;
         static bool toggleMMouse;

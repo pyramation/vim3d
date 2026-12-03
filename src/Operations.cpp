@@ -2075,6 +2075,20 @@ void Operations::Record(vector<String>args) {
     } else outbuf_ = String("record <dir> <frames> [<w> <h>]");
 }
 
+/* export <file.json> [<frames>] [quit] */
+void Operations::Export(vector<String>args) {
+    if (args.size() < 1 || args.size() > 3) { outbuf_ = String("export <file.json> [<frames>] [quit]"); return; }
+    unsigned long int frames = args.size() >= 2 ? (unsigned long int) s2i(1) : 1;
+    if (frames < 1) { outbuf_ = String("export <file.json> [<frames>] [quit]"); return; }
+    bool written = Scene::exportScene(args[0], frames);
+    if (args.size() == 3 && args[2] == String("quit")) {
+        if (!written) { fprintf(stderr, "export: cannot write %s\n", args[0].c_str()); exit(1); }
+        fprintf(stderr, "exported %lu frames\n", frames);
+        exit(0);
+    }
+    outbuf_ = written ? String("exported") : String("cannot write ") + args[0];
+}
+
 void Operations::Render(vector<String>args) {
     if (args.size() >= 1) {
         if (args.size() == 1) Render::CurrentScreen(args[0], 0,0,Scene::w,Scene::h);

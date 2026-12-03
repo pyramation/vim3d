@@ -93,6 +93,7 @@ cmd_t cmds[] = {
     {"poly",        Operations::PolyOp},
     {"render",      Operations::Render},
     {"record",      Operations::Record},
+    {"export",      Operations::Export},
     {"timeline",    Operations::Timeline},
     {"time",        Operations::Timeline},
     {"disp",        Operations::Display},
