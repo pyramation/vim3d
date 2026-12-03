@@ -1,4 +1,4 @@
-# The Vim3D scene format, version 1
+# The Vim3D scene format, versions 1 and 2
 
 This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
@@ -61,6 +61,40 @@ Each problem is printed as `FILE:LINE: message`. Strict mode finds:
 
 Commands outside the core (§11) are known, so they are not problems, but
 their arguments are not checked.
+
+### 1.2 Version 2: include and repeat
+
+A file whose first line (after blank lines and comments) is `vim3d 2` is
+version 2. Everything in version 1 holds, and two more things may be written.
+A file with no version line, or with `vim3d 1`, is version 1, and reads exactly
+as before: in it `include` and `repeat` are not commands (strict mode says so).
+
+- **`include FILE`** runs the lines of FILE there, as if they were written in
+  its place. FILE is read from the **including file's folder** (or as given,
+  when it starts with `/`). The paths inside FILE's own commands are still read
+  from where Vim3D started (§1). FILE is version 1 unless its own first line
+  says `vim3d 2`. Includes may nest, 16 deep at most.
+- **`repeat N`** … **`end`** runs the lines between them N times. In those
+  lines `$i` is replaced by the count, from 0. A `begin` … `end` or another
+  `repeat` … `end` inside is fine; each `end` closes the nearest open block.
+  In a repeat inside a repeat, `$i` is the inner one's count.
+
+```
+vim3d 2
+include lights.vim3d
+repeat 3
+add sphere 6
+name ball$i
+load channel x$i.chan
+name x$i
+register ball$i tx x$i 1 1 0
+end
+```
+
+There is nothing else: no variables, no arithmetic. `$i` is a word put into
+the line (`ball$i`, `x$i.chan`), not a number to work with, so `m $i 0 0` moves
+by 0, 1, 2 units. Place repeated things with channels, curves (`copy … align`)
+or per-copy files, as above.
 
 ## 2. How a scene runs
 
@@ -379,7 +413,7 @@ Engine's examples animate the mark to music.
 
 ## 13. Versions
 
-This document is version 1 of the format, with strict mode (§1.1).
+This document describes versions 1 and 2 of the format (§1.2), and strict mode (§1.1).
 
 Textures were read only from PPM, with red and blue swapped and the picture
 shifted by a header line it skipped; they are now read by stb_image, in their
