@@ -16,6 +16,8 @@ jobs:
         run: make -C src CC="g++ -std=c++14"
       - name: Check every scene
         run: tests/check-scenes.sh
+      - name: The docs agree with the command table
+        run: tests/docs.sh
       - name: Export a scene with no screen at all
         run: tests/export-no-window.sh
       - name: Record a scene on a virtual screen
@@ -29,3 +31,22 @@ jobs:
         run: make -C src
       - name: Check every scene
         run: tests/check-scenes.sh
+
+  # Every scene records and exports byte for byte as it did before the change.
+  regression:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          path: base
+      - name: Install OpenGL, GLUT and a virtual screen
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev xvfb xauth
+      - name: Build before and after
+        run: |
+          make -C base/src CC="g++ -std=c++14"
+          make -C src CC="g++ -std=c++14"
+      - name: The same frames and exports as before
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/regression.sh base/src/vim3d src/vim3d

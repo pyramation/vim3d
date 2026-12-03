@@ -10,18 +10,19 @@ keep working; the others are listed at the end and may change.
 
 ## 1. Files
 
-- A scene is a plain text file, ASCII or UTF-8, with LF line endings. It
+- A scene is a plain text file, ASCII or UTF-8, with LF or CRLF line endings. It
   **should** be named with the extension `.vim3d`. Files with no extension (as
   in `scenes/`) are read the same way.
 - A scene is a list of commands, one a line. Each line is read up to 511
   bytes; a longer line is cut.
-- A line is split into words on **spaces and colons**. Tabs are **not**
-  separators: a line must not be indented with tabs. A leading `:` (as typed
-  in the window) is allowed and ignored.
+- A line is split into words on **spaces and tabs**. A leading `:` (as typed in
+  the window) is allowed and ignored; a colon anywhere else is part of a word.
+- A word in **double quotes** may hold spaces: `file "my models/ship.obj"`.
 - The first word is the command; the rest are its arguments. Arguments are
-  numbers or names. Names **must not** contain spaces or colons.
-- A line whose first word begins with `#` is a comment. A comment **must** be a
-  whole line: a `#` after a command's arguments becomes an argument.
+  numbers or names. Names **should not** contain spaces.
+- A `#` that starts a word begins a **comment**, to the end of the line, whether
+  it starts the line or follows a command: `diffuse 1 0 0 1   # red`. A `#`
+  inside a word (`a#b`) is part of the word.
 - Blank lines do nothing.
 - Paths (to channels, OBJ files, textures, scenes) are read from the folder
   Vim3D was **started in**, not the scene's own folder. Run Vim3D from the
@@ -46,7 +47,7 @@ which an unattended run never shows. A scene can be wrong and still run.
 
 Each problem is printed as `FILE:LINE: message`. Strict mode finds:
 
-- a command that is not known (a misspelling, or a tab or a CR in the line);
+- a command that is not known (a misspelling);
 - the wrong number of arguments, or a word where a number should be;
 - a name that nothing has, where a name is needed (`s`, `register`, `ref`,
   `path`, `copy`, `lookat`, `children`, `sweep`), a `register` channel that is
@@ -95,6 +96,20 @@ There is nothing else: no variables, no arithmetic. `$i` is a word put into
 the line (`ball$i`, `x$i.chan`), not a number to work with, so `m $i 0 0` moves
 by 0, 1, 2 units. Place repeated things with channels, curves (`copy … align`)
 or per-copy files, as above.
+
+### 1.3 The command table
+
+Every command, with what it takes and what it needs as the current object, is
+in one table in the source, `src/Commands.cpp`. Vim3D runs each line from it,
+strict mode checks each line against it, `help` lists it, and
+[commands.md](commands.md) is made from it (`./src/vim3d --commands`), so they
+always agree. Arguments are checked as real numbers: `m 1 2 x` is a problem,
+where without strict mode `x` would quietly count as 0.
+
+Reading a scene is two passes. First it is **expanded**: included files are
+read in, repeats unrolled, and each line keeps the file and line it was written
+on. Then the lines **run**, one by one, in order. A problem is always reported
+at the file and line it was written on, even inside a repeat or an include.
 
 ## 2. How a scene runs
 
@@ -353,6 +368,15 @@ window and no OpenGL, for exporting on a server. Such a run cannot `record`.
 - **Paths are read from where Vim3D started** (§1), so a scene that works from
   one folder may load nothing from another.
 
+## 10.1 Other names
+
+Some commands have shorter names, which mean exactly the same: `q` for `quit`,
+`m` and `mv` for `translate`, `s` for `select`, `l` for `light`, `cp` for `copy`,
+`reg` for `register`, `ref` for `reference`, `cam` for `camera`, `disp` for
+`display`, `time` for `timeline`, `open` and `o` for `file`, `refl` for
+`reflection`, and `zNear` and `zFar` for `znear` and `zfar`. The full list,
+with what each takes, is [commands.md](commands.md).
+
 ## 11. Commands outside the core
 
 These exist and work interactively, but are not part of the format a scene
@@ -360,7 +384,7 @@ should be written in. They may change, or need the window:
 
 `Vexplore`, `Sexplore`, `view model`, `view channel`, `draw`, `clear`,
 `clearall`, `delete`, `help`, `h`, `list`, `ls`, `minfo`, `pinfo`, `history`,
-`hinfo`, `tree`, `properties`, `save`, `write`, `load SCENE`, `open`/`o` (use
+`hinfo`, `tree`, `save`, `write`, `load SCENE`, `open`/`o` (use
 `file`), `render`, `raytrace`, `timeline`, `time`, `display` (but `display
 none`), `disp`, `geo`, `poly`, `convert`, `eval`, `testing`, `cloth`,
 `channel EXPR`, `chan`, `c`, `normalmap`, `invertNormals`, `reflection`,
@@ -414,6 +438,12 @@ Engine's examples animate the mark to music.
 ## 13. Versions
 
 This document describes versions 1 and 2 of the format (§1.2), and strict mode (§1.1).
+
+Since the command table (§1.3), lines are read more simply: tabs are spaces, CRLF
+line endings are fine, `"quotes"` hold spaces, a `#` starting a word anywhere is a
+comment, and only a leading `:` is dropped (a colon inside a line used to split
+words too). No bundled scene relied on the old way: every one records and exports
+byte for byte as before (`tests/regression.sh`).
 
 Textures were read only from PPM, with red and blue swapped and the picture
 shifted by a header line it skipped; they are now read by stb_image, in their

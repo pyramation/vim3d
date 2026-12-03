@@ -1,6 +1,7 @@
 #include "Scene.h"
 #include "Check.h"
 #include "Offscreen.h"
+#include "Commands.h"
 #include "third_party/stb_image_write.h"
 
 #include <string.h>
@@ -43,7 +44,7 @@ vector<Scene::timed_t> Scene::timed;
 
 /* at <frame> <command ...>: the command runs when the frame clock reaches the frame */
 void Scene::at(unsigned long int frame, String command) {
-    timed_t one = {frame, command};
+    timed_t one = {frame, command, Check::file, Check::line};
     timed.push_back(one);
 }
 
@@ -52,11 +53,17 @@ void Scene::runAt(unsigned long int frame) {
     for (unsigned int i = 0; i < timed.size(); i++) {
         if (timed[i].frame != frame) continue;
         String line = timed[i].command;
-        /* checked when its at line was read */
+        /* checked when its at line was read; it runs as written there */
         bool checking = Check::on;
+        String wasFile = Check::file;
+        int wasLine = Check::line;
         Check::on = false;
+        Check::file = timed[i].file;
+        Check::line = timed[i].line;
         Term::parse(line, true);
         Check::on = checking;
+        Check::file = wasFile;
+        Check::line = wasLine;
     }
 }
 unsigned long int Scene::end=81000;
@@ -934,6 +941,12 @@ void Scene::axis() {
 
 int Scene::go(int argc, char* argv[]) {
 
+    /* vim3d --commands: the command table, as Markdown (docs/commands.md is made from it) */
+    if (argc == 2 && !strcmp(argv[1], "--commands")) {
+        Commands::markdown(stdout);
+        return 0;
+    }
+
     /* vim3d --no-window scene: the scene's commands with no window and no OpenGL, for export */
     if (argc == 3 && !strcmp(argv[1], "--no-window")) {
         noGL = true;
@@ -1013,25 +1026,53 @@ void Scene::addLight(Light * l) {  allObjects.push_back(GEN(l));setActive(GEN(l)
 void Scene::addCamera(Camera * c) { allObjects.push_back(GEN(c));setActive(GEN(c));}
 void Scene::addChannel(Channel * c) { allObjects.push_back(GEN(c));setActive(GEN(c));}
 
-/* A scene file's lines, as read: the text and where it was. */
+/* Reading a scene is two passes. Expansion reads the file and everything it includes, unrolls each
+ * repeat, and gives a flat list of lines, each with the file and line it came from. Then the lines run,
+ * one by one, in order. Messages say the file and line a command was written on, even inside a repeat
+ * or an included file. */
 namespace {
 
 struct SceneLine {
     String text;
+    String file;
     int number;
 };
 
-/* the first word of a line, as Term::parse splits it */
-String firstWord(const String &text) {
-    vector<String> words;
-    Term::Tokenize(text, words, " :\n");
-    return words.empty() ? String() : words[0];
-}
-
-vector<String> words(const String &text) {
-    vector<String> found;
-    Term::Tokenize(text, found, " :\n\r");
-    return found;
+/* a file's lines, and whether its first line says `vim3d 2` */
+bool readLines(const String &file, vector<SceneLine> &lines, int &version, unsigned int &from) {
+    FILE * fd = fopen(file.c_str(), "r");
+    if (!fd) return false;
+    char s[512];
+    int number = 0;
+    while ((fgets(s, 512, fd)) != NULL) {
+        number++;
+        if (Check::on && strlen(s) == 511 && s[510] != '\n') {
+            Check::file = file;
+            Check::line = number;
+            Check::report(String("the line is longer than 511 bytes, and is cut"));
+        }
+        SceneLine one = {String(s), file, number};
+        lines.push_back(one);
+    }
+    fclose(fd);
+    /* an optional first line, 'vim3d 2', says the file is version 2: include and repeat */
+    version = 1;
+    from = 0;
+    for (unsigned int i = 0; i < lines.size(); i++) {
+        vector<String> w = Commands::words(lines[i].text);
+        if (w.empty()) continue;
+        if (w[0] == "vim3d") {
+            if (w.size() == 2 && (w[1] == "1" || w[1] == "2")) version = atoi(w[1].c_str());
+            else if (Check::on) {
+                Check::file = file;
+                Check::line = lines[i].number;
+                Check::report(String("this Vim3D reads 'vim3d 1' and 'vim3d 2'"));
+            }
+            from = i + 1;
+        }
+        break;
+    }
+    return true;
 }
 
 String folderOf(const String &path) {
@@ -1039,131 +1080,114 @@ String folderOf(const String &path) {
     return slash == String::npos ? String() : path.substr(0, slash + 1);
 }
 
-int depth = 0;
-
-void runLines(const vector<SceneLine> &lines, unsigned int from, unsigned int to, const String &file, int version,
-              const String &index);
-
-/* a line, in a version 2 file: include and repeat are handled here, everything else by Term::parse */
-unsigned int runLine(const vector<SceneLine> &lines, unsigned int at, unsigned int to, const String &file,
-                     int version, const String &index) {
-    String text = lines[at].text;
-    Check::file = file;
-    Check::line = lines[at].number;
-    /* $i is the count of the repeat the line is in, from 0 */
-    if (index.size()) {
-        String::size_type found;
-        while ((found = text.find("$i")) != String::npos) text.replace(found, 2, index);
-    }
-    String first = firstWord(text);
-    if (version >= 2 && first == "include") {
-        vector<String> w = words(text);
-        if (w.size() != 2) {
-            if (Check::on) Check::report(String("include <file>"));
-            return at + 1;
-        }
-        String path = w[1][0] == '/' ? w[1] : folderOf(file) + w[1];
-        if (depth > 16) {
-            if (Check::on) Check::report(String("include: more than 16 deep; does a file include itself?"));
-            return at + 1;
-        }
-        depth++;
-        Scene::loadScene(path);
-        depth--;
-        Check::file = file;
-        Check::line = lines[at].number;
-        return at + 1;
-    }
-    if (version >= 2 && first == "repeat") {
-        vector<String> w = words(text);
-        char *end = NULL;
-        long times = w.size() == 2 ? strtol(w[1].c_str(), &end, 10) : -1;
-        if (w.size() != 2 || !end || *end || times < 0) {
-            if (Check::on) Check::report(String("repeat <times>, then lines, then end"));
-            times = 0;
-        }
-        /* the lines up to the end that closes this repeat: begin and repeat open, end closes */
-        int open = 1;
-        unsigned int body = at + 1, close = body;
-        for (; close < to; close++) {
-            String word = firstWord(lines[close].text);
-            if (word == "repeat" || word == "begin") open++;
-            else if (word == "end" && --open == 0) break;
-        }
-        if (close >= to && Check::on) {
-            Check::line = lines[at].number;
-            Check::report(String("repeat with no end"));
-        }
-        for (long i = 0; i < times; i++) {
-            char counted[32];
-            snprintf(counted, sizeof(counted), "%ld", i);
-            runLines(lines, body, close, file, version, String(counted));
-        }
-        return close < to ? close + 1 : close;
-    }
-    if (first == "include" || first == "repeat") {
-        if (Check::on) Check::report(first + String(" is version 2: put 'vim3d 2' as the file's first line"));
-        return at + 1;
-    }
-    if (first == "vim3d") {
-        if (Check::on) Check::report(String("the version line ('vim3d 2') comes first in a file"));
-        return at + 1;
-    }
-    Term::parse(text, false);
-    return at + 1;
+void problem(const SceneLine &at, const String &message) {
+    if (!Check::on) return;
+    Check::file = at.file;
+    Check::line = at.number;
+    Check::report(message);
 }
 
-void runLines(const vector<SceneLine> &lines, unsigned int from, unsigned int to, const String &file, int version,
-              const String &index) {
-    for (unsigned int at = from; at < to;) at = runLine(lines, at, to, file, version, index);
+int depth = 0;
+
+void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, int version, const String &index,
+            vector<SceneLine> &out);
+
+/* one file, expanded */
+void expandFile(const String &file, const SceneLine *from, vector<SceneLine> &out) {
+    vector<SceneLine> lines;
+    int version;
+    unsigned int first;
+    if (!readLines(file, lines, version, first)) {
+        if (from) problem(*from, String("include: no file '") + file + "'");
+        return;
+    }
+    expand(lines, first, lines.size(), version, String(), out);
+}
+
+void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, int version, const String &index,
+            vector<SceneLine> &out) {
+    for (unsigned int at = from; at < to; at++) {
+        SceneLine line = lines[at];
+        /* $i is the count of the repeat the line is in, from 0 */
+        if (index.size()) {
+            String::size_type found;
+            while ((found = line.text.find("$i")) != String::npos) line.text.replace(found, 2, index);
+        }
+        vector<String> w = Commands::words(line.text);
+        String first = w.empty() ? String() : w[0];
+        if (version >= 2 && first == "include") {
+            if (w.size() != 2) { problem(line, String("include <file>")); continue; }
+            if (depth > 16) { problem(line, String("include: more than 16 deep; does a file include itself?")); continue; }
+            String path = w[1][0] == '/' ? w[1] : folderOf(line.file) + w[1];
+            depth++;
+            expandFile(path, &line, out);
+            depth--;
+            continue;
+        }
+        if (version >= 2 && first == "repeat") {
+            char *end = NULL;
+            long times = w.size() == 2 ? strtol(w[1].c_str(), &end, 10) : -1;
+            if (w.size() != 2 || !end || *end || times < 0) {
+                problem(line, String("repeat <times>, then lines, then end"));
+                times = 0;
+            }
+            /* the lines up to the end that closes this repeat: begin and repeat open, end closes */
+            int open = 1;
+            unsigned int body = at + 1, close = body;
+            for (; close < to; close++) {
+                vector<String> cw = Commands::words(lines[close].text);
+                String word = cw.empty() ? String() : cw[0];
+                if (word == "repeat" || word == "begin") open++;
+                else if (word == "end" && --open == 0) break;
+            }
+            if (close >= to) problem(line, String("repeat with no end"));
+            for (long i = 0; i < times; i++) {
+                char counted[32];
+                snprintf(counted, sizeof(counted), "%ld", i);
+                expand(lines, body, close, version, String(counted), out);
+            }
+            at = close < to ? close : to;
+            continue;
+        }
+        if (first == "include" || first == "repeat") {
+            problem(line, first + String(" is version 2: put 'vim3d 2' as the file's first line"));
+            continue;
+        }
+        if (first == "vim3d") {
+            problem(line, String("the version line ('vim3d 2') comes first in a file"));
+            continue;
+        }
+        out.push_back(line);
+    }
 }
 
 }  // namespace
 
 void Scene::loadScene(String filename) {
+    String wasFile = Check::file;
+    int wasLine = Check::line;
     FILE * fd = fopen(filename.c_str(), "r");
     if (!fd) {
         if (Check::on) Check::report(String("no scene '") + filename + "'");
         return;
     }
-    String wasFile = Check::file;
-    int wasLine = Check::line;
-    Check::file = filename;
-    Check::line = 0;
-    vector<SceneLine> lines;
-    char s[512];
-    int number = 0;
-    while((fgets(s, 512, fd)) != NULL) {
-        number++;
-        Check::line = number;
-        if (Check::on && strlen(s) == 511 && s[510] != '\n')
-            Check::report(String("the line is longer than 511 bytes, and is cut"));
-        SceneLine one = {String(s), number};
-        lines.push_back(one);
-    }
     fclose(fd);
 
-    /* an optional first line, 'vim3d 2', says the file is version 2: include and repeat */
-    int version = 1;
-    unsigned int from = 0;
+    /* expand, then run */
+    vector<SceneLine> lines;
+    expandFile(filename, NULL, lines);
     for (unsigned int i = 0; i < lines.size(); i++) {
-        String word = firstWord(lines[i].text);
-        if (word.empty() || word[0] == '#') continue;
-        if (word == "vim3d") {
-            vector<String> w = words(lines[i].text);
-            Check::line = lines[i].number;
-            if (w.size() == 2 && (w[1] == "1" || w[1] == "2")) version = atoi(w[1].c_str());
-            else if (Check::on) Check::report(String("this Vim3D reads 'vim3d 1' and 'vim3d 2'"));
-            from = i + 1;
-        }
-        break;
+        Check::file = lines[i].file;
+        Check::line = lines[i].number;
+        String text = lines[i].text;
+        Term::parse(text, false);
     }
-    runLines(lines, from, lines.size(), filename, version, String());
-
-    if (Check::on && (ivMODE & BEGIN_MODE) && depth == 0) Check::report(String("begin with no end"));
+    Check::file = filename;
+    if (Check::on && (ivMODE & BEGIN_MODE)) Check::report(String("begin with no end"));
     Check::file = wasFile;
     Check::line = wasLine;
 
+    char s[512];
     FILE * history = fopen(String(".history").c_str(), "r");
     if (history) {
         while((fgets(s, 512, history)) != NULL) {

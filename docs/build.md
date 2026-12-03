@@ -50,8 +50,10 @@ From the repository root, after building:
 tests/check-scenes.sh                                   # vim3d --check on every bundled scene
 tests/record-demo.sh                                    # records scenes/record-demo and checks the frames
 tests/export-no-window.sh                               # exports a scene with no window, no OpenGL, no screen
+tests/docs.sh                                           # docs/commands.md and SPEC.md agree with the command table
+tests/regression.sh OLD/vim3d src/vim3d                 # every scene records and exports byte for byte as OLD did
 xvfb-run -a -s "-screen 0 1280x1024x24" tests/record-demo.sh   # the same on Linux with no screen
 ```
 
-CI runs all three on Ubuntu (the recording under Xvfb, the export with no screen) and the check on macOS,
-for every pull request.
+CI runs them on Ubuntu (recordings under Xvfb, the export with no screen), and the check on macOS, for
+every pull request; the regression compares the pull request's vim3d with its base's.

@@ -3,7 +3,7 @@
 int main(int argc, char* argv[]) {
 
     Scene *scene = new Scene();
-    scene->go(argc, argv);
+    int status = scene->go(argc, argv);
     delete scene;
-    return 0;
+    return status;
 }

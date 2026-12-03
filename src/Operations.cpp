@@ -26,276 +26,22 @@ static const char * WRONG_OBJECT = "You have selected the wrong type of object f
 
 
 /* for help files */ 
-enum OP_TYPE {
-    OP_QUIT = 0,
-    OP_SAVE,
-    OP_READOBJ,
-    OP_WRITE,
-    OP_ZFAR,
-    OP_ZNEAR,
-    OP_FOVY,
-    OP_TEXTURE,
-    OP_DRAW,
-    OP_BEZIER2,
-    OP_BEZIER,
-    OP_BSPLINE,
-    OP_EXTRUDE,
-    OP_REVOLVE,
-    OP_COMPUTE,
-    OP_BOUNDS,
-    OP_DIFFUSE,
-    OP_SPECULAR,
-    OP_AMBIENT,
-    OP_SHININESS,
-    OP_ROTATE,
-    OP_TRANSLATE,
-    OP_SCALE,
-    OP_ADD,
-    OP_LOAD,
-    OP_DELETE,
-    OP_VEXPLORE,
-    OP_SEXPLORE,
-    OP_MATRIX,
-    OP_POSITION,
-    OP_UP,
-    OP_LOOKAT,
-    OP_NAME,
-    OP_CLEAR,
-    OP_PROPERTIES,
-    OP_MATRIX_INFO,
-    OP_LIST,
-    OP_VIEW,
-    OP_CHANNEL,
-    OP_HISTORY,
-    OP_LIGHT,
-    OP_GEO,
-    OP_COPY,
-    OP_HELP,
-    OP_SELECT,
-    OP_CAMERA,
-    OP_OBJECT,
-    OP_BEGIN,
-    OP_END,
-    OP_REGISTER,
-    OP_REFERENCE,
-    OP_SWEEP,
-    OP_PATH,
-    OP_POLY,
-    OP_RENDER,
-    OP_TIMELINE,
-    OP_DISPLAY,
-    OP_CLEARALL,
-    OP_CHILDREN,
-    OP_RAYTRACE,
-    OP_CONVERT,
-    OP_EVAL,
-    OP_TESTING,
-    OP_REFLECTION,
-    OP_REFRACTION,
-    OP_EMISSION,
-    OP_NORMALMAP,
-    OP_INVERTNORMALS,
-    OP_CLOTH,
-    OP_SERVER,
-    OP_CONNECT,
-    OP_SEND,
-    MAX_OPS
-};
-
-typedef struct {
-    OP_TYPE type;
-    const char * help;
-    const char * def;
-    bool append; // whether to append the instruction to an object or not
-} help_t;
-
-help_t help[] = {
-    {OP_QUIT,       "quit",                             "quits the program", false},
-    {OP_SAVE,       "save <scene name>",                "saves a scene file", false},
-    {OP_READOBJ,    "open <filename>",                  "reads in an OBJ file", false},
-    {OP_WRITE,      "write <filename>",                  "writes an OBJ file", false},
-    {OP_ZFAR,       "zfar <amount>",                    "sets the current cameras zFar parameter", true},
-    {OP_ZNEAR,      "znear <amount>",                   "sets the current cameras zNear parameter", true},
-    {OP_FOVY,       "fovy <amount>",                    "sets the current cameras fovy parameter", true},
-    {OP_TEXTURE,    "texture <filename>",               "applies a texture to the current selected geometry", true},
-    {OP_DRAW,       "draw",                             "sets draw mode", false},
-    {OP_BEZIER2,    "bezier2 <lod>",                    "bezier interpolation of the current geometry", true},
-    {OP_BEZIER,     "bezier <lod>",                     "bezier interpolation of the current geometry", true},
-    {OP_BSPLINE,    "bspline <lod>",                    "bspline interpolation of the current geometry", true},
-    {OP_EXTRUDE,    "extrude <x> <y> <z>",              "extrudes the current geometry along an axis", true},
-    {OP_REVOLVE,    "revolve <degrees> <x> <y> <z>",    "revolves the current geometry around an arbitrary axis", true},
-    {OP_COMPUTE,    "compute [meld]",					"computes normals for basic geometry and [melds vertex indices]", true},
-    {OP_BOUNDS,     "bounds",                           "displays the bounding box for the selected geometry", false},
-    {OP_DIFFUSE,    "diffuse <R> <G> <B> <A>",          "sets the diffuse property for the current object", true},
-    {OP_SPECULAR,   "specular <R> <G> <B> <A>",         "sets the specular property for the current object", true},
-    {OP_AMBIENT,    "ambient <R> <G> <B> <A>",          "sets the ambient property for the current object", true},
-    {OP_SHININESS,  "shininess <amount>",               "sets the shininess property for the current geometry", true},
-    {OP_ROTATE,     "rotate <degress> <x> <y> <z>",     "rotates the current object around an arbitrary axis", true},
-    {OP_TRANSLATE,  "translate <x> <y> <z>",            "translates the current object", true},
-    {OP_SCALE,      "scale <x> <y> <z>",                "scales the current object", true},
-    {OP_ADD,        "add <light|cam|grid|cube|sphere> ", "adds a new object to the scene", false},
-    {OP_LOAD,       "load <scene name>",                "loads the specified scene into the current scene", false},
-    {OP_DELETE,     "delete",                           "deletes the current object", false},
-    {OP_VEXPLORE,   "Vexplore",                         "split the window vertically", false},
-    {OP_SEXPLORE,   "Sexplore",                         "split the window horizontally", false},
-    {OP_MATRIX,     "matrix <0> <1> ... <15>",          "set the the 4x4 matrix for the current object", true},
-    {OP_POSITION,   "position <x> <y> <z>",             "set the position for the current camera", true},
-    {OP_UP,         "up <x> <y> <z>",                   "set the up vector for the current camera", true},
-    {OP_LOOKAT,     "lookat <obj> <refObj>",               "set up a lookat relation", true},
-    {OP_NAME,       "name <name>",                      "name the current object", false},
-    {OP_CLEAR,      "clear",                            "clears the buffer", false},
-    {OP_PROPERTIES, "properties",                       "lists the properties of the current object", false},
-    {OP_MATRIX_INFO,"minfo",                            "lists the matrix of the current object", false},
-    {OP_LIST,       "list",                             "lists all objects", false},
-    {OP_VIEW,       "view <model|channel>",             "changes the current window view", false},
-    {OP_CHANNEL,    "channel <expr(tx|ty|tz|sx|sy)>",   "mathematically modify a channel", true},
-    {OP_HISTORY,    "history",                          "displays history commands of an object", false},
-    {OP_LIGHT,      "light <param> <value>",            "modify light parameters", true},
-    {OP_GEO,        "geo <param> <value>",              "modify geometry parameters", true},
-    {OP_COPY,       "copy <target> <template>",         "modify geometry parameters", false},
-    {OP_HELP,       "help",                             "help documentation", false},
-    {OP_SELECT,     "select <objname>",                 "select an object by name", false},
-    {OP_CAMERA,     "cam <command>",                    "control the camera", false},
-    {OP_OBJECT,     "obj",                              "commands for objects", false},
-    {OP_BEGIN,      "begin",                            "begin command", false},
-    {OP_END,        "end",                              "end command", false},
-    {OP_REGISTER,   "register <object> <param> <channel> [<freqScalar> <scalar> <offset> <timeShift> <start> <end>]", "register an animation", false},
-    {OP_REFERENCE,  "reference <refObject> <refParam> <object> <param> [<freqScalar> <scalar> <offset> <timeShift> <start> <end>]", "allows objects parameters to be controlled by others", false},
-    {OP_SWEEP,	    "sweep <crossSection> [<hallway>, <onpath>]", "sweeps an object along a curve, onpath->along selected positions", true},
-    {OP_PATH,	    "path <target> <path> [<dx> <dy> <dz> <freqscalar> <timeShift> <start> <end>]", "create a path object", false},
-    {OP_POLY,	    "poly <centoid|zmin|zmax|...|texture> [<s> <t>]", "modify polygons", true},
-    {OP_RENDER,	    "render", "render current screen", false},
-    {OP_TIMELINE,	"timeline <play|stop|set> [<arg>]", "modify the timeline", false},
-    {OP_DISPLAY,	"display <none|default>", "change display settings", false},
-    {OP_CLEARALL,	"clearall",							"clears the polygon of the selected geo", false},
-    {OP_CHILDREN,	"children <lookat>",		   	"perform operations of children of an object", true},
-    {OP_RAYTRACE,	    "raytrace", "raytraces current screen", false},
-    {OP_CONVERT,	    "convert <obj> <type>", "convert object types", false},
-    {OP_EVAL, "eval <some expression>", "evaluate expression", false},
-    {OP_TESTING, "testing", "", false},
-    {OP_REFLECTION, "reflection <r> <g> <b>", "modify reflection attributes", true},
-    {OP_REFRACTION, "refraction <index>", "modify refractive index", true},
-    {OP_EMISSION, "emission <r> <g> <b>", "modify emission attributes", true},
-    {OP_NORMALMAP, "normalmap <filename>", "add normal map", true},
-    {OP_INVERTNORMALS, "invertNormals", "inverts normals", true},
-    {OP_CLOTH, "cloth", "creates a cloth object", true},
-    {OP_SERVER, "server <start|stop>", "start or stop a server", false},
-    {OP_CONNECT, "connect <ip> <port>", "connect to a server", false},
-    {OP_SEND, "send <msg>", "sends a message over a socket connection", false},
-};
-
-typedef void (*fn_) (vector<String>tokens);
-typedef struct { const char * name; OP_TYPE type; } cmdMap_t;
-cmdMap_t Map[] = {
-    {"save",        OP_SAVE},
-    {"quit",        OP_QUIT},
-    {"q",           OP_QUIT},
-    {"file",        OP_READOBJ},
-    {"open",        OP_READOBJ},
-    {"o",           OP_READOBJ},
-    {"write",       OP_WRITE},
-    {"znear",       OP_ZNEAR},
-    {"zfar",        OP_ZFAR},
-    {"fovy",        OP_FOVY},
-    {"texture",     OP_TEXTURE},
-    {"draw",        OP_DRAW},
-    {"bezier2",     OP_BEZIER2},
-    {"bezier",      OP_BEZIER},
-    {"bspline",     OP_BSPLINE},
-    {"extrude",     OP_EXTRUDE},
-    {"revolve",     OP_REVOLVE},
-    {"compute",     OP_COMPUTE},
-    {"bounds",      OP_BOUNDS},
-    {"diffuse",     OP_DIFFUSE},
-    {"specular",    OP_SPECULAR},
-    {"ambient",     OP_AMBIENT},
-    {"shininess",   OP_SHININESS},
-    {"rotate",      OP_ROTATE},
-    {"translate",   OP_TRANSLATE},
-    {"m",           OP_TRANSLATE},
-    {"mv",          OP_TRANSLATE},
-    {"scale",       OP_SCALE},
-    {"add",         OP_ADD},
-    {"load",        OP_LOAD},
-    {"delete",      OP_DELETE},
-    {"Vexplore",    OP_VEXPLORE},
-    {"Sexplore",    OP_SEXPLORE},
-    {"matrix",      OP_MATRIX},
-    {"position",    OP_POSITION},
-    {"up",          OP_UP},
-    {"lookat",      OP_LOOKAT},
-    {"name",        OP_NAME},
-    {"clear",       OP_CLEAR},
-    {"pinfo",       OP_PROPERTIES},
-    {"minfo",       OP_MATRIX_INFO},
-    {"ls",          OP_LIST},
-    {"list",        OP_LIST},
-    {"view",        OP_VIEW},
-    {"channel",     OP_CHANNEL},
-    {"chan",        OP_CHANNEL},
-    {"c",           OP_CHANNEL},
-    {"history",     OP_HISTORY},
-    {"hinfo",       OP_HISTORY},
-    {"light",       OP_LIGHT},
-    {"l",           OP_LIGHT},
-    {"geo",         OP_GEO},
-    {"copy",        OP_COPY},
-    {"cp",          OP_COPY},
-    {"h",           OP_HELP},
-    {"help",        OP_HELP},
-    {"s",           OP_SELECT},
-    {"select",      OP_SELECT},
-    {"cam",         OP_CAMERA},
-    {"camera",      OP_CAMERA},
-    {"object",      OP_OBJECT},
-    {"obj",         OP_OBJECT},
-    {"begin",       OP_BEGIN},
-    {"end",         OP_END},
-    {"reg",         OP_REGISTER},
-    {"register",    OP_REGISTER},
-    {"ref",         OP_REFERENCE},
-    {"reference",   OP_REFERENCE},
-    {"sweep",       OP_SWEEP},
-    {"path",        OP_PATH},
-    {"poly",        OP_POLY},
-    {"render",      OP_RENDER},
-    {"timeline",    OP_TIMELINE},
-    {"time",        OP_TIMELINE},
-    {"display",     OP_DISPLAY},
-    {"disp",        OP_DISPLAY},
-    {"clearall",	OP_CLEARALL},
-    {"children",	OP_CHILDREN},
-    {"raytrace",	OP_RAYTRACE},
-    {"convert",	    OP_CONVERT},
-    {"eval",        OP_EVAL},
-    {"testing",		OP_TESTING},
-    {"reflection",  OP_REFLECTION},
-    {"refl",		OP_REFLECTION},
-    {"refraction",	OP_REFRACTION},
-    {"emission",	OP_EMISSION},
-    {"normalmap",	OP_NORMALMAP},
-    {"invertNormals", OP_INVERTNORMALS},
-    {"cloth", OP_CLOTH},
-    {"server", OP_SERVER},
-    {"server", OP_CONNECT},
-    {"send", OP_SEND},
-};
-
+#include "OpTypes.h"
+#include "Commands.h"
 
 /* helpers */
 
+/* whether the line is kept in the current object's history (written out by save) */
 bool Operations::add(String cmdName) {
-    OP_TYPE type = (OP_TYPE)NULL;
-    for(unsigned int i=0;i<sizeof(Map)/sizeof(cmdMap_t); i++) {
-        if (!strcmp(cmdName.c_str(), Map[i].name)) type = Map[i].type;
-    }
-    for(unsigned int i=0;i<MAX_OPS;i++) {
-        if (type == help[i].type) return help[i].append;
-    }
-    return false;
+    const Command * found = Commands::find(cmdName);
+    return found && found->history;
 }
 
-String wrong_args(OP_TYPE type) {return String(WRONG_ARGUMENTS + String("\n") + String(help[type].help));}
+String wrong_args(OP_TYPE type) {
+    for (int i = 0; i < Commands::COUNT; i++)
+        if (Commands::TABLE[i].op == type) return String(WRONG_ARGUMENTS + String("\n") + Commands::usage(Commands::TABLE[i]));
+    return String(WRONG_ARGUMENTS);
+}
 
 void threeFloats(vector<String>&args, float * x, float * y, float * z) {
     if (args.size() >= 3) {
@@ -1676,14 +1422,12 @@ void Operations::Copy(vector<String>args) {
 // help
 
 void Operations::Help(vector<String>args) {
-    int i=0;outbuf_.clear();
-    for (;i<MAX_OPS;i++) {
-        char text[1024];
-        sprintf(text, "%s SYNTAX: %s\n", help[i].def, help[i].help);
-        String a = String(text);
-        outbuf_.append(a); 
+    outbuf_.clear();
+    for (int i = 0; i < Commands::COUNT; i++) {
+        const Command &c = Commands::TABLE[i];
+        if (!c.core) continue;
+        outbuf_.append(Commands::usage(c) + String(c.summary[0] ? String("  -- ") + c.summary : String()) + String("\n"));
     }
-
 }
 
 // select <objname>

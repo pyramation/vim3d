@@ -1,0 +1,81 @@
+# The media engine's default stage (constructive_media/vim3d/stage.vim3d), with fixed
+# channels in place of a recording's, for the regression test.
+load channel tests/regression/channels/loudness.chan
+name loudness
+load channel tests/regression/channels/bass.chan
+name bass
+load channel tests/regression/channels/mid.chan
+name mid
+load channel tests/regression/channels/treble.chan
+name treble
+load channel tests/regression/channels/onset.chan
+name onset
+load channel tests/regression/channels/travel.chan
+name travel
+
+# The scene media visualize draws with Vim3D when it is given none.
+# Three balls on a floor: the left jumps with the bass, the middle with the
+# mids, the right with the treble, and the light brightens with loudness.
+# The channels (loudness, bass, mid, treble, onset, travel) are loaded
+# before this file is read, one value a frame, each 0 to 1 but travel.
+#
+#   register <object> <param> <channel> <freqScalar> <scalar> <offset>
+#
+# sets the object's <param> each frame to channel * scalar + offset.
+
+add grid 10 10
+name floor
+rotate 90 1 0 0
+diffuse 0.25 0.25 0.3 1
+scale 8 8 8
+m 0 -4 0
+
+add sphere
+name low
+m 22 2 0
+diffuse 0.9 0.2 0.3 1
+ambient 0.9 0.2 0.3 1
+specular 1 1 1 1
+shininess 40
+register low ty bass 1 16 2
+
+add sphere
+name middle
+m 0 2 0
+diffuse 0.2 0.9 0.4 1
+ambient 0.2 0.9 0.4 1
+specular 1 1 1 1
+shininess 40
+register middle ty mid 1 16 2
+
+add sphere
+name high
+m -22 2 0
+diffuse 0.3 0.4 1.0 1
+ambient 0.3 0.4 1.0 1
+specular 1 1 1 1
+shininess 40
+register high ty treble 1 16 2
+
+add light
+name key
+m -20 40 -40
+diffuse 1 1 1 1
+specular 1 1 1 1
+# Vim3D's lights fade with distance unless told not to
+light atten 1 0 0
+register key diffr loudness 1 0.5 0.5
+register key diffg loudness 1 0.5 0.5
+register key diffb loudness 1 0.5 0.5
+
+add light
+name rim
+m 30 20 30
+diffuse 0.6 0.5 1 1
+light atten 1 0 0
+
+s Cam0
+fovy 40
+position 0 6 -80
+camera lookat 0 15 0
+up 0 1 0
