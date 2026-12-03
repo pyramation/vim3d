@@ -28,6 +28,11 @@ WindowManager * Scene::window;
 Camera * Scene::camera;
 
 unsigned long int Scene::start=0;
+String Scene::recordDir = String();
+unsigned long int Scene::recordFrames = 0;
+unsigned long int Scene::recorded = 0;
+int Scene::recordW = 0;
+int Scene::recordH = 0;
 unsigned long int Scene::end=81000;
 
 int Scene::gridSize = 200;
@@ -105,7 +110,9 @@ void Scene::timerFunc(int value) {
 
     //if (server) server->check_fds();
 
-    if (curSTATE & PLAY) {
+    if (recordFrames) {
+        /* recording: each drawn frame moves time on, in display() */
+    } else if (curSTATE & PLAY) {
         if (curSTATE & RAYTRACING) {
             char s[512];
             sprintf(s, "Out/render%05lu.ppm", time);
@@ -690,8 +697,58 @@ void Scene::display() {
         }
         set3DMode();
     }
+    if (recordFrames) captureFrame();
     glutSwapBuffers();
     glFlush();
+}
+
+/* record <dir> <frames> [<w> <h>]: the scene as it plays, a frame each tick from time 0,
+ * written as dir/frame000000.ppm ..., with nothing but the scene drawn; quits when done. */
+void Scene::record(String dir, unsigned long int frames, int width, int height) {
+    recordDir = dir;
+    recordFrames = frames;
+    recorded = 0;
+    recordW = width;
+    recordH = height;
+    curSTATE = DISPLAY_STATE;
+    time = 0;
+    animCallbackFunc();
+    refCallbackFunc();
+    glutReshapeWindow(width, height);
+    glutPostRedisplay();
+}
+
+void Scene::captureFrame() {
+    /* the window may not have taken its size yet */
+    static int waited = 0;
+    if (w != recordW || h != recordH) {
+        if (++waited > 200) {
+            fprintf(stderr, "record: the window is %dx%d, not the %dx%d asked for: is the screen big enough?\n",
+                    w, h, recordW, recordH);
+            exit(2);
+        }
+        glutPostRedisplay();
+        return;
+    }
+    GLubyte * pixels = new GLubyte[3*w*h];
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+    char name[1024];
+    snprintf(name, sizeof(name), "%s/frame%06lu.ppm", recordDir.c_str(), recorded);
+    FILE * fd = fopen(name, "wb");
+    if (!fd) { fprintf(stderr, "record: cannot write %s\n", name); exit(1); }
+    fprintf(fd, "P6\n%d %d\n255\n", w, h);
+    for (int row = h-1; row >= 0; row--) fwrite(pixels + 3*row*w, 1, 3*w, fd);
+    fclose(fd);
+    delete [] pixels;
+    recorded++;
+    if (recorded % 30 == 0) { fprintf(stderr, "recorded %lu of %lu\n", recorded, recordFrames); }
+    if (recorded >= recordFrames) { fprintf(stderr, "recorded %lu frames\n", recorded); exit(0); }
+    time++;
+    animCallbackFunc();
+    refCallbackFunc();
+    glutPostRedisplay();
 }
 
 void Scene::printChannel() {}
@@ -829,7 +886,8 @@ int Scene::go(int argc, char* argv[]) {
     glutMotionFunc(motion);
     glutPassiveMotionFunc(passiveMotion);
     glutReshapeFunc(reshape);
-    glutReshapeWindow(640, 480);
+    if (recordFrames) glutReshapeWindow(recordW, recordH);
+    else glutReshapeWindow(640, 480);
     //glutReshapeWindow(screenWidth(), screenHeight());
     glutMainLoop();
     return 0;

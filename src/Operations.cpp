@@ -2066,6 +2066,15 @@ void Operations::RayTrace(vector<String>args) {
     }
 }
 
+void Operations::Record(vector<String>args) {
+    if (args.size() == 2 || args.size() == 4) {
+        int width = args.size() == 4 ? s2i(2) : Scene::w;
+        int height = args.size() == 4 ? s2i(3) : Scene::h;
+        if (s2i(1) <= 0 || width <= 0 || height <= 0) { outbuf_ = String("record <dir> <frames> [<w> <h>]"); return; }
+        Scene::record(args[0], (unsigned long int) s2i(1), width, height);
+    } else outbuf_ = String("record <dir> <frames> [<w> <h>]");
+}
+
 void Operations::Render(vector<String>args) {
     if (args.size() >= 1) {
         if (args.size() == 1) Render::CurrentScreen(args[0], 0,0,Scene::w,Scene::h);

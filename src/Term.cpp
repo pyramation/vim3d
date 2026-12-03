@@ -92,6 +92,7 @@ cmd_t cmds[] = {
     {"path",        Operations::Path},
     {"poly",        Operations::PolyOp},
     {"render",      Operations::Render},
+    {"record",      Operations::Record},
     {"timeline",    Operations::Timeline},
     {"time",        Operations::Timeline},
     {"disp",        Operations::Display},
