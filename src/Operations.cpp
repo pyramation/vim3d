@@ -2056,13 +2056,16 @@ void Operations::RayTrace(vector<String>args) {
     }
 }
 
+/* record <dir> <frames> [<w> <h> [png]] */
 void Operations::Record(vector<String>args) {
-    if (args.size() == 2 || args.size() == 4) {
-        int width = args.size() == 4 ? s2i(2) : Scene::w;
-        int height = args.size() == 4 ? s2i(3) : Scene::h;
-        if (s2i(1) <= 0 || width <= 0 || height <= 0) { outbuf_ = String("record <dir> <frames> [<w> <h>]"); return; }
+    bool png = args.size() == 5 && args[4] == String("png");
+    if (args.size() == 2 || args.size() == 4 || png) {
+        int width = args.size() >= 4 ? s2i(2) : Scene::w;
+        int height = args.size() >= 4 ? s2i(3) : Scene::h;
+        if (s2i(1) <= 0 || width <= 0 || height <= 0) { outbuf_ = String("record <dir> <frames> [<w> <h> [png]]"); return; }
+        Scene::recordPng = png;
         Scene::record(args[0], (unsigned long int) s2i(1), width, height);
-    } else outbuf_ = String("record <dir> <frames> [<w> <h>]");
+    } else outbuf_ = String("record <dir> <frames> [<w> <h> [png]]");
 }
 
 /* strict: every line from here on is checked before it runs (see Check.h) */

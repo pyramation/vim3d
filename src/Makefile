@@ -2,7 +2,7 @@ PROGTARGET  :=vim3d
 CC          := g++
 
 # source and headers
-SRCFILES    := $(wildcard *.cpp) $(wildcard primitives/*.cpp)
+SRCFILES    := $(wildcard *.cpp) $(wildcard primitives/*.cpp) $(wildcard third_party/*.cpp)
 HEADERS     := $(wildcard *.h)
 
 # object files
@@ -20,14 +20,14 @@ endif
 
 all: 
 	@echo lets begin
-	@mkdir -p obj/primitives
+	@mkdir -p obj/primitives obj/third_party
 	$(MAKE) $(PROGTARGET)
 
 $(PROGTARGET): $(OBJFILES)
 	$(CC) $^ $(CFLAGS) -o $(PROGTARGET)
 
 $(OBJDIR)/%.o: $(MKDIR) %.cpp $(HEADERS)
-	@mkdir -p obj/primitives
+	@mkdir -p obj/primitives obj/third_party
 	$(CC) -Wall -c -o $@ $<
 
 db: $(OBJFILES)

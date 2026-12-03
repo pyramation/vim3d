@@ -39,7 +39,7 @@ three-value row is an `x y z` point. Apply `bspline 5`, `bezier 5`, or
 ## Assets and animation
 
 - `file objects/sphere.obj` imports geometry from an OBJ file; `open` and `o`
-  are aliases. `texture textures/stone.ppm` applies a PPM texture to the
+  are aliases. `texture textures/stone.ppm` applies a picture (PNG, JPG, PPM and others) to the
   current geometry.
 - `load channel Channels/zeroToOne.chan` reads a channel. Use plain text with
   two numbers per line (`x y`), no header, and at least one sample. When
@@ -62,7 +62,7 @@ Run any of these with `./src/vim3d scenes/<name>` from the repository root:
 | [`tutorial`](../scenes/tutorial) | Scripted points, spline interpolation, extrusion, and copies along a curve. |
 | [`animate`](../scenes/animate) | Channels driving geometry, camera motion, and light properties. |
 | [`demoday`](../scenes/demoday) | A larger scene with OBJ assets, multiple cameras, and a channel. |
-| [`wolf`](../scenes/wolf) | PPM textures from `textures/`. |
+| [`wolf`](../scenes/wolf) | Textures from `textures/`. |
 | [`record-demo`](../scenes/record-demo) | A lit sphere moving across the frame. This scene exits on its own; [create its output directory before launching it](recording.md#run-the-example). |
 
 Some older scenes are historical examples rather than standalone demos.

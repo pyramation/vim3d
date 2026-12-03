@@ -1,5 +1,7 @@
 #include <math.h>
 #include "Texture.h"
+#include <string.h>
+#include "third_party/stb_image.h"
 #include "Scene.h"
 
 Texture::Texture() {
@@ -45,25 +47,16 @@ void Texture::readTexture() {
             return;
         }
         printf("Reading texture...%s\n",filepath.c_str());
-        FILE *fp ; int i;
-        if((fp = fopen(filepath.c_str(),"rb"))) {
-            //fscanf(fp,"%*s %*d %*d %*d%*c") ;
-            char s[48];
-            fgets(s,48, fp); // read P6
-            fgets(s,48, fp); // read width and height
-            sscanf(s,"%d %d", &w, &h);
+        /* PNG, JPG, PPM, BMP, TGA, GIF and the rest, as RGBA */
+        int n = 0;
+        unsigned char * read = stbi_load(filepath.c_str(), &w, &h, &n, 4);
+        if (read) {
             texture = new GLubyte[4*w*h];
+            memcpy(texture, read, 4*w*h);
+            stbi_image_free(read);
             printf("h: %d, w: %d\n", h, w);
-            fgets(s,48, fp);
-            fgets(s,48, fp);
-            for (i = 0 ; i < h*w ; i++) {
-                fscanf(fp,"%c",&(texture[i*4 + 2]));
-                fscanf(fp,"%c",&(texture[i*4 + 1]));
-                fscanf(fp,"%c",&(texture[i*4 + 0]));
-                texture[i*4 + 3] = (GLubyte) 255;
-            }
-            fclose(fp) ;
         } else {
+            fprintf(stderr, "texture %s: %s\n", filepath.c_str(), stbi_failure_reason());
             checkers();
         }
     }

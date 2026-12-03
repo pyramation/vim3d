@@ -31,9 +31,15 @@ zoom, or right-drag to pan.
   and a first modeling exercise; see also the [command cheat sheet](docs/cheet-sheet.md).
 - [Scene and channel format](docs/scenes.md) — commands, assets, animation, and
   runnable examples.
-- [Unattended recording](docs/recording.md) — render numbered PPM frames on a
+- [Unattended recording](docs/recording.md) — render numbered PPM (or PNG) frames on a
   desktop or with a virtual display, then optionally encode them as video.
 - [Export for another renderer](docs/export.md) — write the drawn scene, frame
   by frame, as JSON that a converter turns into glTF for Blender.
 - [Agent skills](docs/agent-skills.md) — how agents author, run, and validate
   Vim3D scenes with the same interface as a person.
+
+## Third-party code
+
+[`src/third_party`](src/third_party) holds Sean Barrett's
+[stb_image and stb_image_write](https://github.com/nothings/stb), public domain or MIT
+([LICENSE-stb.txt](src/third_party/LICENSE-stb.txt)), for reading pictures and writing PNG frames.
