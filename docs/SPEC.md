@@ -63,12 +63,13 @@ Each problem is printed as `FILE:LINE: message`. Strict mode finds:
 Commands outside the core (§11) are known, so they are not problems, but
 their arguments are not checked.
 
-### 1.2 Version 2: include and repeat
+### 1.2 Version 2: include, repeat and define
 
 A file whose first line (after blank lines and comments) is `vim3d 2` is
-version 2. Everything in version 1 holds, and two more things may be written.
+version 2. Everything in version 1 holds, and three more things may be written.
 A file with no version line, or with `vim3d 1`, is version 1, and reads exactly
-as before: in it `include` and `repeat` are not commands (strict mode says so).
+as before: in it `include`, `repeat` and `define` are not commands (strict mode
+says so).
 
 - **`include FILE`** runs the lines of FILE there, as if they were written in
   its place. FILE is read from the **including file's folder** (or as given,
@@ -92,6 +93,40 @@ register ball$i tx x$i 1 1 0
 end
 ```
 
+- **`define NAME PARAM …`** … **`end`** makes a command of its own: after it,
+  a line `NAME arg …` is replaced by the lines between `define` and `end`, with
+  each `$PARAM` replaced by its argument (an argument with spaces, quoted on the
+  calling line, goes in quoted). It is text put in place, nothing more:
+
+  ```
+  define dropcube NAME X Y LAND
+  add cube
+  name $NAME
+  compute
+  m $X 400 0
+  diffuse 1 1 1 1
+  at $LAND s $NAME
+  at $LAND position $X $Y 0
+  end
+
+  dropcube c1 -10 30 27
+  ```
+
+  makes a cube `c1` that waits out of sight and lands at (−10, 30) on frame 27.
+  [`scenes/constructive-v2.vim3d`](../scenes/constructive-v2.vim3d) builds the
+  Constructive mark with it, and draws frame for frame what
+  `constructive.vim3d` draws.
+
+  - A define is used after it is written, in its file and in the files after
+    it, including the file that included it: put shared defines in a file and
+    `include` it first.
+  - One define may use another. One that uses itself, directly or through
+    others, is refused, as is a call with the wrong number of arguments, a
+    `NAME` that is already a command or a define, and a name that is not
+    letters, digits and `_`. Strict mode reports each at its line.
+  - `$i` inside a define is not the enclosing repeat's count: pass it in
+    (`dropcube c$i …` on the repeated line).
+
 There is nothing else: no variables, no arithmetic. `$i` is a word put into
 the line (`ball$i`, `x$i.chan`), not a number to work with, so `m $i 0 0` moves
 by 0, 1, 2 units. Place repeated things with channels, curves (`copy … align`)
@@ -107,8 +142,8 @@ always agree. Arguments are checked as real numbers: `m 1 2 x` is a problem,
 where without strict mode `x` would quietly count as 0.
 
 Reading a scene is two passes. First it is **expanded**: included files are
-read in, repeats unrolled, and each line keeps the file and line it was written
-on. Then the lines **run**, one by one, in order. A problem is always reported
+read in, repeats unrolled, defines put in place, and each line keeps the file
+and line it was written on. Then the lines **run**, one by one, in order. A problem is always reported
 at the file and line it was written on, even inside a repeat or an include.
 
 ## 2. How a scene runs
@@ -438,6 +473,10 @@ Engine's examples animate the mark to music.
 ## 13. Versions
 
 This document describes versions 1 and 2 of the format (§1.2), and strict mode (§1.1).
+
+An `end` with nothing open used to cook whatever was current as geometry, and
+crashed when that was a camera or a light. It now does nothing (strict mode
+reports it).
 
 Since the command table (§1.3), lines are read more simply: tabs are spaces, CRLF
 line endings are fine, `"quotes"` hold spaces, a `#` starting a word anywhere is a

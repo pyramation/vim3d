@@ -2,8 +2,8 @@
 
 This is the introduction. [SPEC.md](SPEC.md) is the full definition of the format.
 
-A file that starts with `vim3d 2` may also `include` other files and `repeat` lines
-(SPEC.md §1.2).
+A file that starts with `vim3d 2` may also `include` other files, `repeat` lines and
+`define` commands of its own (SPEC.md §1.2).
 
 A scene file is plain text containing Vim3D commands, evaluated in order. It
 does not require an extension or a header. Use one command per line, separate
@@ -62,6 +62,7 @@ Run any of these with `./src/vim3d scenes/<name>` from the repository root:
 | Scene | What to look for |
 | --- | --- |
 | [`constructive.vim3d`](../scenes/constructive.vim3d) | The Constructive mark: six cubes from the brand kit's grid, a background colour, two lights and a camera. |
+| [`constructive-v2.vim3d`](../scenes/constructive-v2.vim3d) | The same mark in version 2, each cube made by a `define`d `dropcube` command that can land it on a chosen frame. |
 | [`tutorial`](../scenes/tutorial) | Scripted points, spline interpolation, extrusion, and copies along a curve. |
 | [`animate`](../scenes/animate) | Channels driving geometry, camera motion, and light properties. |
 | [`demoday`](../scenes/demoday) | A larger scene with OBJ assets, multiple cameras, and a channel. |

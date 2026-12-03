@@ -1,0 +1,45 @@
+vim3d 2
+# The Constructive mark, as scenes/constructive.vim3d draws it, written with a
+# command of its own: dropcube NAME X Y LAND makes a cube that waits out of
+# sight and lands at (X, Y) on frame LAND. With every LAND 0 it is the mark,
+# still, frame for frame what constructive.vim3d draws. Put in the frames of a
+# beat (27 36 63 68 99 108, say) and it builds itself.
+
+view bgcolor 0.004 0.631 1.0
+
+define dropcube NAME X Y LAND
+add cube
+name $NAME
+compute
+m $X 400 0
+diffuse 1 1 1 1
+ambient 0.75 0.85 0.95 1
+at $LAND s $NAME
+at $LAND position $X $Y 0
+end
+
+# the brand kit's MARK_GRID, rows top to bottom: a cell at row r, column c is at x = -10 c, y = 10 (3 - r)
+dropcube c1 -10 30 0
+dropcube c2 -20 30 0
+dropcube c3 0 20 0
+dropcube c4 0 10 0
+dropcube c5 -10 0 0
+dropcube c6 -20 0 0
+
+add light
+name key
+m -60 90 -80
+diffuse 1 1 1 1
+light atten 1 0 0
+
+add light
+name fill
+m 60 30 -40
+diffuse 0.35 0.45 0.6 1
+light atten 1 0 0
+
+s Cam0
+fovy 30
+position 70 75 -110
+camera lookat -5 20 5
+up 0 1 0

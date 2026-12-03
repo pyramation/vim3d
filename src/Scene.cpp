@@ -1,4 +1,6 @@
 #include "Scene.h"
+#include <map>
+#include <ctype.h>
 #include "Check.h"
 #include "Offscreen.h"
 #include "Commands.h"
@@ -1089,6 +1091,41 @@ void problem(const SceneLine &at, const String &message) {
 
 int depth = 0;
 
+/* define NAME PARAM ... / end: a command made of other lines, by putting its arguments in for $PARAM */
+struct Define {
+    vector<String> params;
+    vector<SceneLine> body;
+};
+map<String, Define> defines;
+/* the defines being expanded now, innermost last, to catch one that calls itself */
+vector<String> calling;
+
+bool reserved(const String &name) {
+    return Commands::find(name) || name == "include" || name == "repeat" || name == "define" || name == "vim3d";
+}
+
+bool plainName(const String &name) {
+    if (name.empty()) return false;
+    for (unsigned int i = 0; i < name.size(); i++) {
+        char c = name[i];
+        if (!(isalnum((unsigned char) c) || c == '_')) return false;
+    }
+    return true;
+}
+
+/* the end that closes the block opened at `at`: begin, repeat and define open, end closes */
+unsigned int closing(const vector<SceneLine> &lines, unsigned int at, unsigned int to) {
+    int open = 1;
+    unsigned int close = at + 1;
+    for (; close < to; close++) {
+        vector<String> cw = Commands::words(lines[close].text);
+        String word = cw.empty() ? String() : cw[0];
+        if (word == "repeat" || word == "begin" || word == "define") open++;
+        else if (word == "end" && --open == 0) break;
+    }
+    return close;
+}
+
 void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, int version, const String &index,
             vector<SceneLine> &out);
 
@@ -1131,15 +1168,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
                 problem(line, String("repeat <times>, then lines, then end"));
                 times = 0;
             }
-            /* the lines up to the end that closes this repeat: begin and repeat open, end closes */
-            int open = 1;
-            unsigned int body = at + 1, close = body;
-            for (; close < to; close++) {
-                vector<String> cw = Commands::words(lines[close].text);
-                String word = cw.empty() ? String() : cw[0];
-                if (word == "repeat" || word == "begin") open++;
-                else if (word == "end" && --open == 0) break;
-            }
+            unsigned int body = at + 1, close = closing(lines, at, to);
             if (close >= to) problem(line, String("repeat with no end"));
             for (long i = 0; i < times; i++) {
                 char counted[32];
@@ -1149,7 +1178,72 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             at = close < to ? close : to;
             continue;
         }
-        if (first == "include" || first == "repeat") {
+        if (version >= 2 && first == "define") {
+            unsigned int close = closing(lines, at, to);
+            if (close >= to) problem(line, String("define with no end"));
+            if (w.size() < 2) problem(line, String("define <name> [<param> ...], then lines, then end"));
+            else if (reserved(w[1])) problem(line, String("define: '") + w[1] + "' is a command already");
+            else if (defines.count(w[1])) problem(line, String("define: '") + w[1] + "' is defined already");
+            else if (!plainName(w[1])) problem(line, String("define: '") + w[1] + "' is not a plain name (letters, digits, _)");
+            else {
+                Define made;
+                bool fine = true;
+                for (unsigned int k = 2; k < w.size(); k++) {
+                    if (!plainName(w[k])) { problem(line, String("define: '") + w[k] + "' is not a plain name"); fine = false; }
+                    for (unsigned int j = 0; j < made.params.size(); j++)
+                        if (made.params[j] == w[k]) { problem(line, String("define: '") + w[k] + "' is named twice"); fine = false; }
+                    made.params.push_back(w[k]);
+                }
+                for (unsigned int b = at + 1; b < close && b < to; b++) made.body.push_back(lines[b]);
+                if (fine) defines[w[1]] = made;
+            }
+            at = close < to ? close : to;
+            continue;
+        }
+        if (!first.empty() && defines.count(first)) {
+            const Define &d = defines[first];
+            if (w.size() - 1 != d.params.size()) {
+                char told[64];
+                snprintf(told, sizeof(told), "%u", (unsigned int) d.params.size());
+                problem(line, first + String(" takes ") + told + " argument" + (d.params.size() == 1 ? "" : "s"));
+                continue;
+            }
+            for (unsigned int k = 0; k < calling.size(); k++) {
+                if (calling[k] == first) {
+                    String chain;
+                    for (unsigned int j = k; j < calling.size(); j++) chain += calling[j] + " -> ";
+                    problem(line, String("define ") + first + " calls itself: " + chain + first);
+                    goto next;
+                }
+            }
+            {
+                /* the body, with each $PARAM put in: the longest names first, so $XX is not $X then X */
+                vector<unsigned int> order;
+                for (unsigned int k = 0; k < d.params.size(); k++) order.push_back(k);
+                for (unsigned int a = 0; a < order.size(); a++)
+                    for (unsigned int b = a + 1; b < order.size(); b++)
+                        if (d.params[order[b]].size() > d.params[order[a]].size()) std::swap(order[a], order[b]);
+                vector<SceneLine> body = d.body;
+                for (unsigned int b = 0; b < body.size(); b++) {
+                    for (unsigned int k = 0; k < order.size(); k++) {
+                        String from = String("$") + d.params[order[k]];
+                        String to_ = w[order[k] + 1];
+                        if (to_.find(' ') != String::npos) to_ = String("\"") + to_ + "\"";
+                        String::size_type found, start = 0;
+                        while ((found = body[b].text.find(from, start)) != String::npos) {
+                            body[b].text.replace(found, from.size(), to_);
+                            start = found + to_.size();
+                        }
+                    }
+                }
+                calling.push_back(first);
+                expand(body, 0, body.size(), version, String(), out);
+                calling.pop_back();
+            }
+            next:
+            continue;
+        }
+        if (first == "include" || first == "repeat" || first == "define") {
             problem(line, first + String(" is version 2: put 'vim3d 2' as the file's first line"));
             continue;
         }
