@@ -157,6 +157,7 @@ bool Scene::exportScene(String filename, unsigned long int frames) {
     fprintf(fd, ",\"samples\":[");
     unsigned long int was = time;
     time = 0;
+    runAt(time);
     animCallbackFunc();
     refCallbackFunc();
     for (unsigned long int f = 0; f < frames; f++) {
@@ -182,6 +183,7 @@ bool Scene::exportScene(String filename, unsigned long int frames) {
         }
         fprintf(fd, "}");
         time++;
+        runAt(time);
         animCallbackFunc();
         refCallbackFunc();
     }

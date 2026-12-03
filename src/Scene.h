@@ -155,6 +155,11 @@ class Scene {
         static unsigned long int recordFrames, recorded;
         static int recordW, recordH;
         static bool recordPng;
+        /* commands that run at a frame (at <frame> <command ...>) */
+        typedef struct { unsigned long int frame; String command; } timed_t;
+        static vector<timed_t> timed;
+        static void at(unsigned long int frame, String command);
+        static void runAt(unsigned long int frame);
         static void record(String dir, unsigned long int frames, int width, int height);
         static void captureFrame();
         /* export: the drawn scene, frame by frame, as JSON for another program */

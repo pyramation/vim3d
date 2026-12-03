@@ -261,6 +261,29 @@ second.
 
 **`lookat OBJECT TARGET`** turns OBJECT to face TARGET every frame.
 
+### 7.4 At a frame
+
+**`at FRAME COMMAND …`** runs COMMAND when the frame clock reaches FRAME, the
+same in `record`, in `export` and when the scene plays in the window. Commands
+for the same frame run in the order they were written, before that frame's
+animations are applied, so the frame drawn shows them.
+
+```
+at 10 s ball
+at 10 diffuse 1 0.2 0.1 1
+at 20 m 12 0 0
+```
+
+- What is current when an `at` command runs is whatever the commands before it
+  left, so select first (`at 10 s ball`) rather than relying on the line
+  before the `at`.
+- Strict mode checks the command when the `at` line is read: it must be a
+  command, with the right arguments, naming things that already exist.
+  `at`, `strict`, `record` and `export` cannot be timed.
+- `export` lists the objects there are when it starts, so an object an `at`
+  command adds later is drawn by `record` but not exported. Change existing
+  objects with `at`; add them up front, out of sight, if they appear later.
+
 ## 8. Unattended runs
 
 These are the last line of a scene that is to be run without a person.
