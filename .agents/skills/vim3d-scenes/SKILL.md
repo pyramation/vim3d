@@ -57,6 +57,25 @@ count or a missing name does nothing. So check what the scene makes:
 Known: the `cube` primitive draws dark in Vim3D's own window whatever its
 material, and renders correctly in Blender. See SPEC.md §10.
 
+## Animate here, render there
+
+**Animate in Vim3D, render once in Blender.** Vim3D works out the motion
+both ways. Drawn by Vim3D, it computes each frame and draws it in OpenGL: all
+the frames of an 8 s intro in about a second. Rendered by Blender, Vim3D still
+computes every frame (its `export`), the bridge bakes that motion into the
+glTF as keyframes, and Blender only lights and renders frames it is handed:
+about a second *a frame* on a GPU. Blender's time buys the look, never the
+motion. So:
+
+1. Tune everything that moves in Vim3D: timing, which beat a thing lands on,
+   heights, paths, the camera. Each try is a second; look at a few frames.
+2. Check the look on **one** Blender frame (`--frames 200`), small: light
+   strength (`{"vim3d": {"lux": …}}`), colours, framing.
+3. Render the whole range in Blender once, when the motion is settled.
+
+Do not re-render a range in Blender to fix motion: the motion it shows is
+exactly what the Vim3D preview showed.
+
 ## Render it well
 
 Vim3D is the quick preview. For final frames, the
