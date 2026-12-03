@@ -1,3 +1,8 @@
+#include <spawn.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+extern char **environ;
 #include <math.h>
 #include "Texture.h"
 #include <string.h>
@@ -40,6 +45,36 @@ void Texture::checkers() {
 }
 
 
+/* A picture the built-in reader does not know (WebP, TIFF, HEIC, AVIF, ...), as a PNG made by a converter on
+ * this machine: ffmpeg when there is one, else macOS's sips. The converter is run with its arguments as they
+ * are, never through a shell, so a file's name is only ever a name. NULL when neither could. */
+static unsigned char * convertedLoad(const String &path, int *w, int *h) {
+    char folder[] = "/tmp/vim3d-texture-XXXXXX";
+    if (!mkdtemp(folder)) return NULL;
+    String png = String(folder) + "/texture.png";
+    const char *ffmpeg[] = {"ffmpeg", "-v", "error", "-y", "-i", path.c_str(), "-frames:v", "1", png.c_str(), NULL};
+    const char *sips[] = {"sips", "-s", "format", "png", path.c_str(), "--out", png.c_str(), NULL};
+    const char **tried[] = {ffmpeg, sips};
+    unsigned char *read = NULL;
+    for (int k = 0; k < 2 && !read; k++) {
+        pid_t pid;
+        posix_spawn_file_actions_t quiet;
+        posix_spawn_file_actions_init(&quiet);
+        posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&quiet, 2, "/dev/null", O_WRONLY, 0);
+        if (posix_spawnp(&pid, tried[k][0], &quiet, NULL, (char * const *) tried[k], environ) == 0) {
+            int status = 0;
+            waitpid(pid, &status, 0);
+            int n = 0;
+            if (WIFEXITED(status) && WEXITSTATUS(status) == 0) read = stbi_load(png.c_str(), w, h, &n, 4);
+        }
+        posix_spawn_file_actions_destroy(&quiet);
+    }
+    unlink(png.c_str());
+    rmdir(folder);
+    return read;
+}
+
 void Texture::readTexture() {
     if (!textureLoaded) {
         if (!filepath.length()) {
@@ -47,16 +82,19 @@ void Texture::readTexture() {
             return;
         }
         printf("Reading texture...%s\n",filepath.c_str());
-        /* PNG, JPG, PPM, BMP, TGA, GIF and the rest, as RGBA */
+        /* PNG, JPG, PPM, BMP, TGA, GIF, HDR, PSD, PIC and PNM as they are, as RGBA; anything else ffmpeg or
+         * sips can read (WebP, TIFF, HEIC, AVIF, ...) by way of a PNG */
         int n = 0;
         unsigned char * read = stbi_load(filepath.c_str(), &w, &h, &n, 4);
+        String why = read ? String() : String(stbi_failure_reason() ? stbi_failure_reason() : "unreadable");
+        if (!read && access(filepath.c_str(), R_OK) == 0) read = convertedLoad(filepath, &w, &h);
         if (read) {
             texture = new GLubyte[4*w*h];
             memcpy(texture, read, 4*w*h);
             stbi_image_free(read);
             printf("h: %d, w: %d\n", h, w);
         } else {
-            fprintf(stderr, "texture %s: %s\n", filepath.c_str(), stbi_failure_reason());
+            fprintf(stderr, "texture %s: %s, and no ffmpeg or sips here could convert it\n", filepath.c_str(), why.c_str());
             checkers();
         }
     }

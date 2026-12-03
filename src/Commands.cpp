@@ -18,7 +18,7 @@ const Command TABLE[] = {
     {"znear", "zNear", "FLOAT", "", Operations::zNear, OP_ZNEAR, true, true, false, "the nearest the camera sees"},
     {"zfar", "zFar", "FLOAT", "", Operations::zFar, OP_ZFAR, true, true, false, "the farthest the camera sees"},
     {"fovy", "", "FLOAT", "", Operations::fovy, OP_FOVY, true, true, false, "how tall the view is, in degrees"},
-    {"texture", "", "PATH", "", Operations::texture, OP_TEXTURE, true, true, false, "lays a picture on the current geometry (PNG, JPG, PPM, ...)"},
+    {"texture", "", "PATH", "", Operations::texture, OP_TEXTURE, true, true, false, "lays a picture on the current geometry: PNG, JPG, HDR, PSD, ...; WebP, TIFF, HEIC and more by ffmpeg or sips"},
     {"draw", "", "TEXT*", "", Operations::draw, OP_DRAW, false, false, false, ""},
     {"bezier2", "", "INT", "geo", Operations::Bezier2, OP_BEZIER2, true, true, false, "smooths the current curve by halving, N times"},
     {"bezier", "", "INT", "geo", Operations::Bezier, OP_BEZIER, true, true, false, "smooths the current curve, N points a span"},
