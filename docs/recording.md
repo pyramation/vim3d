@@ -33,10 +33,21 @@ Optionally, with FFmpeg installed, encode the result:
 ffmpeg -framerate 30 -i out/frame%06d.ppm -frames:v 101 -pix_fmt yuv420p out/demo.mp4
 ```
 
+## Off screen
+
+`record` draws into an off-screen buffer of the size asked for, with Vim3D's
+window hidden, so no window shows and the size is not limited by the screen
+(`record out 30 3840 2160` works on a laptop). Frames are drawn as fast as
+OpenGL can. Where OpenGL cannot make the buffer, `record` falls back to drawing
+in the window at that size; `VIM3D_RECORD_WINDOW=1` asks for the window anyway.
+
+It still needs OpenGL, and so a display: a desktop, or on Linux with none, Xvfb.
+Exporting needs neither: see `--no-window` in [export](export.md).
+
 ## Linux without a desktop
 
-The recorder still creates a GLUT window. Use Xvfb to provide a virtual X
-display and Mesa software rendering if no GPU is available:
+The recorder needs an X display for its OpenGL context. Use Xvfb to provide a
+virtual one, and Mesa software rendering if no GPU is available:
 
 ```sh
 sudo apt-get install xvfb xauth libgl1-mesa-dri
@@ -45,11 +56,10 @@ xvfb-run -a -s '-screen 0 1280x1024x24' \
   env LIBGL_ALWAYS_SOFTWARE=1 ./src/vim3d scenes/record-demo
 ```
 
-The virtual screen must be large enough for the requested window. A real
-desktop can work too, but its window manager may constrain the size. Increase
-the screen size or request smaller dimensions if the recorder reports a
-window-size mismatch (exit 2). If it reports `record: cannot write ...` (exit
-1), check that the directory exists and is writable.
+The frames' size does not depend on the virtual screen's. Only when `record`
+falls back to the window (above) must the screen be large enough; it then
+reports a window-size mismatch (exit 2). If it reports `record: cannot write ...`
+(exit 1), check that the directory exists and is writable.
 
 ## Check the scene first
 

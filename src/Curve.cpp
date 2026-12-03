@@ -1,5 +1,6 @@
 #include "Curve.h"
 #include "Check.h"
+#include "Scene.h"
 #include "stdio.h"
 
 
@@ -281,7 +282,7 @@ point_t Curve::Bezier(int levelOfDetail) {
         Point a = deCasteljau(points,u);
         pv.push_back(a);
     }
-    if (!Check::dry) printCurve(pv);
+    if (!Scene::noGL) printCurve(pv);
     return pv;
 }
 
@@ -314,11 +315,11 @@ point_t Curve::Bspline(int levelOfDetail) {
     for(point_t::iterator cursor = points.begin(); cursor < points.end()-3; cursor++) {
         drawSeg(cursor, cursor+1, cursor+2, cursor+3, levelOfDetail, pv);
     }
-    if (!Check::dry) printCurve(pv);
+    if (!Scene::noGL) printCurve(pv);
     return pv;
 }
 
-void Curve::noInterpolation() {if (!Check::dry) printCurve();}
+void Curve::noInterpolation() {if (!Scene::noGL) printCurve();}
 
 void accumulateNextLevel(point_t* accum, point_t pts) {
     if (pts.empty()) return; 

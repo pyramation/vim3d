@@ -290,11 +290,14 @@ These are the last line of a scene that is to be run without a person.
 
 | Command | Does |
 | --- | --- |
-| `record DIR FRAMES [W H [png]]` | plays the scene from frame 0 and writes each frame to `DIR/frame000000.ppm` … (`.png` with `png`), drawing only the scene, then quits. DIR **must** exist. Exits 2 when the window cannot be made W × H. See [recording](recording.md) |
+| `record DIR FRAMES [W H [png]]` | plays the scene from frame 0 and writes each frame to `DIR/frame000000.ppm` … (`.png` with `png`), drawing only the scene, then quits. DIR **must** exist. Draws off screen at W × H whatever the screen's size. See [recording](recording.md) |
 | `export FILE.json [FRAMES] [quit]` | writes the scene as it is drawn, frame by frame, for another renderer. See [export](export.md) |
 | `quit` | closes the window, and Vim3D with it |
 
-A window opens either way, so a screen is needed (on Linux with none, Xvfb).
+`record` draws off screen, at the size asked for whatever the screen's, with the
+window hidden; it needs OpenGL and so a display (on Linux with none, Xvfb).
+`export` needs neither: `vim3d --no-window scene` runs a scene's commands with no
+window and no OpenGL, for exporting on a server. Such a run cannot `record`.
 
 ## 9. Checking a scene
 
