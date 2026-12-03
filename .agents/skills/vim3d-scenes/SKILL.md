@@ -21,6 +21,9 @@ description: Author and edit Vim3D scenes and animation channels, run the viewer
    multiple frames when motion is requested. Report the actual artifact paths
    and any checks you could not perform.
 
+To render a scene somewhere else, end it with `export <file.json> <frames> quit`
+in place of `record`; see the [export guide](../../../docs/export.md).
+
 For command spelling and interactive controls, see the
 [command cheat sheet](../../../docs/cheet-sheet.md) and
 [controls guide](../../../docs/basic-commands.md).

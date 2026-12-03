@@ -30,5 +30,7 @@ zoom, or right-drag to pan.
   runnable examples.
 - [Unattended recording](docs/recording.md) — render numbered PPM frames on a
   desktop or with a virtual display, then optionally encode them as video.
+- [Export for another renderer](docs/export.md) — write the drawn scene, frame
+  by frame, as JSON that a converter turns into glTF for Blender.
 - [Agent skills](docs/agent-skills.md) — how agents author, run, and validate
   Vim3D scenes with the same interface as a person.
