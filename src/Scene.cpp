@@ -1,5 +1,6 @@
 #include "Scene.h"
 #include "Check.h"
+#include "Offscreen.h"
 #include "third_party/stb_image_write.h"
 
 #include <string.h>
@@ -36,6 +37,8 @@ unsigned long int Scene::recorded = 0;
 int Scene::recordW = 0;
 int Scene::recordH = 0;
 bool Scene::recordPng = false;
+bool Scene::offscreen = false;
+bool Scene::noGL = false;
 vector<Scene::timed_t> Scene::timed;
 
 /* at <frame> <command ...>: the command runs when the frame clock reaches the frame */
@@ -628,6 +631,8 @@ void Scene::specialKey(int key, int x, int y) {
 }
 
 void Scene::reshape(int width, int height){
+    /* recording off screen: the frames' size is the recording's, not the window's */
+    if (offscreen) return;
     w = width;
     h = height;
     Scene::window->reshape(w, h); 
@@ -696,6 +701,26 @@ void Scene::showScene() {
 
 //Display
 void Scene::display() {
+    /* a recording off screen draws in recordIdle; the hidden window draws nothing */
+    if (offscreen) return;
+    drawFrame();
+    if (recordFrames) captureFrame();
+    glutSwapBuffers();
+    glFlush();
+}
+
+/* one off-screen frame of a recording, then the next, while vim3d is idle */
+void Scene::recordIdle() {
+    Offscreen::bind();
+    w = recordW;
+    h = recordH;
+    Scene::window->reshape(w, h);
+    drawFrame();
+    glFlush();
+    captureFrame();
+}
+
+void Scene::drawFrame() {
     // set the background color
     glClearColor(bgcolor[0], bgcolor[1], bgcolor[2], bgcolor[3]);
     /* we must clear the buffer*/
@@ -723,9 +748,6 @@ void Scene::display() {
         }
         set3DMode();
     }
-    if (recordFrames) captureFrame();
-    glutSwapBuffers();
-    glFlush();
 }
 
 /* record <dir> <frames> [<w> <h>]: the scene as it plays, a frame each tick from time 0,
@@ -741,6 +763,17 @@ void Scene::record(String dir, unsigned long int frames, int width, int height) 
     runAt(time);
     animCallbackFunc();
     refCallbackFunc();
+    /* off screen when OpenGL can, so the size is not the screen's; VIM3D_RECORD_WINDOW=1 uses the window */
+    const char *window = getenv("VIM3D_RECORD_WINDOW");
+    if (!(window && *window && strcmp(window, "0")) && Offscreen::open(width, height)) {
+        offscreen = true;
+        w = width;
+        h = height;
+        Scene::window->reshape(w, h);
+        glutHideWindow();
+        glutIdleFunc(recordIdle);
+        return;
+    }
     glutReshapeWindow(width, height);
     glutPostRedisplay();
 }
@@ -759,7 +792,8 @@ void Scene::captureFrame() {
     }
     GLubyte * pixels = new GLubyte[3*w*h];
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadBuffer(GL_BACK);
+    if (offscreen) Offscreen::readFrom();
+    else glReadBuffer(GL_BACK);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
     char name[1024];
     snprintf(name, sizeof(name), "%s/frame%06lu.%s", recordDir.c_str(), recorded, recordPng ? "png" : "ppm");
@@ -782,7 +816,7 @@ void Scene::captureFrame() {
     runAt(time);
     animCallbackFunc();
     refCallbackFunc();
-    glutPostRedisplay();
+    if (!offscreen) glutPostRedisplay();
 }
 
 void Scene::printChannel() {}
@@ -900,9 +934,25 @@ void Scene::axis() {
 
 int Scene::go(int argc, char* argv[]) {
 
+    /* vim3d --no-window scene: the scene's commands with no window and no OpenGL, for export */
+    if (argc == 3 && !strcmp(argv[1], "--no-window")) {
+        noGL = true;
+        Scene::camera = new Camera();
+        Scene::window = new WindowManager();
+        Scene::addCamera(camera);
+        Scene::window->setCamera(Scene::camera);
+        FILE * fd = fopen(argv[2], "r");
+        if (!fd) { fprintf(stderr, "%s: no such scene\n", argv[2]); return 2; }
+        fclose(fd);
+        loadScene(argv[2]);
+        if (Check::on) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
+        exit(0);
+    }
+
     /* vim3d --check scene: every line checked, nothing drawn, no window */
     if (argc == 3 && !strcmp(argv[1], "--check")) {
         Check::on = Check::dry = true;
+        noGL = true;
         Scene::camera = new Camera();
         Scene::window = new WindowManager();
         Scene::addCamera(camera);
@@ -940,8 +990,8 @@ int Scene::go(int argc, char* argv[]) {
     glutMotionFunc(motion);
     glutPassiveMotionFunc(passiveMotion);
     glutReshapeFunc(reshape);
-    if (recordFrames) glutReshapeWindow(recordW, recordH);
-    else glutReshapeWindow(640, 480);
+    if (recordFrames && !offscreen) glutReshapeWindow(recordW, recordH);
+    else if (!recordFrames) glutReshapeWindow(640, 480);
     //glutReshapeWindow(screenWidth(), screenHeight());
     glutMainLoop();
     return 0;

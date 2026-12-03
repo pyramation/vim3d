@@ -26,5 +26,15 @@ What is written:
 Frames are stepped from time 0 exactly as `record` steps them, so frame N of an
 export is frame N of a recording. Matrices are 16 numbers, column by column, as
 OpenGL takes them. With `quit` it exits once the file is written (status 0, or 1 when
-the file cannot be written), for use as the last line of a scene file. A window still
-opens while the scene loads, as for `record`.
+the file cannot be written), for use as the last line of a scene file.
+
+Exporting needs no OpenGL. `vim3d --no-window scene` runs a scene's commands with
+no window, no OpenGL and no display at all, so an export runs on a server or in CI
+with nothing else installed:
+
+```
+./src/vim3d --no-window scene-ending-in-export.vim3d
+```
+
+A scene run with `--no-window` cannot `record` (it stops with exit 2), and exits 0
+at its end if nothing quit it first.

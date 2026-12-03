@@ -155,6 +155,12 @@ class Scene {
         static unsigned long int recordFrames, recorded;
         static int recordW, recordH;
         static bool recordPng;
+        /* recording into an off-screen buffer, with the window hidden */
+        static bool offscreen;
+        /* no OpenGL at all: vim3d --check and vim3d --no-window */
+        static bool noGL;
+        static void recordIdle();
+        static void drawFrame();
         /* commands that run at a frame (at <frame> <command ...>) */
         typedef struct { unsigned long int frame; String command; } timed_t;
         static vector<timed_t> timed;

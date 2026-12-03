@@ -2058,6 +2058,10 @@ void Operations::RayTrace(vector<String>args) {
 
 /* record <dir> <frames> [<w> <h> [png]] */
 void Operations::Record(vector<String>args) {
+    if (Scene::noGL) {
+        fprintf(stderr, "record needs OpenGL: run the scene without --no-window (under Xvfb where there is no screen)\n");
+        exit(2);
+    }
     bool png = args.size() == 5 && args[4] == String("png");
     if (args.size() == 2 || args.size() == 4 || png) {
         int width = args.size() >= 4 ? s2i(2) : Scene::w;

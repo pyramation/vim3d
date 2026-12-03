@@ -54,8 +54,9 @@ a missing name), so check every scene:
    so a run with a problem stops (exit 2) instead of drawing something wrong.
 2. Make a fresh folder and end the scene with `record DIR 3 320 180 png`
    (PNG frames you can open; leave off `png` for PPM, which the media engine reads). Run it
-   with a timeout (`timeout 60 ./src/vim3d scene.vim3d`; Xvfb where there is
-   no screen). Exit 0 and three `frame00000N.png` files of the right size mean
+   with a timeout (`timeout 60 ./src/vim3d scene.vim3d`). It draws off screen at
+   any size, with no window showing; it needs a display for OpenGL (Xvfb on a
+   Linux machine with none). An export does not: `./src/vim3d --no-window scene`. Exit 0 and three `frame00000N.png` files of the right size mean
    it ran.
 3. **Open a frame and look**: the objects, the framing, the light. For motion,
    compare frames far apart.
