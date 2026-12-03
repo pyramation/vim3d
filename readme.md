@@ -41,6 +41,28 @@ for an example of loading a scene file, try this one
     vim3d scenes/demoday
 
 
+## record a scene to frames
+
+`record <dir> <frames> [<width> <height>]` plays the scene from time 0 and writes each frame,
+one a tick, as `dir/frame000000.ppm`, `frame000001.ppm`, ... with nothing but the scene drawn
+(no terminal, axes or selection). It quits when the last frame is written. Put it as the last
+line of a scene file to render without anyone at the keyboard:
+
+    load channel Channels/music.chan
+    name music
+    add sphere
+    register sphere ty music 1 0.2 0
+    record out 300 1280 720
+
+    mkdir out && ./vim3d myscene
+
+Frames are numbered from 0 and animations read their channels by frame, so a channel with one
+value a frame (at 30 frames a second) moves the scene in time with what it was made from.
+Then, for example, `ffmpeg -framerate 30 -i out/frame%06d.ppm -pix_fmt yuv420p out.mp4`.
+
+A window still opens while it records, so it needs a display. The window must fit on the screen
+at the size asked for.
+
 ## quickstart / mini tutorial
 
 open vim3d in the shell

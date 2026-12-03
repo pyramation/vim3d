@@ -150,6 +150,12 @@ class Scene {
         static void timerFunc(int value);
         static long unsigned int time;
         static int w, h;
+        /* record: frames written one a tick, unattended, then quit */
+        static String recordDir;
+        static unsigned long int recordFrames, recorded;
+        static int recordW, recordH;
+        static void record(String dir, unsigned long int frames, int width, int height);
+        static void captureFrame();
 
         static bool toggleRMouse;
         static bool toggleMMouse;
