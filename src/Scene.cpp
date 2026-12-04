@@ -1,4 +1,5 @@
 #include <sys/stat.h>
+#include <unistd.h>
 #include "Scene.h"
 #include <cerrno>
 #include <fstream>
@@ -1320,11 +1321,54 @@ void Scene::loadScene(String filename) {
     }
 }
 
+namespace {
+
+struct SceneSave {
+    String path;
+    FILE *stream = nullptr;
+
+    explicit SceneSave(const String &filename) {
+        if (filename.empty()) return;
+        struct stat info;
+        bool replacing = lstat(filename.c_str(), &info) == 0;
+        if (replacing) {
+            if (!S_ISREG(info.st_mode) || access(filename.c_str(), W_OK) != 0) return;
+        } else if (errno != ENOENT) return;
+
+        path = folderOf(filename) + ".vim3d-save-XXXXXX";
+        int fd = mkstemp(&path[0]);
+        if (fd < 0) {
+            path.clear();
+            return;
+        }
+        if (!replacing || fchmod(fd, info.st_mode & 0777) == 0) stream = fdopen(fd, "w");
+        if (!stream) close(fd);
+    }
+
+    ~SceneSave() {
+        if (stream) fclose(stream);
+        if (!path.empty()) unlink(path.c_str());
+    }
+
+    void commit(const String &filename) {
+        bool complete = !ferror(stream);
+        if (fclose(stream) != 0) complete = false;
+        stream = nullptr;
+        if (complete && rename(path.c_str(), filename.c_str()) == 0) path.clear();
+    }
+};
+
+}  // namespace
+
 void Scene::dumpScene(String filename) {
     if (allObjects.size() <= 0) {
         printf("no objects\n");
         return;
     }
+    SceneSave save(filename);
+    FILE * fd = save.stream;
+    if (!fd) return;
+
     String text = "#created by Dan Lynch\n";
     gen_t::iterator cursor; 
     for(cursor = allObjects.begin(); cursor < allObjects.end(); cursor++) {
@@ -1345,8 +1389,6 @@ void Scene::dumpScene(String filename) {
         }
     }
 
-    FILE * fd = fopen(filename.c_str(), "w");
-    if (!fd) return;
     fputs(text.c_str(), fd);
 
     if (animations.size() > 0) {
@@ -1378,7 +1420,7 @@ void Scene::dumpScene(String filename) {
                     a.freqscalar,a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
     }
-    fclose(fd);
+    save.commit(filename);
 }
 
 void deleteObj (Generic * o) { delete o; }

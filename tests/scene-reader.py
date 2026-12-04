@@ -67,4 +67,19 @@ with TemporaryDirectory() as cwd:
                       + b'\npinfo\nadd channel\nname ' + b'q' * 3000 + b'\npinfo\nls\n')
     check(cwd, '--no-window')
 
+    mesh = Path(cwd) / 'objects' / 'objs' / 'shape.obj'
+    mesh.parent.mkdir(parents=True)
+    mesh.write_bytes(b'previous mesh\n')
+    (Path(cwd) / 'directory.vim3d').mkdir()
+    shape = b'add circleFace 1 6\nname shape\n'
+    for dest in (b'missing/save.vim3d', b'directory.vim3d'):
+        scene.write_bytes(shape + b'save ' + dest + b'\n')
+        check(cwd, '--no-window')
+        assert mesh.read_bytes() == b'previous mesh\n', dest
+
+    scene.write_bytes(shape + b'save saved.vim3d\n')
+    check(cwd, '--no-window')
+    assert b'file objects/objs/shape.obj\n' in save.read_bytes()
+    assert b'\nv ' in mesh.read_bytes()
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')
