@@ -1,0 +1,10 @@
+add cube
+name box
+move 1 2 3
+m 1 2 x
+s nobody
+up 0 1 0
+add cube
+name box
+begin draw
+1 2 3 4

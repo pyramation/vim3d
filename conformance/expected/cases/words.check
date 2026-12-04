@@ -1,0 +1,6 @@
+--- stderr
+words.vim3d:5: m: '1#2' is not a number
+words.vim3d:8: file: no file 'my models/ship.obj' (read from the folder vim3d started in)
+words.vim3d:10: s: nothing is named 'a"b'
+words.vim3d: 3 problems
+--- exit 2

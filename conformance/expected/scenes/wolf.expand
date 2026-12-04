@@ -1,0 +1,75 @@
+scenes/wolf:1	begin	draw
+scenes/wolf:2	0	0	0
+scenes/wolf:3	0	0	80
+scenes/wolf:4	100	0	80
+scenes/wolf:5	100	0	0
+scenes/wolf:6	20	0	0
+scenes/wolf:7	20	0	60
+scenes/wolf:8	80	0	60
+scenes/wolf:9	80	0	20
+scenes/wolf:10	40	0	20
+scenes/wolf:11	40	0	40
+scenes/wolf:12	60	0	40
+scenes/wolf:13	end
+scenes/wolf:14	name	hallway
+scenes/wolf:15	extrude	0	20	0
+scenes/wolf:16	poly	texture	2	1
+scenes/wolf:17	texture	textures/stone.ppm
+scenes/wolf:19	begin	draw
+scenes/wolf:20	0	0	0
+scenes/wolf:21	0	0	80
+scenes/wolf:22	100	0	80
+scenes/wolf:23	100	0	0
+scenes/wolf:24	end
+scenes/wolf:25	name	floor
+scenes/wolf:26	poly	close
+scenes/wolf:27	poly	texture	10	1
+scenes/wolf:28	texture	textures/brick.ppm
+scenes/wolf:30	begin	draw
+scenes/wolf:31	0	0	0
+scenes/wolf:32	0	0	80
+scenes/wolf:33	100	0	80
+scenes/wolf:34	100	0	0
+scenes/wolf:35	end
+scenes/wolf:36	name	ceiling
+scenes/wolf:37	translate	0	20	0
+scenes/wolf:38	poly	close
+scenes/wolf:39	poly	texture
+scenes/wolf:40	texture	textures/wood.ppm
+scenes/wolf:42	begin	draw
+scenes/wolf:43	0	0	0
+scenes/wolf:44	0	0	0
+scenes/wolf:45	0	0	80
+scenes/wolf:46	100	0	80
+scenes/wolf:47	100	0	0
+scenes/wolf:48	20	0	0
+scenes/wolf:49	20	0	60
+scenes/wolf:50	80	0	60
+scenes/wolf:51	80	0	20
+scenes/wolf:52	40	0	20
+scenes/wolf:53	40	0	40
+scenes/wolf:54	60	0	40
+scenes/wolf:55	60	0	40
+scenes/wolf:56	end
+scenes/wolf:57	bspline	40
+scenes/wolf:58	name	Path
+scenes/wolf:61	add	light
+scenes/wolf:62	name	colorLight
+scenes/wolf:63	diffuse	1	0	0	1
+scenes/wolf:64	position	23	2	0
+scenes/wolf:65	light	constant	0.1
+scenes/wolf:66	light	linear	0.0
+scenes/wolf:67	light	quadratic	0.0
+scenes/wolf:71	add	cam
+scenes/wolf:72	name	headCam
+scenes/wolf:73	add	light
+scenes/wolf:74	name	headLight
+scenes/wolf:77	add	geo
+scenes/wolf:78	name	null
+scenes/wolf:79	path	null	Path	0	10	0	1	5
+scenes/wolf:82	path	headCam	Path	0	10	0
+scenes/wolf:83	path	headLight	Path
+scenes/wolf:84	reference	null	pos	headCam	lookat	1	-1	0
+scenes/wolf:87	display	none
+--- stderr
+--- exit 0

@@ -1,0 +1,18 @@
+scenes/colorRefs:3	add	cube
+scenes/colorRefs:4	name	geo
+scenes/colorRefs:5	translate	0	20	-30
+scenes/colorRefs:7	add	geo
+scenes/colorRefs:8	name	moveme
+scenes/colorRefs:10	ref	moveme	tx	geo	diffr	1	0.00392156863	0
+scenes/colorRefs:11	ref	moveme	ty	geo	diffg	1	0.00392156863	0
+scenes/colorRefs:12	ref	moveme	tz	geo	diffb	1	0.00392156863	0
+scenes/colorRefs:13	ref	moveme	tx	geo	tx	1	1	-10
+scenes/colorRefs:14	ref	moveme	tz	geo	tz	1	1	-10
+scenes/colorRefs:16	add	light
+scenes/colorRefs:17	translate	0	30	0
+scenes/colorRefs:18	name	l0
+scenes/colorRefs:20	ref	geo	tx	l0	tx
+scenes/colorRefs:21	ref	geo	tz	l0	tz
+scenes/colorRefs:23	s	moveme
+--- stderr
+--- exit 0

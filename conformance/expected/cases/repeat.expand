@@ -1,0 +1,16 @@
+parts/lights.vim3d:2	add	light
+parts/lights.vim3d:3	name	key
+parts/more.vim3d:2	light	atten	1	0	0
+repeat.vim3d:4	add	sphere	6
+repeat.vim3d:5	name	ball0
+repeat.vim3d:7	name	inner0
+repeat.vim3d:7	name	inner1
+repeat.vim3d:4	add	sphere	6
+repeat.vim3d:5	name	ball1
+repeat.vim3d:7	name	inner0
+repeat.vim3d:7	name	inner1
+repeat.vim3d:12	name	n0
+repeat.vim3d:12	name	n0
+repeat.vim3d:12	name	n1
+--- stderr
+--- exit 0

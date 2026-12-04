@@ -1,0 +1,32 @@
+scenes/space:1	file	objects/sphere.obj
+scenes/space:2	name	sun
+scenes/space:3	scale	10.0	10.0	10.0
+scenes/space:5	file	objects/sphere.obj
+scenes/space:6	name	earth
+scenes/space:7	scale	5.0	5.0	5.0
+scenes/space:8	translate	0	0	25
+scenes/space:10	file	objects/sphere.obj
+scenes/space:11	name	moon
+scenes/space:12	scale	0.25	0.25	0.25
+scenes/space:13	translate	0	0	2
+scenes/space:15	file	objects/sphere.obj
+scenes/space:16	name	jupiter
+scenes/space:17	scale	9.0	9.0	9.0
+scenes/space:18	translate	0	0	50
+scenes/space:19	obj	group	jupiter
+scenes/space:20	name	jupiterTrack
+scenes/space:22	obj	group	sun
+scenes/space:23	name	solarSystem
+scenes/space:24	obj	child	solarSystem	earth
+scenes/space:25	obj	child	solarSystem	jupiterTrack
+scenes/space:26	obj	child	earth	moon
+scenes/space:28	load	channel	Channels/zeroToOne.chan
+scenes/space:29	name	linear
+scenes/space:31	register	solarSystem	ry	linear	1	720	-360
+scenes/space:32	register	jupiterTrack	ry	linear	1	1440	-360
+scenes/space:33	register	earth	ry	linear	1	1080	540
+scenes/space:34	register	moon	ry	linear	5	360	0
+scenes/space:37	cam	top
+scenes/space:38	select	solarSystem
+--- stderr
+--- exit 0

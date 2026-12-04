@@ -1,0 +1,10 @@
+--- stderr
+check.vim3d:3: 'move' is not a command
+check.vim3d:4: m: 'x' is not a number
+check.vim3d:5: s: nothing is named 'nobody'
+check.vim3d:6: up: the current object is not a camera (s Cam0)
+check.vim3d:8: name: 'box' is taken
+check.vim3d:10: a point between begin and end is X Y Z, X Z or Y
+check.vim3d:10: begin with no end
+check.vim3d: 7 problems
+--- exit 2

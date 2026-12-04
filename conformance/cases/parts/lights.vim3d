@@ -1,0 +1,4 @@
+vim3d 2
+add light
+name key
+include more.vim3d

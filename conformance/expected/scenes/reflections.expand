@@ -1,0 +1,27 @@
+scenes/reflections:1	add	cam
+scenes/reflections:2	name	renderCam
+scenes/reflections:3	position	17.845837	26.321945	-38.120468
+scenes/reflections:4	camera	lookat	15.155572	22.831070	-31.443937
+scenes/reflections:5	up	0.015374	0.996323	0.084284
+scenes/reflections:8	add	grid	4
+scenes/reflections:9	poly	centroid
+scenes/reflections:10	poly	scale	60
+scenes/reflections:11	ambient	0.1	0.1	0.1	1
+scenes/reflections:12	reflection	0.8	0.8	0.8
+scenes/reflections:14	add	sphere
+scenes/reflections:15	m	20	18	0
+scenes/reflections:16	diffuse	1	0	0	1
+scenes/reflections:17	ambient	0.1	0.1	0.1	1
+scenes/reflections:18	reflection	0.3	0.3	0.3
+scenes/reflections:20	add	sphere
+scenes/reflections:21	m	0	18	0
+scenes/reflections:22	diffuse	1	0	0	1
+scenes/reflections:23	ambient	0.1	0.1	0.1	1
+scenes/reflections:24	reflection	0.3	0.3	0.3
+scenes/reflections:26	add	light
+scenes/reflections:27	m	-11	31	-17
+scenes/reflections:29	add	light
+scenes/reflections:30	diffuse	1	0	0	1
+scenes/reflections:31	m	11	31	17
+--- stderr
+--- exit 0

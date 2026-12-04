@@ -1,0 +1,105 @@
+scenes/demoday3:2	add	grid	10	10
+scenes/demoday3:3	name	g
+scenes/demoday3:4	rotate	90	1	0	0
+scenes/demoday3:6	diffuse	0.800000	0.800000	0.800000	1.000000
+scenes/demoday3:7	specular	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:8	ambient	0.200000	0.200000	0.200000	1.000000
+scenes/demoday3:9	shininess	50.000000
+scenes/demoday3:10	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	-0.001754	-0.999998	0.000000	0.000000	0.999998	-0.001754	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:15	add	grid	30
+scenes/demoday3:16	name	p
+scenes/demoday3:21	add	light
+scenes/demoday3:22	name	l
+scenes/demoday3:23	diffuse	0.000000	0.000000	1.000000	1.000000
+scenes/demoday3:24	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday3:25	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday3:26	light	constant	1.000000
+scenes/demoday3:27	light	linear	0.100000
+scenes/demoday3:28	light	quadratic	0.000000
+scenes/demoday3:29	light	ltype	2
+scenes/demoday3:30	light	cutoff	60.000000
+scenes/demoday3:31	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday3:32	matrix	-0.869029	0.122721	-0.479277	-48.932060	-0.408761	0.367649	0.835308	7.700286	0.278713	0.921821	-0.269332	-19.233353	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:34	add	light
+scenes/demoday3:35	name	l00
+scenes/demoday3:39	copy	g	p	align	geo
+scenes/demoday3:40	name	Copy0
+scenes/demoday3:41	diffuse	0.800000	0.800000	0.800000	1.000000
+scenes/demoday3:42	specular	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:43	ambient	0.200000	0.200000	0.200000	1.000000
+scenes/demoday3:44	shininess	50.000000
+scenes/demoday3:45	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:47	children	lookat	l00
+scenes/demoday3:51	add	light
+scenes/demoday3:52	name	Light0
+scenes/demoday3:53	diffuse	1.000000	0.000000	0.000000	1.000000
+scenes/demoday3:54	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday3:55	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday3:56	light	constant	1.000000
+scenes/demoday3:57	light	linear	0.100000
+scenes/demoday3:58	light	quadratic	0.000000
+scenes/demoday3:59	light	ltype	2
+scenes/demoday3:60	light	cutoff	60.000000
+scenes/demoday3:61	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday3:62	matrix	0.122340	0.897137	-0.424442	-11.172249	0.900223	0.079757	0.428057	13.200007	0.417880	-0.434463	-0.797869	-4.666933	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:66	add	light
+scenes/demoday3:67	name	Light1
+scenes/demoday3:68	diffuse	0.000000	1.000000	0.000000	1.000000
+scenes/demoday3:69	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday3:70	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday3:71	light	constant	1.000000
+scenes/demoday3:72	light	linear	0.100000
+scenes/demoday3:73	light	quadratic	0.000000
+scenes/demoday3:74	light	ltype	2
+scenes/demoday3:75	light	cutoff	60.000000
+scenes/demoday3:76	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday3:77	matrix	-0.988204	0.092466	0.122077	-43.557938	0.047119	0.942057	-0.332125	25.499973	-0.145714	-0.322455	-0.935302	27.718563	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:81	s	Cam0
+scenes/demoday3:82	position	-44.513062	61.735260	-130.917892
+scenes/demoday3:83	camera	lookat	-41.624115	58.313026	-124.288986
+scenes/demoday3:84	up	0.030389	0.997971	0.055941
+scenes/demoday3:85	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday3:87	file	objects/track.obj
+scenes/demoday3:88	name	shape
+scenes/demoday3:89	compute
+scenes/demoday3:91	begin	draw
+scenes/demoday3:92	-10	-10	-10
+scenes/demoday3:93	-10	0	0
+scenes/demoday3:94	30	0	0
+scenes/demoday3:95	50	0	0
+scenes/demoday3:96	70	40	0
+scenes/demoday3:97	100	130	30
+scenes/demoday3:98	60	65	60
+scenes/demoday3:99	30	30	70
+scenes/demoday3:100	0	0	40
+scenes/demoday3:101	0	50	30
+scenes/demoday3:102	-50	60	10
+scenes/demoday3:103	-70	70	0
+scenes/demoday3:104	-100	100	-30
+scenes/demoday3:105	-60	120	0
+scenes/demoday3:106	-40	50	-60
+scenes/demoday3:107	-20	30	-120
+scenes/demoday3:108	40	-50	-60
+scenes/demoday3:109	end
+scenes/demoday3:110	bezier	30
+scenes/demoday3:111	name	path
+scenes/demoday3:113	copy	shape	path	align
+scenes/demoday3:115	add	geo
+scenes/demoday3:116	name	car
+scenes/demoday3:118	path	car	path
+scenes/demoday3:129	add	light
+scenes/demoday3:130	diffuse	0	1	0	1
+scenes/demoday3:131	translate	0	20	0
+scenes/demoday3:132	light	point
+scenes/demoday3:133	light	constant	1.0
+scenes/demoday3:134	light	linear	0.00001
+scenes/demoday3:135	light	quadratic	0.00001
+scenes/demoday3:136	name	l0
+scenes/demoday3:138	path	l0	path
+scenes/demoday3:139	ref	l0	tx	l0	diffr	10	0.00392156863	0
+scenes/demoday3:140	ref	l0	ty	l0	diffg	10	0.00392156863	0
+scenes/demoday3:141	ref	l0	tz	l0	diffb	10	0.00392156863	0
+scenes/demoday3:144	s	l00
+scenes/demoday3:145	display	none
+--- stderr
+--- exit 0

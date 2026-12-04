@@ -1,0 +1,10 @@
+scenes/lookat:1	add	cube
+scenes/lookat:2	name	refme
+scenes/lookat:4	add	cube
+scenes/lookat:5	name	target
+scenes/lookat:7	ref	refme	tx	target	lookat	1	1	0
+scenes/lookat:9	add	light
+scenes/lookat:10	translate	0	10	0
+scenes/lookat:12	select	refme
+--- stderr
+--- exit 0

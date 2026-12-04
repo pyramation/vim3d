@@ -1,0 +1,138 @@
+scenes/demoday4:2	add	grid	10	10
+scenes/demoday4:3	name	g
+scenes/demoday4:4	rotate	90	1	0	0
+scenes/demoday4:6	diffuse	0.800000	0.800000	0.800000	1.000000
+scenes/demoday4:7	specular	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:8	ambient	0.200000	0.200000	0.200000	1.000000
+scenes/demoday4:9	shininess	50.000000
+scenes/demoday4:10	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	-0.001754	-0.999998	0.000000	0.000000	0.999998	-0.001754	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:15	add	grid	30
+scenes/demoday4:16	name	p
+scenes/demoday4:21	add	light
+scenes/demoday4:22	name	l
+scenes/demoday4:23	diffuse	0.000000	0.000000	1.000000	1.000000
+scenes/demoday4:24	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday4:25	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday4:26	light	constant	1.000000
+scenes/demoday4:27	light	linear	0.100000
+scenes/demoday4:28	light	quadratic	0.000000
+scenes/demoday4:29	light	ltype	2
+scenes/demoday4:30	light	cutoff	60.000000
+scenes/demoday4:31	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday4:32	matrix	-0.869029	0.122721	-0.479277	-48.932060	-0.408761	0.367649	0.835308	7.700286	0.278713	0.921821	-0.269332	-19.233353	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:34	add	light
+scenes/demoday4:35	name	l00
+scenes/demoday4:39	copy	g	p	align	geo
+scenes/demoday4:40	name	Copy0
+scenes/demoday4:41	diffuse	0.800000	0.800000	0.800000	1.000000
+scenes/demoday4:42	specular	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:43	ambient	0.200000	0.200000	0.200000	1.000000
+scenes/demoday4:44	shininess	50.000000
+scenes/demoday4:45	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:47	children	lookat	l00
+scenes/demoday4:51	add	light
+scenes/demoday4:52	name	Light0
+scenes/demoday4:53	diffuse	1.000000	0.000000	0.000000	1.000000
+scenes/demoday4:54	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday4:55	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday4:56	light	constant	1.000000
+scenes/demoday4:57	light	linear	0.100000
+scenes/demoday4:58	light	quadratic	0.000000
+scenes/demoday4:59	light	ltype	2
+scenes/demoday4:60	light	cutoff	60.000000
+scenes/demoday4:61	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday4:62	matrix	0.122340	0.897137	-0.424442	-11.172249	0.900223	0.079757	0.428057	13.200007	0.417880	-0.434463	-0.797869	-4.666933	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:66	add	light
+scenes/demoday4:67	name	Light1
+scenes/demoday4:68	diffuse	0.000000	1.000000	0.000000	1.000000
+scenes/demoday4:69	specular	1.000000	1.000000	1.000000	1.000000
+scenes/demoday4:70	ambient	0.100000	0.100000	0.100000	0.100000
+scenes/demoday4:71	light	constant	1.000000
+scenes/demoday4:72	light	linear	0.100000
+scenes/demoday4:73	light	quadratic	0.000000
+scenes/demoday4:74	light	ltype	2
+scenes/demoday4:75	light	cutoff	60.000000
+scenes/demoday4:76	light	spot	-1.000000	-1.000000	0.000000
+scenes/demoday4:77	matrix	-0.988204	0.092466	0.122077	-43.557938	0.047119	0.942057	-0.332125	25.499973	-0.145714	-0.322455	-0.935302	27.718563	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:81	s	Cam0
+scenes/demoday4:82	position	-44.513062	61.735260	-130.917892
+scenes/demoday4:83	camera	lookat	-41.624115	58.313026	-124.288986
+scenes/demoday4:84	up	0.030389	0.997971	0.055941
+scenes/demoday4:85	matrix	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000	0.000000	0.000000	0.000000	0.000000	1.000000
+scenes/demoday4:87	file	objects/track.obj
+scenes/demoday4:88	name	shape
+scenes/demoday4:89	compute
+scenes/demoday4:91	begin	draw
+scenes/demoday4:92	-10	-10	-10
+scenes/demoday4:93	-10	0	0
+scenes/demoday4:94	30	0	0
+scenes/demoday4:95	50	0	0
+scenes/demoday4:96	70	40	0
+scenes/demoday4:97	100	130	30
+scenes/demoday4:98	60	65	60
+scenes/demoday4:99	30	30	70
+scenes/demoday4:100	0	0	40
+scenes/demoday4:101	0	50	30
+scenes/demoday4:102	-50	60	10
+scenes/demoday4:103	-70	70	0
+scenes/demoday4:104	-100	100	-30
+scenes/demoday4:105	-60	120	0
+scenes/demoday4:106	-40	50	-60
+scenes/demoday4:107	-20	30	-120
+scenes/demoday4:108	40	-50	-60
+scenes/demoday4:109	end
+scenes/demoday4:110	bezier	30
+scenes/demoday4:111	name	path
+scenes/demoday4:113	copy	shape	path	align
+scenes/demoday4:115	add	geo
+scenes/demoday4:116	name	car
+scenes/demoday4:118	path	car	path
+scenes/demoday4:129	add	light
+scenes/demoday4:130	diffuse	0	1	0	1
+scenes/demoday4:131	translate	0	20	0
+scenes/demoday4:132	light	point
+scenes/demoday4:133	light	constant	1.0
+scenes/demoday4:134	light	linear	0.00001
+scenes/demoday4:135	light	quadratic	0.00001
+scenes/demoday4:136	name	l0
+scenes/demoday4:138	path	l0	path
+scenes/demoday4:139	ref	l0	tx	l0	diffr	10	0.00392156863	0
+scenes/demoday4:140	ref	l0	ty	l0	diffg	10	0.00392156863	0
+scenes/demoday4:141	ref	l0	tz	l0	diffb	10	0.00392156863	0
+scenes/demoday4:145	add	sphere	1
+scenes/demoday4:146	name	sun
+scenes/demoday4:147	scale	10.0	10.0	10.0
+scenes/demoday4:149	add	sphere	1
+scenes/demoday4:150	name	earth
+scenes/demoday4:151	scale	5.0	5.0	5.0
+scenes/demoday4:152	translate	0	0	25
+scenes/demoday4:154	add	sphere	1
+scenes/demoday4:155	name	moon
+scenes/demoday4:156	scale	0.25	0.25	0.25
+scenes/demoday4:157	translate	0	0	2
+scenes/demoday4:159	add	sphere	1
+scenes/demoday4:160	name	jupiter
+scenes/demoday4:161	scale	9.0	9.0	9.0
+scenes/demoday4:162	translate	0	0	50
+scenes/demoday4:163	obj	group	jupiter
+scenes/demoday4:164	name	jupiterTrack
+scenes/demoday4:166	obj	group	sun
+scenes/demoday4:167	name	solarSystem
+scenes/demoday4:168	obj	child	solarSystem	earth
+scenes/demoday4:169	obj	child	solarSystem	jupiterTrack
+scenes/demoday4:170	obj	child	earth	moon
+scenes/demoday4:172	load	channel	Channels/zeroToOne.chan
+scenes/demoday4:173	name	linear
+scenes/demoday4:175	register	solarSystem	ry	linear	1	720	-360
+scenes/demoday4:176	register	jupiterTrack	ry	linear	1	1440	-360
+scenes/demoday4:177	register	earth	ry	linear	1	1080	540
+scenes/demoday4:178	register	moon	ry	linear	5	360	0
+scenes/demoday4:179	reference	l00	tx	solarSystem	tx
+scenes/demoday4:180	reference	l00	ty	solarSystem	ty
+scenes/demoday4:181	reference	l00	tz	solarSystem	tz
+scenes/demoday4:184	cam	top
+scenes/demoday4:185	select	solarSystem
+scenes/demoday4:187	s	l00
+scenes/demoday4:189	display	none
+--- stderr
+--- exit 0

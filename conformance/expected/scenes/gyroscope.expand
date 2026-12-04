@@ -1,0 +1,161 @@
+scenes/gyroscope:1	add	ring	5	5	30
+scenes/gyroscope:2	m	0	0	-.5
+scenes/gyroscope:3	extrude	0	0	1
+scenes/gyroscope:4	name	c1
+scenes/gyroscope:5	add	circle	.8	.8	20
+scenes/gyroscope:6	name	c1l1
+scenes/gyroscope:7	m	5	0	0
+scenes/gyroscope:8	add	circle	.8	.8	20
+scenes/gyroscope:9	name	c1l2
+scenes/gyroscope:10	m	-5	0	0
+scenes/gyroscope:11	add	circle	.8	.8	20
+scenes/gyroscope:12	name	c1l3
+scenes/gyroscope:13	m	0	-5	0
+scenes/gyroscope:14	add	circle	.8	.8	20
+scenes/gyroscope:15	name	c1l4
+scenes/gyroscope:16	m	0	5	0
+scenes/gyroscope:17	obj	child	c1	c1l1
+scenes/gyroscope:18	obj	child	c1	c1l2
+scenes/gyroscope:19	obj	child	c1	c1l3
+scenes/gyroscope:20	obj	child	c1	c1l4
+scenes/gyroscope:22	add	ring	8	8	30
+scenes/gyroscope:23	name	c2
+scenes/gyroscope:24	m	0	0	-.5
+scenes/gyroscope:25	extrude	0	0	1
+scenes/gyroscope:26	add	circle	.8	.8	20
+scenes/gyroscope:27	name	c2l1
+scenes/gyroscope:28	m	5.7	5.7	0
+scenes/gyroscope:29	add	circle	.8	.8	20
+scenes/gyroscope:30	name	c2l2
+scenes/gyroscope:31	m	-5.7	-5.7	0
+scenes/gyroscope:32	add	circle	.8	.8	20
+scenes/gyroscope:33	name	c2l3
+scenes/gyroscope:34	m	-5.7	5.7	0
+scenes/gyroscope:35	add	circle	.8	.8	20
+scenes/gyroscope:36	name	c2l4
+scenes/gyroscope:37	m	5.7	-5.7	0
+scenes/gyroscope:38	obj	child	c2	c2l1
+scenes/gyroscope:39	obj	child	c2	c2l2
+scenes/gyroscope:40	obj	child	c2	c2l3
+scenes/gyroscope:41	obj	child	c2	c2l4
+scenes/gyroscope:43	add	ring	11	11	30
+scenes/gyroscope:44	name	c3
+scenes/gyroscope:45	m	0	0	-.5
+scenes/gyroscope:46	extrude	0	0	1
+scenes/gyroscope:47	add	circle	.8	.8	20
+scenes/gyroscope:48	name	c3l1
+scenes/gyroscope:49	m	11	0	0
+scenes/gyroscope:50	add	circle	.8	.8	20
+scenes/gyroscope:51	name	c3l2
+scenes/gyroscope:52	m	-11	0	0
+scenes/gyroscope:53	add	circle	.8	.8	20
+scenes/gyroscope:54	name	c3l3
+scenes/gyroscope:55	m	0	-11	0
+scenes/gyroscope:56	add	circle	.8	.8	20
+scenes/gyroscope:57	name	c3l4
+scenes/gyroscope:58	m	0	11	0
+scenes/gyroscope:59	obj	child	c3	c3l1
+scenes/gyroscope:60	obj	child	c3	c3l2
+scenes/gyroscope:61	obj	child	c3	c3l3
+scenes/gyroscope:62	obj	child	c3	c3l4
+scenes/gyroscope:64	add	ring	14	14	30
+scenes/gyroscope:65	name	c4
+scenes/gyroscope:66	m	0	0	-.5
+scenes/gyroscope:67	extrude	0	0	1
+scenes/gyroscope:68	add	circle	.8	.8	20
+scenes/gyroscope:69	name	c4l1
+scenes/gyroscope:70	m	9.9	9.9	0
+scenes/gyroscope:71	add	circle	.8	.8	20
+scenes/gyroscope:72	name	c4l2
+scenes/gyroscope:73	m	-9.9	-9.9	0
+scenes/gyroscope:74	add	circle	.8	.8	20
+scenes/gyroscope:75	name	c4l3
+scenes/gyroscope:76	m	-9.9	9.9	0
+scenes/gyroscope:77	add	circle	.8	.8	20
+scenes/gyroscope:78	name	c4l4
+scenes/gyroscope:79	m	9.9	-9.9	0
+scenes/gyroscope:80	obj	child	c4	c4l1
+scenes/gyroscope:81	obj	child	c4	c4l2
+scenes/gyroscope:82	obj	child	c4	c4l3
+scenes/gyroscope:83	obj	child	c4	c4l4
+scenes/gyroscope:85	add	ring	17	17	30
+scenes/gyroscope:86	name	c5
+scenes/gyroscope:87	m	0	0	-.5
+scenes/gyroscope:88	extrude	0	0	1
+scenes/gyroscope:89	add	circle	.8	.8	20
+scenes/gyroscope:90	name	c5l1
+scenes/gyroscope:91	m	17	0	0
+scenes/gyroscope:92	add	circle	.8	.8	20
+scenes/gyroscope:93	name	c5l2
+scenes/gyroscope:94	m	-17	0	0
+scenes/gyroscope:95	add	circle	.8	.8	20
+scenes/gyroscope:96	name	c5l3
+scenes/gyroscope:97	m	0	-17	0
+scenes/gyroscope:98	add	circle	.8	.8	20
+scenes/gyroscope:99	name	c5l4
+scenes/gyroscope:100	m	0	17	0
+scenes/gyroscope:101	obj	child	c5	c5l1
+scenes/gyroscope:102	obj	child	c5	c5l2
+scenes/gyroscope:103	obj	child	c5	c5l3
+scenes/gyroscope:104	obj	child	c5	c5l4
+scenes/gyroscope:106	add	ring	21	21	30
+scenes/gyroscope:107	name	c6
+scenes/gyroscope:108	m	0	0	-.5
+scenes/gyroscope:109	extrude	0	0	1
+scenes/gyroscope:110	add	circle	.8	.8	20
+scenes/gyroscope:111	name	c6l1
+scenes/gyroscope:112	m	14.9	14.9	0
+scenes/gyroscope:113	add	circle	.8	.8	20
+scenes/gyroscope:114	name	c6l2
+scenes/gyroscope:115	m	-14.9	-14.9	0
+scenes/gyroscope:116	add	circle	.8	.8	20
+scenes/gyroscope:117	name	c6l3
+scenes/gyroscope:118	m	14.9	-14.9	0
+scenes/gyroscope:119	add	circle	.8	.8	20
+scenes/gyroscope:120	name	c6l4
+scenes/gyroscope:121	m	-14.9	14.9	0
+scenes/gyroscope:122	obj	child	c6	c6l1
+scenes/gyroscope:123	obj	child	c6	c6l2
+scenes/gyroscope:124	obj	child	c6	c6l3
+scenes/gyroscope:125	obj	child	c6	c6l4
+scenes/gyroscope:127	s	c2
+scenes/gyroscope:128	rotate	45	0	0	1
+scenes/gyroscope:129	s	c3
+scenes/gyroscope:130	rotate	55	0	0	1
+scenes/gyroscope:131	s	c4
+scenes/gyroscope:132	rotate	62	0	0	1
+scenes/gyroscope:133	s	c5
+scenes/gyroscope:134	rotate	69	0	0	1
+scenes/gyroscope:135	s	c6
+scenes/gyroscope:136	rotate	77	0	0	1
+scenes/gyroscope:138	rotate	45	0	0	1
+scenes/gyroscope:139	obj	child	c2	c1
+scenes/gyroscope:140	obj	child	c3	c2
+scenes/gyroscope:141	obj	child	c4	c3
+scenes/gyroscope:142	obj	child	c5	c4
+scenes/gyroscope:143	obj	child	c6	c5
+scenes/gyroscope:145	add	light
+scenes/gyroscope:146	name	colorLight
+scenes/gyroscope:147	diffuse	.3	1	.2	1
+scenes/gyroscope:148	specular	.3	1	.2	1
+scenes/gyroscope:149	position	23	2	0
+scenes/gyroscope:150	light	constant	0.1
+scenes/gyroscope:151	light	linear	0.0
+scenes/gyroscope:152	light	quadratic	0.0
+scenes/gyroscope:154	s	Cam0
+scenes/gyroscope:155	position	-39	4.7	-7.1
+scenes/gyroscope:156	camera	lookat	-21	2.65	-.6
+scenes/gyroscope:157	up	.03	1	.03
+scenes/gyroscope:159	load	channel	Channels/zeroToOne.chan
+scenes/gyroscope:160	name	linear
+scenes/gyroscope:162	register	c5	ry	linear	2	720	-360
+scenes/gyroscope:163	register	c4	ry	linear	-1	1440	-360
+scenes/gyroscope:164	register	c3	ry	linear	.8	1080	540
+scenes/gyroscope:165	register	c2	ry	linear	-.5	1880	0
+scenes/gyroscope:166	register	c1	ry	linear	.6	2200	0
+scenes/gyroscope:168	disp	wireframe
+scenes/gyroscope:169	disp	axis
+scenes/gyroscope:170	disp	ortho
+scenes/gyroscope:172	s	c6
+--- stderr
+--- exit 0

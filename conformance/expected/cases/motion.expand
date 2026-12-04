@@ -1,0 +1,19 @@
+motion.vim3d:2	view	bgcolor	0.1	0.2	0.3
+motion.vim3d:3	load	channel	ramp.chan
+motion.vim3d:4	name	ramp
+motion.vim3d:5	add	cube
+motion.vim3d:6	name	box
+motion.vim3d:7	diffuse	1	0.5	0	1
+motion.vim3d:8	register	box	ty	ramp	1	10	0
+motion.vim3d:9	add	light
+motion.vim3d:10	name	key
+motion.vim3d:11	position	0	50	-50
+motion.vim3d:12	light	atten	1	0	0
+motion.vim3d:13	at	2	s	box
+motion.vim3d:14	at	2	diffuse	0	0	1	1
+motion.vim3d:15	s	Cam0
+motion.vim3d:16	position	0	20	-60
+motion.vim3d:17	camera	lookat	5	5	5
+motion.vim3d:18	fovy	40
+--- stderr
+--- exit 0

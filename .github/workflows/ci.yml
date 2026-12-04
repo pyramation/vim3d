@@ -20,6 +20,8 @@ jobs:
         run: tests/docs.sh
       - name: Export a scene with no screen at all
         run: tests/export-no-window.sh
+      - name: The scene format's conformance suite
+        run: conformance/run.sh
       - name: Record a scene on a virtual screen
         run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/record-demo.sh
 
@@ -31,6 +33,8 @@ jobs:
         run: make -C src
       - name: Check every scene
         run: tests/check-scenes.sh
+      - name: The scene format's conformance suite
+        run: conformance/run.sh
 
   # Every scene records and exports byte for byte as it did before the change.
   regression:

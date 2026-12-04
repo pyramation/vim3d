@@ -1,0 +1,26 @@
+scenes/animate:1	add	cube
+scenes/animate:2	name	ash
+scenes/animate:4	add	channel
+scenes/animate:5	c	sine
+scenes/animate:6	name	sineWave
+scenes/animate:8	load	channel	Channels/sinc.chan
+scenes/animate:9	name	sincWave
+scenes/animate:11	load	channel	Channels/linear.chan
+scenes/animate:12	name	linear
+scenes/animate:14	register	ash	tx	sineWave	5	1	0
+scenes/animate:15	register	ash	rx	sineWave	5	15	0
+scenes/animate:17	register	Cam0	ty	sincWave	15	1	20
+scenes/animate:18	register	Cam0	tx	linear	15	1	0
+scenes/animate:20	add	light
+scenes/animate:21	translate	10	10	10
+scenes/animate:22	name	light1
+scenes/animate:23	diffuse	1	0	0	1
+scenes/animate:25	register	light1	diffr	sineWave	15	1	0
+scenes/animate:27	add	light
+scenes/animate:28	translate	10	10	10
+scenes/animate:29	name	light2
+scenes/animate:30	diffuse	0	0	1	1
+scenes/animate:32	register	light1	ty	linear	15	1	0
+scenes/animate:33	register	light2	ty	linear	15	-1	0
+--- stderr
+--- exit 0

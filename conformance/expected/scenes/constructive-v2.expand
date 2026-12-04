@@ -1,0 +1,66 @@
+scenes/constructive-v2.vim3d:8	view	bgcolor	0.004	0.631	1.0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c1
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	-10	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c1
+scenes/constructive-v2.vim3d:18	at	0	position	-10	30	0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c2
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	-20	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c2
+scenes/constructive-v2.vim3d:18	at	0	position	-20	30	0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c3
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	0	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c3
+scenes/constructive-v2.vim3d:18	at	0	position	0	20	0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c4
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	0	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c4
+scenes/constructive-v2.vim3d:18	at	0	position	0	10	0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c5
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	-10	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c5
+scenes/constructive-v2.vim3d:18	at	0	position	-10	0	0
+scenes/constructive-v2.vim3d:11	add	cube
+scenes/constructive-v2.vim3d:12	name	c6
+scenes/constructive-v2.vim3d:13	compute
+scenes/constructive-v2.vim3d:14	m	-20	400	0
+scenes/constructive-v2.vim3d:15	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:16	ambient	0.75	0.85	0.95	1
+scenes/constructive-v2.vim3d:17	at	0	s	c6
+scenes/constructive-v2.vim3d:18	at	0	position	-20	0	0
+scenes/constructive-v2.vim3d:29	add	light
+scenes/constructive-v2.vim3d:30	name	key
+scenes/constructive-v2.vim3d:31	m	-60	90	-80
+scenes/constructive-v2.vim3d:32	diffuse	1	1	1	1
+scenes/constructive-v2.vim3d:33	light	atten	1	0	0
+scenes/constructive-v2.vim3d:35	add	light
+scenes/constructive-v2.vim3d:36	name	fill
+scenes/constructive-v2.vim3d:37	m	60	30	-40
+scenes/constructive-v2.vim3d:38	diffuse	0.35	0.45	0.6	1
+scenes/constructive-v2.vim3d:39	light	atten	1	0	0
+scenes/constructive-v2.vim3d:41	s	Cam0
+scenes/constructive-v2.vim3d:42	fovy	30
+scenes/constructive-v2.vim3d:43	position	70	75	-110
+scenes/constructive-v2.vim3d:44	camera	lookat	-5	20	5
+scenes/constructive-v2.vim3d:45	up	0	1	0
+--- stderr
+--- exit 0

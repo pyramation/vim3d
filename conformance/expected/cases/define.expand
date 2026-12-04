@@ -1,0 +1,9 @@
+define.vim3d:3	add	cube
+define.vim3d:4	name	p
+define.vim3d:5	m	1	2	0
+define.vim3d:3	add	cube
+define.vim3d:4	name	p b
+define.vim3d:5	m	3	4	0
+--- stderr
+define.vim3d:12: box takes 3 arguments
+--- exit 2

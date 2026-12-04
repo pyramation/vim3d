@@ -1,0 +1,11 @@
+add cube
+:name box
+  ::m 1 2 3
+	diffuse 1 0 0 1   # red
+m 1#2 3 4
+# a whole-line comment
+
+file "my models/ship.obj"
+name ""
+s a"b c"
+scale 1	2	3

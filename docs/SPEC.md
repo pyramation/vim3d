@@ -2,7 +2,9 @@
 
 This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
-is the gentler introduction; this is what to check a scene against.
+is the gentler introduction; this is what to check a scene against. The exact
+syntax, for writing a reader in another language, is in [grammar.md](grammar.md),
+with a conformance suite of the native engine's output.
 
 The words **must**, **should** and **may** mean what they usually mean in a
 specification. A *core* command is one this document defines and promises to
@@ -13,8 +15,8 @@ keep working; the others are listed at the end and may change.
 - A scene is a plain text file, ASCII or UTF-8, with LF or CRLF line endings. It
   **should** be named with the extension `.vim3d`. Files with no extension (as
   in `scenes/`) are read the same way.
-- A scene is a list of commands, one a line. Each line is read up to 511
-  bytes; a longer line is cut.
+- A scene is a list of commands, one a line. A line holds up to 511 bytes; the
+  rest of a longer line is read as the next line.
 - A line is split into words on **spaces and tabs**. A leading `:` (as typed in
   the window) is allowed and ignored; a colon anywhere else is part of a word.
 - A word in **double quotes** may hold spaces: `file "my models/ship.obj"`.
@@ -386,6 +388,8 @@ window and no OpenGL, for exporting on a server. Such a run cannot `record`.
 ## 9. Checking a scene
 
 1. `vim3d --check scene.vim3d` (§1.1). Fix every problem it prints.
+   `vim3d --expand scene.vim3d` prints the lines that run once `include`,
+   `repeat` and `define` are expanded ([grammar](grammar.md) §4).
 2. Record a few frames small (`record out 3 320 180`) and look at one. Look
    for the objects, the camera's framing and the light.
 3. For motion, look at frames apart from each other, and check that they

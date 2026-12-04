@@ -1,0 +1,4 @@
+--- stderr
+define-repeat.vim3d:3: define: 'mark' is defined already
+define-repeat.vim3d: 1 problem
+--- exit 2

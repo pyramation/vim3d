@@ -1,0 +1,10 @@
+define-repeat.vim3d:6	add	cube
+define-repeat.vim3d:4	name	m$i
+define-repeat.vim3d:8	name	c0
+define-repeat.vim3d:6	add	cube
+define-repeat.vim3d:4	name	m$i
+define-repeat.vim3d:8	name	c1
+define-repeat.vim3d:11	name	t0$i
+--- stderr
+define-repeat.vim3d:3: define: 'mark' is defined already
+--- exit 2

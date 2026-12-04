@@ -1,0 +1,12 @@
+vim3d 2
+define box NAME X XX
+add cube
+name $NAME
+m $X $XX 0
+end
+define pair A
+box $A 1 2
+box "$A b" 3 4
+end
+pair p
+box q 5

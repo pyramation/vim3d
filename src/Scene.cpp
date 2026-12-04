@@ -941,6 +941,8 @@ void Scene::axis() {
     Scene::toggleLights(true);
 }
 
+int printExpanded(const char *file);
+
 int Scene::go(int argc, char* argv[]) {
 
     /* vim3d --commands: the command table, as Markdown (docs/commands.md is made from it) */
@@ -963,6 +965,10 @@ int Scene::go(int argc, char* argv[]) {
         if (Check::on) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
         exit(0);
     }
+
+    /* vim3d --expand scene: the lines that run, once include, repeat and define are expanded; nothing runs */
+    if (argc == 3 && !strcmp(argv[1], "--expand")) return printExpanded(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "--expand")) { fprintf(stderr, "vim3d --expand <scene>\n"); return 2; }
 
     /* vim3d --check scene: every line checked, nothing drawn, no window */
     if (argc == 3 && !strcmp(argv[1], "--check")) {
@@ -1256,6 +1262,24 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
 }
 
 }  // namespace
+
+/* each line that would run: FILE:LINE, then its words, all separated by tabs */
+int printExpanded(const char *file) {
+    FILE * fd = fopen(file, "r");
+    if (!fd) { fprintf(stderr, "%s: no such scene\n", file); return 2; }
+    fclose(fd);
+    Check::on = Check::dry = true;
+    vector<SceneLine> lines;
+    expandFile(String(file), NULL, lines);
+    for (unsigned int i = 0; i < lines.size(); i++) {
+        vector<String> w = Commands::words(lines[i].text);
+        if (w.empty()) continue;
+        printf("%s:%d", lines[i].file.c_str(), lines[i].number);
+        for (unsigned int k = 0; k < w.size(); k++) printf("\t%s", w[k].c_str());
+        printf("\n");
+    }
+    return Check::problems ? 2 : 0;
+}
 
 void Scene::loadScene(String filename) {
     String wasFile = Check::file;

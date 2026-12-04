@@ -1,0 +1,8 @@
+--- stderr
+define-problems.vim3d:3: define loop calls itself: loop -> loop
+define-problems.vim3d:6: define: 'm' is a command already
+define-problems.vim3d:8: define: '9-x' is not a plain name (letters, digits, _)
+define-problems.vim3d:10: repeat <times>, then lines, then end
+define-problems.vim3d:12: include: no file 'nothing-here.vim3d'
+define-problems.vim3d:13: the version line ('vim3d 2') comes first in a file
+--- exit 2

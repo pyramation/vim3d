@@ -1,0 +1,30 @@
+scenes/tutorial:1	add	camera
+scenes/tutorial:2	name	camera
+scenes/tutorial:3	position	100	100	100
+scenes/tutorial:6	begin	draw
+scenes/tutorial:7	-10	-10	-10
+scenes/tutorial:8	-10	0	0
+scenes/tutorial:9	30	0	0
+scenes/tutorial:10	50	0	0
+scenes/tutorial:11	70	40	0
+scenes/tutorial:12	100	130	30
+scenes/tutorial:13	60	65	60
+scenes/tutorial:14	30	30	70
+scenes/tutorial:15	0	0	40
+scenes/tutorial:16	0	50	30
+scenes/tutorial:17	-50	60	10
+scenes/tutorial:18	-70	70	0
+scenes/tutorial:19	-100	100	-30
+scenes/tutorial:20	-60	120	0
+scenes/tutorial:21	-40	50	-60
+scenes/tutorial:22	-20	30	-120
+scenes/tutorial:23	40	-50	-60
+scenes/tutorial:24	end
+scenes/tutorial:25	bspline	5
+scenes/tutorial:26	name	mycurve
+scenes/tutorial:29	add	grid	0	0	1	4
+scenes/tutorial:30	extrude	0	0	0	10
+scenes/tutorial:31	name	mygrid
+scenes/tutorial:32	copy	mygrid	mycurve	geo	align
+--- stderr
+--- exit 0
