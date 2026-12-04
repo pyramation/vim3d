@@ -26,8 +26,8 @@ Module['detach'] = () => {
   });
 };
 
-// GLUT maps keyCodes as on a US keyboard and drops shifted digits and
-// Backspace; the key the browser reports is what vim3d expects
+// GLUT maps keyCodes as on a US keyboard, drops shifted digits, and sends
+// Backspace and Delete as special keys; native GLUT sends them as 8 and 127
 var vim3dNamedKeys = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127 };
 var vim3dASCIIKey = GLUT.getASCIIKey;
 GLUT.getASCIIKey = (event) => {
@@ -37,3 +37,5 @@ GLUT.getASCIIKey = (event) => {
   if (key in vim3dNamedKeys) return vim3dNamedKeys[key];
   return vim3dASCIIKey(event);
 };
+var vim3dSpecialKey = GLUT.getSpecialKey;
+GLUT.getSpecialKey = (keycode) => (keycode === 8 || keycode === 46 ? null : vim3dSpecialKey(keycode));
