@@ -1052,12 +1052,13 @@ struct SceneLine {
 
 /* a file's lines, and whether its first line says `vim3d 2` */
 bool readLines(const String &file, vector<SceneLine> &lines, int &version, unsigned int &from) {
-    if (file.find('\0') != String::npos) return false;
     std::ifstream fd(file.c_str(), std::ios::binary);
     if (!fd) return false;
     String text;
     for (int number = 1; std::getline(fd, text); number++) {
-        if (!fd.eof()) text += '\n';
+        String::size_type nul = text.find('\0');
+        if (nul != String::npos) text.resize(nul);
+        else if (!fd.eof()) text += '\n';
         SceneLine one = {text, file, number};
         lines.push_back(one);
     }
@@ -1171,7 +1172,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             const char *arg = w.size() == 2 ? w[1].c_str() : "";
             errno = 0;
             long times = strtol(arg, &end, 10);
-            if (w.size() != 2 || end == arg || end != arg + w[1].size() || errno == ERANGE || times < 0) {
+            if (w.size() != 2 || end == arg || *end || errno == ERANGE || times < 0) {
                 problem(line, String("repeat <times>, then lines, then end"));
                 times = 0;
             }
@@ -1277,10 +1278,7 @@ int printExpanded(const char *file) {
         vector<String> w = Commands::words(lines[i].text);
         if (w.empty()) continue;
         printf("%s:%d", lines[i].file.c_str(), lines[i].number);
-        for (unsigned int k = 0; k < w.size(); k++) {
-            putchar('\t');
-            fwrite(w[k].data(), 1, w[k].size(), stdout);
-        }
+        for (unsigned int k = 0; k < w.size(); k++) printf("\t%s", w[k].c_str());
         printf("\n");
     }
     return Check::problems ? 2 : 0;

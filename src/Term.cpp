@@ -84,7 +84,9 @@ void Term::parse(String& str, bool hist) {
 
             /* only add history if this isn't a history call */
             if (!hist && isObject(selOBJ)) {
-                str.erase(0, str.find_first_not_of(':'));
+                const char * t = str.c_str();
+                while( *t == ':') t++;
+                str = String(t);
                 if (found && found->history && str.size() > 0) O(selOBJ)->history.push_back(str);
             }
 

@@ -184,7 +184,7 @@ bool number(const String &s, bool whole) {
     char *end = NULL;
     if (whole) strtol(s.c_str(), &end, 10);
     else strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size();
+    return end && *end == '\0';
 }
 
 const char *PARAMS[] = {"tx", "ty", "tz", "rx", "ry", "rz", "diffr", "diffg", "diffb", "diffa", "specr", "specg",
@@ -212,11 +212,11 @@ String wrongWord(const String &type, const String &word) {
         return "'" + word + "' is not a value that can move (tx, ty, tz, rx, ry, rz, diffr ... amba, shine)";
     }
     if (type == "PATH") {
-        if (word.find('\0') == String::npos && stat(word.c_str(), &held) == 0) return "";
+        if (stat(word.c_str(), &held) == 0) return "";
         return "no file '" + word + "' (read from the folder vim3d started in)";
     }
     if (type == "DIR") {
-        if (word.find('\0') == String::npos && stat(word.c_str(), &held) == 0 && S_ISDIR(held.st_mode)) return "";
+        if (stat(word.c_str(), &held) == 0 && S_ISDIR(held.st_mode)) return "";
         return "no folder '" + word + "': make it first";
     }
     return "";

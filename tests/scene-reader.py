@@ -26,14 +26,12 @@ with TemporaryDirectory() as cwd:
     scene.write_bytes(b'add "' + name + b'\r\nadd "last')
     check(cwd, '--expand', b'scene.vim3d:1\tadd\t' + name + b'\r\n\nscene.vim3d:2\tadd\tlast\n')
 
-    scene.write_bytes(b'vim3d 2\ninclude part.vim3d\0suffix\nadd cube\nm 1\0suffix 2 3\n'
-                      b'begin draw\n1\0suffix\nend\n')
-    include_problem = b"scene.vim3d:2: include: no file 'part.vim3d\0suffix'\n"
-    check(cwd, '--expand', b'scene.vim3d:3\tadd\tcube\nscene.vim3d:4\tm\t1\0suffix\t2\t3\n'
-          b'scene.vim3d:5\tbegin\tdraw\nscene.vim3d:6\t1\0suffix\nscene.vim3d:7\tend\n',
-          include_problem, 2)
-    check(cwd, '--check', stderr=include_problem + b"scene.vim3d:4: m: '1\0suffix' is not a number\n"
-          b"scene.vim3d:6: '1\0suffix' in a point is not a number\nscene.vim3d: 3 problems\n", status=2)
+    scene.write_bytes(b'vim3d 2\ninclude part.vim3d\0suffix\n\0quit\nm 1 2 3\0suffix\n')
+    check(cwd, '--expand', b'part.vim3d:2\tadd\tcube\nscene.vim3d:4\tm\t1\t2\t3\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+
+    scene.write_bytes(b'add "cube\0ignored\nadd sphere')
+    check(cwd, '--expand', b'scene.vim3d:1\tadd\tcube\nscene.vim3d:2\tadd\tsphere\n')
 
     scene.write_bytes(b'vim3d 2\nrepeat ""\nadd cube\nend\nrepeat 9999999999999999999999\n'
                       b'add cube\nend\nrepeat\nend\nrepeat 0\nadd cube\nend\n')
