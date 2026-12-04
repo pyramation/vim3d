@@ -41,7 +41,16 @@ export function references(text, path = '') {
   return refs;
 }
 
-export const normalize = (path) => path.replace(/^(\.\/|\/)+/, '');
+/** A path from the files folder: no leading `/`, `.` and `..` worked out. */
+export function normalize(path) {
+  const parts = [];
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
+}
 
 const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
 
@@ -162,10 +171,11 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
     if (!fetched.has(path)) fetched.set(path, fetchOne(path, index));
     return fetched.get(path);
   };
-  const defines = new Map();
   const decode = (bytes) => new TextDecoder().decode(bytes);
+  const isScene = (path) => scanned(path) && !path.endsWith('.obj');
 
-  const visit = async (path, index, visited, text) => {
+  // a scene's defines carry on into the scenes it loads, in the order it loads them
+  const visit = async (path, index, visited, text, defines = new Map()) => {
     if (visited.has(path)) return;
     visited.add(path);
     if (text === undefined) {
@@ -178,7 +188,13 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
       return bytes && decode(bytes);
     };
     const refs = path.endsWith('.obj') ? references(text, path).map(normalize) : await sceneReferences(text, path, read, defines);
-    await Promise.all(refs.map((ref) => visit(ref, index, visited)));
+    refs.forEach((ref) => get(ref, index));
+    await Promise.all([
+      ...refs.filter((ref) => !isScene(ref)).map((ref) => visit(ref, index, visited)),
+      (async () => {
+        for (const ref of refs.filter(isScene)) await visit(ref, index, visited, undefined, defines);
+      })()
+    ]);
   };
 
   return {

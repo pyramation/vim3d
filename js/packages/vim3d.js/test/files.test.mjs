@@ -98,3 +98,24 @@ test('scene text not in a file fetches what it refers to', async () => {
   await loader.preloadScene('file objects/grid.obj\nfile objects/none.obj', '/scenes/inline');
   assert.deepEqual([...loader.files.keys()], ['objects/grid.obj']);
 });
+
+test('a scene\'s defines reach the scenes it loads, in order, and no other scene', async () => {
+  const texts = {
+    'index.json': 'null',
+    'scenes/main': 'vim3d 2\ndefine model P\nfile objects/$P.obj\nend\nload scenes/a\nload scenes/b',
+    'scenes/a': 'vim3d 2\ndefine more P\ntexture textures/$P.ppm\nend\nmodel ship',
+    'scenes/b': 'vim3d 2\nmore wood\ninclude ./../scenes/./c',
+    'scenes/c': 'file objects/c.obj',
+    'scenes/other': 'vim3d 2\ndefine model P\nfile objects/wrong.obj\nend'
+  };
+  const asked = [];
+  const loader = createLoader('https://site.test/', async (url) => {
+    const path = url.pathname.slice(1);
+    asked.push(path);
+    return texts[path] === undefined ? new Response(null, { status: 404 }) : new Response(texts[path]);
+  });
+  await loader.preload(['scenes/other']);
+  await loader.preload(['scenes/main']);
+  for (const path of ['objects/ship.obj', 'textures/wood.ppm', 'scenes/c', 'objects/c.obj']) assert.ok(asked.includes(path), path);
+  assert.ok(!asked.includes('objects/wrong.obj'));
+});
