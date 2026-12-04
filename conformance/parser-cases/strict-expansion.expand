@@ -1,0 +1,7 @@
+strict-expansion.vim3d:10	make_box
+strict-expansion.vim3d:11	add	sphere
+--- stderr
+strict-expansion.vim3d:2: repeat <times>, then lines, then end
+strict-expansion.vim3d:7: repeat <times>, then lines, then end
+parts/unterminated.vim3d:2: define with no end
+--- exit 2
