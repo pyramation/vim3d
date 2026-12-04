@@ -8,6 +8,28 @@
   "main": "index.js",
   "module": "esm/index.js",
   "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./esm/index.d.ts",
+        "default": "./esm/index.js"
+      },
+      "require": {
+        "types": "./index.d.ts",
+        "default": "./index.js"
+      }
+    },
+    "./node": {
+      "import": {
+        "types": "./esm/node.d.ts",
+        "default": "./esm/node.js"
+      },
+      "require": {
+        "types": "./node.d.ts",
+        "default": "./node.js"
+      }
+    }
+  },
   "sideEffects": false,
   "publishConfig": {
     "access": "public",
