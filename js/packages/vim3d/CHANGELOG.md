@@ -1,0 +1,11 @@
+# Change Log
+
+All notable changes to this project will be documented in this file.
+See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+# 0.3.0 (2026-12-04)
+
+
+### Features
+
+* **js:** vim3d.js, the Emscripten build of Vim3D for the browser, and the vim3d package ([b9f83b0](https://github.com/pyramation/vim3d/commit/b9f83b0471a98ec5286028a6bcb4f4a6e63e513f))

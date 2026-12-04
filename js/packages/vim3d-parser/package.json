@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/parser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A TypeScript lexer and parser for Vim3D scenes",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d-parser",
@@ -53,5 +53,12 @@
     "makage": "^0.8.0",
     "typescript": "^5.9.3"
   },
-  "keywords": ["vim3d", "lexer", "parser", "scene", "3d", "vim"]
+  "keywords": [
+    "vim3d",
+    "lexer",
+    "parser",
+    "scene",
+    "3d",
+    "vim"
+  ]
 }
