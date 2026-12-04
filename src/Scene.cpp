@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include "Scene.h"
 #include <map>
 #include <ctype.h>
@@ -1265,9 +1266,8 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
 
 /* each line that would run: FILE:LINE, then its words, all separated by tabs */
 int printExpanded(const char *file) {
-    FILE * fd = fopen(file, "r");
-    if (!fd) { fprintf(stderr, "%s: no such scene\n", file); return 2; }
-    fclose(fd);
+    struct stat held;
+    if (stat(file, &held) != 0 || !S_ISREG(held.st_mode)) { fprintf(stderr, "%s: no such scene\n", file); return 2; }
     Check::on = Check::dry = true;
     vector<SceneLine> lines;
     expandFile(String(file), NULL, lines);
