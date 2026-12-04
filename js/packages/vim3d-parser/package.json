@@ -1,0 +1,35 @@
+{
+  "name": "vim3d-parser",
+  "version": "0.1.0",
+  "description": "A TypeScript lexer and parser for Vim3D scenes",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d-parser",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "clean": "makage clean",
+    "commands": "node scripts/commands.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "makage": "^0.8.0",
+    "typescript": "^5.9.3"
+  },
+  "keywords": ["vim3d", "lexer", "parser", "scene", "3d", "vim"]
+}

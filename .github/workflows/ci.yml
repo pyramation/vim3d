@@ -55,7 +55,7 @@ jobs:
       - name: The same frames and exports as before
         run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/regression.sh base/src/vim3d src/vim3d
 
-  # vim3d.js: the Emscripten build in js/, its checks, and both npm packages packed
+  # The Emscripten and TypeScript builds in js/, their checks, and npm package tarballs
   js:
     runs-on: ubuntu-latest
     defaults:
@@ -75,9 +75,9 @@ jobs:
       - name: Build with Emscripten (emscripten/emsdk in Docker)
         run: pnpm build
       - run: pnpm test
-      - name: Pack vim3d.js and vim3d
+      - name: Pack the npm packages
         run: |
-          for p in vim3d.js vim3d; do
+          for p in vim3d.js vim3d vim3d-parser; do
             (cd packages/$p && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
           done
           for f in "$RUNNER_TEMP"/packs/*.tgz; do tar -tzvf "$f"; done
