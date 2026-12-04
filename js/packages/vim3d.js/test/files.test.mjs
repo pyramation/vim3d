@@ -137,3 +137,11 @@ test('a scene loaded later reads the defines of the scenes loaded before it', as
   await loader.preload(['scenes/second'], defines);
   assert.ok(asked.includes('objects/ship.obj'));
 });
+
+test('a call reads every body its name has had', async () => {
+  const defines = new Map();
+  const read = async () => null;
+  await sceneReferences('vim3d 2\ndefine model P\nfile objects/$P.obj\nend', 'scenes/a', read, defines);
+  const refs = await sceneReferences('vim3d 2\ndefine model P\ntexture textures/$P.ppm\nend\nmodel wood', 'scenes/b', read, defines);
+  assert.deepEqual(refs.sort(), ['objects/wood.obj', 'textures/wood.ppm']);
+});

@@ -95,22 +95,31 @@ export async function sceneReferences(text, path, read, defines = new Map()) {
         at = close;
       } else if (version >= 2 && first === 'define') {
         const close = closing(lines, at);
-        if (w.length >= 2 && !defines.has(w[1])) defines.set(w[1], { params: w.slice(2), body: lines.slice(at + 1, close) });
+        // every body a name has had, since which one the engine holds when a call runs can turn on timing (at N load ...)
+        if (w.length >= 2) {
+          const made = { params: w.slice(2), body: lines.slice(at + 1, close) };
+          const key = JSON.stringify([made.params, made.body.map((b) => b.text)]);
+          const bodies = defines.get(w[1]) || [];
+          if (!bodies.some((d) => d.key === key)) bodies.push({ ...made, key });
+          defines.set(w[1], bodies);
+        }
         at = close;
       } else if (first && defines.has(first)) {
-        const d = defines.get(first);
-        if (w.length - 1 !== d.params.length || calling.includes(first)) continue;
-        const order = d.params.map((_, k) => k).sort((a, b) => d.params[b].length - d.params[a].length);
-        const body = d.body.map((b) => {
-          let t = b.text;
-          for (const k of order) {
-            const arg = w[k + 1].includes(' ') ? `"${w[k + 1]}"` : w[k + 1];
-            t = t.split('$' + d.params[k]).join(arg);
-          }
-          return { ...b, text: t };
-        });
+        if (calling.includes(first)) continue;
         calling.push(first);
-        await expand(body, version);
+        for (const d of defines.get(first)) {
+          if (w.length - 1 !== d.params.length) continue;
+          const order = d.params.map((_, k) => k).sort((x, y) => d.params[y].length - d.params[x].length);
+          const body = d.body.map((b) => {
+            let t = b.text;
+            for (const k of order) {
+              const arg = w[k + 1].includes(' ') ? `"${w[k + 1]}"` : w[k + 1];
+              t = t.split('$' + d.params[k]).join(arg);
+            }
+            return { ...b, text: t };
+          });
+          await expand(body, version);
+        }
         calling.pop();
       } else {
         if (first !== 'include') refs.push(...lineReferences(w));
