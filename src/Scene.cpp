@@ -1,5 +1,7 @@
 #include <sys/stat.h>
 #include "Scene.h"
+#include <cerrno>
+#include <fstream>
 #include <map>
 #include <ctype.h>
 #include "Check.h"
@@ -1050,21 +1052,16 @@ struct SceneLine {
 
 /* a file's lines, and whether its first line says `vim3d 2` */
 bool readLines(const String &file, vector<SceneLine> &lines, int &version, unsigned int &from) {
-    FILE * fd = fopen(file.c_str(), "r");
+    if (file.find('\0') != String::npos) return false;
+    std::ifstream fd(file.c_str(), std::ios::binary);
     if (!fd) return false;
-    char s[512];
-    int number = 0;
-    while ((fgets(s, 512, fd)) != NULL) {
-        number++;
-        if (Check::on && strlen(s) == 511 && s[510] != '\n') {
-            Check::file = file;
-            Check::line = number;
-            Check::report(String("the line is longer than 511 bytes, and is cut"));
-        }
-        SceneLine one = {String(s), file, number};
+    String text;
+    for (int number = 1; std::getline(fd, text); number++) {
+        if (!fd.eof()) text += '\n';
+        SceneLine one = {text, file, number};
         lines.push_back(one);
     }
-    fclose(fd);
+    if (fd.bad()) return false;
     /* an optional first line, 'vim3d 2', says the file is version 2: include and repeat */
     version = 1;
     from = 0;
@@ -1171,14 +1168,16 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
         }
         if (version >= 2 && first == "repeat") {
             char *end = NULL;
-            long times = w.size() == 2 ? strtol(w[1].c_str(), &end, 10) : -1;
-            if (w.size() != 2 || !end || *end || times < 0) {
+            const char *arg = w.size() == 2 ? w[1].c_str() : "";
+            errno = 0;
+            long times = strtol(arg, &end, 10);
+            if (w.size() != 2 || end == arg || end != arg + w[1].size() || errno == ERANGE || times < 0) {
                 problem(line, String("repeat <times>, then lines, then end"));
                 times = 0;
             }
             unsigned int body = at + 1, close = closing(lines, at, to);
             if (close >= to) problem(line, String("repeat with no end"));
-            for (long i = 0; i < times; i++) {
+            for (long i = 0; body < close && i < times; i++) {
                 char counted[32];
                 snprintf(counted, sizeof(counted), "%ld", i);
                 expand(lines, body, close, version, String(counted), out);
@@ -1203,7 +1202,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
                     made.params.push_back(w[k]);
                 }
                 for (unsigned int b = at + 1; b < close && b < to; b++) made.body.push_back(lines[b]);
-                if (fine) defines[w[1]] = made;
+                if (fine && close < to) defines[w[1]] = made;
             }
             at = close < to ? close : to;
             continue;
@@ -1228,9 +1227,9 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
                 /* the body, with each $PARAM put in: the longest names first, so $XX is not $X then X */
                 vector<unsigned int> order;
                 for (unsigned int k = 0; k < d.params.size(); k++) order.push_back(k);
-                for (unsigned int a = 0; a < order.size(); a++)
-                    for (unsigned int b = a + 1; b < order.size(); b++)
-                        if (d.params[order[b]].size() > d.params[order[a]].size()) std::swap(order[a], order[b]);
+                std::stable_sort(order.begin(), order.end(), [&d](unsigned int a, unsigned int b) {
+                    return d.params[a].size() > d.params[b].size();
+                });
                 vector<SceneLine> body = d.body;
                 for (unsigned int b = 0; b < body.size(); b++) {
                     for (unsigned int k = 0; k < order.size(); k++) {
@@ -1278,7 +1277,10 @@ int printExpanded(const char *file) {
         vector<String> w = Commands::words(lines[i].text);
         if (w.empty()) continue;
         printf("%s:%d", lines[i].file.c_str(), lines[i].number);
-        for (unsigned int k = 0; k < w.size(); k++) printf("\t%s", w[k].c_str());
+        for (unsigned int k = 0; k < w.size(); k++) {
+            putchar('\t');
+            fwrite(w[k].data(), 1, w[k].size(), stdout);
+        }
         printf("\n");
     }
     return Check::problems ? 2 : 0;
@@ -1303,8 +1305,7 @@ void Scene::loadScene(String filename) {
         String text = lines[i].text;
         Term::parse(text, false);
     }
-    Check::file = filename;
-    if (Check::on && (ivMODE & BEGIN_MODE)) Check::report(String("begin with no end"));
+    if (Check::on && (ivMODE & BEGIN_MODE)) Check::unclosedBegin();
     Check::file = wasFile;
     Check::line = wasLine;
 

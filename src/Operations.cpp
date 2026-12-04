@@ -9,6 +9,7 @@
 #include "Ray.h"
 #include "Cloth.h"
 #include "Term.h"
+#include "Check.h"
 
 #define args(x) (*(args.begin()+x))
 #define s2f(x) (atof(args(x).c_str()))
@@ -1440,6 +1441,7 @@ void Operations::Select(vector<String>args){
 } 
 
 void Operations::BeginOp(vector<String>args){
+    Check::markBegin();
     ivMODE=BEGIN_MODE;
     if (args.size()==1) {
         String type = args(0);

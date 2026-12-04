@@ -12,4 +12,5 @@ for scene in scenes/*; do
     esac
     if ./src/vim3d --check "$scene"; then :; else failed=1; fi
 done
+python3 tests/scene-reader.py || failed=1
 exit $failed
