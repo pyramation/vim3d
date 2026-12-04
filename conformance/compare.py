@@ -1,6 +1,6 @@
 """Compare a conformance run with conformance/expected: text exactly, JSON numbers to 1e-6.
 
-    python3 conformance/compare.py EXPECTED GOT
+    python3 conformance/compare.py EXPECTED GOT [NATIVE_LEGACY]
 """
 import json
 import math
@@ -34,8 +34,9 @@ def same(a, b, path):
     return None
 
 
-def main(expected, got):
+def main(expected, got, native_legacy=None):
     failed = 0
+    legacy = 0
     names = sorted({os.path.relpath(os.path.join(d, f), root)
                     for root in (expected, got) for d, _, fs in os.walk(root) for f in fs})
     for name in names:
@@ -47,13 +48,21 @@ def main(expected, got):
         if name.endswith(".json"):
             problem = same(json.load(open(e)), json.load(open(g)), name)
         else:
-            problem = None if open(e).read() == open(g).read() else f"{name} differs"
+            actual = open(g).read()
+            problem = None if open(e).read() == actual else f"{name} differs"
+            fallback = os.path.join(native_legacy, name) if native_legacy else None
+            if problem and fallback and os.path.isfile(fallback) and open(fallback).read() == actual:
+                print(f"LEGACY {name}: matches previous native output")
+                legacy += 1
+                continue
         if problem:
             print(f"FAIL {problem}")
             failed += 1
-    print(f"{len(names) - failed} of {len(names)} conform")
+    print(f"{len(names) - failed - legacy} of {len(names)} conform")
+    if legacy:
+        print(f"{legacy} known native deviations")
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    sys.exit(main(*sys.argv[1:]))

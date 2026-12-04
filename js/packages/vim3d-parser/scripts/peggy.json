@@ -1,0 +1,9 @@
+{
+  "allowedStartRules": ["Scene", "Words", "Signature"],
+  "dts": true,
+  "returnTypes": {
+    "Scene": "string[]",
+    "Words": "string[]",
+    "Signature": "import('../../check.js').Item[][]"
+  }
+}

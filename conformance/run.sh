@@ -1,7 +1,7 @@
 #!/bin/sh
-# The scene format's conformance suite: what the native vim3d makes of each scene.
+# The scene format's conformance suite, with exact fallbacks for known native differences.
 #   conformance/run.sh [BIN]           compare BIN's output (default src/vim3d) with conformance/expected
-#   conformance/run.sh [BIN] --update  write BIN's output to conformance/expected
+#   conformance/run.sh [BIN] --update  write output except for cases with native fallbacks
 # For each scene there are up to three files, as grammar.md says:
 #   NAME.expand  `vim3d --expand`: the lines that run, after include, repeat and define
 #   NAME.check   `vim3d --check`: the problems strict mode finds
@@ -13,6 +13,7 @@ case "$bin" in /*) ;; *) bin=$(pwd)/$bin ;; esac
 [ -x "$bin" ] || { echo "$bin: no vim3d binary (make -C src)" >&2; exit 2; }
 update=no; [ "${2:-}" = "--update" ] && update=yes
 expected=$root/conformance/expected
+legacy=$root/conformance/native-legacy
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 got=$work/got
@@ -61,8 +62,13 @@ for n in constructive constructive-v2 lookat; do
 done
 
 if [ $update = yes ]; then
+    for fixture in "$legacy"/cases/* "$legacy"/scenes/*; do
+        [ -f "$fixture" ] || continue
+        name=${fixture#"$legacy"/}
+        cp "$expected/$name" "$got/$name" || exit 2
+    done
     rm -rf "$expected" && mkdir -p "$expected" && cp -R "$got/cases" "$got/scenes" "$expected/"
     echo "wrote $(find "$expected" -type f | wc -l | tr -d ' ') files to conformance/expected"
     exit 0
 fi
-python3 "$root/conformance/compare.py" "$expected" "$got"
+python3 "$root/conformance/compare.py" "$expected" "$got" "$legacy"

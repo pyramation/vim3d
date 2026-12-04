@@ -1,7 +1,7 @@
 {
   "name": "@vim3d/parser",
   "version": "0.1.1",
-  "description": "A TypeScript lexer and parser for Vim3D scenes",
+  "description": "A Peggy-based parser for Vim3D scenes",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d-parser",
   "license": "BSD-3-Clause",
@@ -45,15 +45,18 @@
   "scripts": {
     "clean": "makage clean",
     "prepack": "npm run build",
-    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
-    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "build": "npm run grammar && makage build && npm run copy:grammar",
+    "build:dev": "npm run grammar && makage build --dev && npm run copy:grammar",
+    "grammar": "peggy -c scripts/peggy.json -o src/grammar/generated/parser.js src/grammar/vim3d.peggy",
+    "copy:grammar": "mkdir -p dist/grammar && cp -r src/grammar/generated dist/grammar/ && peggy -c scripts/peggy.json --format es -o dist/esm/grammar/generated/parser.js src/grammar/vim3d.peggy && cp scripts/esm-package.json dist/esm/package.json",
     "lint": "eslint . --fix",
     "commands": "ts-node scripts/commands.ts",
     "test": "jest",
     "test:watch": "jest --watch"
   },
   "devDependencies": {
-    "makage": "^0.8.0"
+    "makage": "^0.8.0",
+    "peggy": "^5.1.1"
   },
   "keywords": [
     "vim3d",

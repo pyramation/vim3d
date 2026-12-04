@@ -6,7 +6,7 @@ command's arguments are written. [SPEC.md](SPEC.md) says what each command
 *does*; [commands.md](commands.md) lists every command.
 
 A scene is read in four layers. Each layer's output feeds the next one, and the
-[conformance suite](../conformance) holds the native engine's output for each
+[conformance suite](../conformance) holds the expected output for each
 layer. An implementation can stop at any layer and still be tested against it.
 
 | Layer | Input → output | Native reference | Suite file |
@@ -25,18 +25,15 @@ optional, `{ }` repeats zero or more times, `-` excludes.
 ## 1. Lines
 
 ```ebnf
-file     = { line } ;
-line     = { byte - LF } , [ LF ] ;
+file     = { { byte - LF } , LF } , [ unterminated line ] ;
+unterminated line = byte - LF , { byte - LF } ;
 ```
 
-- A file is bytes; Vim3D does not decode UTF-8, and a word may hold any byte except
-  the blanks below.
-- A line holds at most **511 bytes**, counting its LF. The native reader reads
-  511 bytes at a time, so the rest of a longer line is read as the **next
-  line**, with the next line number. Every later line's number moves up by
-  one. `--check` reports `the line is longer than 511 bytes, and is cut`
-  (`cases/long-line`).
-- Lines are numbered from 1 in the file they are written in.
+- A file is bytes; Vim3D does not decode UTF-8. If a line contains a NUL
+  byte, the NUL and the rest of that line are ignored.
+- There is no syntax limit on line length. LF ends a physical line; a final
+  line without LF is still read. CR does not end a line by itself.
+- Physical lines are numbered from 1 in the file they are written in.
 
 ## 2. Words
 
@@ -139,9 +136,10 @@ count is `index` (none outside a repeat):
    `vim3d` is a problem and is dropped (§3).
 8. Any other line with words is a line that runs.
 
-A problem is reported as `FILE:LINE: message`, where the line is the one being
-read. Problems do not stop expansion. When problems are not being checked, they
-are silent, and the line is still dropped.
+A problem is reported as `FILE:LINE: message`, using the source file and
+physical line of the offending text, even after expansion. A block with no
+matching `end` is reported at its opener. Problems do not stop expansion.
+When problems are not being checked, they are silent, and the line is still dropped.
 
 `vim3d --expand scene` prints each line that runs as
 `FILE:LINE<TAB>word<TAB>word…` and its problems on stderr. It exits 2 if any
@@ -167,13 +165,14 @@ in this grammar:
 
 ```ebnf
 signature = form , { " | " , form } ;
-form      = [ "{camera}" , " " ] , item , { " " , item } ;
+form      = [ "{camera}" , " " ] , items ;
+items     = [ item , { " " , item } ] ;
 item      = term , [ "*" ] ;
-term      = type | keyword | choice | "[" , form , "]" ;
+term      = type | keyword | choice | "[" , items , "]" ;
 choice    = "(" , keyword , { "|" , keyword } , ")" ;
 type      = "NAME" | "NEWNAME" | "CHANNEL" | "CAMERA" | "PARAM" | "FLOAT" | "INT"
-          | "PATH" | "DIR" | "OUT" | "TEXT" ;
-keyword   = lower-case word ;
+          | "PATH" | "DIR" | "OUT" | "WORD" | "TEXT" ;
+keyword   = word without spaces or signature punctuation ;
 ```
 
 A line fits a command if its arguments match one of the forms, all of them
@@ -189,7 +188,7 @@ used. A word fits a type when:
 | `PARAM` | is one of the parameters in commands.md |
 | `PATH`, `DIR` | is a file, or a folder, read from the folder Vim3D started in |
 | `OUT` | is any word: a file to write |
-| `TEXT` | is any word; `TEXT*` is the rest of the line |
+| `WORD`, `TEXT` | is any word; `TEXT*` is the rest of the line |
 
 `NAME`, `CHANNEL`, `CAMERA`, `NEWNAME`, `PATH` and `DIR` depend on what came
 before, so they are checked as the lines run, in order. The **Needs current**
@@ -209,21 +208,29 @@ an evaluator conforms when its export of a scene matches the native one.
 
 - `conformance/cases/` has small scenes, one for each rule on this page.
 - `conformance/expected/cases/` and `conformance/expected/scenes/` hold the
-  native engine's output for those scenes and for every bundled scene in
+  expected output for those scenes and for the bundled scenes in
   `scenes/`.
 - `NAME.expand` and `NAME.check` hold stdout, then `--- stderr`, the problems, then
   `--- exit N`.
 - `NAME.json` is a 3-frame export. Numbers are compared to within 1e-6.
 
 `conformance/run.sh [BIN]` runs a binary over the suite and compares the
-output. `conformance/run.sh src/vim3d --update` rewrites the expected files
-from the native engine. Do that when a change to the engine is meant to change
-them; CI fails if they differ. The cases run from `conformance/cases`, and the
-bundled scenes from the repository root, as their paths expect.
+output. For known native deviations it also accepts exact matches against
+`conformance/native-legacy/` and reports them separately. The older engine
+splits lines at 511 bytes and reports an unclosed `begin` at the last line
+rather than the opener. The fallback files document those differences; they
+are not part of the language spec. `conformance/run.sh src/vim3d --update`
+rewrites expected files from the native engine, preserving any fixture with
+a legacy fallback. The cases run from `conformance/cases`, and the bundled
+scenes from the repository root, as their paths expect.
 
 An implementation in another language can use the expected files directly. It
 conforms at a layer if it gives the same lines that run, the same problems at
 the same `FILE:LINE` (the message text is the native engine's, in English),
 and the same export.
 
-[`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 in TypeScript, with syntax-only command checking.
+[`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 with
+[Peggy](../js/packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
+Its Jest suite runs every `.expand` and `.check` case against the expected
+output, excluding runtime-only diagnostics. The parser does not render
+frames, so the `.json` cases apply to the engine, not the parser.

@@ -1,5 +1,4 @@
 --- stderr
-long-line.vim3d:2: the line is longer than 511 bytes, and is cut
-long-line.vim3d:3: 'aaaaaaaaaaaaaa' is not a command
-long-line.vim3d: 2 problems
+long-line.vim3d:2: name: 'tail' is one word too many; it is written name NEWNAME
+long-line.vim3d: 1 problem
 --- exit 2
