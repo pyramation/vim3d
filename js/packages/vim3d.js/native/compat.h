@@ -9,6 +9,10 @@
 #endif
 #include <GL/glut.h>
 #include <GL/glext.h>
+#include <stdlib.h>
+#ifdef __cplusplus
+#include <cstdlib>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,6 +39,12 @@ void vim3d_glLightf(GLenum light, GLenum pname, GLfloat param);
 void vim3d_glLightfv(GLenum light, GLenum pname, const GLfloat *params);
 void vim3d_glMaterialf(GLenum face, GLenum pname, GLfloat param);
 void vim3d_glMaterialfv(GLenum face, GLenum pname, const GLfloat *params);
+void vim3d_glGetIntegerv(GLenum pname, GLint *params);
+void vim3d_glTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height,
+                        GLint border, GLenum format, GLenum type, const void *pixels);
+void vim3d_glReadBuffer(GLenum mode);
+void vim3d_glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels);
+__attribute__((noreturn)) void vim3d_exit(int status);
 
 #ifdef __cplusplus
 }
@@ -62,6 +72,11 @@ void vim3d_glMaterialfv(GLenum face, GLenum pname, const GLfloat *params);
 #define glLightfv vim3d_glLightfv
 #define glMaterialf vim3d_glMaterialf
 #define glMaterialfv vim3d_glMaterialfv
+#define glGetIntegerv vim3d_glGetIntegerv
+#define glTexImage2D vim3d_glTexImage2D
+#define glReadBuffer vim3d_glReadBuffer
+#define glReadPixels vim3d_glReadPixels
+#define exit vim3d_exit
 #endif
 
 #endif

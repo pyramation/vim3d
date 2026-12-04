@@ -21,6 +21,7 @@ var vim3dKeys = {};
   window.addEventListener(type, vim3dKeys[type], true);
 });
 Module['detach'] = () => {
+  ABORT = true;
   Object.keys(vim3dListeners).forEach((type) => {
     window.removeEventListener(type, vim3dKeys[type] || vim3dListeners[type], true);
   });

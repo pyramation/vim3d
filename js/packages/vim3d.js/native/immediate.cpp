@@ -245,3 +245,8 @@ void vim3d_glMaterialf(GLenum face, GLenum pname, GLfloat param) {
 }
 
 }
+
+void vim3d_glGetIntegerv(GLenum pname, GLint *params) {
+    if (pname == GL_POLYGON_MODE) { params[0] = params[1] = polygonMode; return; }
+    glGetIntegerv(pname, params);
+}

@@ -19,19 +19,28 @@ export async function mount(canvas, options = {}) {
   const focus = () => canvas.focus();
   canvas.addEventListener('pointerdown', focus);
 
-  const module = await createVim3dModule({
+  let observer = null;
+  let module = null;
+  const unmount = () => {
+    if (observer) observer.disconnect();
+    canvas.removeEventListener('pointerdown', focus);
+    if (module) module.detach();
+  };
+
+  module = await createVim3dModule({
     canvas,
     arguments: scene ? [scene] : [],
     print,
     printErr,
     keyboardTarget,
+    onExit: unmount,
     locateFile: locateFile || ((path) => new URL(path, import.meta.url).href)
   });
 
   const resize = (width = canvas.clientWidth, height = canvas.clientHeight) => {
     if (width > 0 && height > 0) module._vim3d_resize(Math.round(width), Math.round(height));
   };
-  const observer = autoResize && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
+  observer = autoResize && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (observer) observer.observe(canvas);
 
   return {
@@ -43,10 +52,7 @@ export async function mount(canvas, options = {}) {
       module.FS.writeFile(path, text);
       module.ccall('vim3d_load', null, ['string'], [path]);
     },
-    unmount() {
-      if (observer) observer.disconnect();
-      canvas.removeEventListener('pointerdown', focus);
-    }
+    unmount
   };
 }
 

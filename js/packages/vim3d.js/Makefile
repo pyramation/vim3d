@@ -6,7 +6,7 @@ OBJDIR   := build/obj
 NAME     := vim3d-wasm
 
 CXX      ?= em++
-SRCFILES := $(wildcard $(SRC)/*.cpp $(SRC)/primitives/*.cpp $(SRC)/third_party/*.cpp) native/compat.cpp native/immediate.cpp native/web.cpp
+SRCFILES := $(wildcard $(SRC)/*.cpp $(SRC)/primitives/*.cpp $(SRC)/third_party/*.cpp) native/compat.cpp native/immediate.cpp native/wrap.cpp native/web.cpp
 OBJFILES := $(addprefix $(OBJDIR)/,$(notdir $(SRCFILES:.cpp=.o)))
 HEADERS  := $(wildcard $(SRC)/*.h $(SRC)/primitives/*.h) native/compat.h native/font8x13.h
 
@@ -28,8 +28,8 @@ LDFLAGS  := -O2 -lglut -lGL -lGLU \
 
 build: $(OUT)/$(NAME).js
 
-# immediate.cpp is what the macros route to, so it does not take them
-$(OBJDIR)/immediate.o: CXXFLAGS := $(BASEFLAGS)
+# immediate.cpp and wrap.cpp are what the macros route to, so they do not take them
+$(OBJDIR)/immediate.o $(OBJDIR)/wrap.o: CXXFLAGS := $(BASEFLAGS)
 
 $(OUT)/$(NAME).js: $(OBJFILES) native/post.js
 	@mkdir -p $(OUT)
