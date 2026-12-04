@@ -1228,9 +1228,9 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
                 /* the body, with each $PARAM put in: the longest names first, so $XX is not $X then X */
                 vector<unsigned int> order;
                 for (unsigned int k = 0; k < d.params.size(); k++) order.push_back(k);
-                std::stable_sort(order.begin(), order.end(), [&d](unsigned int a, unsigned int b) {
-                    return d.params[a].size() > d.params[b].size();
-                });
+                for (unsigned int a = 0; a < order.size(); a++)
+                    for (unsigned int b = a + 1; b < order.size(); b++)
+                        if (d.params[order[b]].size() > d.params[order[a]].size()) std::swap(order[a], order[b]);
                 vector<SceneLine> body = d.body;
                 for (unsigned int b = 0; b < body.size(); b++) {
                     for (unsigned int k = 0; k < order.size(); k++) {

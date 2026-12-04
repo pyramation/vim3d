@@ -40,7 +40,7 @@ with TemporaryDirectory() as cwd:
     ), status=2)
 
     scene.write_bytes(b'vim3d 2\ndefine tag A B LONG\nname $A\nend\ntag $B result unused\n')
-    check(cwd, '--expand', b'scene.vim3d:3\tname\tresult\n')
+    check(cwd, '--expand', b'scene.vim3d:3\tname\t$B\n')
 
     part.write_bytes(b'vim3d 2\ndefine tag\nadd cube\n')
     scene.write_bytes(b'vim3d 2\ninclude part.vim3d\ntag\n')
