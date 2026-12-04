@@ -84,6 +84,21 @@ test('the Node reader opens literal include path bytes', (t) => {
   assert.deepEqual(result.lines[0].words, ['add', 'cube']);
 });
 
+test('the Node reader reports overlong root and include paths as missing files', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vim3d-parser-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const missing = 'x'.repeat(256);
+  const longPath = join(dir, missing);
+  assert.deepEqual(formatExpand(expandFromDisk(longPath)), {
+    stdout: '', stderr: `${longPath}: no such scene\n`, exitCode: 2,
+  });
+  const file = join(dir, 'main');
+  writeFileSync(file, `vim3d 2\ninclude ${missing}\n`);
+  assert.deepEqual(expandFromDisk(file).problems, [
+    { file, line: 2, message: `include: no file '${dir}/${missing}'` },
+  ]);
+});
+
 test('command signatures accept nested optionals, repeated choices, native numbers, and TEXT', () => {
   const text = [
     'add sphere .5 2 +3', 'm " 0x1.fp2" infinity nan(payload)', 'copy a b align points geo', 'compute',

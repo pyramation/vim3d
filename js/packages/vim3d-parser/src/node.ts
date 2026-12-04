@@ -8,11 +8,8 @@ export const readFile: ReadFile = (path) => {
   const bytes = Buffer.from(path, 'latin1');
   try {
     return statSync(bytes).isFile() ? readFileSync(bytes) : null;
-  } catch (error) {
-    if (error instanceof Error && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EISDIR', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')) {
-      return null;
-    }
-    throw error;
+  } catch {
+    return null;
   }
 };
 
