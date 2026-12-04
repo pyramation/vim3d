@@ -1,4 +1,3 @@
+scenes/record-demo: fine
 --- stderr
-scenes/record-demo:14: record: no folder 'out': make it first
-scenes/record-demo: 1 problem
---- exit 2
+--- exit 0

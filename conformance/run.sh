@@ -46,6 +46,7 @@ export3 motion.vim3d motion && mv "$tmp/motion.json" "$got/cases/motion.json"
 # the bundled scenes, run from the repository root as their paths expect
 mkdir -p "$got/scenes"
 cd "$root"
+mkdir -p out   # record-demo records into out/, as tests/check-scenes.sh makes it
 for s in scenes/*; do
     n=$(basename "$s"); n=${n%.vim3d}
     case "$n" in bscene|demoday2|lightsScene) continue ;; esac   # their assets are not in the repository
