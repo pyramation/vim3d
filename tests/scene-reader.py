@@ -52,4 +52,17 @@ with TemporaryDirectory() as cwd:
     scene.write_bytes(b'vim3d 2\ninclude part.vim3d\n1 2 3\n')
     check(cwd, '--check', stderr=b'part.vim3d:1: begin with no end\nscene.vim3d: 1 problem\n', status=2)
 
+    camera = b'c' * 3000
+    light = b'l' * 3000
+    cube = b'g' * 70000
+    save = Path(cwd) / 'saved.vim3d'
+    save.write_bytes(b'previous save\n')
+    scene.write_bytes(b'add camera\nname ' + camera + b'\nadd light\nname ' + light
+                      + b'\nadd cube\nname ' + cube + b'\nsave saved.vim3d\n')
+    check(cwd, '--no-window')
+    saved = save.read_bytes()
+    for kind, label in ((b'camera', camera), (b'light', light), (b'cube', cube)):
+        assert b'add ' + kind + b'\nname ' + label + b'\n' in saved, kind
+    assert saved.count(b'\nmatrix ') == 4
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')

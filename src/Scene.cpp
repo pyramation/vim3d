@@ -1327,34 +1327,29 @@ void Scene::dumpScene(String filename) {
         printf("no objects\n");
         return;
     }
-    FILE * fd = fopen(filename.c_str(), "w"); if (!fd) return;
-    //String dirname = String(filename+"-files");
-    // Directory::makeDir(dirname);
-
-    fprintf(fd,"#created by Dan Lynch\n");
+    String text = "#created by Dan Lynch\n";
     gen_t::iterator cursor; 
     for(cursor = allObjects.begin(); cursor < allObjects.end(); cursor++) {
         Generic * o = *cursor;
         if (isLight(o)) {
-            String lightInfo = Utils::LightProperties(L(o));
-            fprintf(fd, "%s\n", lightInfo.c_str());
+            text += Utils::LightProperties(L(o)) + '\n';
         } else if (isGeo(o)) {
-            String geoInfo = Utils::GeoProperties(G(o));
-            fprintf(fd, "%s\n", geoInfo.c_str());
+            text += Utils::GeoProperties(G(o)) + '\n';
         } else if (isCamera(o)) {
-            String camInfo = Utils::CamProperties(C(o));
-            fprintf(fd, "%s\n", camInfo.c_str());
+            text += Utils::CamProperties(C(o)) + '\n';
         } else if (isChannel(o)) {
 
             // TO DO, if procedurally generated, what expression???
 
-            String chanInfo = String("load channel " + o->filepath);
-            fprintf(fd, "%s\n", chanInfo.c_str());
-            fprintf(fd, "name %s\n", o->name.c_str());
+            text += "load channel " + o->filepath + "\nname " + o->name + '\n';
         } else if (isPoly(o)) {
             // write out OBJs!
         }
     }
+
+    FILE * fd = fopen(filename.c_str(), "w");
+    if (!fd) return;
+    fputs(text.c_str(), fd);
 
     if (animations.size() > 0) {
         fprintf(fd, "\n#animations\n");
@@ -1385,6 +1380,7 @@ void Scene::dumpScene(String filename) {
                     a.freqscalar,a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
     }
+    fclose(fd);
 }
 
 void deleteObj (Generic * o) { delete o; }

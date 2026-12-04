@@ -1,105 +1,110 @@
 #include "Utils.h"
+#include <stdexcept>
+
+namespace {
+
+template<typename... Args>
+void appendFormat(String &text, const char *format, Args... args) {
+    int size = snprintf(NULL, 0, format, args...);
+    if (size < 0) throw std::runtime_error("could not format scene");
+    String::size_type start = text.size();
+    text.resize(start + size + 1);
+    if (snprintf(&text[start], size + 1, format, args...) != size)
+        throw std::runtime_error("could not format scene");
+    text.resize(start + size);
+}
+
+}  // namespace
 
 Utils::Utils() {}
 
 
 String Utils::matrix(Object * o) {
-    char fd[2048];
-    sprintf(fd, "matrix %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f\n",
+    String text;
+    appendFormat(text, "matrix %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f\n\n",
             o->M.a00,  o->M.a01, o->M.a02, o->M.a03,
             o->M.a10,  o->M.a11, o->M.a12, o->M.a13,
             o->M.a20,  o->M.a21, o->M.a22, o->M.a23,
             o->M.a30,  o->M.a31, o->M.a32, o->M.a33);
-    sprintf(fd,"%s\n", fd);
-    String f(fd);
-    return f;
+    return text;
 }
 
 String Utils::GeoProperties(Geo * g) {
-    char fd[65536];
-    sprintf(fd,"#geometry\n");
+    String text = "#geometry\n";
     if (g->group) {
-        sprintf(fd, "%sobj group ", fd);
-        for(unsigned int j=0;j<g->objs.size();j++) sprintf(fd, "%s%s ", fd, g->objs[j]->name.c_str()); 
-        sprintf(fd, "%s\n", fd); 
-    } else if (g->copy) sprintf(fd, "%scopy %s %s\n",fd, g->Target->name.c_str(), g->Template->name.c_str()); 
-    else if (P(g) && (P(g)->filepath.size() > 0)) sprintf(fd,"%sfile %s\n", fd,P(g)->filepath.c_str());
+        text += "obj group ";
+        for(unsigned int j=0;j<g->objs.size();j++) text += g->objs[j]->name + ' ';
+        text += '\n';
+    } else if (g->copy) text += "copy " + g->Target->name + ' ' + g->Template->name + '\n';
+    else if (P(g) && (P(g)->filepath.size() > 0)) text += "file " + P(g)->filepath + '\n';
     else if (isSphere(g)) {
-        sprintf(fd, "%sadd sphere\n", fd);
+        text += "add sphere\n";
     } else if (isCube(g)) {
-        sprintf(fd, "%sadd cube\n", fd);
+        text += "add cube\n";
     } else if (isGrid(g)) {
         Grid * grid = (Grid*)g;
-        sprintf(fd, "%sadd grid %d %d %f %f %f\n", fd, grid->dx, grid->dz, grid->segmentSize, grid->tx, grid->tz);
+        appendFormat(text, "add grid %d %d %f %f %f\n", grid->dx, grid->dz, grid->segmentSize, grid->tx, grid->tz);
     } else if (P(g) && !CV(g)) {
         P(g)->filepath = String(String("objects/objs/") + g->name + String(".obj"));
         P(g)->writeOBJ(P(g)->filepath);
-        sprintf(fd,"%sfile %s\n", fd,P(g)->filepath.c_str());
+        text += "file " + P(g)->filepath + '\n';
     } else if (CV(g)) {
-        sprintf(fd, "%sbegin draw\n", fd);
+        text += "begin draw\n";
         for(unsigned int i=0;i<CV(g)->points.size();i++) {
-            sprintf(fd, "%s%f %f %f\n", fd, CV(g)->points[i].x, CV(g)->points[i].y, CV(g)->points[i].z);
+            appendFormat(text, "%f %f %f\n", CV(g)->points[i].x, CV(g)->points[i].y, CV(g)->points[i].z);
         }
-        sprintf(fd, "%send\n", fd);
-    } else sprintf(fd, "%sadd geo\n", fd);
-    sprintf(fd,"%sname %s\n", fd,g->name.c_str());
+        text += "end\n";
+    } else text += "add geo\n";
+    text += "name " + g->name + '\n';
     if (g->history.size() > 0) {
         for(unsigned int i=0;i<g->history.size();i++) {
-            sprintf(fd, "%s%s\n", fd, g->history[i].c_str());
+            text += g->history[i] + '\n';
         }
     }
     if (g->child) {
-        sprintf(fd, "%sobj child %s %s\n", fd, g->parent->name.c_str(), g->name.c_str());
+        text += "obj child " + g->parent->name + ' ' + g->name + '\n';
     }
-    sprintf(fd,"%sdiffuse %f %f %f %f\n", fd,g->diffuse[0], g->diffuse[1], g->diffuse[2], g->diffuse[3]);
-    sprintf(fd,"%sspecular %f %f %f %f\n", fd,g->specular[0], g->specular[1], g->specular[2], g->specular[3]);
-    sprintf(fd,"%sambient %f %f %f %f\n", fd,g->ambient[0], g->ambient[1], g->ambient[2], g->ambient[3]);
-    sprintf(fd,"%sreflection %f %f %f\n", fd,g->reflection[0], g->reflection[1], g->reflection[2]);
-    sprintf(fd,"%srefraction %f\n", fd,g->refractiveIndex);
-    sprintf(fd,"%sshininess %f \n", fd, g->shininess[0]);
-    sprintf(fd,"%semission %f %f %f %f\n", fd,g->emission[0], g->emission[1], g->emission[2], g->emission[3]);
-    sprintf(fd,"%s%s\n", fd, (matrix(O(g))).c_str());
-    if (g->tex) sprintf(fd,"%stexture %s\n", fd,g->tex->filepath.c_str());
-    String f(fd);
-    return f;
+    appendFormat(text, "diffuse %f %f %f %f\n", g->diffuse[0], g->diffuse[1], g->diffuse[2], g->diffuse[3]);
+    appendFormat(text, "specular %f %f %f %f\n", g->specular[0], g->specular[1], g->specular[2], g->specular[3]);
+    appendFormat(text, "ambient %f %f %f %f\n", g->ambient[0], g->ambient[1], g->ambient[2], g->ambient[3]);
+    appendFormat(text, "reflection %f %f %f\n", g->reflection[0], g->reflection[1], g->reflection[2]);
+    appendFormat(text, "refraction %f\n", g->refractiveIndex);
+    appendFormat(text, "shininess %f \n", g->shininess[0]);
+    appendFormat(text, "emission %f %f %f %f\n", g->emission[0], g->emission[1], g->emission[2], g->emission[3]);
+    text += matrix(O(g)) + '\n';
+    if (g->tex) text += "texture " + g->tex->filepath + '\n';
+    return text;
 }
 
 String Utils::CamProperties(Camera * c) {
-    char fd[2048];
-    sprintf(fd,"#camera\n");
+    String text = "#camera\n";
     /* the camera every scene starts with is selected, not made again */
-    if (c->name == String("Cam0")) sprintf(fd,"%ss Cam0\n",fd);
-    else {
-        sprintf(fd,"%sadd camera\n",fd);
-        sprintf(fd,"%sname %s\n", fd,c->name.c_str());
-    }
-    sprintf(fd, "%sznear %f\n", fd,c->zNear);
-    sprintf(fd, "%szfar %f\n",fd, c->zFar);
-    sprintf(fd, "%sfovy %f\n", fd,c->fovy);
-    sprintf(fd, "%sposition %f %f %f\n", fd,c->eye.x, c->eye.y, c->eye.z);
-    sprintf(fd, "%scamera lookat %f %f %f\n", fd,c->focus.x, c->focus.y, c->focus.z);
-    sprintf(fd, "%sup %f %f %f\n", fd,c->up.x, c->up.y, c->up.z);
-    String f(fd + matrix(O(c)));
-    return f;
+    if (c->name == "Cam0") text += "s Cam0\n";
+    else text += "add camera\nname " + c->name + '\n';
+    appendFormat(text, "znear %f\n", c->zNear);
+    appendFormat(text, "zfar %f\n", c->zFar);
+    appendFormat(text, "fovy %f\n", c->fovy);
+    appendFormat(text, "position %f %f %f\n", c->eye.x, c->eye.y, c->eye.z);
+    appendFormat(text, "camera lookat %f %f %f\n", c->focus.x, c->focus.y, c->focus.z);
+    appendFormat(text, "up %f %f %f\n", c->up.x, c->up.y, c->up.z);
+    text += matrix(O(c));
+    return text;
 }
 
 /* LIGHT TYPE needed */
 String Utils::LightProperties(Light * l) {
-    char fd[2048];
-    sprintf(fd,"#light\n");
-    sprintf(fd,"%sadd light\n", fd);
-    sprintf(fd,"%sname %s\n", fd,l->name.c_str());
-    sprintf(fd,"%sdiffuse %f %f %f %f\n", fd,l->diffuse[0], l->diffuse[1], l->diffuse[2], l->diffuse[3]);
-    sprintf(fd,"%sspecular %f %f %f %f\n", fd,l->specular[0], l->specular[1], l->specular[2], l->specular[3]);
-    sprintf(fd,"%sambient %f %f %f %f\n", fd,l->ambient[0], l->ambient[1], l->ambient[2], l->ambient[3]);
-    sprintf(fd,"%slight constant %f\n", fd, l->constant);
-    sprintf(fd,"%slight linear %f\n", fd, l->linear);
-    sprintf(fd,"%slight quadratic %f\n", fd, l->quadratic);
-    sprintf(fd,"%slight ltype %d\n", fd, l->ltype);
-    sprintf(fd,"%slight cutoff %f\n", fd, l->cutoff);
-    sprintf(fd,"%slight spot %f %f %f\n", fd, l->spotDir[0], l->spotDir[1],l->spotDir[2]);
-    String f(fd + matrix(O(l)));
-    return f;
+    String text = "#light\nadd light\nname " + l->name + '\n';
+    appendFormat(text, "diffuse %f %f %f %f\n", l->diffuse[0], l->diffuse[1], l->diffuse[2], l->diffuse[3]);
+    appendFormat(text, "specular %f %f %f %f\n", l->specular[0], l->specular[1], l->specular[2], l->specular[3]);
+    appendFormat(text, "ambient %f %f %f %f\n", l->ambient[0], l->ambient[1], l->ambient[2], l->ambient[3]);
+    appendFormat(text, "light constant %f\n", l->constant);
+    appendFormat(text, "light linear %f\n", l->linear);
+    appendFormat(text, "light quadratic %f\n", l->quadratic);
+    appendFormat(text, "light ltype %d\n", l->ltype);
+    appendFormat(text, "light cutoff %f\n", l->cutoff);
+    appendFormat(text, "light spot %f %f %f\n", l->spotDir[0], l->spotDir[1], l->spotDir[2]);
+    text += matrix(O(l));
+    return text;
 }
 
 #define is(x) (!param.compare(String(x)))
@@ -188,4 +193,3 @@ void Utils::writeMTL(FILE * fd, Material &mat) {
 }
 
 Utils::~Utils() {}
-
