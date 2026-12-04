@@ -1,0 +1,33 @@
+{
+  "name": "@vim3d/cli",
+  "version": "0.0.1",
+  "description": "Command-line tools for Vim3D.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/cli",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "clean": "makage clean",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "makage": "^0.8.0",
+    "typescript": "^5.9.3"
+  }
+}
