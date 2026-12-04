@@ -15,6 +15,58 @@ importers:
         specifier: ^0.8.0
         version: 0.8.2
 
+  packages/cli:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+    publishDirectory: dist
+
+  packages/core:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+    publishDirectory: dist
+
+  packages/react:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+    publishDirectory: dist
+
+  packages/threejs:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+    publishDirectory: dist
+
   packages/vim3d:
     dependencies:
       vim3d.js:
