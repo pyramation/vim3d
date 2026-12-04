@@ -19,12 +19,8 @@ LDFLAGS  := -O2 -lglut -lGL -lGLU \
 	-sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB \
 	-sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createVim3dModule \
 	-sENVIRONMENT=web \
-	-sEXPORTED_RUNTIME_METHODS=FS,ccall \
-	--post-js native/post.js \
-	--preload-file $(ROOT)/scenes@/scenes \
-	--preload-file $(ROOT)/objects@/objects \
-	--preload-file $(ROOT)/textures@/textures \
-	--preload-file $(ROOT)/Channels@/Channels
+	-sEXPORTED_RUNTIME_METHODS=FS,ccall -sFORCE_FILESYSTEM=1 \
+	--post-js native/post.js
 
 build: $(OUT)/$(NAME).js
 
@@ -33,6 +29,7 @@ $(OBJDIR)/immediate.o $(OBJDIR)/wrap.o: CXXFLAGS := $(BASEFLAGS)
 
 $(OUT)/$(NAME).js: $(OBJFILES) native/post.js
 	@mkdir -p $(OUT)
+	rm -f $(OUT)/$(NAME).data
 	$(CXX) $(OBJFILES) $(LDFLAGS) -o $@
 
 $(OBJDIR)/%.o: %.cpp $(HEADERS)

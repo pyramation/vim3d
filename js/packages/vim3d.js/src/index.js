@@ -1,18 +1,27 @@
+import { createLoader, normalize, references } from './files.js';
 import createVim3dModule from './vim3d-wasm.js';
 
 /**
  * Starts vim3d on a canvas: the scene runs live, keys reach it while the
- * canvas has focus, and the drawing follows the canvas's CSS size.
+ * canvas has focus, and the drawing follows the canvas's CSS size. Only the
+ * scene and the files it refers to are fetched, from `files`.
  */
 export async function mount(canvas, options = {}) {
   const {
     scene = 'scenes/tutorial',
+    files = new URL('./files/', import.meta.url).href,
+    preload = [],
+    fetch: fetchFn,
     print = () => {},
     printErr = (text) => console.warn(text),
     locateFile,
     keyboardTarget,
     autoResize = true
   } = options;
+
+  const base = new URL(files.endsWith('/') ? files : files + '/', globalThis.location?.href);
+  const loader = createLoader(base, fetchFn || globalThis.fetch.bind(globalThis));
+  await loader.preload([...(scene ? [scene] : []), ...preload]);
 
   if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
   // GLUT stops the default of mousedown, which is what would focus the canvas
@@ -29,7 +38,8 @@ export async function mount(canvas, options = {}) {
 
   module = await createVim3dModule({
     canvas,
-    arguments: scene ? [scene] : [],
+    arguments: scene ? [normalize(scene)] : [],
+    preRun: [(m) => loader.attach(m.FS)],
     print,
     printErr,
     keyboardTarget,
@@ -43,18 +53,25 @@ export async function mount(canvas, options = {}) {
   observer = autoResize && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (observer) observer.observe(canvas);
 
+  const run = (path) => module.ccall('vim3d_load', null, ['string'], [path]);
+
   return {
     module,
     resize,
     command: (line) => module.ccall('vim3d_command', null, ['string'], [line]),
-    load: (path) => module.ccall('vim3d_load', null, ['string'], [path]),
-    loadScene(text, path = '/scenes/inline') {
+    preload: (paths) => loader.preload(paths),
+    async load(path) {
+      await loader.preload([path]);
+      run(normalize(path));
+    },
+    async loadScene(text, path = '/scenes/inline') {
+      await loader.preload(references(text));
       module.FS.writeFile(path, text);
-      module.ccall('vim3d_load', null, ['string'], [path]);
+      run(path);
     },
     unmount
   };
 }
 
-export { createVim3dModule };
+export { createLoader, createVim3dModule, references };
 export default mount;
