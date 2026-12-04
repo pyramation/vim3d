@@ -5,6 +5,8 @@
 #define VIM3D_COMPAT_IMPL
 #include "compat.h"
 
+#include <emscripten.h>
+
 #include <algorithm>
 #include <map>
 #include <vector>
@@ -223,14 +225,21 @@ void vim3d_glDeleteLists(GLuint list, GLsizei range) {
     for (GLsizei i = 0; i < range; i++) lists.erase(list + i);
 }
 
-/* lights and materials: the emulation aborts on what it does not model
- * (attenuation, spots, emission), so those are left out */
+/* lights and materials: the emulation aborts on what it does not model, so
+ * spots and attenuation go to post.js (which adds them to its shader) and
+ * emission is left out */
 
-void vim3d_glLightf(GLenum, GLenum, GLfloat) {}
+void vim3d_glLightf(GLenum light, GLenum pname, GLfloat param) {
+    EM_ASM(vim3dLight($0, $1, [$2]), light - GL_LIGHT0, pname, param);
+}
 
 void vim3d_glLightfv(GLenum light, GLenum pname, const GLfloat *params) {
     if (pname == GL_AMBIENT || pname == GL_DIFFUSE || pname == GL_SPECULAR || pname == GL_POSITION)
         glLightfv(light, pname, params);
+    else if (pname == GL_SPOT_DIRECTION)
+        EM_ASM(vim3dLight($0, $1, [$2, $3, $4]), light - GL_LIGHT0, pname, params[0], params[1], params[2]);
+    else
+        vim3d_glLightf(light, pname, params[0]);
 }
 
 void vim3d_glMaterialfv(GLenum face, GLenum pname, const GLfloat *params) {
