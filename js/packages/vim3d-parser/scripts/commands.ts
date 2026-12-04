@@ -1,15 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
-export const output = new URL('../src/command-table.ts', import.meta.url);
+export const output = join(__dirname, '../src/command-table.ts');
 
 export function generateCommands() {
-  const markdown = readFileSync(new URL('../../../../docs/commands.md', import.meta.url), 'utf8');
+  const markdown = readFileSync(join(__dirname, '../../../../docs/commands.md'), 'utf8');
   const header = '| Command | Also | Takes | Needs current | What it does |';
   const start = markdown.indexOf(header);
   if (start === -1) throw new Error('No command table in docs/commands.md');
   const [table] = markdown.slice(start).split('\n\n');
-  const code = (cell) => Array.from(cell.matchAll(/`([^`]+)`/g), ([, value]) => value);
+  const code = (cell: string) => Array.from(cell.matchAll(/`([^`]+)`/g), ([, value]) => value);
   const commands = table.split('\n').slice(2).map((row) => {
     const [, command, also, takes, needsCurrent] = row.split(/(?<!\\)\|/).map((cell) => cell.trim());
     const [name] = code(command);
@@ -40,6 +40,6 @@ export function generateCommands() {
   ].join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (require.main === module) {
   writeFileSync(output, generateCommands());
 }

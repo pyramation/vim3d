@@ -21,13 +21,15 @@
     "url": "https://github.com/pyramation/vim3d/issues"
   },
   "scripts": {
-    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
     "clean": "makage clean",
-    "test": "node --test test/*.test.mjs"
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "makage": "^0.8.0",
-    "typescript": "^5.9.3"
+    "makage": "^0.8.0"
   }
 }

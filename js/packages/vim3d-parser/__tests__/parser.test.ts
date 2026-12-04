@@ -1,25 +1,23 @@
-import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import { check, expand, findCommand, formatCheck, formatExpand, words } from '../dist/index.js';
 import { expand as expandFromDisk } from '../dist/node.js';
 
-function scene(text) {
+function scene(text: string) {
   return { readFile: () => Buffer.from(text, 'latin1') };
 }
 
 test('words preserve empty and unterminated quotes, byte values, and bare punctuation', () => {
-  assert.deepEqual(words(Buffer.from(' :\t::m "" "a"b c"d # ignored')), ['m', '', 'a', 'b', 'c"d']);
-  assert.deepEqual(words(Buffer.from([34, 128, 255, 13, 10])), ['\x80\xff\r\n']);
-  assert.deepEqual(words(' :: #nothing'), []);
+  expect(words(Buffer.from(' :\t::m "" "a"b c"d # ignored'))).toStrictEqual(['m', '', 'a', 'b', 'c"d']);
+  expect(words(Buffer.from([34, 128, 255, 13, 10]))).toStrictEqual(['\x80\xff\r\n']);
+  expect(words(' :: #nothing')).toStrictEqual([]);
 });
 
 test('line limits count bytes instead of UTF-8 characters', () => {
   const source = Buffer.concat([Buffer.from('#'), Buffer.from('é'.repeat(255)), Buffer.from('add cube\n')]);
-  assert.deepEqual(expand('s', { readFile: () => source }), {
+  expect(expand('s', { readFile: () => source })).toStrictEqual({
     lines: [{ file: 's', line: 2, words: ['add', 'cube'] }],
     problems: [{ file: 's', line: 1, message: 'the line is longer than 511 bytes, and is cut' }],
   });
@@ -31,8 +29,13 @@ test('includes keep literal paths, their own version, and the shared definitions
     ['scenes/../part', 'vim3d 2\ndefine moveBox X\nm $X 0 0\nend\n'],
     ['/legacy', 'moveBox 5\n'],
   ]);
-  const result = expand('scenes/main', { readFile: (path) => files.has(path) ? Buffer.from(files.get(path)) : null });
-  assert.deepEqual(result, {
+  const result = expand('scenes/main', {
+    readFile(path) {
+      const text = files.get(path);
+      return text === undefined ? null : Buffer.from(text);
+    },
+  });
+  expect(result).toStrictEqual({
     lines: [{ file: 'scenes/../part', line: 3, words: ['m', '5', '0', '0'] }],
     problems: [],
   });
@@ -46,57 +49,63 @@ test('include recursion stops at the native depth limit', () => {
       return Buffer.from('vim3d 2\ninclude loop\n');
     },
   });
-  assert.equal(reads, 18);
-  assert.deepEqual(problems, [{ file: 'loop', line: 2, message: 'include: more than 16 deep; does a file include itself?' }]);
+  expect(reads).toBe(18);
+  expect(problems).toStrictEqual([{ file: 'loop', line: 2, message: 'include: more than 16 deep; does a file include itself?' }]);
 });
 
 test('macro parameter replacement is literal and re-scans for later parameters', () => {
   const result = expand('s', scene(
     'vim3d 2\ndefine x A BBB\nname $BBB\nname $A\nend\nx final $A\nx $& $BBB\n',
   ));
-  assert.deepEqual(result.lines.map(({ words }) => words), [
+  expect(result.lines.map(({ words }) => words)).toStrictEqual([
     ['name', 'final'], ['name', 'final'], ['name', '$BBB'], ['name', '$&'],
   ]);
-  assert.deepEqual(result.problems, []);
+  expect(result.problems).toStrictEqual([]);
 });
 
 test('a missing root scene and an empty scene are distinct', () => {
   const missing = { readFile: () => null };
   const result = { stdout: '', stderr: 's: no such scene\n', exitCode: 2 };
-  assert.deepEqual(formatExpand(expand('s', missing)), result);
-  assert.deepEqual(formatCheck('s', check('s', missing)), result);
-  assert.deepEqual(formatCheck('s', check('s', scene(''))), { stdout: 's: fine\n', stderr: '', exitCode: 0 });
+  expect(formatExpand(expand('s', missing))).toStrictEqual(result);
+  expect(formatCheck('s', check('s', missing))).toStrictEqual(result);
+  expect(formatCheck('s', check('s', scene('')))).toStrictEqual({ stdout: 's: fine\n', stderr: '', exitCode: 0 });
 });
 
 test('the Node entry defaults to reading from the filesystem', () => {
-  const file = fileURLToPath(new URL('../../../../conformance/cases/motion.vim3d', import.meta.url));
-  assert.ok(expandFromDisk(file).lines.some(({ words }) => words[0] === 'at'));
+  const file = join(__dirname, '../../../../conformance/cases/motion.vim3d');
+  expect(expandFromDisk(file).lines.some(({ words }) => words[0] === 'at')).toBe(true);
 });
 
-test('the Node reader opens literal include path bytes', (t) => {
+test('the Node reader opens literal include path bytes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vim3d-parser-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, 'main');
-  writeFileSync(file, 'vim3d 2\ninclude modèle\n');
-  writeFileSync(join(dir, 'modèle'), 'add cube\n');
-  const result = expandFromDisk(Buffer.from(file).toString('latin1'));
-  assert.deepEqual(result.problems, []);
-  assert.deepEqual(result.lines[0].words, ['add', 'cube']);
+  try {
+    const file = join(dir, 'main');
+    writeFileSync(file, 'vim3d 2\ninclude modèle\n');
+    writeFileSync(join(dir, 'modèle'), 'add cube\n');
+    const result = expandFromDisk(Buffer.from(file).toString('latin1'));
+    expect(result.problems).toStrictEqual([]);
+    expect(result.lines[0].words).toStrictEqual(['add', 'cube']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-test('the Node reader reports overlong root and include paths as missing files', (t) => {
+test('the Node reader reports overlong root and include paths as missing files', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vim3d-parser-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const missing = 'x'.repeat(256);
-  const longPath = join(dir, missing);
-  assert.deepEqual(formatExpand(expandFromDisk(longPath)), {
-    stdout: '', stderr: `${longPath}: no such scene\n`, exitCode: 2,
-  });
-  const file = join(dir, 'main');
-  writeFileSync(file, `vim3d 2\ninclude ${missing}\n`);
-  assert.deepEqual(expandFromDisk(file).problems, [
-    { file, line: 2, message: `include: no file '${dir}/${missing}'` },
-  ]);
+  try {
+    const missing = 'x'.repeat(256);
+    const longPath = join(dir, missing);
+    expect(formatExpand(expandFromDisk(longPath))).toStrictEqual({
+      stdout: '', stderr: `${longPath}: no such scene\n`, exitCode: 2,
+    });
+    const file = join(dir, 'main');
+    writeFileSync(file, `vim3d 2\ninclude ${missing}\n`);
+    expect(expandFromDisk(file).problems).toStrictEqual([
+      { file, line: 2, message: `include: no file '${dir}/${missing}'` },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('command signatures accept nested optionals, repeated choices, native numbers, and TEXT', () => {
@@ -105,9 +114,9 @@ test('command signatures accept nested optionals, repeated choices, native numbe
     'compute smooth', 'cam lookat 1 2 3', 'reg box update channel', 'at 123 translate 1 2 3',
     'begin bezier', '1', '.5 2', '3 4 5', 'end',
   ].join('\n');
-  assert.deepEqual(check('s', scene(text)), []);
-  assert.equal(findCommand('zNear').name, 'znear');
-  assert.equal(findCommand('ZNEAR'), undefined);
+  expect(check('s', scene(text))).toStrictEqual([]);
+  expect(findCommand('zNear')?.name).toBe('znear');
+  expect(findCommand('ZNEAR')).toBe(undefined);
 });
 
 test('command diagnostics use canonical names and the most advanced failed form', () => {
@@ -115,7 +124,7 @@ test('command diagnostics use canonical names and the most advanced failed form'
     'translate 1', 'add sphere 1 2 3.5', 'm "1 " 2 3', 'reg box bad c', 'compute other',
     'at 2 nope', 'at 3 record out 1', 'at 4 m 1 2 xx', 'at 5', 's thing extra', 'begin', 'a b', 'end extra',
   ].join('\n');
-  assert.deepEqual(check('s', scene(text)).map(({ message }) => message), [
+  expect(check('s', scene(text)).map(({ message }) => message)).toStrictEqual([
     'm: missing FLOAT; it is written m FLOAT FLOAT FLOAT',
     "add: '3.5' is not a whole number",
     "m: '1 ' is not a number",

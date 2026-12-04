@@ -92,7 +92,9 @@ export function expandScene(path: string, { readFile }: ParseOptions): Expansion
     for (let start = 0; start < bytes.length;) {
       let end = start;
       const limit = Math.min(bytes.length, start + 511);
-      while (end < limit && bytes[end++] !== 10) {}
+      while (end < limit) {
+        if (bytes[end++] === 10) break;
+      }
       const line = source.length + 1;
       // fgets consumes bytes after a NUL, but the native string ends at it.
       const chunk = bytes.subarray(start, end);

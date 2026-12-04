@@ -1,7 +1,7 @@
-import { commandTable, findCommand } from './commands.js';
 import type { CommandSpec } from './commands.js';
-import { expandScene } from './expand.js';
+import { commandTable, findCommand } from './commands.js';
 import type { ParseOptions, Problem } from './expand.js';
+import { expandScene } from './expand.js';
 import { isFloat, isInteger } from './numbers.js';
 
 type Item = (
@@ -17,7 +17,7 @@ const parameters = new Set([
 ]);
 
 function parseSignature(signature: string): Item[][] {
-  const tokens = signature.match(/\{camera\}|\([^()]*\)|[^\s[\]()*|{}]+|[\[\]*|]/g) ?? [];
+  const tokens = signature.match(/\{camera\}|\([^()]*\)|[^\s[\]()*|{}]+|[[\]*|]/g) ?? [];
   let at = 0;
 
   function readForm(): Item[] {

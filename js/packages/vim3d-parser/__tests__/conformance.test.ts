@@ -1,16 +1,14 @@
-import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { check, expand, formatCheck, formatExpand } from '../dist/esm/index.js';
-import { generateCommands, output } from '../scripts/commands.mjs';
 
-const root = fileURLToPath(new URL('../../../../', import.meta.url));
+import { check, expand, formatCheck, formatExpand, type FormattedOutput, type ParseOptions } from '../dist/index.js';
+import { generateCommands, output } from '../scripts/commands';
+
+const root = join(__dirname, '../../../..');
 const conformance = join(root, 'conformance');
 const expected = join(conformance, 'expected');
 
-function snapshot({ stdout, stderr, exitCode }) {
+function snapshot({ stdout, stderr, exitCode }: FormattedOutput) {
   return `${stdout}--- stderr\n${stderr}--- exit ${exitCode}\n`;
 }
 
@@ -32,13 +30,13 @@ const maskedSyntax = new Set([
   `words.vim3d:10: s: 'c"' is one word too many; it is written s NAME`,
 ]);
 
-function comparable(fixture, file, ignored) {
+function comparable(fixture: string, file: string, ignored: ReadonlySet<string>) {
   const [stdout, rest] = fixture.split('--- stderr\n');
   const [stderr] = rest.split('--- exit ');
   const lines = stderr.split('\n').filter(Boolean);
   const kept = lines.filter((line) => !ignored.has(line));
   if (kept.length === lines.length) return fixture;
-  assert.match(kept.pop(), /: \d+ problems?$/);
+  expect(kept.pop()).toMatch(/: \d+ problems?$/);
   const count = kept.length;
   if (count) kept.push(`${file}: ${count} problem${count === 1 ? '' : 's'}`);
   return snapshot({
@@ -49,11 +47,11 @@ function comparable(fixture, file, ignored) {
 }
 
 test('command metadata is up to date with docs/commands.md', () => {
-  assert.equal(readFileSync(output, 'utf8'), generateCommands());
+  expect(readFileSync(output, 'utf8')).toBe(generateCommands());
 });
 
-function suite(group, cwd, fixtures) {
-  const options = {
+function suite(group: string, cwd: string, fixtures: [string, string][]) {
+  const options: ParseOptions = {
     readFile(path) {
       const source = path.startsWith('/') ? path : join(cwd, path);
       return existsSync(source) ? readFileSync(source) : null;
@@ -62,12 +60,12 @@ function suite(group, cwd, fixtures) {
   for (const [file, name] of fixtures) {
     const base = join(expected, group, name);
     test(`--expand ${file}`, () => {
-      assert.equal(snapshot(formatExpand(expand(file, options))), readFileSync(base + '.expand', 'latin1'));
+      expect(snapshot(formatExpand(expand(file, options)))).toBe(readFileSync(base + '.expand', 'latin1'));
     });
     test(`--check ${file}`, () => {
       const fixture = comparable(readFileSync(base + '.check', 'latin1'), file, stateDiagnostics);
       const actual = snapshot(formatCheck(file, check(file, options)));
-      assert.equal(comparable(actual, file, maskedSyntax), fixture);
+      expect(comparable(actual, file, maskedSyntax)).toBe(fixture);
     });
   }
 }
