@@ -184,7 +184,7 @@ bool number(const String &s, bool whole) {
     char *end = NULL;
     if (whole) strtol(s.c_str(), &end, 10);
     else strtod(s.c_str(), &end);
-    return end && *end == '\0';
+    return end == s.c_str() + s.size();
 }
 
 const char *PARAMS[] = {"tx", "ty", "tz", "rx", "ry", "rz", "diffr", "diffg", "diffb", "diffa", "specr", "specg",
@@ -212,11 +212,11 @@ String wrongWord(const String &type, const String &word) {
         return "'" + word + "' is not a value that can move (tx, ty, tz, rx, ry, rz, diffr ... amba, shine)";
     }
     if (type == "PATH") {
-        if (stat(word.c_str(), &held) == 0) return "";
+        if (word.find('\0') == String::npos && stat(word.c_str(), &held) == 0) return "";
         return "no file '" + word + "' (read from the folder vim3d started in)";
     }
     if (type == "DIR") {
-        if (stat(word.c_str(), &held) == 0 && S_ISDIR(held.st_mode)) return "";
+        if (word.find('\0') == String::npos && stat(word.c_str(), &held) == 0 && S_ISDIR(held.st_mode)) return "";
         return "no folder '" + word + "': make it first";
     }
     return "";
@@ -369,7 +369,7 @@ String check(const Command &command, const vector<String> &args, bool later) {
 
 vector<String> words(const String &line) {
     vector<String> out;
-    unsigned int i = 0, n = line.size();
+    String::size_type i = 0, n = line.size();
     while (i < n && (line[i] == ' ' || line[i] == '\t' || line[i] == ':')) i++;
     while (i < n) {
         char c = line[i];

@@ -15,10 +15,31 @@ String file = String("scene");
 int line = 0;
 /* checking a command that runs later (at): what is current then is not known now */
 static bool later = false;
+static String beginFile;
+static int beginLine;
+static bool pendingBegin;
+
+static void reportAt(const String &file, int line, const String &message) {
+    problems++;
+    fprintf(stderr, "%s:%d: ", file.c_str(), line);
+    fwrite(message.data(), 1, message.size(), stderr);
+    fputc('\n', stderr);
+}
 
 void report(const String &message) {
-    problems++;
-    fprintf(stderr, "%s:%d: %s\n", file.c_str(), line, message.c_str());
+    reportAt(file, line, message);
+}
+
+void markBegin() {
+    beginFile = file;
+    beginLine = line;
+    pendingBegin = true;
+}
+
+void unclosedBegin() {
+    if (!pendingBegin) return;
+    reportAt(beginFile, beginLine, "begin with no end");
+    pendingBegin = false;
 }
 
 bool exists(const String &path) {
@@ -40,7 +61,7 @@ bool number(const String &s) {
     if (s.empty()) return false;
     char *end = NULL;
     strtod(s.c_str(), &end);
-    return end && *end == '\0';
+    return end == s.c_str() + s.size();
 }
 
 }  // namespace
