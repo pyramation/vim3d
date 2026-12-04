@@ -74,5 +74,6 @@ jobs:
       - name: Pack vim3d.js and vim3d
         run: |
           for p in vim3d.js vim3d; do
-            (cd packages/$p && pnpm pack --dry-run)
+            (cd packages/$p && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
           done
+          for f in "$RUNNER_TEMP"/packs/*.tgz; do tar -tzvf "$f"; done
