@@ -50,7 +50,7 @@ test('command metadata is up to date with docs/commands.md', () => {
   expect(readFileSync(output, 'utf8')).toBe(generateCommands());
 });
 
-function suite(group: string, cwd: string, fixtures: [string, string][]) {
+function suite(fixturesDir: string, cwd: string, fixtures: [string, string][]) {
   const options: ParseOptions = {
     readFile(path) {
       const source = path.startsWith('/') ? path : join(cwd, path);
@@ -58,7 +58,7 @@ function suite(group: string, cwd: string, fixtures: [string, string][]) {
     },
   };
   for (const [file, name] of fixtures) {
-    const base = join(expected, group, name);
+    const base = join(fixturesDir, name);
     test(`--expand ${file}`, () => {
       expect(snapshot(formatExpand(expand(file, options)))).toBe(readFileSync(base + '.expand', 'latin1'));
     });
@@ -70,11 +70,16 @@ function suite(group: string, cwd: string, fixtures: [string, string][]) {
   }
 }
 
-const cases = join(conformance, 'cases');
-suite('cases', cases, readdirSync(cases)
-  .filter((file) => file.endsWith('.vim3d'))
-  .map((file) => [file, file.slice(0, -6)]));
-suite('scenes', root, readdirSync(join(expected, 'scenes'))
+function cases(fixturesDir: string, cwd: string) {
+  suite(fixturesDir, cwd, readdirSync(cwd)
+    .filter((file) => file.endsWith('.vim3d'))
+    .map((file) => [file, file.slice(0, -6)]));
+}
+
+cases(join(expected, 'cases'), join(conformance, 'cases'));
+const parserCases = join(conformance, 'parser-cases');
+cases(parserCases, parserCases);
+suite(join(expected, 'scenes'), root, readdirSync(join(expected, 'scenes'))
   .filter((file) => file.endsWith('.expand'))
   .map((file) => {
     const name = file.slice(0, -7);

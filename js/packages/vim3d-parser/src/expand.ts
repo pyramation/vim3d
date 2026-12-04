@@ -121,15 +121,11 @@ export function expand(path: string, { readFile }: ParseOptions): ExpansionResul
           expandFile(argument.startsWith('/') ? argument : folder + argument, depth + 1, line);
         }
       } else if (version === 2 && first === 'repeat') {
-        let times = 0n;
-        // Unlike the command checker, native strtol accepts an empty repeat count as zero.
-        if (tokens.length === 2 && (argument === '' || isInteger(argument))) times = BigInt(argument);
-        else report(line, 'repeat <times>, then lines, then end');
-        if (times < 0n) {
+        let times = tokens.length === 2 && isInteger(argument) ? BigInt(argument) : -1n;
+        if (times < 0n || times > maxLong) {
           report(line, 'repeat <times>, then lines, then end');
           times = 0n;
         }
-        if (times > maxLong) times = maxLong;
         const close = closing(source, at, end);
         if (close === end) report(line, 'repeat with no end');
         for (let i = 0n; at + 1 < close && i < times; i++) {
@@ -153,7 +149,9 @@ export function expand(path: string, { readFile }: ParseOptions): ExpansionResul
             if (seen.has(parameter)) report(line, `define: '${parameter}' is named twice`);
             seen.add(parameter);
           }
-          if (problems.length === before) defines.set(argument, { parameters, body: source.slice(at + 1, close) });
+          if (close < end && problems.length === before) {
+            defines.set(argument, { parameters, body: source.slice(at + 1, close) });
+          }
         }
         at = close;
       } else if (defines.has(first)) {

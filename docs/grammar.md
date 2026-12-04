@@ -105,8 +105,10 @@ count is `index` (none outside a repeat):
    no `.` or `..` resolved. The file is expanded here, from its own version
    line. A missing file is a problem. When 17 includes are open, an
    include is a problem and is skipped.
-4. `repeat N` (version 2): exactly two words, and `N` a base-10 whole number ≥ 0
-   (C `strtol`, the whole word), or it is a problem and the body runs 0 times.
+4. `repeat N` (version 2): exactly two words, and `N` a base-10 whole number
+   from 0 through 9,223,372,036,854,775,807 (the maximum signed 64-bit
+   integer). The argument must contain at least one digit and be consumed in
+   full by C `strtol`. An invalid count is a problem and the body runs 0 times.
    The body (to its `end`) is expanded `N` times with `index` 0 … N-1. A missing
    `end` is a problem, and the body runs to the end of the range. A nested
    repeat's body sees only its own `$i`, but its `repeat` line is the outer
@@ -115,7 +117,8 @@ count is `index` (none outside a repeat):
    nothing runs. `NAME` is a problem if it is a command or an alias, `include`,
    `repeat`, `define` or `vim3d`, already defined, or not a **plain name**
    (letters, digits and `_` only, ASCII). Each `P` must be a plain name and
-   named once. A define that is a problem is not stored. The body is the
+   named once. A define with no matching `end` is a problem and is not stored,
+   just like a define with an invalid name or parameters. The body is the
    **source** lines, before step 1, so a `$i` in a body is never the repeat's
    count. The table of defines is one for the whole run: a define made in an
    included file, or in a scene run earlier with `load`, is known after it.
@@ -232,5 +235,7 @@ and the same export.
 [`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 with
 [Peggy](../js/packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
 Its Jest suite runs every `.expand` and `.check` case against the expected
-output, excluding runtime-only diagnostics. The parser does not render
+output, excluding runtime-only diagnostics. The suite also runs the fixtures in
+`conformance/parser-cases/`; older native engines can hang on those repeat
+counts, so they are not run by the native runner. The parser does not render
 frames, so the `.json` cases apply to the engine, not the parser.
