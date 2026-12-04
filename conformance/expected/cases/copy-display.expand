@@ -1,0 +1,19 @@
+copy-display.vim3d:1	add	cube
+copy-display.vim3d:2	name	a
+copy-display.vim3d:3	copy	a
+copy-display.vim3d:4	name	shared
+copy-display.vim3d:5	add	cube
+copy-display.vim3d:6	name	b
+copy-display.vim3d:7	add	geo
+copy-display.vim3d:8	name	line
+copy-display.vim3d:9	begin	draw
+copy-display.vim3d:10	0	0	0
+copy-display.vim3d:11	10	0	0
+copy-display.vim3d:12	end
+copy-display.vim3d:13	copy	b	line	align
+copy-display.vim3d:14	display	gridsize	50
+copy-display.vim3d:15	display	gridstep	5
+copy-display.vim3d:16	display	gridstep	0
+copy-display.vim3d:17	display	gridsize	2.5
+--- stderr
+--- exit 0
