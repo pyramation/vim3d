@@ -226,4 +226,4 @@ conforms at a layer if it gives the same lines that run, the same problems at
 the same `FILE:LINE` (the message text is the native engine's, in English),
 and the same export.
 
-The [TypeScript parser](../js/packages/vim3d-parser) implements layers 1–3, with syntax-only command checking.
+[`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 in TypeScript, with syntax-only command checking.
