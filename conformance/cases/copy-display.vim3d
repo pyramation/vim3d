@@ -1,0 +1,17 @@
+add cube
+name a
+copy a
+name shared
+add cube
+name b
+add geo
+name line
+begin draw
+0 0 0
+10 0 0
+end
+copy b line align
+display gridsize 50
+display gridstep 5
+display gridstep 0
+display gridsize 2.5

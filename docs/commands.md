@@ -56,7 +56,7 @@ How the arguments are written:
 | `name` |  | `NEWNAME` | anything | names the current object |
 | `view` |  | `(model\|channel\|pnormals\|pnums\|fnormals\|normals\|fnums\|nums) \| (cam\|camera) CAMERA \| (bgcolor\|textcolor\|gridcolor) FLOAT FLOAT FLOAT` |  | what the window shows: the background colour, the camera looked through |
 | `light` | `l` | `(on\|off\|point\|dir) \| spot [FLOAT FLOAT FLOAT] \| (ltype\|cutoff\|toggle\|constant\|linear\|quadratic) FLOAT \| area FLOAT FLOAT \| atten FLOAT [FLOAT FLOAT]` | a light | sets the current light's kind, cone and fading |
-| `copy` | `cp` | `NAME NAME (align\|geo\|keep\|points)*` |  | a copy of the first at every point of the second, as children of a new object |
+| `copy` | `cp` | `NAME \| NAME NAME (align\|geo\|keep\|points)*` |  | a new object sharing the first's geometry; with a second, a copy at each of its points, as children of a new object |
 | `s` | `select` | `NAME` |  | makes the object called NAME current |
 | `camera` | `cam` | `{camera} lookat FLOAT FLOAT FLOAT \| (top\|r\|right\|l\|left\|back\|b\|front\|f\|distance) \| FLOAT FLOAT FLOAT FLOAT FLOAT FLOAT FLOAT FLOAT FLOAT FLOAT` |  | points the current camera (lookat), or sets the view |
 | `begin` |  | `[(draw\|bezier\|bspline)]` |  | starts a curve: one point a line until end |
@@ -70,7 +70,7 @@ How the arguments are written:
 | `at` |  | `INT TEXT` |  | runs the command when the frame clock reaches the frame |
 | `export` |  | `OUT [INT [quit]]` |  | writes the scene as drawn, frame by frame, as JSON |
 | `timeline` | `time` | `(play\|stop) \| set INT` |  | plays or stops time, or sets the frame |
-| `display` | `disp` | `(none\|default\|wireframe\|axis\|ortho\|texture\|lights\|displaylists\|select) \| (gridsize\|gridstep) FLOAT` |  | what is drawn: none is the scene alone |
+| `display` | `disp` | `(none\|default\|wireframe\|axis\|ortho\|texture\|lights\|displaylists\|select) \| (gridsize\|gridstep) INT` |  | what is drawn: none is the scene alone |
 | `children` |  | `lookat NAME [INT INT]` | an object | each child of the current object turns to face NAME, every frame |
 | `reflection` | `refl` | `FLOAT FLOAT FLOAT` | geometry | how much it reflects (for the ray tracer) |
 | `emission` |  | `FLOAT FLOAT FLOAT FLOAT` | geometry or a light | light it gives off itself |

@@ -300,6 +300,7 @@ Between `begin draw` and `end`, each line is a point: `X Y Z`, or `X Z` (y
 | `extrude FACE X Y Z` | pulls one face (by number) out along (X, Y, Z) |
 | `revolve DEG X Y Z` | turns it into a surface of revolution |
 | `sweep CROSS [hallway] [onpath]` | sweeps the curve named CROSS along the current one |
+| `copy THING` | a new object that shares THING's geometry (not a separate copy of it); it becomes current |
 | `copy THING CURVE [align] [geo]` | puts a copy of THING at every point of CURVE; `align` turns each copy along the curve, `geo` copies the whole object rather than its polygons. The copies are children of a new object, which is current |
 | `children lookat NAME` | each child of the current object turns to face NAME, every frame |
 | `file FILE.obj` | reads geometry from an OBJ file (with its MTL materials) |
