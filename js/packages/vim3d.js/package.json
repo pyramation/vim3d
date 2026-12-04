@@ -1,0 +1,43 @@
+{
+  "name": "vim3d.js",
+  "version": "0.1.0",
+  "description": "Vim3D in the browser: the vi-style 3D modeler and scene viewer built with Emscripten, mounted on a canvas",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d.js",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "main": "index.js",
+  "module": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./vim3d-wasm.js": "./vim3d-wasm.js",
+    "./vim3d-wasm.wasm": "./vim3d-wasm.wasm",
+    "./vim3d-wasm.data": "./vim3d-wasm.data"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "build": "./scripts/build-wasm.sh && makage assets && cp src/index.js src/index.d.ts dist/",
+    "clean": "make clean",
+    "test": "node --test test/*.test.mjs",
+    "demo": "python3 -m http.server 8765"
+  },
+  "devDependencies": {
+    "makage": "^0.8.0"
+  },
+  "keywords": ["vim3d", "emscripten", "webassembly", "webgl", "opengl", "3d", "vim"]
+}

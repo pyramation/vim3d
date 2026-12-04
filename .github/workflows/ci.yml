@@ -50,3 +50,29 @@ jobs:
           make -C src CC="g++ -std=c++14"
       - name: The same frames and exports as before
         run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/regression.sh base/src/vim3d src/vim3d
+
+  # vim3d.js: the Emscripten build in js/, its checks, and both npm packages packed
+  js:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: js
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: js/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: js/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build with Emscripten (emscripten/emsdk in Docker)
+        run: pnpm build
+      - run: pnpm test
+      - name: Pack vim3d.js and vim3d
+        run: |
+          for p in vim3d.js vim3d; do
+            (cd packages/$p && pnpm pack --dry-run)
+          done

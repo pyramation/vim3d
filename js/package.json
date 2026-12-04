@@ -1,0 +1,14 @@
+{
+  "name": "vim3d-js",
+  "private": true,
+  "packageManager": "pnpm@10.12.2",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "clean": "pnpm -r run clean",
+    "test": "pnpm -r run test"
+  },
+  "devDependencies": {
+    "lerna": "^8.2.3",
+    "makage": "^0.8.0"
+  }
+}
