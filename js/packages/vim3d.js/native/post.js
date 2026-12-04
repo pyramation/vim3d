@@ -54,9 +54,13 @@ var vim3dLight = (id, pname, v) => {
   if (pname == 0x1204) { // GL_SPOT_DIRECTION, kept in eye space like GL_POSITION
     var m = GLImmediate.matrix[0];
     for (var i = 0; i < 3; i++) light.spot[i] = m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2];
-  } else if (pname == 0x1205) light.exponent = v[0]; // GL_SPOT_EXPONENT
-  else if (pname == 0x1206) light.spot[3] = v[0]; // GL_SPOT_CUTOFF
-  else if (pname >= 0x1207 && pname <= 0x1209) light.atten[pname - 0x1207] = v[0]; // constant, linear, quadratic
+  } else if (pname == 0x1205) { // GL_SPOT_EXPONENT; GL ignores values outside 0-128
+    if (v[0] >= 0 && v[0] <= 128) light.exponent = v[0];
+  } else if (pname == 0x1206) { // GL_SPOT_CUTOFF; GL ignores values other than 0-90 and 180
+    if ((v[0] >= 0 && v[0] <= 90) || v[0] == 180) light.spot[3] = v[0];
+  } else if (pname >= 0x1207 && pname <= 0x1209) { // constant, linear, quadratic; GL ignores negatives
+    if (v[0] >= 0) light.atten[pname - 0x1207] = v[0];
+  }
 };
 var vim3dLitShader = (source) => source
   .replace(/uniform vec4 u_lightPosition(\d);/g,
