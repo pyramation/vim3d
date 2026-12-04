@@ -903,7 +903,8 @@ void Scene::constructionPlane() {
     glLineWidth(1.0) ;
     glColor3f(gridcolor[0], gridcolor[1], gridcolor[2]);
     glBegin(GL_LINES);
-    for (int i=-gridSize;i<=gridSize;i+=gridStep) {
+    /* lines fall on multiples of the step, where Func::orthoPoint snaps */
+    for (int i=-(gridSize/gridStep)*gridStep;i<=gridSize;i+=gridStep) {
         glVertex3f(-gridSize,0,i);
         glVertex3f(gridSize,0,i);
         glVertex3f(i,0,-gridSize);
