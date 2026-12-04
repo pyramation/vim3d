@@ -10,6 +10,7 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${1:-$root/src/vim3d}
 case "$bin" in /*) ;; *) bin=$(pwd)/$bin ;; esac
+[ -x "$bin" ] || { echo "$bin: no vim3d binary (make -C src)" >&2; exit 2; }
 update=no; [ "${2:-}" = "--update" ] && update=yes
 expected=$root/conformance/expected
 work=$(mktemp -d)
@@ -32,6 +33,7 @@ export3() {
     cp "$tmp/scene.vim3d" "./.conformance-$2.vim3d"
     "$bin" --no-window "./.conformance-$2.vim3d" > /dev/null 2>&1
     rm -f "./.conformance-$2.vim3d"
+    [ -f "$tmp/$2.json" ] || { echo "$1: no export was written" >&2; exit 2; }
 }
 
 mkdir -p "$got/cases"
