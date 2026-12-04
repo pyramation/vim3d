@@ -1,4 +1,4 @@
-import { createLoader, normalize, references } from './files.js';
+import { createLoader, normalize, references, sceneReferences } from './files.js';
 import createVim3dModule from './vim3d-wasm.js';
 
 /**
@@ -65,7 +65,9 @@ export async function mount(canvas, options = {}) {
       run(normalize(path));
     },
     async loadScene(text, path = '/scenes/inline') {
-      await loader.preload(references(text));
+      await loader.preloadScene(text, path);
+      const dir = path.slice(0, path.lastIndexOf('/'));
+      if (dir) module.FS.mkdirTree(dir);
       module.FS.writeFile(path, text);
       run(path);
     },
@@ -73,5 +75,5 @@ export async function mount(canvas, options = {}) {
   };
 }
 
-export { createLoader, createVim3dModule, references };
+export { createLoader, createVim3dModule, references, sceneReferences };
 export default mount;
