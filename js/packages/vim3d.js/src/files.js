@@ -200,14 +200,15 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
   return {
     files,
     /** Fetches these files and what they refer to, including through includes and OBJ material libraries. */
-    async preload(paths) {
+    /** `defines`: the defines the engine holds already, which these scenes may use; theirs are added to it. */
+    async preload(paths, defines) {
       const index = await ready;
       const visited = new Set();
-      await Promise.all(paths.map((p) => visit(normalize(p), index, visited)));
+      await Promise.all(paths.map((p) => visit(normalize(p), index, visited, undefined, defines)));
     },
     /** Fetches what scene text not yet in a file refers to; `path` is where it will be written. */
-    async preloadScene(text, path) {
-      await visit(normalize(path), await ready, new Set(), text);
+    async preloadScene(text, path, defines) {
+      await visit(normalize(path), await ready, new Set(), text, defines);
     },
     /** Writes what has been fetched into `FS`, and every later fetch as it arrives. */
     attach(FS) {

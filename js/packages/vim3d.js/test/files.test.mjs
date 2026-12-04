@@ -119,3 +119,21 @@ test('a scene\'s defines reach the scenes it loads, in order, and no other scene
   for (const path of ['objects/ship.obj', 'textures/wood.ppm', 'scenes/c', 'objects/c.obj']) assert.ok(asked.includes(path), path);
   assert.ok(!asked.includes('objects/wrong.obj'));
 });
+
+test('a scene loaded later reads the defines of the scenes loaded before it', async () => {
+  const texts = {
+    'index.json': 'null',
+    'scenes/first': 'vim3d 2\ndefine model P\nfile objects/$P.obj\nend',
+    'scenes/second': 'vim3d 2\nmodel ship'
+  };
+  const asked = [];
+  const loader = createLoader('https://site.test/', async (url) => {
+    const path = url.pathname.slice(1);
+    asked.push(path);
+    return texts[path] === undefined ? new Response(null, { status: 404 }) : new Response(texts[path]);
+  });
+  const defines = new Map();
+  await loader.preload(['scenes/first'], defines);
+  await loader.preload(['scenes/second'], defines);
+  assert.ok(asked.includes('objects/ship.obj'));
+});

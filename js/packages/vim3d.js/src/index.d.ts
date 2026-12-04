@@ -34,8 +34,9 @@ export interface Vim3d {
 
 export interface Loader {
   files: Map<string, Uint8Array>;
-  preload(paths: string[]): Promise<void>;
-  preloadScene(text: string, path: string): Promise<void>;
+  /** `defines`: the engine's defines so far, used and added to by these scenes. */
+  preload(paths: string[], defines?: Map<string, unknown>): Promise<void>;
+  preloadScene(text: string, path: string, defines?: Map<string, unknown>): Promise<void>;
   attach(FS: any): void;
 }
 

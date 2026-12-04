@@ -21,7 +21,14 @@ export async function mount(canvas, options = {}) {
 
   const base = new URL(files.endsWith('/') ? files : files + '/', globalThis.location?.href);
   const loader = createLoader(base, fetchFn || globalThis.fetch.bind(globalThis));
-  await loader.preload([...(scene ? [scene] : []), ...preload]);
+  // defines stay in the engine from one loaded scene to the next, so later scenes are read with them
+  let defines = new Map();
+  const scan = async (fetchFiles) => {
+    const next = new Map(defines);
+    await fetchFiles(next);
+    defines = next;
+  };
+  await Promise.all([scan((d) => loader.preload(scene ? [scene] : [], d)), loader.preload(preload)]);
 
   if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
   // GLUT stops the default of mousedown, which is what would focus the canvas
@@ -61,11 +68,11 @@ export async function mount(canvas, options = {}) {
     command: (line) => module.ccall('vim3d_command', null, ['string'], [line]),
     preload: (paths) => loader.preload(paths),
     async load(path) {
-      await loader.preload([path]);
+      await scan((d) => loader.preload([path], d));
       run(normalize(path));
     },
     async loadScene(text, path = '/scenes/inline') {
-      await loader.preloadScene(text, path);
+      await scan((d) => loader.preloadScene(text, path, d));
       const dir = path.slice(0, path.lastIndexOf('/'));
       if (dir) module.FS.mkdirTree(dir);
       module.FS.writeFile(path, text);
