@@ -1,56 +1,23 @@
 import type { CommandSpec } from './commands.js';
 import { commandTable, findCommand } from './commands.js';
 import type { ParseOptions, Problem } from './expand.js';
-import { expandScene } from './expand.js';
+import { expand } from './expand.js';
+import { parse } from './grammar/generated/parser.js';
 import { isFloat, isInteger } from './numbers.js';
 
-type Item = (
+export type Item = (
   | { kind: 'type' | 'keyword'; text: string }
   | { kind: 'choice'; choices: string[] }
   | { kind: 'optional'; group: Item[] }
 ) & { star: boolean };
 
-const types = new Set(['NAME', 'CHANNEL', 'CAMERA', 'NEWNAME', 'PARAM', 'FLOAT', 'INT', 'PATH', 'DIR', 'OUT', 'WORD', 'TEXT']);
 const parameters = new Set([
   'tx', 'ty', 'tz', 'rx', 'ry', 'rz', 'diffr', 'diffg', 'diffb', 'diffa', 'specr',
   'specg', 'specb', 'speca', 'ambr', 'ambg', 'ambb', 'amba', 'shine', 'lookat', 'pos', 'update',
 ]);
 
-function parseSignature(signature: string): Item[][] {
-  const tokens = signature.match(/\{camera\}|\([^()]*\)|[^\s[\]()*|{}]+|[[\]*|]/g) ?? [];
-  let at = 0;
-
-  function readForm(): Item[] {
-    const items: Item[] = [];
-    while (at < tokens.length && tokens[at] !== ']' && tokens[at] !== '|') {
-      const token = tokens[at++];
-      let item: Item;
-      if (token === '[') {
-        item = { kind: 'optional', group: readForm(), star: false };
-        if (tokens[at++] !== ']') throw new Error(`Unclosed group in signature: ${signature}`);
-      } else if (token.startsWith('(')) {
-        item = { kind: 'choice', choices: token.slice(1, -1).split('|'), star: false };
-      } else {
-        item = { kind: types.has(token) ? 'type' : 'keyword', text: token, star: false };
-      }
-      if (tokens[at] === '*') {
-        item.star = true;
-        at++;
-      }
-      items.push(item);
-    }
-    return items;
-  }
-
-  const forms: Item[][] = [];
-  do {
-    if (tokens[at] === '{camera}') at++;
-    forms.push(readForm());
-  } while (tokens[at++] === '|');
-  return forms;
-}
-
-const signatures = new Map(commandTable.filter((c) => c.checked).map((c) => [c, parseSignature(c.signature)]));
+const signatures = new Map(commandTable.filter((c) => c.checked)
+  .map((c) => [c, parse(c.signature, { startRule: 'Signature' })]));
 
 interface Failure {
   at: number;
@@ -126,14 +93,14 @@ function checkCommand(command: CommandSpec, args: string[]): string | null {
 }
 
 export function check(path: string, options: ParseOptions): Problem[] {
-  const { lines, problems, lastLine } = expandScene(path, options);
-  let inCurve = false;
+  const { lines, problems } = expand(path, options);
+  let inCurve: { file: string; line: number } | undefined;
   for (const { file, line, words } of lines) {
     const [name, ...args] = words;
     const report = (message: string) => problems.push({ file, line, message });
     if (name === 'end') {
       if (!inCurve) report('end with no begin, repeat or define open');
-      inCurve = false;
+      inCurve = undefined;
     }
     if (inCurve) {
       if (words.length > 3) report('a point between begin and end is X Y Z, X Z or Y');
@@ -143,8 +110,8 @@ export function check(path: string, options: ParseOptions): Problem[] {
     const command = findCommand(name);
     const message = command ? checkCommand(command, args) : `'${name}' is not a command`;
     if (message !== null) report(message);
-    else if (name === 'begin') inCurve = true;
+    else if (name === 'begin') inCurve = { file, line };
   }
-  if (inCurve) problems.push({ file: path, line: lastLine, message: 'begin with no end' });
+  if (inCurve) problems.push({ ...inCurve, message: 'begin with no end' });
   return problems;
 }

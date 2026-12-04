@@ -15,12 +15,25 @@ test('words preserve empty and unterminated quotes, byte values, and bare punctu
   expect(words(' :: #nothing')).toStrictEqual([]);
 });
 
-test('line limits count bytes instead of UTF-8 characters', () => {
-  const source = Buffer.concat([Buffer.from('#'), Buffer.from('é'.repeat(255)), Buffer.from('add cube\n')]);
+test('long lines are not split, including after multibyte input', () => {
+  const source = Buffer.concat([Buffer.from('#'), Buffer.from('é'.repeat(255)), Buffer.from('add cube\nadd cube\n')]);
   expect(expand('s', { readFile: () => source })).toStrictEqual({
     lines: [{ file: 's', line: 2, words: ['add', 'cube'] }],
-    problems: [{ file: 's', line: 1, message: 'the line is longer than 511 bytes, and is cut' }],
+    problems: [],
   });
+});
+
+test('an unclosed curve is reported at its opener in an included file', () => {
+  const files = new Map([
+    ['main', 'vim3d 2\ninclude parts/curve\n1 2\n'],
+    ['parts/curve', 'begin draw\n1\n'],
+  ]);
+  expect(check('main', {
+    readFile(path) {
+      const text = files.get(path);
+      return text === undefined ? null : Buffer.from(text);
+    },
+  })).toStrictEqual([{ file: 'parts/curve', line: 1, message: 'begin with no end' }]);
 });
 
 test('includes keep literal paths, their own version, and the shared definitions', () => {

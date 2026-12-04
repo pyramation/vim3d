@@ -1,6 +1,6 @@
 # @vim3d/parser
 
-A TypeScript lexer and parser for [Vim3D](https://github.com/pyramation/vim3d) scene files. It splits lines into words, expands versioned scenes with `include`, `repeat`, and `define`, and checks command syntax without loading geometry or rendering.
+A Peggy-based parser for [Vim3D](https://github.com/pyramation/vim3d) scene files. It splits lines into words, expands versioned scenes with `include`, `repeat`, and `define`, and checks command syntax without loading geometry or rendering.
 
 ```ts
 import { check, expand, formatCheck } from '@vim3d/parser';
@@ -19,4 +19,4 @@ const { stdout, stderr, exitCode } = formatCheck('main.vim3d', check('main.vim3d
 
 The main entry has no filesystem dependency. Preload files in the browser, then pass a synchronous `readFile` that returns bytes or `null` for a missing file. Paths, like words, are byte strings; for non-ASCII Node.js paths, use `Buffer.from(path, 'utf8').toString('latin1')`. For local files in Node.js, import `expand` or `check` from `@vim3d/parser/node` to use the filesystem reader by default.
 
-From `js/`, run `pnpm --filter @vim3d/parser build` followed by `pnpm --filter @vim3d/parser test` to compare layers 1–3 against the native conformance fixtures. To regenerate the command table after a change to `docs/commands.md`, run `pnpm --filter @vim3d/parser commands`.
+The build generates typed CommonJS and ES module parsers from [`src/grammar/vim3d.peggy`](src/grammar/vim3d.peggy). Peggy is a build-time dependency only. From `js/`, run `pnpm --filter @vim3d/parser build` followed by `pnpm --filter @vim3d/parser test` to check layers 1–3 against the language's conformance fixtures. To regenerate the command table after a change to `docs/commands.md`, run `pnpm --filter @vim3d/parser commands`.

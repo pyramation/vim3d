@@ -1,4 +1,5 @@
 import { findCommand } from './commands.js';
+import { parse } from './grammar/generated/parser.js';
 import { isInteger } from './numbers.js';
 import { byteString, words } from './words.js';
 
@@ -70,12 +71,11 @@ function substitute(definition: Definition, args: string[]): SourceLine[] {
   });
 }
 
-export function expandScene(path: string, { readFile }: ParseOptions): ExpansionResult & { lastLine: number } {
+export function expand(path: string, { readFile }: ParseOptions): ExpansionResult {
   const lines: ExpandedLine[] = [];
   const problems: Problem[] = [];
   const defines = new Map<string, Definition>();
   const calling: string[] = [];
-  let lastLine = 0;
 
   function report({ file, line }: Location, message: string): void {
     problems.push({ file, line, message });
@@ -88,24 +88,7 @@ export function expandScene(path: string, { readFile }: ParseOptions): Expansion
       else report({ file, line: 0 }, 'no such scene');
       return;
     }
-    const source: SourceLine[] = [];
-    for (let start = 0; start < bytes.length;) {
-      let end = start;
-      const limit = Math.min(bytes.length, start + 511);
-      while (end < limit) {
-        if (bytes[end++] === 10) break;
-      }
-      const line = source.length + 1;
-      // fgets consumes bytes after a NUL, but the native string ends at it.
-      const chunk = bytes.subarray(start, end);
-      const nul = chunk.indexOf(0);
-      const text = byteString(nul === -1 ? chunk : chunk.subarray(0, nul));
-      if (text.length === 511 && !text.endsWith('\n')) {
-        report({ file, line }, 'the line is longer than 511 bytes, and is cut');
-      }
-      source.push({ file, line, text });
-      start = end;
-    }
+    const source = parse(byteString(bytes)).map((text, i) => ({ file, line: i + 1, text }));
     let version = 1;
     let start = 0;
     for (const line of source) {
@@ -189,18 +172,12 @@ export function expandScene(path: string, { readFile }: ParseOptions): Expansion
         report(line, `${first} is version 2: put 'vim3d 2' as the file's first line`);
       } else if (first === 'vim3d') {
         report(line, "the version line ('vim3d 2') comes first in a file");
-      } else {
-        lastLine = line.line;
-        if (tokens.length) lines.push({ file: line.file, line: line.line, words: tokens });
+      } else if (tokens.length) {
+        lines.push({ file: line.file, line: line.line, words: tokens });
       }
     }
   }
 
   expandFile(path, 0);
-  return { lines, problems, lastLine };
-}
-
-export function expand(path: string, options: ParseOptions): ExpansionResult {
-  const { lines, problems } = expandScene(path, options);
   return { lines, problems };
 }
