@@ -186,10 +186,11 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
   const known = (defines) => [...defines.values()].reduce((n, bodies) => n + bodies.length, 0);
 
   // a scene's defines carry on into the scenes it loads, in the order it loads them;
-  // a scene is read again when defines have been added since it was last read
+  // a scene is read again when defines have been added since it was last read, up to 8 times so load cycles end
   const visit = async (path, index, visited, text, defines = new Map()) => {
-    if (visited.get(path) === known(defines)) return;
-    visited.set(path, known(defines));
+    const seen = visited.get(path);
+    if (seen && (seen.known === known(defines) || seen.reads >= 8)) return;
+    visited.set(path, { known: known(defines), reads: (seen ? seen.reads : 0) + 1 });
     if (text === undefined) {
       const bytes = await get(path, index);
       if (!bytes || !scanned(path)) return;

@@ -178,3 +178,21 @@ test('the same define body from two folders includes from each folder', async ()
   await loader.preload(['scenes/main'], new Map());
   assert.ok(asked.includes('objects/a.obj') && asked.includes('objects/b.obj'));
 });
+
+test('scenes that load each other while defines keep growing still finish', async () => {
+  const asked = [];
+  const loader = siteLoader({
+    'index.json': 'null',
+    'scenes/a': 'vim3d 2\nload scenes/b',
+    'scenes/b': 'vim3d 2\nload scenes/a'
+  }, asked);
+  let grown = 0;
+  class Growing extends Map {
+    values() {
+      grown++;
+      return [Array(grown)][Symbol.iterator]();
+    }
+  }
+  await loader.preload(['scenes/a'], new Growing());
+  assert.ok(grown < 100);
+});
