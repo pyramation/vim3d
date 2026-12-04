@@ -16,7 +16,7 @@
     },
     "./vim3d-wasm.js": "./vim3d-wasm.js",
     "./vim3d-wasm.wasm": "./vim3d-wasm.wasm",
-    "./vim3d-wasm.data": "./vim3d-wasm.data"
+    "./files/*": "./files/*"
   },
   "sideEffects": false,
   "publishConfig": {
@@ -31,7 +31,7 @@
     "url": "https://github.com/pyramation/vim3d/issues"
   },
   "scripts": {
-    "build": "./scripts/build-wasm.sh && makage assets && cp src/index.js src/index.d.ts dist/",
+    "build": "./scripts/build-wasm.sh && makage assets && cp src/index.js src/files.js src/index.d.ts dist/ && node scripts/files.mjs",
     "clean": "make clean",
     "test": "node --test test/*.test.mjs",
     "demo": "python3 -m http.server 8765"
