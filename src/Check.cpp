@@ -21,9 +21,7 @@ static bool pendingBegin;
 
 static void reportAt(const String &file, int line, const String &message) {
     problems++;
-    fprintf(stderr, "%s:%d: ", file.c_str(), line);
-    fwrite(message.data(), 1, message.size(), stderr);
-    fputc('\n', stderr);
+    fprintf(stderr, "%s:%d: %s\n", file.c_str(), line, message.c_str());
 }
 
 void report(const String &message) {
@@ -61,7 +59,7 @@ bool number(const String &s) {
     if (s.empty()) return false;
     char *end = NULL;
     strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size();
+    return end && *end == '\0';
 }
 
 }  // namespace
