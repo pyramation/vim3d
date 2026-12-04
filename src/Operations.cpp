@@ -1911,7 +1911,13 @@ void Operations::Timeline(vector<String>args) {
 }
 
 void Operations::Display(vector<String>args) {
-    if (args.size() >= 1) {
+    if (args.size() == 2) {
+        String type = args[0];
+        int size = s2i(1);
+        /* a step or size of 0 or less would never finish drawing the grid */
+        if (size > 0 && match("gridsize"))      Scene::gridSize = size;
+        else if (size > 0 && match("gridstep")) Scene::gridStep = size;
+    } else if (args.size() >= 1) {
         String type = args[0];
         if      (match("none"))         curSTATE = DISPLAY_STATE;
         else if (match("default"))      curSTATE = DEFAULT_STATE;    
@@ -1922,10 +1928,6 @@ void Operations::Display(vector<String>args) {
         else if (match("lights"))       Func::Toggle_LIGHTS_ON();
         else if (match("displaylists")) Func::Toggle_DISPLAY_LIST();
         else if (match("select"))       Func::Toggle_SHOW_SELECT();
-    } else if (args.size()==2) {
-        String type = args[0];
-        if      (match("gridsize"))      Scene::gridSize = s2i(1);
-        else if (match("gridstep"))      Scene::gridStep = s2i(1);    
     }
 }
 
