@@ -15,8 +15,7 @@ keep working; the others are listed at the end and may change.
 - A scene is a plain text file, ASCII or UTF-8, with LF or CRLF line endings. It
   **should** be named with the extension `.vim3d`. Files with no extension (as
   in `scenes/`) are read the same way.
-- A scene is a list of commands, one a line. A line holds up to 511 bytes; the
-  rest of a longer line is read as the next line.
+- A scene is a list of commands, one per line. Lines have no fixed length limit.
 - A line is split into words on **spaces and tabs**. A leading `:` (as typed in
   the window) is allowed and ignored; a colon anywhere else is part of a word.
 - A word in **double quotes** may hold spaces: `file "my models/ship.obj"`.
@@ -60,7 +59,7 @@ Each problem is printed as `FILE:LINE: message`. Strict mode finds:
 - a file that is not there (`load`, `load channel`, `file`, `texture`), a
   `record` folder that is not there, and a point between `begin` and `end`
   that is not one to three numbers;
-- a `begin` with no `end`, and a line longer than 511 bytes.
+- a `begin` with no `end`.
 
 Commands outside the core (§11) are known, so they are not problems, but
 their arguments are not checked.
