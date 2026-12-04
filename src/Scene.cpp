@@ -1267,7 +1267,9 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
 /* each line that would run: FILE:LINE, then its words, all separated by tabs */
 int printExpanded(const char *file) {
     struct stat held;
-    if (stat(file, &held) != 0 || !S_ISREG(held.st_mode)) { fprintf(stderr, "%s: no such scene\n", file); return 2; }
+    FILE * fd = stat(file, &held) == 0 && S_ISREG(held.st_mode) ? fopen(file, "r") : NULL;
+    if (!fd) { fprintf(stderr, "%s: no such scene\n", file); return 2; }
+    fclose(fd);
     Check::on = Check::dry = true;
     vector<SceneLine> lines;
     expandFile(String(file), NULL, lines);
