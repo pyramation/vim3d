@@ -1,20 +1,7 @@
 #include "Utils.h"
-#include <stdexcept>
+#include "TextFormat.h"
 
-namespace {
-
-template<typename... Args>
-void appendFormat(String &text, const char *format, Args... args) {
-    int size = snprintf(NULL, 0, format, args...);
-    if (size < 0) throw std::runtime_error("could not format scene");
-    String::size_type start = text.size();
-    text.resize(start + size + 1);
-    if (snprintf(&text[start], size + 1, format, args...) != size)
-        throw std::runtime_error("could not format scene");
-    text.resize(start + size);
-}
-
-}  // namespace
+using TextFormat::appendFormat;
 
 Utils::Utils() {}
 

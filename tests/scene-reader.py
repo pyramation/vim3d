@@ -63,4 +63,8 @@ with TemporaryDirectory() as cwd:
         assert b'add ' + kind + b'\nname ' + label + b'\n' in saved, kind
     assert saved.count(b'\nmatrix ') == 4
 
+    scene.write_bytes(b'add light\nname ' + light + b'\npinfo\nadd cube\nname ' + cube
+                      + b'\npinfo\nadd channel\nname ' + b'q' * 3000 + b'\npinfo\nls\n')
+    check(cwd, '--no-window')
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')

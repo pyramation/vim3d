@@ -1,5 +1,6 @@
 #include "Generic.h"
 #include "Scene.h"
+#include "TextFormat.h"
 
 Generic::Generic() {
   type = GENERIC_TYPE;
@@ -10,9 +11,7 @@ Generic::Generic() {
 }
 
 String Generic::printInfo() {
-    char s[256];
-    sprintf(s, "id[%d]:%s %s%s\n", id, name.c_str(), filepath.c_str(), (active)?"(selected)":"");
-    return String(s);
+    return TextFormat::format("id[%d]:%s %s%s\n", id, name.c_str(), filepath.c_str(), (active)?"(selected)":"");
 }
 
 

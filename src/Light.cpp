@@ -1,6 +1,7 @@
 #include "Light.h"
 #include "Scene.h"
 #include "OpenGLinc.h"
+#include "TextFormat.h"
 
 Light::Light() {
     type = LIGHT_TYPE;
@@ -46,14 +47,12 @@ Light::Light() {
 }
 
 String Light::propertyInfo() {
-    char s[1024];
-    sprintf(s, "name:%s\nltype:  %d\nattenuations: constant: %f, linear: %f, quadratic: %f\ncutoff: %f\nspotDir:  %f %f %f spotExp: %f\ndiffuse:  %f %f %f %f\nspecular: %f %f %f %f\nambient:  %f %f %f %f\n",
+    return TextFormat::format("name:%s\nltype:  %d\nattenuations: constant: %f, linear: %f, quadratic: %f\ncutoff: %f\nspotDir:  %f %f %f spotExp: %f\ndiffuse:  %f %f %f %f\nspecular: %f %f %f %f\nambient:  %f %f %f %f\n",
             name.c_str(), ltype, constant, linear, quadratic, 
             cutoff, spotDir[0],spotDir[1], spotDir[2], spotExp,
             diffuse[0], diffuse[1], diffuse[2], diffuse[3],
             specular[0], specular[1], specular[2], specular[3],
             ambient[0], ambient[1], ambient[2], ambient[3]);
-    return String(s);
 }
 
 void Light::display(int pass) {

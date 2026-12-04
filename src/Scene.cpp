@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "Utils.h"
+#include "TextFormat.h"
 #include "Term.h"
 #include "Func.h"
 #include "vectorUtils.h"
@@ -807,15 +808,14 @@ void Scene::captureFrame() {
     if (offscreen) Offscreen::readFrom();
     else glReadBuffer(GL_BACK);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
-    char name[1024];
-    snprintf(name, sizeof(name), "%s/frame%06lu.%s", recordDir.c_str(), recorded, recordPng ? "png" : "ppm");
+    String name = TextFormat::format("%s/frame%06lu.%s", recordDir.c_str(), recorded, recordPng ? "png" : "ppm");
     if (recordPng) {
         /* OpenGL's rows run bottom to top; a picture's top to bottom */
         stbi_flip_vertically_on_write(1);
-        if (!stbi_write_png(name, w, h, 3, pixels, 3*w)) { fprintf(stderr, "record: cannot write %s\n", name); exit(1); }
+        if (!stbi_write_png(name.c_str(), w, h, 3, pixels, 3*w)) { fprintf(stderr, "record: cannot write %s\n", name.c_str()); exit(1); }
     } else {
-        FILE * fd = fopen(name, "wb");
-        if (!fd) { fprintf(stderr, "record: cannot write %s\n", name); exit(1); }
+        FILE * fd = fopen(name.c_str(), "wb");
+        if (!fd) { fprintf(stderr, "record: cannot write %s\n", name.c_str()); exit(1); }
         fprintf(fd, "P6\n%d %d\n255\n", w, h);
         for (int row = h-1; row >= 0; row--) fwrite(pixels + 3*row*w, 1, 3*w, fd);
         fclose(fd);
