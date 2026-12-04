@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { createLoader, references, resolve, words } from '../src/files.js';
+import { createLoader, references, sceneReferences, words } from '../src/files.js';
 
 const root = new URL('../../../../', import.meta.url);
 
@@ -31,10 +31,24 @@ test('references finds every command that reads a file', () => {
   assert.deepEqual(references('mtllib ship.mtl\nv 0 0 0', 'objects/ship.obj'), ['ship.mtl']);
 });
 
-test('a $i or $PARAM reference matches the index', () => {
-  const index = new Set(['Channels/x0.chan', 'Channels/x1.chan', 'Channels/sinc.chan']);
-  assert.deepEqual(resolve('Channels/x$i.chan', index), ['Channels/x0.chan', 'Channels/x1.chan']);
-  assert.deepEqual(resolve('./scenes/tutorial', index), ['scenes/tutorial']);
+test('version 2 scenes are expanded as vim3d expands them', async () => {
+  const texts = {
+    'scenes/sub/parts.vim3d': 'vim3d 2\ndefine model PATH\nfile $PATH\nend\ntexture textures/a.ppm'
+  };
+  const read = async (p) => texts[p] ?? null;
+  const scene = [
+    'vim3d 2',
+    'include parts.vim3d',
+    'repeat 2',
+    'load channel Channels/x$i.chan',
+    'end',
+    'model objects/ship.obj',
+    'model "my models/boat.obj"'
+  ].join('\n');
+  assert.deepEqual((await sceneReferences(scene, 'scenes/sub/main', read)).sort(), [
+    'Channels/x0.chan', 'Channels/x1.chan', 'my models/boat.obj', 'objects/ship.obj', 'textures/a.ppm'
+  ]);
+  assert.deepEqual(await sceneReferences('include parts.vim3d\nfile a.obj', 'scenes/sub/main', read), ['a.obj']);
 });
 
 const fromRepo = (allow) => async (url) => {
@@ -58,7 +72,7 @@ test('a scene fetches only itself and the files it refers to', async () => {
 });
 
 test('includes that loop are fetched once and finish', async () => {
-  const texts = { 'index.json': '["a.vim3d","b.vim3d"]', 'a.vim3d': 'include b.vim3d', 'b.vim3d': 'include a.vim3d' };
+  const texts = { 'index.json': '["a.vim3d","b.vim3d"]', 'a.vim3d': 'vim3d 2\ninclude b.vim3d', 'b.vim3d': 'vim3d 2\ninclude a.vim3d' };
   let count = 0;
   const loader = createLoader('https://site.test/', async (url) => {
     count++;
@@ -77,4 +91,10 @@ test('files fetched before and after attaching land in the file system', async (
   loader.attach(FS);
   await loader.preload(['scenes/two']);
   assert.deepEqual(Object.keys(written).sort(), ['/scenes/one', '/scenes/two']);
+});
+
+test('scene text not in a file fetches what it refers to', async () => {
+  const loader = createLoader('https://site.test/files/', fromRepo(new Set(['objects/grid.obj'])));
+  await loader.preloadScene('file objects/grid.obj\nfile objects/none.obj', '/scenes/inline');
+  assert.deepEqual([...loader.files.keys()], ['objects/grid.obj']);
 });

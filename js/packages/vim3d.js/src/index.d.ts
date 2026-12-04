@@ -35,12 +35,15 @@ export interface Vim3d {
 export interface Loader {
   files: Map<string, Uint8Array>;
   preload(paths: string[]): Promise<void>;
+  preloadScene(text: string, path: string): Promise<void>;
   attach(FS: any): void;
 }
 
 export function mount(canvas: HTMLCanvasElement, options?: MountOptions): Promise<Vim3d>;
 /** The files a scene (or, with a `.obj` path, an OBJ file) refers to, as written. */
 export function references(text: string, path?: string): string[];
+/** The files a scene reads once `include`, `repeat` and `define` are expanded; `read` gives an included file's text. */
+export function sceneReferences(text: string, path: string, read: (path: string) => Promise<string | null>): Promise<string[]>;
 export function createLoader(base: URL | string, fetch?: (url: URL) => Promise<Response>): Loader;
 export function createVim3dModule(moduleArgs?: Record<string, unknown>): Promise<any>;
 export default mount;

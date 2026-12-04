@@ -18,36 +18,107 @@ export function words(line) {
 
 const FILE_COMMANDS = new Set(['include', 'file', 'o', 'open', 'texture']);
 
-/** The files a scene, OBJ or MTL file refers to, as written (they may hold `$i` or a define's `$PARAM`). */
+/** The files one command line reads, as written. */
+function lineReferences(w) {
+  while (w[0] === 'at' && w.length > 2) w = w.slice(2);
+  const [cmd, ...args] = w;
+  if (FILE_COMMANDS.has(cmd) && args[0]) return [args[0]];
+  if (cmd === 'load' && args[0] === 'channel' && args[1]) return [args[1]];
+  if (cmd === 'load' && args.length === 1) return [args[0]];
+  if (cmd === 'poly' && args[0] === 'group' && (args[1] === 'texture' || args[1] === 'material') && args[4]) return [args[4]];
+  return [];
+}
+
+/** The files a scene, OBJ or MTL file refers to, without expanding `include`, `repeat` or `define`. */
 export function references(text, path = '') {
   const refs = [];
-  const obj = path.endsWith('.obj');
   for (const line of text.split(/\r?\n/)) {
-    let w = words(line);
-    if (obj) {
+    const w = words(line);
+    if (path.endsWith('.obj')) {
       if (w[0] === 'mtllib') refs.push(...w.slice(1));
-      continue;
-    }
-    while (w[0] === 'at' && w.length > 2) w = w.slice(2);
-    const [cmd, ...args] = w;
-    if (FILE_COMMANDS.has(cmd) && args[0]) refs.push(args[0]);
-    else if (cmd === 'load' && args[0] === 'channel' && args[1]) refs.push(args[1]);
-    else if (cmd === 'load' && args.length === 1) refs.push(args[0]);
-    else if (cmd === 'poly' && args[0] === 'group' && (args[1] === 'texture' || args[1] === 'material') && args[4]) refs.push(args[4]);
+    } else if (!path.endsWith('.mtl')) refs.push(...lineReferences(w));
   }
   return refs;
 }
 
 export const normalize = (path) => path.replace(/^(\.\/|\/)+/, '');
 
-/** The bundled files a reference can mean: itself, or with `$i` / `$PARAM` matched against the index. */
-export function resolve(ref, index) {
-  const path = normalize(ref);
-  if (!path.includes('$')) return [path];
-  if (!index) return [];
-  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^' + path.split(/\$[A-Za-z_]\w*/).map(escape).join('[^/]*') + '$');
-  return [...index].filter((file) => re.test(file));
+const folderOf = (path) => path.slice(0, path.lastIndexOf('/') + 1);
+
+const closing = (lines, at) => {
+  let open = 1;
+  for (let i = at + 1; i < lines.length; i++) {
+    const first = words(lines[i].text)[0];
+    if (first === 'repeat' || first === 'begin' || first === 'define') open++;
+    else if (first === 'end' && --open === 0) return i;
+  }
+  return lines.length;
+};
+
+/**
+ * The files a scene reads once expanded as vim3d expands it (`Scene.cpp`):
+ * `include` from the including file's folder, `$i` in a `repeat`, `$PARAM` in a
+ * `define`'s body. `read(path)` gives an included file's text, or null.
+ */
+export async function sceneReferences(text, path, read, defines = new Map()) {
+  const refs = [];
+  const calling = [];
+  let depth = 0;
+
+  const expand = async (lines, version, index) => {
+    for (let at = 0; at < lines.length; at++) {
+      const line = { ...lines[at] };
+      if (index !== undefined) line.text = line.text.split('$i').join(index);
+      const w = words(line.text);
+      const first = w[0];
+      if (version >= 2 && first === 'include') {
+        if (w.length !== 2 || depth > 16) continue;
+        const included = w[1].startsWith('/') ? normalize(w[1]) : normalize(folderOf(line.file) + w[1]);
+        const body = await read(included);
+        if (body == null) continue;
+        depth++;
+        await expandFile(body, included);
+        depth--;
+      } else if (version >= 2 && first === 'repeat') {
+        const close = closing(lines, at);
+        const times = w.length === 2 && /^\d+$/.test(w[1]) ? Number(w[1]) : 0;
+        for (let i = 0; i < times; i++) await expand(lines.slice(at + 1, close), version, String(i));
+        at = close;
+      } else if (version >= 2 && first === 'define') {
+        const close = closing(lines, at);
+        if (w.length >= 2 && !defines.has(w[1])) defines.set(w[1], { params: w.slice(2), body: lines.slice(at + 1, close) });
+        at = close;
+      } else if (first && defines.has(first)) {
+        const d = defines.get(first);
+        if (w.length - 1 !== d.params.length || calling.includes(first)) continue;
+        const order = d.params.map((_, k) => k).sort((a, b) => d.params[b].length - d.params[a].length);
+        const body = d.body.map((b) => {
+          let t = b.text;
+          for (const k of order) {
+            const arg = w[k + 1].includes(' ') ? `"${w[k + 1]}"` : w[k + 1];
+            t = t.split('$' + d.params[k]).join(arg);
+          }
+          return { ...b, text: t };
+        });
+        calling.push(first);
+        await expand(body, version);
+        calling.pop();
+      } else {
+        if (first !== 'include') refs.push(...lineReferences(w));
+      }
+    }
+  };
+
+  const expandFile = async (body, file) => {
+    const lines = body.split(/\r?\n/).map((t) => ({ text: t, file }));
+    const v = lines.find((l) => words(l.text).length);
+    const vw = v ? words(v.text) : [];
+    const version = vw[0] === 'vim3d' && vw[1] === '2' ? 2 : 1;
+    await expand(vw[0] === 'vim3d' ? lines.slice(lines.indexOf(v) + 1) : lines, version);
+  };
+
+  await expandFile(text, path);
+  return refs.map(normalize);
 }
 
 const scanned = (path) => !/\.[^/.]+$/.test(path) || /\.(vim3d|obj)$/i.test(path);
@@ -74,35 +145,53 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
   };
 
   const fetchOne = async (path, index) => {
-    if (index && !index.has(path)) return [];
+    if (index && !index.has(path)) return null;
     let res;
     try {
       res = await fetchFn(new URL(path, base));
     } catch {
-      return [];
+      return null;
     }
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
     files.set(path, bytes);
     if (fs) write(path, bytes);
-    return scanned(path) ? references(new TextDecoder().decode(bytes), path) : [];
+    return bytes;
+  };
+  const get = (path, index) => {
+    if (!fetched.has(path)) fetched.set(path, fetchOne(path, index));
+    return fetched.get(path);
+  };
+  const defines = new Map();
+  const decode = (bytes) => new TextDecoder().decode(bytes);
+
+  const visit = async (path, index, visited, text) => {
+    if (visited.has(path)) return;
+    visited.add(path);
+    if (text === undefined) {
+      const bytes = await get(path, index);
+      if (!bytes || !scanned(path)) return;
+      text = decode(bytes);
+    }
+    const read = async (p) => {
+      const bytes = await get(p, index);
+      return bytes && decode(bytes);
+    };
+    const refs = path.endsWith('.obj') ? references(text, path).map(normalize) : await sceneReferences(text, path, read, defines);
+    await Promise.all(refs.map((ref) => visit(ref, index, visited)));
   };
 
   return {
     files,
     /** Fetches these files and what they refer to, including through includes and OBJ material libraries. */
-    async preload(refs) {
+    async preload(paths) {
       const index = await ready;
       const visited = new Set();
-      let queue = refs;
-      while (queue.length) {
-        const paths = [...new Set(queue.flatMap((ref) => resolve(ref, index)))].filter((p) => !visited.has(p));
-        paths.forEach((p) => visited.add(p));
-        queue = (await Promise.all(paths.map((p) => {
-          if (!fetched.has(p)) fetched.set(p, fetchOne(p, index));
-          return fetched.get(p);
-        }))).flat();
-      }
+      await Promise.all(paths.map((p) => visit(normalize(p), index, visited)));
+    },
+    /** Fetches what scene text not yet in a file refers to; `path` is where it will be written. */
+    async preloadScene(text, path) {
+      await visit(normalize(path), await ready, new Set(), text);
     },
     /** Writes what has been fetched into `FS`, and every later fetch as it arrives. */
     attach(FS) {
