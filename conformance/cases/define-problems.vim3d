@@ -1,0 +1,13 @@
+vim3d 2
+define loop
+loop
+end
+loop
+define m
+end
+define 9-x
+end
+repeat x
+end
+include nothing-here.vim3d
+vim3d 2

@@ -1,0 +1,54 @@
+scenes/constructive.vim3d:5	view	bgcolor	0.004	0.631	1.0
+scenes/constructive.vim3d:7	add	cube
+scenes/constructive.vim3d:8	name	c1
+scenes/constructive.vim3d:9	compute
+scenes/constructive.vim3d:10	m	-10	30	0
+scenes/constructive.vim3d:11	diffuse	1	1	1	1
+scenes/constructive.vim3d:12	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:14	add	cube
+scenes/constructive.vim3d:15	name	c2
+scenes/constructive.vim3d:16	compute
+scenes/constructive.vim3d:17	m	-20	30	0
+scenes/constructive.vim3d:18	diffuse	1	1	1	1
+scenes/constructive.vim3d:19	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:21	add	cube
+scenes/constructive.vim3d:22	name	c3
+scenes/constructive.vim3d:23	compute
+scenes/constructive.vim3d:24	m	0	20	0
+scenes/constructive.vim3d:25	diffuse	1	1	1	1
+scenes/constructive.vim3d:26	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:28	add	cube
+scenes/constructive.vim3d:29	name	c4
+scenes/constructive.vim3d:30	compute
+scenes/constructive.vim3d:31	m	0	10	0
+scenes/constructive.vim3d:32	diffuse	1	1	1	1
+scenes/constructive.vim3d:33	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:35	add	cube
+scenes/constructive.vim3d:36	name	c5
+scenes/constructive.vim3d:37	compute
+scenes/constructive.vim3d:38	m	-10	0	0
+scenes/constructive.vim3d:39	diffuse	1	1	1	1
+scenes/constructive.vim3d:40	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:42	add	cube
+scenes/constructive.vim3d:43	name	c6
+scenes/constructive.vim3d:44	compute
+scenes/constructive.vim3d:45	m	-20	0	0
+scenes/constructive.vim3d:46	diffuse	1	1	1	1
+scenes/constructive.vim3d:47	ambient	0.75	0.85	0.95	1
+scenes/constructive.vim3d:49	add	light
+scenes/constructive.vim3d:50	name	key
+scenes/constructive.vim3d:51	m	-60	90	-80
+scenes/constructive.vim3d:52	diffuse	1	1	1	1
+scenes/constructive.vim3d:53	light	atten	1	0	0
+scenes/constructive.vim3d:55	add	light
+scenes/constructive.vim3d:56	name	fill
+scenes/constructive.vim3d:57	m	60	30	-40
+scenes/constructive.vim3d:58	diffuse	0.35	0.45	0.6	1
+scenes/constructive.vim3d:59	light	atten	1	0	0
+scenes/constructive.vim3d:61	s	Cam0
+scenes/constructive.vim3d:62	fovy	30
+scenes/constructive.vim3d:63	position	70	75	-110
+scenes/constructive.vim3d:64	camera	lookat	-5	20	5
+scenes/constructive.vim3d:65	up	0	1	0
+--- stderr
+--- exit 0

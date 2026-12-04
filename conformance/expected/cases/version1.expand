@@ -1,0 +1,6 @@
+version1.vim3d:3	end
+version1.vim3d:4	add	cube
+--- stderr
+version1.vim3d:1: include is version 2: put 'vim3d 2' as the file's first line
+version1.vim3d:2: repeat is version 2: put 'vim3d 2' as the file's first line
+--- exit 2

@@ -1,0 +1,16 @@
+scenes/record-demo:1	load	channel	Channels/zeroToOne.chan
+scenes/record-demo:2	name	ramp
+scenes/record-demo:3	add	sphere	4
+scenes/record-demo:4	name	ball
+scenes/record-demo:5	diffuse	0.2	0.55	1	1
+scenes/record-demo:6	register	ball	tx	ramp	1	20	-10
+scenes/record-demo:7	add	light
+scenes/record-demo:8	translate	0	15	-20
+scenes/record-demo:9	add	camera
+scenes/record-demo:10	name	recordCam
+scenes/record-demo:11	position	0	6	-30
+scenes/record-demo:12	camera	lookat	0	0	0
+scenes/record-demo:13	fovy	55
+scenes/record-demo:14	record	out	101	320	240
+--- stderr
+--- exit 0

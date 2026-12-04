@@ -1,0 +1,4 @@
+--- stderr
+repeat.vim3d:7: name: 'inner1' is taken
+repeat.vim3d: 1 problem
+--- exit 2

@@ -1,0 +1,13 @@
+scenes/music:1	view	channel
+scenes/music:2	load	channel	Channels/music.chan
+scenes/music:3	name	music
+scenes/music:4	Sexplore
+scenes/music:5	add	sphere
+scenes/music:6	name	sphere
+scenes/music:7	register	sphere	ty	music	1	0.2	0
+scenes/music:9	add	light
+scenes/music:10	m	0	40	0
+scenes/music:12	s	Cam0
+scenes/music:13	m	-20	30	-20
+--- stderr
+--- exit 0

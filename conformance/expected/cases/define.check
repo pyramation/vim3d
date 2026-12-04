@@ -1,0 +1,4 @@
+--- stderr
+define.vim3d:12: box takes 3 arguments
+define.vim3d: 1 problem
+--- exit 2

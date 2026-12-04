@@ -1,0 +1,15 @@
+vim3d 2
+repeat 2
+define mark
+name m$i
+end
+add cube
+mark
+name c$i
+end
+define tag N
+name $N$i
+end
+repeat 1
+tag t$i
+end

@@ -1,0 +1,18 @@
+vim3d 2
+view bgcolor 0.1 0.2 0.3
+load channel ramp.chan
+name ramp
+add cube
+name box
+diffuse 1 0.5 0 1
+register box ty ramp 1 10 0
+add light
+name key
+position 0 50 -50
+light atten 1 0 0
+at 2 s box
+at 2 diffuse 0 0 1 1
+s Cam0
+position 0 20 -60
+camera lookat 5 5 5
+fovy 40

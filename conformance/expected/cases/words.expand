@@ -1,0 +1,11 @@
+words.vim3d:1	add	cube
+words.vim3d:2	name	box
+words.vim3d:3	m	1	2	3
+words.vim3d:4	diffuse	1	0	0	1
+words.vim3d:5	m	1#2	3	4
+words.vim3d:8	file	my models/ship.obj
+words.vim3d:9	name	
+words.vim3d:10	s	a"b	c"
+words.vim3d:11	scale	1	2	3
+--- stderr
+--- exit 0

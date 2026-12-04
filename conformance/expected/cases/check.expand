@@ -1,0 +1,12 @@
+check.vim3d:1	add	cube
+check.vim3d:2	name	box
+check.vim3d:3	move	1	2	3
+check.vim3d:4	m	1	2	x
+check.vim3d:5	s	nobody
+check.vim3d:6	up	0	1	0
+check.vim3d:7	add	cube
+check.vim3d:8	name	box
+check.vim3d:9	begin	draw
+check.vim3d:10	1	2	3	4
+--- stderr
+--- exit 0

@@ -1,0 +1,4 @@
+include parts/lights.vim3d
+repeat 2
+end
+add cube
