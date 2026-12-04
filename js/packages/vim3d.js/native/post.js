@@ -15,7 +15,9 @@ var vim3dKeys = {};
   var handler = vim3dListeners[type];
   vim3dKeys[type] = (event) => {
     var target = Module['keyboardTarget'];
-    if (target ? target(event) : document.activeElement === Module['canvas']) handler(event);
+    if (!(target ? target(event) : document.activeElement === Module['canvas'])) return;
+    // GLUT calls the key callback directly, so a quit (exit) unwinds through here
+    try { handler(event); } catch (e) { if (!(e instanceof ExitStatus)) throw e; }
   };
   window.removeEventListener(type, handler, true);
   window.addEventListener(type, vim3dKeys[type], true);
