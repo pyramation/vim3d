@@ -1,5 +1,0 @@
---- stderr
-long-line.vim3d:2: the line is longer than 511 bytes, and is cut
-long-line.vim3d:3: 'aaaaaaaaaaaaaa' is not a command
-long-line.vim3d: 2 problems
---- exit 2

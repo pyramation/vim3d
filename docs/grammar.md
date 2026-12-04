@@ -215,14 +215,10 @@ an evaluator conforms when its export of a scene matches the native one.
 - `NAME.json` is a 3-frame export. Numbers are compared to within 1e-6.
 
 `conformance/run.sh [BIN]` runs a binary over the suite and compares the
-output. For known native deviations it also accepts exact matches against
-`conformance/native-legacy/` and reports them separately. The older engine
-splits lines at 511 bytes and reports an unclosed `begin` at the last line
-rather than the opener. The fallback files document those differences; they
-are not part of the language spec. `conformance/run.sh src/vim3d --update`
-rewrites expected files from the native engine, preserving any fixture with
-a legacy fallback. The cases run from `conformance/cases`, and the bundled
-scenes from the repository root, as their paths expect.
+output with the expected files. `conformance/run.sh src/vim3d --update`
+rewrites expected files from the native engine. The cases run from
+`conformance/cases`, and the bundled scenes from the repository root, as their
+paths expect.
 
 An implementation in another language can use the expected files directly. It
 conforms at a layer if it gives the same lines that run, the same problems at
