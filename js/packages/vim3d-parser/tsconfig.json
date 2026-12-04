@@ -1,13 +1,10 @@
 {
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "CommonJS",
-    "strict": true,
-    "declaration": true,
     "outDir": "dist",
-    "rootDir": "src",
-    "lib": ["ES2022"],
-    "types": ["node"]
+    "rootDir": "src/",
+    "strictNullChecks": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules", "**/*.spec.*", "**/*.test.*"]
 }
