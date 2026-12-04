@@ -145,3 +145,36 @@ test('a call reads every body its name has had', async () => {
   const refs = await sceneReferences('vim3d 2\ndefine model P\ntexture textures/$P.ppm\nend\nmodel wood', 'scenes/b', read, defines);
   assert.deepEqual(refs.sort(), ['objects/wood.obj', 'textures/wood.ppm']);
 });
+
+const siteLoader = (texts, asked) =>
+  createLoader('https://site.test/', async (url) => {
+    const path = url.pathname.slice(1);
+    asked.push(path);
+    return texts[path] === undefined ? new Response(null, { status: 404 }) : new Response(texts[path]);
+  });
+
+test('a scene loaded again after new defines is read again', async () => {
+  const asked = [];
+  const loader = siteLoader({
+    'index.json': 'null',
+    'scenes/main': 'vim3d 2\nload scenes/child\nload scenes/setup',
+    'scenes/setup': 'vim3d 2\ndefine model P\nfile objects/$P.obj\nend\nload scenes/child',
+    'scenes/child': 'vim3d 2\nmodel ship'
+  }, asked);
+  await loader.preload(['scenes/main'], new Map());
+  assert.ok(asked.includes('objects/ship.obj'));
+});
+
+test('the same define body from two folders includes from each folder', async () => {
+  const asked = [];
+  const loader = siteLoader({
+    'index.json': 'null',
+    'scenes/main': 'vim3d 2\nload scenes/a/s\nload scenes/b/s',
+    'scenes/a/s': 'vim3d 2\ndefine part\ninclude part\nend\npart',
+    'scenes/b/s': 'vim3d 2\ndefine part\ninclude part\nend\npart',
+    'scenes/a/part': 'file objects/a.obj',
+    'scenes/b/part': 'file objects/b.obj'
+  }, asked);
+  await loader.preload(['scenes/main'], new Map());
+  assert.ok(asked.includes('objects/a.obj') && asked.includes('objects/b.obj'));
+});

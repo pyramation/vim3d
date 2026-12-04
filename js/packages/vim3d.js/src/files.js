@@ -98,7 +98,7 @@ export async function sceneReferences(text, path, read, defines = new Map()) {
         // every body a name has had, since which one the engine holds when a call runs can turn on timing (at N load ...)
         if (w.length >= 2) {
           const made = { params: w.slice(2), body: lines.slice(at + 1, close) };
-          const key = JSON.stringify([made.params, made.body.map((b) => b.text)]);
+          const key = JSON.stringify([made.params, made.body.map((b) => [folderOf(b.file), b.text])]);
           const bodies = defines.get(w[1]) || [];
           if (!bodies.some((d) => d.key === key)) bodies.push({ ...made, key });
           defines.set(w[1], bodies);
@@ -183,10 +183,13 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
   const decode = (bytes) => new TextDecoder().decode(bytes);
   const isScene = (path) => scanned(path) && !path.endsWith('.obj');
 
-  // a scene's defines carry on into the scenes it loads, in the order it loads them
+  const known = (defines) => [...defines.values()].reduce((n, bodies) => n + bodies.length, 0);
+
+  // a scene's defines carry on into the scenes it loads, in the order it loads them;
+  // a scene is read again when defines have been added since it was last read
   const visit = async (path, index, visited, text, defines = new Map()) => {
-    if (visited.has(path)) return;
-    visited.add(path);
+    if (visited.get(path) === known(defines)) return;
+    visited.set(path, known(defines));
     if (text === undefined) {
       const bytes = await get(path, index);
       if (!bytes || !scanned(path)) return;
@@ -212,12 +215,12 @@ export function createLoader(base, fetchFn = globalThis.fetch) {
     /** `defines`: the defines the engine holds already, which these scenes may use; theirs are added to it. */
     async preload(paths, defines) {
       const index = await ready;
-      const visited = new Set();
+      const visited = new Map();
       await Promise.all(paths.map((p) => visit(normalize(p), index, visited, undefined, defines)));
     },
     /** Fetches what scene text not yet in a file refers to; `path` is where it will be written. */
     async preloadScene(text, path, defines) {
-      await visit(normalize(path), await ready, new Set(), text, defines);
+      await visit(normalize(path), await ready, new Map(), text, defines);
     },
     /** Writes what has been fetched into `FS`, and every later fetch as it arrives. */
     attach(FS) {
