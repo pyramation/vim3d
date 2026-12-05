@@ -57,8 +57,8 @@ importers:
         version: link:../vim3d-parser/dist
     devDependencies:
       '@fbp/spec':
-        specifier: ^2.0.0
-        version: 2.0.0
+        specifier: ^2.1.0
+        version: 2.1.0
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -404,8 +404,8 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fbp/spec@2.0.0':
-    resolution: {integrity: sha512-jge8aRTQChw+h9ZGzTCVZiYV9Ub73I1J+LVKoMGtv01rcNqj1SxvRg1sPKA3XBI2JlYcPSHLg5gm8YFBcHQcqw==}
+  '@fbp/spec@2.1.0':
+    resolution: {integrity: sha512-HYFR73LDrS3KWe/StLfjliH0S+sHs/zuJtJJ2vyeah+PTK1tBQmMCD6+Eq2TgRR41vwLhkSRQJr4yeMBN+VGtQ==}
 
   '@fbp/tree@0.3.0':
     resolution: {integrity: sha512-rSaoTJro3TqgUS3oKJotW/iZ+N1FxOX+0pwVLZAK4IB8sVoWDAlkYFyMeoqWz2c+l3Q051naSi4hEkpt589JIA==}
@@ -4091,7 +4091,7 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fbp/spec@2.0.0':
+  '@fbp/spec@2.1.0':
     dependencies:
       '@fbp/tree': 0.3.0
       schema-typescript: 0.14.6

@@ -33,7 +33,7 @@
     "@vim3d/parser": "workspace:^"
   },
   "devDependencies": {
-    "@fbp/spec": "^2.0.0",
+    "@fbp/spec": "^2.1.0",
     "ajv": "^8.20.0",
     "makage": "^0.8.0"
   }

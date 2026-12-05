@@ -35,22 +35,7 @@ packs="$(mktemp -d)"
   done)
 ```
 
-Until FBP 2.0 is on npm, pack the
-[type-rule PR](https://github.com/constructive-io/fbp/pull/20) as well:
-
-```sh
-git clone git@github.com:constructive-io/fbp.git
-(cd fbp && git fetch origin refs/pull/20/head && git switch --detach FETCH_HEAD &&
-  pnpm install --frozen-lockfile &&
-  (cd packages/spec && npm pkg set version=2.0.0) &&
-  (cd packages/evaluator && npm pkg set version=2.0.0) &&
-  pnpm --filter @fbp/evaluator... build &&
-  for package in tree spec evaluator; do
-    (cd "packages/$package" && pnpm --config.ignore-scripts=true pack --pack-destination "$packs") || exit
-  done)
-```
-
-Install the tarballs into the example and start the local server:
+Install the tarballs and the published FBP dependencies, then start the local server:
 
 ```sh
 cd vim3d/examples/interactive-paper
