@@ -69,8 +69,8 @@
         },
         "type": {
           "type": "string",
-          "minLength": 1,
-          "description": "References a NodeDefinition by name. System types: graphInput, graphOutput, graphProp."
+          "pattern": "^[^:\\s]+:[^:\\s]+$",
+          "description": "The node's type as 'category:name', naming a NodeDefinition in the node's effective context. The structural types are core:subnet, core:graphInput, core:graphOutput and core:graphProp."
         },
         "context": {
           "type": "string",

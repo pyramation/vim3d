@@ -88,6 +88,10 @@ type SceneData = SceneMetadata & {
 const dataProp = '/data';
 const linksProp = '/links';
 const inputMarker = '$';
+const SUBNET = 'core:subnet';
+const GRAPH_INPUT = 'core:graphInput';
+const GRAPH_OUTPUT = 'core:graphOutput';
+type BoundaryType = typeof GRAPH_INPUT | typeof GRAPH_OUTPUT;
 const scopeOf = (path: string) => path.split('/')[1];
 const ownerOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
 const memberOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -184,7 +188,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     if (!edges.has(scope)) edges.set(scope, []);
     edges.get(scope).push(edge);
   };
-  function boundary(scope: string, kind: 'graphInput' | 'graphOutput', portName: string, dataType: GraphPortType) {
+  function boundary(scope: string, kind: BoundaryType, portName: string, dataType: GraphPortType) {
     if (!boundaries.has(scope)) boundaries.set(scope, new Map());
     const ports = boundaries.get(scope);
     const key = kind + '/' + portName;
@@ -211,8 +215,8 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     if (sourceScope !== scope) {
       const outputPort = from.slice(sourceScope.length + 2);
       const inputPort = from.slice(1);
-      const output = boundary(sourceScope, 'graphOutput', outputPort, type);
-      const input = boundary(scope, 'graphInput', inputPort, type);
+      const output = boundary(sourceScope, GRAPH_OUTPUT, outputPort, type);
+      const input = boundary(scope, GRAPH_INPUT, inputPort, type);
       if (output.created) addEdge(sourceScope, { src, dst: { node: output.name, port: 'value' } });
       if (input.created) rootEdges.push({ src: { node: sourceScope, port: outputPort }, dst: { node: scope, port: inputPort } });
       src = { node: input.name, port: 'value' };
@@ -275,7 +279,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     }
   }
   const nodes = [...scopes].sort(([a], [b]) => comparePaths(a, b)).map(([name, nodes]) =>
-    ({ name, type: 'subnet', nodes: [...nodes, ...(boundaries.get(name)?.values() ?? [])], edges: edges.get(name) ?? [] }));
+    ({ name, type: SUBNET, nodes: [...nodes, ...(boundaries.get(name)?.values() ?? [])], edges: edges.get(name) ?? [] }));
   return JSON.parse(serializeStorageGraph({ context: 'vim3d', nodes: [metadata, ...nodes], edges: rootEdges, definitions }));
 }
 
@@ -326,13 +330,13 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const declarations = new Map(graph.definitions.map(def => [def.category + ':' + def.name, def]));
   const nodes = new Map<string, { props: Map<string, StorageProp>; def: StorageDefinition }>();
   const links: { to: string; port: string; from: string }[] = [];
-  type Boundary = { kind: 'graphInput' | 'graphOutput'; name: string; type: string; source?: string };
+  type Boundary = { kind: BoundaryType; name: string; type: string; source?: string };
   const boundaryNodes = new Map<string, Boundary>();
   const inputPorts = new Map<string, Boundary>();
   const outputPorts = new Map<string, Boundary>();
   for (const scope of graph.nodes) {
     if (scope === settings) continue;
-    if (!validSegment(scope.name) || scope.type !== 'subnet') invalid('Expected a context subnet');
+    if (!validSegment(scope.name) || scope.type !== SUBNET) invalid('Expected a context subnet');
     const prefix = '/' + scope.name + '/';
     for (const node of scope.nodes ?? []) {
       const path = prefix + node.name;
@@ -340,10 +344,10 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
         invalid('Invalid node in /' + scope.name + ': ' + node.name);
       }
       const props = propsOf(node);
-      if (node.type === 'graphInput' || node.type === 'graphOutput') {
+      if (node.type === GRAPH_INPUT || node.type === GRAPH_OUTPUT) {
         const name = props.get('portName')?.value;
         const type = props.get('dataType')?.value;
-        const ports = node.type === 'graphInput' ? inputPorts : outputPorts;
+        const ports = node.type === GRAPH_INPUT ? inputPorts : outputPorts;
         if (typeof name !== 'string' || !name || typeof type !== 'string' || ports.has(prefix + name)) {
           invalid('Invalid boundary ' + path);
         }
@@ -366,10 +370,10 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       const destType = output ? output.type : nodes.get(to)?.def.inputs?.find(port => port.name === dst.port)?.type;
       if (!sourceType || sourceType !== destType) invalid('Mismatched edge ports in /' + scope.name);
       if (output) {
-        if (output.kind !== 'graphOutput' || input || dst.port !== 'value' || output.source) invalid('Invalid graphOutput ' + to);
+        if (output.kind !== GRAPH_OUTPUT || input || dst.port !== 'value' || output.source) invalid('Invalid graphOutput ' + to);
         output.source = from + '/' + src.port;
       } else if (input) {
-        if (input.kind !== 'graphInput' || src.port !== 'value') invalid('Invalid graphInput ' + from);
+        if (input.kind !== GRAPH_INPUT || src.port !== 'value') invalid('Invalid graphInput ' + from);
         links.push({ to, port: dst.port, from: inputMarker + input.name });
       } else links.push({ to, port: dst.port, from: from + '/' + src.port });
     }

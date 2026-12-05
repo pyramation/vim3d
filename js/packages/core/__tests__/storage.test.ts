@@ -24,11 +24,13 @@ test('stores named scenes, routes typed subnet dataflow, and keeps timed binding
   expect(validate(storage)).toBe(true);
   const channels = storage.nodes.find(node => node.name === 'ch');
   const objects = storage.nodes.find(node => node.name === 'obj');
+  expect(channels.type).toBe('core:subnet');
+  expect(objects.type).toBe('core:subnet');
   const ramp = channels.nodes.find(node => node.name === 'ramp');
   const hero = objects.nodes.find(node => node.name === 'hero');
   expect(ramp.props).toContainEqual(expect.objectContaining({ name: 'value' }));
-  const output = channels.nodes.find(node => node.type === 'graphOutput');
-  const input = objects.nodes.find(node => node.type === 'graphInput');
+  const output = channels.nodes.find(node => node.type === 'core:graphOutput');
+  const input = objects.nodes.find(node => node.type === 'core:graphInput');
   expect(output.props).toEqual([{ name: 'dataType', value: 'number' }, { name: 'portName', value: 'ramp/value' }]);
   expect(input.props).toEqual([{ name: 'dataType', value: 'number' }, { name: 'portName', value: 'ch/ramp/value' }]);
   expect(channels.edges).toContainEqual({
@@ -43,7 +45,7 @@ test('stores named scenes, routes typed subnet dataflow, and keeps timed binding
   expect(hero.props.filter(({ name }) => name === 'tx')).toHaveLength(1);
   expect(storage.edges).toEqual([{ src: { node: 'ch', port: 'ramp/value' }, dst: { node: 'obj', port: 'ch/ramp/value' } }]);
   for (const node of storage.nodes.flatMap(node => node.nodes ?? [node])) {
-    if (node.type === 'graphInput' || node.type === 'graphOutput') continue;
+    if (node.type === 'core:graphInput' || node.type === 'core:graphOutput') continue;
     const definition = storage.definitions.find(({ category, name }) => category + ':' + name === node.type);
     expect(definition).toBeDefined();
     expect(definition.inputs.every(({ name }) => !name.includes('/obj/'))).toBe(true);
@@ -147,10 +149,10 @@ test('canonicalizes definition graphs recursively without sorting property value
     const order = <T>(items: T[]) => reverse ? items.reverse() : items;
     const leaf = {
       nodes: order([
-        { name: 'input', type: 'graphInput', props: order([
+        { name: 'input', type: 'core:graphInput', props: order([
           { name: 'portName', value: 'samples' }, { name: 'dataType', value: 'object' },
         ]) },
-        { name: 'output', type: 'graphOutput', props: order([
+        { name: 'output', type: 'core:graphOutput', props: order([
           { name: 'portName', value: 'result' }, { name: 'dataType', value: 'object' },
         ]) },
         { name: 'constant', type: 'scene:constant', props: [{ name: 'samples', value: [3, 1, 2] }] },
@@ -165,7 +167,7 @@ test('canonicalizes definition graphs recursively without sorting property value
       definitions: [...sceneGraph.definitions, {
         context: 'vim3d', category: 'scene', name: 'outer',
         graph: {
-          nodes: [{ name: 'inline', type: 'subnet', ...leaf }],
+          nodes: [{ name: 'inline', type: 'core:subnet', ...leaf }],
           edges: [],
           definitions: order([
             { context: 'vim3d', category: 'scene', name: 'inner', graph: leaf },
