@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.1.0...@vim3d/threejs@0.2.0) (2026-12-05)
+
+
+### Features
+
+* **threejs:** implement @vim3d/threejs snapshot renderer and playback ([#41](https://github.com/pyramation/vim3d/issues/41)) ([24f00d3](https://github.com/pyramation/vim3d/commit/24f00d3ff33cd44e6d2cc65787024fc4469f9bda))
+* **threejs:** make three a peerDependency supporting >=0.170.0 ([4585e2c](https://github.com/pyramation/vim3d/commit/4585e2c08dbe8f3cae0dfd65ad1990e5be62b031))
+
+
+
+
+
 # 0.1.0 (2026-12-04)
 
 
