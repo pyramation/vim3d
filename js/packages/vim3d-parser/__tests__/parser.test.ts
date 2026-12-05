@@ -153,3 +153,16 @@ test('command diagnostics use canonical names and the most advanced failed form'
     "end: 'extra' is one word too many; it is written end",
   ]);
 });
+
+test('a Spec 1 read names Spec 2 lines and drops them; a Spec 2 read keeps them', () => {
+  const source = scene('add cube\nexpr /obj/box/tx "$F*2"\nm chf(\'x\') 0 0\nm $FX 0 0\nload channel $F.json\nfile $T.png\n');
+  const tail = ' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core';
+  const spec1 = expand('s', source);
+  expect(spec1.problems.map(({ line, message }) => [line, message])).toStrictEqual([
+    [2, `expr (an expression)${tail}`],
+    [3, `chf() (a channel read)${tail}`],
+    [5, `load channel $F.json (a JSON channel)${tail}`],
+  ]);
+  expect(spec1.lines.map(({ words }) => words[0])).toStrictEqual(['add', 'm', 'file']);
+  expect(expand('s', { ...source, expandDirectives: true }).problems).toStrictEqual([]);
+});

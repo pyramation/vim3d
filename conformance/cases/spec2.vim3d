@@ -1,0 +1,18 @@
+vim3d 2
+# Spec 2 (docs/SPEC-2.md) lines are an error in a Spec 1 reader, each naming Spec 2
+add null
+name hero
+add cube
+name box
+expr /obj/box/tx "$F * 2"
+parent box hero
+at 2 expr /obj/box/ty "sin($T)"
+register box ty /ch/ramp
+s /obj/box
+load channel features.json
+lookat box ch('hero')
+m $FPS 0 0
+include parts/spec2.vim3d
+add sphere
+name torch(1)
+diffuse 1 0 0 1

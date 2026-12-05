@@ -966,7 +966,7 @@ int Scene::go(int argc, char* argv[]) {
         if (!fd) { fprintf(stderr, "%s: no such scene\n", argv[2]); return 2; }
         fclose(fd);
         loadScene(argv[2]);
-        if (Check::on) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
+        if (Check::on || Check::spec2) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
         exit(0);
     }
 
@@ -1005,7 +1005,8 @@ int Scene::go(int argc, char* argv[]) {
     } else
         loadScene((char *) "scene1");
     /* a strict scene with problems stops before anything is drawn */
-    if (Check::on) Check::stopIfProblems("drawing");
+    if (Check::spec2 && argc == 2) Check::file = argv[1];
+    if (Check::on || Check::spec2) Check::stopIfProblems("drawing");
 
     glutDisplayFunc(display);
     glutSpecialFunc(specialKey);
@@ -1130,6 +1131,58 @@ unsigned int closing(const vector<SceneLine> &lines, unsigned int at, unsigned i
         else if (word == "end" && --open == 0) break;
     }
     return close;
+}
+
+/* Spec 2 (docs/SPEC-2.md) is a different language, read by @vim3d/core. A line written in it is an
+ * error here, in every mode, so a Spec 2 scene stops instead of running half of it. */
+const char *spec2Tail = " is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core";
+
+bool nameChar(char c) {
+    return isalnum((unsigned char) c) || c == '_';
+}
+
+String spec2Word(const String &word) {
+    if (word == "/obj" || word == "/ch" || word.compare(0, 5, "/obj/") == 0 || word.compare(0, 4, "/ch/") == 0)
+        return String("'") + word + "' (a node path)";
+    static const char *reads[] = {"ch(", "chf(", "cht(", NULL};
+    for (int r = 0; reads[r]; r++) {
+        String read(reads[r]);
+        for (String::size_type at = word.find(read); at != String::npos; at = word.find(read, at + 1))
+            if (at == 0 || !nameChar(word[at - 1])) return read + ") (a channel read)";
+    }
+    static const char *variables[] = {"$NFRAMES", "$FPS", "$TAU", "$PI", "$F", "$T", "$E", NULL};
+    for (int v = 0; variables[v]; v++) {
+        String variable(variables[v]);
+        for (String::size_type at = word.find(variable); at != String::npos; at = word.find(variable, at + 1)) {
+            String::size_type after = at + variable.size();
+            if (after == word.size() || !nameChar(word[after])) return variable + " (an expression variable)";
+        }
+    }
+    return String();
+}
+
+/* what in a line is Spec 2, or nothing */
+String spec2(const vector<String> &w) {
+    unsigned int first = w.size() >= 3 && w[0] == "at" ? 2 : 0;
+    if (first >= w.size()) return String();
+    const Command *found = Commands::find(w[first]);
+    String command = found ? String(found->name) : w[first];
+    if (command == "expr") return String("expr (an expression)");
+    if (command == "parent") return String("parent");
+    if (command == "add" && first + 1 < w.size() && w[first + 1] == "null") return String("add null");
+    if (command == "load" && first + 2 < w.size() && w[first + 1] == "channel") {
+        const String &path = w[first + 2];
+        if (path.size() >= 5 && path.compare(path.size() - 5, 5, ".json") == 0)
+            return String("load channel ") + path + " (a JSON channel)";
+    }
+    /* file names are read as they are */
+    static const char *files[] = {"file", "load", "texture", "record", "export", "save", "write", "normalmap", NULL};
+    for (int f = 0; files[f]; f++) if (command == files[f]) return String();
+    for (unsigned int k = first + 1; k < w.size(); k++) {
+        String word = spec2Word(w[k]);
+        if (!word.empty()) return word;
+    }
+    return String();
 }
 
 void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, int version, const String &index,
@@ -1259,6 +1312,14 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             problem(line, String("the version line ('vim3d 2') comes first in a file"));
             continue;
         }
+        String newer = spec2(w);
+        if (!newer.empty()) {
+            Check::spec2++;
+            Check::file = line.file;
+            Check::line = line.number;
+            Check::report(newer + spec2Tail);
+            continue;
+        }
         out.push_back(line);
     }
 }
@@ -1296,7 +1357,10 @@ void Scene::loadScene(String filename) {
 
     /* expand, then run */
     vector<SceneLine> lines;
+    int spec2Before = Check::spec2;
     expandFile(filename, NULL, lines);
+    /* a Spec 2 scene does not run at all; vim3d itself stops with exit 2 */
+    if (Check::spec2 > spec2Before && !Check::on) lines.clear();
     for (unsigned int i = 0; i < lines.size(); i++) {
         Check::file = lines[i].file;
         Check::line = lines[i].number;

@@ -74,6 +74,16 @@ A file with no version line, or with `vim3d 1`, is version 1, and reads exactly
 as before: in it `include`, `repeat` and `define` are not commands (strict mode
 says so).
 
+Spec 2 ([SPEC-2.md](SPEC-2.md)) is a different language, run by `@vim3d/core`,
+not by this reader. A line written in it is an error in every file and every
+mode, reported as `FILE:LINE: … is Spec 2; this vim3d reads Spec 1: run Spec 2
+scenes with @vim3d/core`: `expr`, `parent`, `add null`, a JSON `load channel`,
+a `/obj` or `/ch` node path, a `ch()`, `chf()` or `cht()` read, or an expression
+variable (`$F`, `$T`, `$FPS`, `$NFRAMES`, `$PI`, `$TAU`, `$E`) in an argument of
+any command but a file one (`file`, `load`, `texture`, `record`, `export`,
+`save`, `write`, `normalmap`). The line is dropped, and a scene with one runs
+nothing: Vim3D prints the problems and exits with status 2.
+
 - **`include FILE`** runs the lines of FILE there, as if they were written in
   its place. FILE is read from the **including file's folder** (or as given,
   when it starts with `/`). The paths inside FILE's own commands are still read
