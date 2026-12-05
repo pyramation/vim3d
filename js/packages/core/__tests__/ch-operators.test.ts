@@ -84,6 +84,33 @@ test('lags asymmetrically using directional time constants without depending on 
   expect(frameValue(scene, 4)).toBe(late);
 });
 
+test('reuses lag and spring histories during playback and matches uncached random access', () => {
+  const source = ['node /ch/lag ch:lag', 'expr /ch/lag/value "rand($F)"',
+    'node /ch/spring ch:spring', 'expr /ch/spring/value "rand($F)"'];
+  const scene = value(compile(source));
+  const mix = jest.spyOn(Math, 'imul');
+  const frames = [];
+  const work = [];
+  try {
+    for (let frame = 0; frame < 12; frame++) {
+      mix.mockClear();
+      frames.push(value(evaluateFrame(scene, frame)));
+      work.push(mix.mock.calls.length);
+    }
+    mix.mockClear();
+    const isolated = value(evaluateFrame(scene, 11, { audio: {} }));
+    work.push(mix.mock.calls.length);
+    frames.push(isolated);
+  } finally {
+    mix.mockRestore();
+  }
+  expect(work).toEqual([...Array(12).fill(4), 48]);
+  const fresh = value(compile(source));
+  expect(value(evaluateFrame(fresh, 11))).toEqual(frames[11]);
+  expect(value(evaluateFrame(fresh, 4))).toEqual(frames[4]);
+  expect(frames[12]).toEqual(frames[11]);
+});
+
 test('spring overshoots, settles, and remains stable at high stiffness', () => {
   const createSpring = (stiffness: number, fps: number) => value(compile(['node /ch/op ch:spring',
     'set stiffness ' + stiffness, 'set damping 8', input('clamp($F, 0, 1)')], { fps }));

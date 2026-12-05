@@ -2,6 +2,7 @@ import { wrap } from './math.js';
 import { fail, finite, type ExtensionNodeType, type SourceLocation } from './types.js';
 
 type State = readonly [position: number, velocity: number];
+export type ChannelHistory = State[];
 type Step = (previous: State, input: number) => State;
 interface Sampling {
   read: (frame: number) => number;
@@ -157,12 +158,16 @@ export const channelOperators: readonly ChannelOperatorDefinition[] = [
   }),
 ];
 
-export function createChannelSampler(read: Sampling['read'], frameCount: number | undefined, source: SourceLocation): Sampling {
-  const states: State[] = [];
+export function createChannelSampler(
+  read: Sampling['read'], frameCount: number | undefined, source: SourceLocation,
+  getHistory: () => ChannelHistory = () => [],
+): Sampling {
+  let states: ChannelHistory;
   return {
     read, end: frameCount === undefined ? Infinity : frameCount - 1,
     integrate(frame, step) {
       if (!Number.isSafeInteger(frame)) fail('invalid-frame', 'Operator sample frame is out of range', source);
+      states ??= getHistory();
       if (!states.length) states.push([read(0), 0]);
       for (let i = states.length; i <= frame; i++) {
         const next = step(states[i - 1], read(i));

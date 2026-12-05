@@ -1,5 +1,5 @@
 import { cyclic, sample } from './channels.js';
-import { createChannelSampler } from './ch-operators.js';
+import { createChannelSampler, type ChannelHistory } from './ch-operators.js';
 import { checkAudioFrame, createContextEvaluation } from './contexts.js';
 import { applyRange } from './ranges.js';
 import { sampleRamp } from './ramp.js';
@@ -11,6 +11,8 @@ import { active, channelPath, copyState, isColor, objectPath, plans, positionSte
 import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot,
   type LiveChannelInput, type LiveChannelSample, type Matrix4, type ObjectSnapshot, type Result,
   type SourceLocation, type Vec3 } from './types.js';
+
+const channelHistories = new WeakMap<CompiledScene, Map<string, ChannelHistory>>();
 
 export function evaluateFrame(scene: CompiledScene, frame: number, options: EvaluateFrameOptions = {}): Result<FrameSnapshot> {
   try {
@@ -80,11 +82,25 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
   }
   const outputs = new Map<string, { channel: Channel; name: string; port: ChannelPort; cache: Map<number, number> }>();
   const operators = new Map<string, ReturnType<typeof createChannelSampler>>();
+  let histories: Map<string, ChannelHistory>;
+  if (!scene.liveChannels.length && !options?.liveChannels && !options?.audio) {
+    histories = channelHistories.get(scene);
+    if (!histories) {
+      histories = new Map();
+      channelHistories.set(scene, histories);
+    }
+  }
   for (const channel of plan.channels) {
     for (const [name, port] of channel.ports) {
-      outputs.set(channelPath(channel) + '/' + name, { channel, name, port, cache: new Map() });
-      if (channel.operator) operators.set(channelPath(channel) + '/' + name, createChannelSampler(q =>
-        applyRange(scene.ranges, channelPath(channel) + '/input/value', expr(port.expression, q, port.source)), frameCount, port.source));
+      const path = channelPath(channel) + '/' + name;
+      outputs.set(path, { channel, name, port, cache: new Map() });
+      if (channel.operator) operators.set(path, createChannelSampler(q =>
+        applyRange(scene.ranges, channelPath(channel) + '/input/value', expr(port.expression, q, port.source)),
+      frameCount, port.source, histories && (() => {
+        const history = histories.get(path) ?? [];
+        histories.set(path, history);
+        return history;
+      })));
     }
   }
   const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read, scene.ranges);
