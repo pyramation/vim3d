@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { open, rename, rm } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
@@ -41,35 +39,26 @@ function frameNumber(value: string): number {
 }
 
 async function writeRange(scene: CompiledScene, first: FrameSnapshot, end: number, output?: string): Promise<number> {
-  let diagnostics: readonly Diagnostic[] | undefined;
   const indent = (snapshot: FrameSnapshot) => '  ' + JSON.stringify(snapshot, null, 2).replaceAll('\n', '\n  ');
-
-  function* chunks(): Generator<string> {
-    yield '[\n' + indent(first);
-    for (let frame = first.frame + 1; frame <= end; frame++) {
-      const snapshot = evaluateFrame(scene, frame);
-      if ('diagnostics' in snapshot) {
-        diagnostics = snapshot.diagnostics;
-        return;
-      }
-      yield ',\n' + indent(snapshot.value);
-    }
-    yield '\n]\n';
+  const chunks = ['[\n' + indent(first)];
+  for (let frame = first.frame + 1; frame <= end; frame++) {
+    const snapshot = evaluateFrame(scene, frame);
+    if ('diagnostics' in snapshot) return report(snapshot.diagnostics);
+    chunks.push(',\n' + indent(snapshot.value));
   }
+  chunks.push('\n]\n');
 
   if (output === undefined) {
-    await pipeline(chunks(), process.stdout, { end: false });
+    await pipeline(chunks, process.stdout, { end: false });
   } else {
-    const temp = join(dirname(output), `.vim3d-cli-${randomUUID()}.tmp`);
-    const file = await open(temp, 'wx', 0o600);
+    const file = openSync(output, 'w');
     try {
-      await pipeline(chunks(), file.createWriteStream());
-      if (!diagnostics) await rename(temp, output);
+      for (const chunk of chunks) writeFileSync(file, chunk);
     } finally {
-      await rm(temp, { force: true });
+      closeSync(file);
     }
   }
-  return diagnostics ? report(diagnostics) : 0;
+  return 0;
 }
 
 async function run([command, ...args]: string[]): Promise<number> {

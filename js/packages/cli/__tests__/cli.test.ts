@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -114,6 +114,26 @@ test('keeps an existing output file when a later frame fails to evaluate', () =>
     expect(result.stderr).toContain('Expression value');
     expect(readFileSync(file, 'utf8')).toBe('previous output');
     expect(readdirSync(directory).sort()).toEqual(['failure.vim3d', 'frames.json']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const posixTest = process.platform === 'win32' ? test.skip : test;
+posixTest('writes range output through a symlink without changing the target mode', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const target = join(directory, 'frames.json');
+    const link = join(directory, 'output.json');
+    writeFileSync(target, 'previous output');
+    chmodSync(target, 0o640);
+    symlinkSync(target, link);
+
+    const result = run('eval', 'events', '--frames', '2:3', '-o', link);
+    expect(result).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(target).mode & 0o777).toBe(0o640);
+    expect(JSON.parse(readFileSync(target, 'utf8')).map(({ frame }) => frame)).toEqual([2, 3]);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
