@@ -1,11 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { compileScene, evaluateFrame, type CompiledScene, type CompileOptions, type Diagnostic, type Result } from '../dist/index.js';
+import Ajv from 'ajv';
+import { compileScene, evaluateFrame, fromStorageGraph, hashStorageGraph, serializeStorageGraph, toStorageGraph,
+  type CompiledScene, type CompileOptions, type Diagnostic, type Result } from '../dist/index.js';
+import schema from './fbp-graph.schema.json';
 
 const fixtures = resolve(__dirname, '../../../../conformance/v2');
 const cases = join(fixtures, 'cases');
 const expected = join(fixtures, 'expected');
 const caseNames = readdirSync(cases).filter(file => file.endsWith('.vim3d')).map(file => file.slice(0, -6));
+const validateStorage = new Ajv().addKeyword('x-spec-rules').compile(schema);
 
 function success<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -30,7 +34,7 @@ test('every fixture has one case and one expected result', () => {
   expect([...caseNames].sort()).toEqual(readdirSync(expected).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort());
 });
 
-test.each(caseNames)('%s', name => {
+test.each(caseNames)('%s', async name => {
   const path = name + '.vim3d';
   const fixture = JSON.parse(readFileSync(join(expected, name + '.json'), 'utf8')) as {
     options?: Omit<CompileOptions, 'readFile'>;
@@ -50,9 +54,19 @@ test.each(caseNames)('%s', name => {
     return;
   }
   const compiled = success(scene);
+  const stored = toStorageGraph(compiled);
+  if (!validateStorage(stored)) throw new Error(JSON.stringify(validateStorage.errors));
+  const serialized = serializeStorageGraph(stored);
+  const loaded = success(fromStorageGraph(JSON.parse(serialized), fixture.options));
+  const resaved = toStorageGraph(loaded);
+  expect(loaded).toEqual({ ...compiled, view: undefined });
+  expect(loaded).not.toHaveProperty('view');
+  expect(serializeStorageGraph(resaved)).toBe(serialized);
+  expect(await hashStorageGraph(resaved)).toBe(await hashStorageGraph(stored));
   compare(compiled.view, fixture.view);
   for (const { frame, objects = {}, ...rest } of [...fixture.frames].reverse()) {
     const snapshot = success(evaluateFrame(compiled, frame));
+    expect(evaluateFrame(loaded, frame)).toEqual({ value: snapshot });
     expect(snapshot.frame).toBe(frame);
     compare(snapshot, rest);
     for (const [path, object] of Object.entries(objects)) compare(snapshot.objects.find(o => o.path === path), object);
