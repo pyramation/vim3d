@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.1.0...@vim3d/react@0.3.0) (2026-12-05)
+
+
+### Features
+
+* **react:** export vim3d:Scene block definitions and registry layer ([#66](https://github.com/pyramation/vim3d/issues/66)) ([b33a76d](https://github.com/pyramation/vim3d/commit/b33a76de404d6e687b3287d9356a5c5c98c12059))
+* **react:** rebuild @vim3d/react viewer over @vim3d/core and @vim3d/threejs ([#43](https://github.com/pyramation/vim3d/issues/43)) ([93ca429](https://github.com/pyramation/vim3d/commit/93ca429dc6800a76a6e34a164a0058ea2a1e9a0c))
+
+
+
+
+
 ## [0.2.5](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.2.4...@vim3d/react@0.2.5) (2026-12-05)
 
 **Note:** Dependency bump to `@vim3d/core@^0.2.5` and `@vim3d/threejs@^0.2.5`

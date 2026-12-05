@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.1.0...@vim3d/threejs@0.3.0) (2026-12-05)
+
+
+### Features
+
+* **core,threejs:** add live Web Audio channel source ([#47](https://github.com/pyramation/vim3d/issues/47)) ([8423a47](https://github.com/pyramation/vim3d/commit/8423a4796c9d3ce68cf6598389d438552d5c5e0f))
+* **threejs:** implement @vim3d/threejs snapshot renderer and playback ([#41](https://github.com/pyramation/vim3d/issues/41)) ([24f00d3](https://github.com/pyramation/vim3d/commit/24f00d3ff33cd44e6d2cc65787024fc4469f9bda))
+
+
+
+
+
 ## [0.2.5](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.2.4...@vim3d/threejs@0.2.5) (2026-12-05)
 
 **Note:** Dependency bump to `@vim3d/core@^0.2.5`

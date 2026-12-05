@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.1.1...@vim3d/parser@0.3.0) (2026-12-05)
+
+
+### Bug Fixes
+
+* explain why timed edits do not take hold ([#56](https://github.com/pyramation/vim3d/issues/56)) ([403e378](https://github.com/pyramation/vim3d/commit/403e3787d496db67ee016cefafbe9d3af096abe5))
+* keep bare scene names literal in Spec 1 ([#61](https://github.com/pyramation/vim3d/issues/61)) ([6e452d3](https://github.com/pyramation/vim3d/commit/6e452d3156f505db1c031a00f5337aaf8fa02b84))
+* **parser:** keep quoted strings literal during Spec 2 scanning ([#55](https://github.com/pyramation/vim3d/issues/55)) ([aa0fe50](https://github.com/pyramation/vim3d/commit/aa0fe507c51f42a659da6ed499066fcec661588f))
+* preserve slash-prefixed selection names in Spec 1 ([#64](https://github.com/pyramation/vim3d/issues/64)) ([11edbc2](https://github.com/pyramation/vim3d/commit/11edbc23b504818910ce78a6a1121b2a7897ecfc))
+
+
+### Features
+
+* **core:** implement @vim3d/core Spec 2 evaluator and conformance/v2 fixtures ([#40](https://github.com/pyramation/vim3d/issues/40)) ([ff2ab00](https://github.com/pyramation/vim3d/commit/ff2ab00d08349fe9158385ca9f472d7bd51a5f59))
+* **core:** specify and implement unified context registry, /audio, /geo, and plugin extension contexts ([#48](https://github.com/pyramation/vim3d/issues/48)) ([1abc97d](https://github.com/pyramation/vim3d/commit/1abc97d6c2bb45d7ae1b01c9270e189e79047e2b))
+* Spec 1 readers stop on Spec 2 lines and name Spec 2 ([#44](https://github.com/pyramation/vim3d/issues/44)) ([344fea7](https://github.com/pyramation/vim3d/commit/344fea72952a8e81c4562c061c976545625b5cfc))
+
+
+
+
+
 ## [0.2.5](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.4...@vim3d/parser@0.2.5) (2026-12-05)
 
 
