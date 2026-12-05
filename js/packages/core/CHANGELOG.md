@@ -11,6 +11,10 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Save and load scenes using the `@fbp/spec` storage schema ([#54](https://github.com/pyramation/vim3d/pull/54)).
 * Interpolate path samples between vertices and accept channel-driven path positions ([#57](https://github.com/pyramation/vim3d/pull/57)).
 
+### Bug Fixes
+
+* Includes the parser fix for unquoted literal names such as `ch(1)` ([#61](https://github.com/pyramation/vim3d/pull/61)).
+
 
 
 

@@ -9,6 +9,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### Bug Fixes
 
 * Report Spec 2 path position operands in Spec 1 scenes ([#57](https://github.com/pyramation/vim3d/pull/57)).
+* Keep unquoted `name` and `s` operands such as `ch(1)` literal during Spec 2 scanning ([#61](https://github.com/pyramation/vim3d/pull/61)).
 
 
 

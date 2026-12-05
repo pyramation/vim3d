@@ -9,6 +9,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### Bug Fixes
 
 * Save procedural channels inline so reloading a saved scene does not crash ([#59](https://github.com/pyramation/vim3d/pull/59)).
+* Keep unquoted `name` and `s` operands such as `ch(1)` literal in the WASM scene reader ([#61](https://github.com/pyramation/vim3d/pull/61)).
 
 
 
