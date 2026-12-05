@@ -351,7 +351,10 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       if (name === 'chramp' && !address.startsWith('/ch/')) fail('invalid-ramp', 'chramp requires a ch:ramp node: ' + address, source);
       const targetStage = path.startsWith('/ch/') ? 'ch' : 'obj';
       const reject = (code: string, message: string) => fail(code, message, source);
-      if (!isBuiltInPath(address) && registry.get(address.split('/')[1])) {
+      if (!isBuiltInPath(address)) {
+        if (!registry.get(address.split('/')[1])) {
+          fail('invalid-path', 'Expected an object parameter path: ' + address, source);
+        }
         const from = extensionSource(address, source);
         validateExpressionSource(targetStage, from, name, false, reject);
         if (!contextWires.some(wire => wire.to === path && wire.from.address === from.address)) {

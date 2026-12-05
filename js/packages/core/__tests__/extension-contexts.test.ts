@@ -172,6 +172,8 @@ test.each([
   ['node /rig/n fixture:lamp\nexpr /rig/n/level "1"\nconnect /obj/Cam0/tx /rig/n/level', 'overlapping-drivers'],
   ['node /rig/n fixture:lamp\nexpr /obj/Cam0/tx "ch(\'/rig/n/value\')"', 'extension-stage'],
   ['node /rig/n fixture:lamp\nadd channel\nexpr /ch/ch1 "ch(\'/rig/n/value\')"', 'extension-stage'],
+  ['add channel\nexpr /ch/ch1 "ch(\'/unknown/n/value\')"', 'invalid-path'],
+  ['expr /obj/Cam0/tx "chf(\'/unknown/n/value\', 0)"', 'invalid-path'],
   ['node /out/n rop:device\nnode /rig/n fixture:lamp\nconnect /out/n/sent /rig/n/level', 'extension-stage'],
   ['node /geo/n geo:box\nnode /geo/m geo:transform\nexpr /geo/m/tx "ch(\'/obj/Cam0/tx\')"', 'extension-stage'],
   ['node /audio/n audio:envelope\nconnect /obj/Cam0/tx /audio/n/value', 'extension-stage'],
