@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.4](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.3...@vim3d/parser@0.2.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* Report Spec 2 path position operands in Spec 1 scenes ([#57](https://github.com/pyramation/vim3d/pull/57)).
+
+
+
+
+
 ## [0.2.3](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.2...@vim3d/parser@0.2.3) (2026-12-05)
 
 

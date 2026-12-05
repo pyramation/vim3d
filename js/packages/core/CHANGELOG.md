@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.4](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.3...@vim3d/core@0.2.4) (2026-12-05)
+
+
+### Features
+
+* Save and load scenes using the `@fbp/spec` storage schema ([#54](https://github.com/pyramation/vim3d/pull/54)).
+* Interpolate path samples between vertices and accept channel-driven path positions ([#57](https://github.com/pyramation/vim3d/pull/57)).
+
+
+
+
+
 ## [0.2.3](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.2...@vim3d/core@0.2.3) (2026-12-05)
 
 **Note:** Dependency bump to `@vim3d/parser@^0.2.3`
