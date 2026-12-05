@@ -151,6 +151,15 @@ test.each(['lag', 'spring', 'filter'])('blends a fractional cycle seam on ch:%s'
   }
 });
 
+test.each(['clamp', 'error'])('applies the %s output range after blending raw cycle endpoints', mode => {
+  const scene = value(compile([
+    'node /ch/op ch:filter', 'set type box', 'set extend cycle', input('$F'),
+    `range /ch/op/value 0.75 2 ${mode}`,
+    'add channel', 'name seam', 'expr /ch/seam "chf(\'/ch/op\', 3.5)"',
+  ], { fps: 10, frameCount: 4 }));
+  expect(frameValue(scene, 1, 'seam')).toBeCloseTo(1.5, 12);
+});
+
 test('centers an unextended filter window on the requested pre-roll and post-roll frames', () => {
   const scene = value(compile([
     'node /ch/op ch:filter', 'set type box', 'set width 0.2', input('$F'),
