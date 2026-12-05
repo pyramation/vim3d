@@ -54,9 +54,9 @@ function Demo() {
         <h1>One value, three views</h1>
         <p>Drag the slider to update the equation, shift the 2D curve, and move the cube.</p>
       </header>
-      <label className="control">
-        <span>Shared value <i>a</i> <output>{a}</output></span>
-        <input type="range" min={0} max={10} value={a} onChange={e => setA(e.currentTarget.valueAsNumber)} />
+      <label className="control" htmlFor="shared-a">
+        <span>Shared value <i>a</i> <output htmlFor="shared-a">{a}</output></span>
+        <input id="shared-a" type="range" min={0} max={10} value={a} onChange={e => setA(e.currentTarget.valueAsNumber)} />
       </label>
       {error ? <p role="alert">{error}</p> : doc && <DocumentRenderer document={doc} registry={registry} />}
       <footer>Controls (JS) → graph output → graph input → paper (web)</footer>
