@@ -1,7 +1,7 @@
 import { validSegment } from './channels.js';
 import { comparePaths, type GraphBuilder } from './graph.js';
 import { evaluateExpression, type Expression } from './expression.js';
-import { allowedSource, type ContextRegistry, type ContextStage } from './registry.js';
+import { allowedSource, geoTransformDefaults, type ContextRegistry, type ContextStage } from './registry.js';
 import { applyRange } from './ranges.js';
 import {
   EvaluationError, fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
@@ -268,12 +268,18 @@ export function createContextEvaluation(
       const node = extensions.nodes.get(path);
       if (!node || node.stage !== stage) continue;
       const { definition, source, context } = node;
-      const inputs = freeze(Object.fromEntries([...node.drivers].map(([key, driver]) => {
+      const inputs = Object.fromEntries([...node.drivers].map(([key, driver]) => {
         const value = driver.kind === 'wire' ? read(driver.from.address, frame) : evaluateExpression(driver.expression, {
           frame, fps, frameCount, source: driver.source, read: (address, sampleFrame, u) => read(address, sampleFrame, u) as number,
         });
         return [key, typeof value === 'number' ? applyRange(ranges, path + '/' + key, value) : value];
-      })));
+      }));
+      if (ranges && stage === 'geo' && definition.type === 'geo:transform') {
+        for (const [key, fallback] of Object.entries(geoTransformDefaults)) {
+          const address = path + '/' + key;
+          if (ranges[address] && !Object.hasOwn(inputs, key)) inputs[key] = applyRange(ranges, address, fallback);
+        }
+      }
       const props = freeze(Object.fromEntries(node.props));
       const evaluate = definition.evaluate;
       const audio = options.audio;

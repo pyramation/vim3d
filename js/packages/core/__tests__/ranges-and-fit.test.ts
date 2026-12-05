@@ -35,6 +35,21 @@ test('clamps channel samples and typed context inputs and outputs before downstr
   expect(snapshot.contexts.geo[0].outputs.geometry).toMatchObject({ translate: [0, 0.5, 0] });
 });
 
+test('range clamps undriven geometry translation and scale defaults', () => {
+  const scene = value(compile('node /geo/motion geo:transform',
+    'range /geo/motion/tx 2 4', 'range /geo/motion/sy 0 0.5'));
+  const [motion] = value(evaluateFrame(scene, 0)).contexts.geo;
+  expect(motion.inputs).toEqual({ tx: 2, sy: 0.5 });
+  expect(motion.outputs.geometry).toMatchObject({ translate: [2, 0, 0], scale: [1, 0.5, 1] });
+});
+
+test('range error mode rejects an out-of-range undriven geometry default', () => {
+  const scene = value(compile('node /geo/motion geo:transform', 'range /geo/motion/sz 2 3 error'));
+  expect(evaluateFrame(scene, 0)).toMatchObject({
+    diagnostics: [{ code: 'range-violation', message: '/geo/motion/sz is 1, outside [2, 3]' }],
+  });
+});
+
 test('error ranges permit endpoints and diagnose out-of-range frames', () => {
   const scene = value(compile('add null', 'expr /obj/null1/tx "$F"', 'range /obj/null1/tx 1 1 error'));
   expect(evaluateFrame(scene, 1)).toHaveProperty('value');
