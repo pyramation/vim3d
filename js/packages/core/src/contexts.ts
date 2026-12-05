@@ -1,0 +1,308 @@
+import { validSegment } from './channels.js';
+import { comparePaths, type GraphBuilder } from './graph.js';
+import { evaluateExpression, type Expression } from './expression.js';
+import { allowedSource, type ContextRegistry, type ContextStage } from './registry.js';
+import {
+  EvaluationError, fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
+  type EvaluateFrameOptions, type ExtensionNodeType, type ExtensionPropDefinition, type FrameSnapshot,
+  type GraphPort, type GraphProp, type SourceLocation,
+} from './types.js';
+
+const nodeType = /^[a-zA-Z][a-zA-Z0-9_-]*:[a-zA-Z][a-zA-Z0-9_-]*$/;
+const propTypes = new Set(['string', 'number', 'boolean', 'object']);
+const portTypes = new Set([...propTypes, 'vector3', 'matrix4']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+}
+
+function matches(value: unknown, type: GraphPort['type']): boolean {
+  if (type === 'object') return isRecord(value) || Array.isArray(value);
+  if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
+  if (type === 'vector3' || type === 'matrix4') {
+    return Array.isArray(value) && value.length === (type === 'vector3' ? 3 : 16) &&
+      Array.from(value).every(item => typeof item === 'number' && Number.isFinite(item));
+  }
+  return typeof value === type;
+}
+
+function copyValue(value: unknown, invalid: () => never, seen = new Set<object>()): ContextValue {
+  if (value === null) return null;
+  if (typeof value === 'string' || typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))) return value;
+  if ((!Array.isArray(value) && !isRecord(value)) || seen.has(value)) return invalid();
+  seen.add(value);
+  const copy = Array.isArray(value) ? Array.from(value, item => copyValue(item, invalid, seen))
+    : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyValue(item, invalid, seen)]));
+  seen.delete(value);
+  return freeze(copy);
+}
+
+function definitions<T extends GraphPort | ExtensionPropDefinition>(
+  entries: readonly T[], types: Set<string>, kind: string, owner: string,
+): Map<string, T> {
+  if (!Array.isArray(entries)) fail('invalid-extension-definition', 'Expected ' + kind + ' definitions for ' + owner);
+  const map = new Map<string, T>();
+  for (const entry of entries) {
+    if (!entry || typeof entry.name !== 'string' || !validSegment(entry.name) || !types.has(entry.type) || map.has(entry.name)) {
+      fail('invalid-extension-definition', 'Invalid or duplicate ' + kind + ' on ' + owner + ': ' + entry?.name);
+    }
+    map.set(entry.name, { ...entry });
+  }
+  return map;
+}
+
+interface NodeDefinition {
+  type: string;
+  inputs: Map<string, GraphPort>;
+  outputs: Map<string, GraphPort>;
+  props: Map<string, ExtensionPropDefinition>;
+  evaluate: (ctx: Parameters<ExtensionNodeType['evaluate']>[0], audio?: AudioFrameData) => ContextValues | void;
+}
+
+export interface ExtensionSource {
+  address: string;
+  path: string;
+  port: string;
+  type: GraphPort['type'];
+  stage: ContextStage;
+}
+
+type InputDriver = { kind: 'wire'; from: ExtensionSource } |
+  { kind: 'expr'; expression: Expression; references: ExtensionSource[]; source: SourceLocation };
+
+export interface ExtensionNode {
+  path: string;
+  context: string;
+  stage: ContextStage;
+  definition: NodeDefinition;
+  source: SourceLocation;
+  props: Map<string, ContextValue>;
+  drivers: Map<string, InputDriver>;
+}
+
+export class Extensions {
+  private readonly types = new Map<string, Map<string, NodeDefinition>>();
+  readonly nodes = new Map<string, ExtensionNode>();
+
+  constructor(readonly registry: ContextRegistry) {
+    for (const context of registry.contexts) {
+      const { name, stage, nodeTypes } = context;
+      if (stage === 'obj' || stage === 'ch' || stage === 'reserved') continue;
+      const types = new Map<string, NodeDefinition>();
+      for (const definition of nodeTypes) {
+        const { type, evaluate } = definition;
+        if (!nodeType.test(type) || typeof evaluate !== 'function') fail('invalid-extension-definition', 'Invalid node type: ' + type);
+        if (types.has(type)) fail('duplicate-extension-type', 'Duplicate node type in /' + name + ': ' + type);
+        const owner = '/' + name + ' ' + type;
+        const inputs = definitions<GraphPort>(definition.inputs, portTypes, 'input', owner);
+        const outputs = definitions<GraphPort>(definition.outputs, portTypes, 'output', owner);
+        const props = definitions<ExtensionPropDefinition>(definition.props, propTypes, 'prop', owner);
+        for (const [key, prop] of props) {
+          const invalid = () => fail('invalid-extension-definition', 'Invalid prop definition on ' + owner + ': ' + key);
+          if (prop.required !== undefined && typeof prop.required !== 'boolean') invalid();
+          if (prop.default !== undefined) {
+            if (!matches(prop.default, prop.type)) invalid();
+            props.set(key, { ...prop, default: copyValue(prop.default, invalid) });
+          }
+        }
+        types.set(type, { type, inputs, outputs, props, evaluate });
+      }
+      this.types.set(name, types);
+    }
+  }
+
+  add(path: string, type: string, source: SourceLocation): ExtensionNode {
+    const [root, context, name, ...extra] = path.split('/');
+    if (root || !context || !validSegment(name) || extra.length) fail('invalid-path', 'Expected an extension node path: ' + path, source);
+    const registered = this.registry.get(context);
+    if (!registered) fail('unknown-extension-context', 'Unknown extension context: /' + context, source);
+    const definition = this.types.get(context)?.get(type);
+    if (!definition) fail('unknown-extension-type', 'Unknown node type in /' + context + ': ' + type, source);
+    if (this.nodes.has(path)) fail('duplicate-name', 'Name is already used: ' + path, source);
+    const props = new Map<string, ContextValue>();
+    for (const [key, def] of definition.props) if (def.default !== undefined) props.set(key, def.default);
+    const node: ExtensionNode = { path, context, stage: registered.stage, definition, source, props, drivers: new Map() };
+    this.nodes.set(path, node);
+    return node;
+  }
+
+  property(address: string, args: string[], text: string, source: SourceLocation): void {
+    const { node, key } = this.member(address, source);
+    const def = node.definition.props.get(key);
+    if (!def) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
+    const invalid = () => fail('invalid-extension-prop', 'Expected ' + def.type + ' for ' + address, source);
+    let value: unknown = args[0];
+    if (def.type === 'object') {
+      const raw = text?.trimEnd().match(/^[ \t:]*(?:set|"set")[ \t]+(?:"[^"]*"|[^ \t]+)[ \t]+(.*)$/)?.[1];
+      const literal = raw?.match(/^(?:"(?:\\.|[^"\\])*"|[^"#])*/)?.[0];
+      try { value = JSON.parse(literal); } catch { invalid(); }
+    } else {
+      if (args.length !== 1) fail('invalid-operands', 'Expected one value for ' + address, source);
+      if (def.type === 'number') value = args[0].trim() === '' ? NaN : Number(args[0]);
+      if (def.type === 'boolean') value = args[0] === 'true' ? true : args[0] === 'false' ? false : undefined;
+    }
+    if (!matches(value, def.type)) invalid();
+    node.props.set(key, copyValue(value, invalid));
+  }
+
+  input(address: string, type: GraphPort['type'], driver: InputDriver, source: SourceLocation): void {
+    const { node, key } = this.member(address, source);
+    const port = node.definition.inputs.get(key);
+    if (!port) fail('unknown-extension-port', 'Unknown input port: ' + address, source);
+    if (port.type !== type) fail('extension-port-type', 'Expected ' + port.type + ' at ' + address + ', got ' + type, source);
+    for (const from of driver.kind === 'wire' ? [driver.from] : driver.references) {
+      if (!allowedSource(node.stage, from.stage)) fail('extension-stage', address + ' cannot read ' + from.address, source);
+    }
+    if (node.drivers.has(key)) fail('overlapping-drivers', 'Input already has a driver: ' + address, source);
+    node.drivers.set(key, driver);
+  }
+
+  output(address: string, source: SourceLocation): ExtensionSource {
+    const { node, key } = this.member(address, source);
+    if (node.stage === 'output') fail('extension-stage', 'Cannot read an output-stage node: ' + node.path, source);
+    const port = node.definition.outputs.get(key);
+    if (!port) fail('unknown-extension-port', 'Unknown output port: ' + address, source);
+    return { address, path: node.path, port: key, type: port.type, stage: node.stage };
+  }
+
+  private member(address: string, source: SourceLocation): { node: ExtensionNode; key: string } {
+    const [root, context, name, key, ...extra] = address.split('/');
+    if (root || !context || !name || !key || extra.length) fail('invalid-path', 'Expected an extension member path: ' + address, source);
+    if (!this.registry.get(context)) fail('unknown-extension-context', 'Unknown extension context: /' + context, source);
+    const path = '/' + context + '/' + name;
+    const node = this.nodes.get(path);
+    if (!node) fail('missing-target', 'Unknown extension node: ' + path, source);
+    return { node, key };
+  }
+
+  addToGraph(graph: GraphBuilder): void {
+    for (const node of this.nodes.values()) {
+      const { definition, path, context, source } = node;
+      for (const [name, prop] of definition.props) {
+        if (prop.required && !node.props.has(name)) fail('missing-extension-prop', 'Missing required prop: ' + path + '/' + name, source);
+      }
+      const props: GraphProp[] = [...node.props.keys()].sort(comparePaths).map(name => ({
+        name, type: definition.props.get(name).type, value: node.props.get(name),
+      }));
+      for (const input of [...node.drivers.keys()].sort(comparePaths)) {
+        const driver = node.drivers.get(input);
+        if (driver.kind === 'expr') {
+          props.push({ name: 'expr/' + input, type: 'object', value: driver.expression });
+        }
+      }
+      graph.addNode(path, { context, type: definition.type, props,
+        inputs: [...definition.inputs.values()], outputs: [...definition.outputs.values()] }, source);
+    }
+    for (const { path, drivers } of this.nodes.values()) {
+      for (const [input, driver] of drivers) {
+        for (const from of driver.kind === 'wire' ? [driver.from] : driver.references) {
+          graph.expose(from.path, { name: from.port, type: from.type });
+          graph.wire(path, input, from.path, from.port);
+        }
+      }
+    }
+  }
+}
+
+export function checkAudioFrame(path: string, sampleFrame: number, frame: number): void {
+  if (Math.abs(sampleFrame - frame) > 1e-9) {
+    fail('off-time-audio-reference', 'Audio features are available only at the evaluated frame: ' + path);
+  }
+}
+
+export function createContextEvaluation(
+  extensions: Extensions, order: readonly string[], frame: number, time: number, fps: number,
+  frameCount: number | undefined, options: EvaluateFrameOptions, readBuiltIn: (path: string, frame: number) => number,
+) {
+  const used = new Set([...extensions.nodes.values()].map(node => node.context));
+  const contextNames = extensions.registry.contexts.filter(({ stage, name }) =>
+    stage === 'evaluate' || stage === 'output' || used.has(name)).map(({ name }) => name).sort(comparePaths);
+  let base: FrameSnapshot;
+  let objects = new Map<string, FrameSnapshot['objects'][number]>();
+  const values = new Map<string, ContextValue>();
+  const snapshots = new Map<string, ContextNodeSnapshot>();
+  const sorted = [...extensions.nodes.keys()].sort(comparePaths);
+  const read = (path: string, sampleFrame: number): ContextValue => {
+    if (path.startsWith('/ch/')) return readBuiltIn(path, sampleFrame);
+    if (path.startsWith('/obj/')) {
+      const end = path.lastIndexOf('/');
+      const object = objects.get(path.slice(0, end));
+      const key = path.slice(end + 1);
+      if (key === 'snapshot') return copyValue(object, () => fail('invalid-extension-input', 'Invalid object snapshot: ' + path));
+      if (key === 'worldMatrix' || key === 'localMatrix') return object[key];
+      return object.parameters[key];
+    }
+    if (path.startsWith('/audio/')) checkAudioFrame(path, sampleFrame, frame);
+    return values.get(path);
+  };
+
+  const snapshot = (): FrameSnapshot => {
+    if (!contextNames.length) return base;
+    const contexts = Object.fromEntries(contextNames.map(name => [name, [] as ContextNodeSnapshot[]]));
+    for (const path of sorted) {
+      const node = snapshots.get(path);
+      if (node) contexts[node.context].push(node);
+    }
+    return freeze({ ...base, contexts });
+  };
+
+  function run(stage: 'audio' | 'geo' | 'evaluate' | 'output'): void {
+    const inputSnapshot = stage === 'output' ? snapshot() : undefined;
+    for (const path of order) {
+      const node = extensions.nodes.get(path);
+      if (!node || node.stage !== stage) continue;
+      const { definition, source, context } = node;
+      const inputs = freeze(Object.fromEntries([...node.drivers].map(([key, driver]) => [
+        key, driver.kind === 'wire' ? read(driver.from.address, frame) : evaluateExpression(driver.expression, {
+          frame, fps, frameCount, source: driver.source, read: (address, sampleFrame) => read(address, sampleFrame) as number,
+        }),
+      ])));
+      const props = freeze(Object.fromEntries(node.props));
+      const evaluate = definition.evaluate;
+      const audio = options.audio;
+      const name = path.slice('/audio/'.length);
+      const data = stage === 'audio' && audio
+        ? Object.hasOwn(audio, path) ? audio[path] : Object.hasOwn(audio, name) ? audio[name] : undefined
+        : undefined;
+      const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }) });
+      let result: ContextValues | void;
+      try {
+        result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
+      } catch (error) {
+        if (error instanceof EvaluationError || (stage !== 'evaluate' && stage !== 'output')) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        fail('plugin-error', `${path}: ${message}`, source);
+      }
+      const returned = result === undefined ? {} : result;
+      if (!isRecord(returned)) fail('invalid-extension-output', 'Expected an output record from ' + path, source);
+      for (const name of Object.keys(returned)) {
+        if (!definition.outputs.has(name)) fail('invalid-extension-output', 'Undeclared output: ' + path + '/' + name, source);
+      }
+      const outputs = Object.fromEntries([...definition.outputs].map(([name, { type }]) => {
+        const address = path + '/' + name;
+        const value = Object.hasOwn(returned, name) ? returned[name] : undefined;
+        const invalid = () => fail('invalid-extension-output', 'Expected ' + type + ' output at ' + address, source);
+        if (type === 'number' && typeof value === 'number' && !Number.isFinite(value)) {
+          fail('non-finite', address + ' must be finite', source);
+        }
+        if (!matches(value, type)) invalid();
+        const output = copyValue(value, invalid);
+        values.set(address, output);
+        return [name, output];
+      }));
+      snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
+    }
+  }
+  return {
+    run, read,
+    finish(snapshotBase: FrameSnapshot) {
+      base = snapshotBase;
+      objects = new Map(base.objects.map(object => [object.path, object]));
+      run('evaluate');
+      run('output');
+      return snapshot();
+    },
+  };
+}

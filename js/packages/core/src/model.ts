@@ -1,4 +1,5 @@
 import type { Expression } from './expression.js';
+import type { Extensions } from './contexts.js';
 import { aim, column, cross, decompose, dot, euler, identity, matrix, normalize, scale, worldUp } from './math.js';
 import { fail, finite, type CompiledScene, type GeometrySnapshot, type LightKind,
   type Matrix4, type ObjectKind, type SourceLocation, type Vec3 } from './types.js';
@@ -20,6 +21,7 @@ export interface SceneObject {
   source: SourceLocation;
   parent?: SceneObject;
   geometry?: GeometrySnapshot;
+  geometrySource?: string;
   authored: Authored;
   pathBindings: PathBinding[];
   aimBindings: AimBinding[];
@@ -75,6 +77,8 @@ export interface Event {
   edit: PropertyEdit;
 }
 export interface Plan {
+  extensions: Extensions;
+  audioChannels: ReadonlySet<string>;
   objects: SceneObject[];
   channels: Channel[];
   drivers: Map<string, Driver[]>;
