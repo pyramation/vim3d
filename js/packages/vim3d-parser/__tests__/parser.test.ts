@@ -154,6 +154,21 @@ test('command diagnostics use canonical names and the most advanced failed form'
   ]);
 });
 
+test.each(['ch(1)', "chf('x')", "cht('x')", '$F', '/obj/cube', String.raw`models\ch(1)`])(
+  'a Spec 1 scene keeps the quoted name %s as a literal',
+  (name) => {
+    const source = scene(`add cube\nname "${name}"\n`);
+    expect(expand('s', source)).toStrictEqual({
+      lines: [
+        { file: 's', line: 1, words: ['add', 'cube'] },
+        { file: 's', line: 2, words: ['name', name] },
+      ],
+      problems: [],
+    });
+    expect(check('s', source)).toStrictEqual([]);
+  },
+);
+
 test('a Spec 1 read names Spec 2 lines and drops them; a Spec 2 read keeps them', () => {
   const source = scene('add cube\nexpr /obj/box/tx "$F*2"\nm chf(\'x\') 0 0\nm $FX 0 0\nload channel $F.json\nfile $T.png\n');
   const tail = ' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core';
