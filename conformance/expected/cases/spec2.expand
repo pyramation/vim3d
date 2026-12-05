@@ -5,6 +5,7 @@ parts/spec2.vim3d:1	add	cube
 spec2.vim3d:16	add	sphere
 spec2.vim3d:17	name	torch(1)
 spec2.vim3d:18	diffuse	1	0	0	1
+spec2.vim3d:23	path	box	box	0	0	0	-1	+2
 --- stderr
 spec2.vim3d:3: add null is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 spec2.vim3d:7: expr (an expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
@@ -16,4 +17,8 @@ spec2.vim3d:12: load channel features.json (a JSON channel) is Spec 2; this vim3
 spec2.vim3d:13: ch() (a channel read) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 spec2.vim3d:14: $FPS (an expression variable) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 parts/spec2.vim3d:2: parent is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:19: path (a non-integer frequency or position expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:20: path (a non-integer frequency or position expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:21: path (a non-integer shift) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:22: path (a non-integer frequency or position expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 --- exit 2

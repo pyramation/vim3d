@@ -8,7 +8,7 @@ import { bindExpression, type Expression, type ReferenceFunction } from './expre
 import { comparePaths } from './graph.js';
 import {
   type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, type Driver,
-  objectPath, type PathBinding, plans, propertyEdit, type SceneObject, worldStep,
+  objectPath, type PathBinding, plans, positionStep, propertyEdit, type SceneObject, worldStep,
 } from './model.js';
 import { createContextRegistry } from './registry.js';
 import {
@@ -54,11 +54,12 @@ export interface StorageGraph {
 type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges'>;
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
 type StoredDriver = Span<Driver>;
+type StoredPath<T = PathBinding> = T extends PathBinding ? Span<Omit<T, 'curve'> & { curve: string }> : never;
 type Parameter = { value: number; drivers: StoredDriver[] };
 type ObjectData = Pick<SceneObject, 'kind' | 'source' | 'geometry' | 'geometrySource'> & {
   authored: Omit<SceneObject['authored'], 'parameters'>;
   parent?: string;
-  paths: Span<Omit<PathBinding, 'curve'> & { curve: string }>[];
+  paths: StoredPath[];
   aims: Span<Omit<AimBinding, 'target'> & { target: string }>[];
 };
 type ChannelData = Pick<Channel, 'source' | 'table' | 'extend' | 'ramp' | 'live'> & {
@@ -140,7 +141,9 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     const data: ObjectData = {
       kind, source, authored, parent: parent && objectPath(parent), geometry,
       geometrySource: geometrySource && entry.route(geometrySource),
-      paths: pathBindings.map(({ curve, ...span }) => storeSpan({ ...span, curve: objectPath(curve) })),
+      paths: pathBindings.map(({ curve, position, freq, ...span }) => storeSpan({
+        ...span, curve: objectPath(curve), ...(position ? { position: expression(entry, position) } : { freq }),
+      })),
       aims: aimBindings.map(({ target, ...span }) => storeSpan({ ...span, target: objectPath(target) })),
     };
     property(entry, dataProp, data);
@@ -486,7 +489,10 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   for (const [path, object] of objects) {
     const { parent, paths, aims, geometrySource } = prop<ObjectData>(path, dataProp);
     if (parent) object.parent = objectAt(parent);
-    object.pathBindings = paths.map(span => loadSpan({ ...span, curve: objectAt(span.curve) }));
+    object.pathBindings = paths.map(({ curve, position, freq, ...span }) => loadSpan({
+      ...span, curve: objectAt(curve),
+      ...(position ? { position: ast(path, memberOf(positionStep(object)), position, span.source) } : { freq }),
+    }));
     object.aimBindings = aims.map(span => loadSpan({ ...span, target: objectAt(span.target) }));
     if (geometrySource) {
       if (object.kind !== 'geo' || object.geometry) invalid('Invalid geometry destination: ' + path);
@@ -528,6 +534,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       if (object && target === worldStep(object)) {
         if (input !== 'geometry') invalid('Invalid geometry wire for ' + target);
         validateGeometrySource(to + '/geometry', output, rejectSource);
+      } else if (object && target === positionStep(object)) {
+        if (output.stage !== 'audio') invalid('Invalid path expression wire for ' + target);
       } else {
         if (!(object && Object.hasOwn(object.authored.parameters, member)) && !channel?.ports.has(member)) {
           invalid('Invalid scalar wire for ' + target);

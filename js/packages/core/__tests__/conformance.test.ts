@@ -137,6 +137,37 @@ test('a path-driven world position does not read its own parent rotation', () =>
   expect(snapshot.objects.find(o => o.path === '/obj/null2').worldMatrix.slice(12, 15)).toEqual([1, 0, 0]);
 });
 
+const railScene = [
+  'begin draw', '0 0 0', '10 2 -4', 'end', 'name Rail', 'add camera', 'name Tour',
+];
+
+test.each([
+  ['0.5', [[0, 0, 0], [5, 1, -2], [10, 2, -4], [5, 1, -2]]],
+  ['1', [[0, 0, 0], [10, 2, -4], [0, 0, 0], [10, 2, -4]]],
+])('samples a cyclic path at frequency %s without changing integer samples', (freq, expected) => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    ...railScene, 'path Tour Rail 0 0 0 ' + freq,
+  ].join('\n') }));
+  const positions = [0, 1, 2, 3].map(frame =>
+    success(evaluateFrame(scene, frame)).objects.find(o => o.path === '/obj/Tour').worldMatrix.slice(12, 15));
+  expect(positions).toEqual(expected);
+});
+
+test('samples the position channel each frame, with shift and world-space offsets', () => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    ...railScene, 'select Rail', 'position 10 2 3',
+    'path Tour Rail 1 2 3 "ch(\'/ch/travel\')" -0.5 0 2',
+    'add channel', 'name travel', 'expr /ch/travel/value "$F / 4"',
+  ].join('\n') }));
+  expect(scene.graph.edges).toContainEqual({
+    src: { node: '%2Fch%2Ftravel%2Fvalue', port: 'value' },
+    dst: { node: '%2Fobj%2FTour%2F@position', port: '%2Fch%2Ftravel%2Fvalue' },
+  });
+  const positions = [0, 1, 2, 3].map(frame =>
+    success(evaluateFrame(scene, frame)).objects.find(o => o.path === '/obj/Tour').worldMatrix.slice(12, 15));
+  expect(positions).toEqual([[16, 5, 4], [13.5, 4.5, 5], [11, 4, 6], [0, 0, 0]]);
+});
+
 test('rejects a point light as a look-at subject', () => {
   expect(compileScene({ path: 'memory', text: 'add light\nlookat light1 Cam0' })).toEqual({
     diagnostics: [expect.objectContaining({ code: 'invalid-lookat-subject' })],

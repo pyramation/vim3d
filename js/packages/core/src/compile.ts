@@ -10,7 +10,7 @@ import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { createContextRegistry } from './registry.js';
 import { rampStops } from './ramp.js';
-import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
+import { channelPath, checkArity, copyState, defaults, editCommands, isNumberLiteral, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type ContextWire, type Driver, type Event, type Plan,
   type SceneObject } from './model.js';
@@ -509,10 +509,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const object = getObject(args[0], source);
       const target = getObject(args[1], source);
       if (!target.geometry?.vertices?.length) fail('invalid-path-curve', 'Path requires a nonempty curve', source);
+      const pos = positionStep(object);
       addBinding(object.pathBindings, {
         curve: target, offset: [numberAt(2, 0), numberAt(3, 0), numberAt(4, 0)],
-        freq: numberAt(5, 1), shift: numberAt(6, 0), ...range(args, 7, source),
-      }, positionStep(object));
+        ...(args[5] === undefined || isNumberLiteral(args[5]) ? { freq: numberAt(5, 1) }
+          : { position: bind(args[5], pos, source) }),
+        shift: numberAt(6, 0), ...range(args, 7, source),
+      }, pos);
     } else {
       checkArity(command, args, [2, 4], source);
       const target = getObject(args[1], source);
@@ -634,7 +637,8 @@ export function finishScene(
     }
     graph.add(pos, 'transform:position', 'vector3', [prop('target', path),
       ...object.pathBindings.map(binding => prop('path', { curve: objectPath(binding.curve),
-        freq: binding.freq, shift: binding.shift, offset: binding.offset, start: binding.start,
+        ...(binding.position ? { position: binding.position } : { freq: binding.freq }),
+        shift: binding.shift, offset: binding.offset, start: binding.start,
         end: Number.isFinite(binding.end) ? binding.end : null }))], object.pathBindings[0]?.source ?? object.source);
     graph.add(world, 'transform:world', 'matrix4', [prop('target', path),
       ...(object.parent ? [prop('parent', objectPath(object.parent))] : []),

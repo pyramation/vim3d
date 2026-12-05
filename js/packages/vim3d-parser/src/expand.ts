@@ -76,6 +76,12 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
     const found = spec2Word(text);
     if (found) return found;
   }
+  if (command === 'path') {
+    const frequency = tokens[first + 6]?.text;
+    const shift = tokens[first + 7]?.text;
+    if (frequency !== undefined && !isInteger(frequency)) return 'path (a non-integer frequency or position expression)';
+    if (shift !== undefined && !isInteger(shift)) return 'path (a non-integer shift)';
+  }
   return null;
 }
 

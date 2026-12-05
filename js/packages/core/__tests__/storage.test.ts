@@ -61,6 +61,24 @@ test('stores named scenes, routes typed subnet dataflow, and keeps timed binding
   expect(await hashStorageGraph(storage)).toMatch(/^[a-f0-9]{64}$/);
 });
 
+test('round-trips integer and expression path bindings including channel and audio reads', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'begin draw', '0 0 0', '8 0 0', 'end', 'name rail',
+    'add camera', 'name tour', 'add channel', 'name travel', 'expr /ch/travel "$F / 4"',
+    'node /audio/mic audio:mic',
+    'path tour rail 0 0 0 1 0 0 1',
+    'path tour rail 0 0 0 "ch(\'/ch/travel\') + ch(\'/audio/mic/rms\')" 0 2 3',
+  ].join('\n') }));
+  const storage = serializeStorageGraph(toStorageGraph(scene));
+  const loaded = value(fromStorageGraph(JSON.parse(storage)));
+  expect(loaded).toEqual(scene);
+  expect(serializeStorageGraph(toStorageGraph(loaded))).toBe(storage);
+  const options = { audio: { mic: { rms: 0.25 } } };
+  const positions = [0, 1, 2, 3].map(frame => value(evaluateFrame(loaded, frame, options))
+    .objects.find(object => object.path === '/obj/tour').worldMatrix[12]);
+  expect(positions).toEqual([0, 8, 6, 8]);
+});
+
 test('rewiring a root edge changes the sampled output and disconnecting it is rejected', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',

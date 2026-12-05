@@ -1139,6 +1139,12 @@ unsigned int closing(const vector<SceneLine> &lines, unsigned int at, unsigned i
  * error here, in every mode, so a Spec 2 scene stops instead of running half of it. */
 const char *spec2Tail = " is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core";
 
+bool isPathInteger(const String &word) {
+    const char *start = word.c_str();
+    char *end = NULL;
+    strtol(start, &end, 10);
+    return end != start && *end == '\0';
+}
 /* what in a line is Spec 2, or nothing */
 String spec2(const vector<String> &w, const vector<bool> &quoted) {
     unsigned int first = w.size() >= 3 && w[0] == "at" ? 2 : 0;
@@ -1160,6 +1166,12 @@ String spec2(const vector<String> &w, const vector<bool> &quoted) {
         if (quoted[k]) continue;
         String word = Commands::spec2Operand(w[k]);
         if (!word.empty()) return word;
+    }
+    if (command == "path") {
+        if (first + 6 < w.size() && !isPathInteger(w[first + 6]))
+            return String("path (a non-integer frequency or position expression)");
+        if (first + 7 < w.size() && !isPathInteger(w[first + 7]))
+            return String("path (a non-integer shift)");
     }
     return String();
 }

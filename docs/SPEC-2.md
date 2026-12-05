@@ -408,12 +408,21 @@ orientation constraint. These override their respective unconstrained
 values in the snapshot, not the phase-3 values. More than one constraint
 writing the same component in overlapping ranges is a compile error.
 
-- **Path.** For curve vertices `P`, select
-  `i = wrap(floor(freq × f + shift), P.length)`, with the phase-2
-  integer wrapping rule (defaults: frequency 1 and shift 0). Take
-  `goalWorld = M_curveWorld × [P[i],1] + [DX,DY,DZ,0]`; the optional
-  offsets default to zero and are world-space. The follower local
-  translation is the XYZ of `inverse(M_parentWorld) × goalWorld`.
+- **Path.** `path TARGET CURVE [DX DY DZ [FREQ_OR_EXPR [SHIFT [START END]]]]`
+  samples the curve at vertex coordinate `u = freq × f + shift` when
+  the operand is a numeric literal (defaults: frequency 1 and shift 0).
+  A non-literal operand is one scene word containing a §3 expression;
+  its value at the current frame is the vertex coordinate before adding
+  `SHIFT`, not a frequency. References resolve relative to the follower.
+  For example, `path Tour Rail 0 0 0 "ch('/ch/travel')"` follows the
+  channel's output directly, with 0 at the first vertex and 0.5 halfway
+  to the second. For curve vertices `P`, let `i = floor(u)` and
+  `a = u - i`. Linearly interpolate between
+  `P[wrap(i, P.length)]` and `P[wrap(i + 1, P.length)]` with weight
+  `a`, using the phase-2 integer wrapping rule, including the last-to-first
+  segment. Transform the sampled point by `M_curveWorld`, then add the
+  world-space offsets (default zero) to get `goalWorld`. The follower
+  local translation is the XYZ of `inverse(M_parentWorld) × goalWorld`.
   Use authored vertex order, not arc length. Empty paths or a singular
   parent inverse are errors.
 - **Look-at.** Let `d = normalize(targetWorld - subjectWorld)` where
@@ -444,8 +453,9 @@ exactly and preserving local scale are not in general both possible.
 A look-at reads its own **position**, not its own final rotation. Two
 root objects may face one another if neither's position depends on the
 other's rotation. A parent aiming at a child whose position needs that
-same parent rotation is a cycle. Path reads curve world matrix and
-parent inverse; parenting reads the parent's final world matrix. These
+same parent rotation is a cycle. Path reads the curve world matrix,
+the parent inverse, and any position expression dependencies; parenting
+reads the parent's final world matrix. These
 dependencies ensure a chain resolves within one frame. `children lookat`
 expands to one constraint per direct transform child at compilation.
 
