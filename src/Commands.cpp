@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -389,6 +390,37 @@ vector<String> words(const String &line, vector<bool> *quoted) {
         out.push_back(word);
     }
     return out;
+}
+
+static bool nameChar(char c) {
+    return isalnum((unsigned char) c) || c == '_';
+}
+
+String spec2Operand(const String &word) {
+    if (word == "/obj" || word == "/ch" || word.compare(0, 5, "/obj/") == 0 || word.compare(0, 4, "/ch/") == 0)
+        return String("'") + word + "' (a node path)";
+    static const char *reads[] = {"ch(", "chf(", "cht(", NULL};
+    for (int r = 0; reads[r]; r++) {
+        String read(reads[r]);
+        for (String::size_type at = word.find(read); at != String::npos; at = word.find(read, at + 1))
+            if (at == 0 || !nameChar(word[at - 1])) return read + ") (a channel read)";
+    }
+    static const char *variables[] = {"$NFRAMES", "$FPS", "$TAU", "$PI", "$F", "$T", "$E", NULL};
+    for (int v = 0; variables[v]; v++) {
+        String variable(variables[v]);
+        for (String::size_type at = word.find(variable); at != String::npos; at = word.find(variable, at + 1)) {
+            String::size_type after = at + variable.size();
+            if (after == word.size() || !nameChar(word[after])) return variable + " (an expression variable)";
+        }
+    }
+    return String();
+}
+
+String quoteWord(const String &word) {
+    if (word.find('"') == String::npos &&
+        (word.empty() || word[0] == '#' || word.find_first_of(" \t\r\n") != String::npos || !spec2Operand(word).empty()))
+        return String("\"") + word + '"';
+    return word;
 }
 
 void markdown(FILE *out) {

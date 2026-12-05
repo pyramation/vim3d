@@ -59,6 +59,8 @@ namespace Commands {
     /* the words of a line: spaces and tabs between them, a leading : and a trailing CR or LF ignored,
        "double quotes" around a word with spaces, # after a space (or first) starting a comment */
     vector<String> words(const String &line, vector<bool> *quoted = NULL);
+    String spec2Operand(const String &word);
+    String quoteWord(const String &word);
 }
 
 #endif

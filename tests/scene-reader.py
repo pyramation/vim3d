@@ -126,4 +126,20 @@ with TemporaryDirectory() as cwd:
     nodes = loads((Path(cwd) / 'quoted.json').read_bytes())['nodes']
     assert any(node['name'] == 'ch(1)' and node.get('mesh') for node in nodes), nodes
 
+    (Path(cwd) / 'ramp.chan').write_bytes(b'0 0\n1 1\n')
+    scene.write_bytes(b'load channel ramp.chan\nname "/ch/ramp"\n'
+                      b'add camera\nname "$F"\nadd light\nname "# key light"\n'
+                      + quoted + b'register "ch(1)" ty "/ch/ramp" 1 10 0\nsave saved.vim3d\n')
+    check(cwd, '--no-window')
+    saved = (Path(cwd) / 'saved.vim3d').read_bytes()
+    for name in (b'/ch/ramp', b'$F', b'# key light', b'ch(1)'):
+        assert b'\nname "' + name + b'"\n' in saved, name
+    assert b'\nregister "ch(1)" ty "/ch/ramp" ' in saved
+    scene.write_bytes(saved)
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+    scene.write_bytes(saved + b'export reloaded.json 1 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 1 frames\n')
+    nodes = loads((Path(cwd) / 'reloaded.json').read_bytes())['nodes']
+    assert {node['name'] for node in nodes} >= {'ch(1)', '# key light'}, nodes
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
