@@ -142,4 +142,44 @@ with TemporaryDirectory() as cwd:
     nodes = loads((Path(cwd) / 'reloaded.json').read_bytes())['nodes']
     assert {node['name'] for node in nodes} >= {'ch(1)', '# key light'}, nodes
 
+with TemporaryDirectory() as cwd:
+    directory = Path(cwd)
+    scene = directory / 'scene.vim3d'
+    scene.write_bytes(b'add cube\nname box\nadd channel\nc sine\nname "sine wave"\n'
+                      b'register box tx "sine wave" 8 1 0\nsave saved.vim3d\n'
+                      b'export original.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    saved = (directory / 'saved.vim3d').read_bytes()
+    scene.write_bytes(saved + b'export reloaded.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    original = loads((directory / 'original.json').read_bytes())
+    reloaded = loads((directory / 'reloaded.json').read_bytes())
+    assert original['samples'][0]['matrices'] != original['samples'][1]['matrices']
+    assert reloaded['samples'] == original['samples']
+    scene.write_bytes(saved)
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+
+    scene.write_bytes(saved + b'add channel\nname empty\nregister box ty empty 1 1 5\n'
+                      b'export empty.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    assert loads((directory / 'empty.json').read_bytes())['samples'] == reloaded['samples']
+
+with TemporaryDirectory() as cwd:
+    scene = Path(cwd) / 'scene.vim3d'
+    scene.write_bytes(b'add geo\nname target\nadd channel\nname wave\n'
+                      b'register target lookat wave\ndelete\nexport no-lookat.json 1 quit\n')
+    check(cwd, '--no-window', stdout=b'deleting channel wave\n', stderr=b'exported 1 frames\n')
+
+with TemporaryDirectory() as cwd:
+    directory = Path(cwd)
+    scene = directory / 'scene.vim3d'
+    for invalid in (b'bogus', b'""'):
+        scene.write_bytes(b'add cube\nname box\nadd channel\nname wave\n'
+                          b'channel samples 0 7 0\nchannel samples 0 11 0 1 ' + invalid + b' 0\n'
+                          b'register box ty wave 1 1 0\nexport malformed.json 2 quit\n')
+        check(cwd, '--no-window', stderr=b'exported 2 frames\n')
+        samples = loads((directory / 'malformed.json').read_bytes())['samples']
+        assert [sample['matrices'][0][13] for sample in samples] == [7, 7], invalid
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
+print('scene-reader: procedural channel save/reload and empty channel playback passed')
