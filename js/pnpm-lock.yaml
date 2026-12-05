@@ -56,6 +56,9 @@ importers:
         specifier: workspace:^
         version: link:../vim3d-parser/dist
     devDependencies:
+      '@fbp/spec':
+        specifier: ^2.0.0
+        version: 2.0.0
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -401,6 +404,12 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@fbp/spec@2.0.0':
+    resolution: {integrity: sha512-jge8aRTQChw+h9ZGzTCVZiYV9Ub73I1J+LVKoMGtv01rcNqj1SxvRg1sPKA3XBI2JlYcPSHLg5gm8YFBcHQcqw==}
+
+  '@fbp/tree@0.3.0':
+    resolution: {integrity: sha512-rSaoTJro3TqgUS3oKJotW/iZ+N1FxOX+0pwVLZAK4IB8sVoWDAlkYFyMeoqWz2c+l3Q051naSi4hEkpt589JIA==}
+
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
     engines: {node: '>=18.18.0'}
@@ -579,6 +588,10 @@ packages:
 
   '@napi-rs/wasm-runtime@0.2.4':
     resolution: {integrity: sha512-9zESzOO5aDByvhIAsOy9TbpZ0Ur2AJbUI7UT73kcUTS2mxAMHOBaa1st/jAymNoCtvrit99kkzT1FZuXVcgfIQ==}
+
+  '@noble/hashes@1.8.0':
+    resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
+    engines: {node: ^14.21.3 || >=16}
 
   '@npmcli/agent@2.2.2':
     resolution: {integrity: sha512-OrcNPXdpSl9UX7qPVRWbmWMCSXrcDa2M9DvrbOTj7ao1S4PlqVFYv9/yLKMkrJKZ/V5A/kDBC690or307i26Og==}
@@ -2519,6 +2532,9 @@ packages:
     resolution: {integrity: sha512-dcS1ul+9tmeD95T+x28/ehLgd9mENa3LsvDTtzm3vyBEO7RPptvAD+t44WVXaUjTBRcrpFeFlC8WCruUR456hw==}
     engines: {node: '>=0.10.0'}
 
+  komoji@0.9.3:
+    resolution: {integrity: sha512-+X5iBR2Ou92rE+myGboZdeSr6HzN7d661FD7W2jXmhBiebqTdvHFi/VdHsIOVmj7Hk9hFlUIDbjaUSiYvWuIvw==}
+
   lerna@8.2.4:
     resolution: {integrity: sha512-0gaVWDIVT7fLfprfwpYcQajb7dBJv3EGavjG7zvJ+TmGx3/wovl5GklnSwM2/WeE0Z2wrIz7ndWhBcDUHVjOcQ==}
     engines: {node: '>=18.0.0'}
@@ -3234,6 +3250,9 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  schema-typescript@0.14.6:
+    resolution: {integrity: sha512-b0GECjX9THW7fZPN6o6mB9ckv0u3jQuGSg1ocMbgYVLT2g37d+0qyWVU3VFJEKt5xWIrGX/dHAvQbCamh0xIZQ==}
 
   semver@5.7.3:
     resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
@@ -4072,6 +4091,15 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
+  '@fbp/spec@2.0.0':
+    dependencies:
+      '@fbp/tree': 0.3.0
+      schema-typescript: 0.14.6
+
+  '@fbp/tree@0.3.0':
+    dependencies:
+      '@noble/hashes': 1.8.0
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -4427,6 +4455,8 @@ snapshots:
       '@emnapi/core': 1.11.3
       '@emnapi/runtime': 1.11.3
       '@tybys/wasm-util': 0.9.0
+
+  '@noble/hashes@1.8.0': {}
 
   '@npmcli/agent@2.2.2':
     dependencies:
@@ -6594,6 +6624,8 @@ snapshots:
 
   kind-of@6.0.3: {}
 
+  komoji@0.9.3: {}
+
   lerna@8.2.4(@types/node@22.20.7)(encoding@0.1.14):
     dependencies:
       '@lerna/create': 8.2.4(@types/node@22.20.7)(encoding@0.1.14)(typescript@5.9.3)
@@ -7466,6 +7498,14 @@ snapshots:
       xmlchars: 2.2.0
 
   scheduler@0.28.0: {}
+
+  schema-typescript@0.14.6:
+    dependencies:
+      '@babel/generator': 7.29.17
+      '@babel/types': 7.29.17
+      deepmerge: 4.3.1
+      komoji: 0.9.3
+      minimatch: 10.2.6
 
   semver@5.7.3: {}
 
