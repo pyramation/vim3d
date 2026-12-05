@@ -1,5 +1,5 @@
 import { fromStorageGraph, type CompileOptions, type StorageGraph } from '@vim3d/core';
-import { createElement, useMemo, useState } from 'react';
+import { createElement, Fragment, useMemo, useState } from 'react';
 
 import { Vim3DViewer } from './viewer.js';
 
@@ -34,6 +34,7 @@ export function createBlockRegistry({ contexts }: Pick<CompileOptions, 'contexts
       : props.scene as StorageGraph | undefined;
     const result = useMemo(() => graph === undefined ? undefined : fromStorageGraph(graph, { contexts }), [graph]);
     const [failure, setFailure] = useState<{ result: typeof result; message: string }>();
+    const [frameDiagnostics, setFrameDiagnostics] = useState<{ result: typeof result; message: string }>();
 
     if (!result) return createElement('div', { role: 'alert' }, 'Vim3D scene storage is missing.');
     if ('diagnostics' in result) {
@@ -42,15 +43,20 @@ export function createBlockRegistry({ contexts }: Pick<CompileOptions, 'contexts
     if (failure?.result === result) {
       return createElement('div', { role: 'alert' }, failure.message);
     }
-    return createElement(Vim3DViewer, {
+    const viewer = createElement(Vim3DViewer, {
       compiledScene: result.value,
       onError: error => setFailure({ result, message: error.message }),
+      onDiagnostics: diagnostics => setFrameDiagnostics({ result, message: diagnostics.map(({ message }) => message).join('; ') }),
+      onFrame: () => setFrameDiagnostics(undefined),
       width: dimension(props.width),
       height: dimension(props.height),
       playing: typeof props.playing === 'boolean' ? props.playing : undefined,
       loop: typeof props.loop === 'boolean' ? props.loop : undefined,
       frame: typeof props.frame === 'number' ? props.frame : undefined,
     });
+    return createElement(Fragment, null, viewer, frameDiagnostics?.result === result
+      ? createElement('div', { role: 'alert' }, frameDiagnostics.message)
+      : null);
   }
 
   return { 'vim3d:Scene': SceneBlock, 'scene:*': SceneBlock };

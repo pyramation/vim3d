@@ -123,6 +123,36 @@ test('reports malformed scene storage instead of mounting a canvas', () => {
   expect(host.querySelector('canvas')).toBeNull();
 });
 
+test('shows first-frame plugin diagnostics and recovers when the frame changes', () => {
+  const contexts: ExtensionContextDefinition[] = [{
+    name: 'rig', stage: 'evaluate',
+    nodeTypes: [{
+      type: 'fixture:driver', props: [], inputs: [], outputs: [{ name: 'value', type: 'number' }],
+      evaluate: ({ frame }) => {
+        if (frame === 0) throw new Error('Driver unavailable');
+        return { value: 3 };
+      },
+    }],
+  }];
+  const compiled = compileScene({
+    path: 'rig.vim3d', text: 'add cube\nnode /rig/driver fixture:driver',
+  }, { contexts });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const Scene = createBlockRegistry({ contexts })['vim3d:Scene'];
+  const props = { scene: toStorageGraph(compiled.value), playing: false };
+  const draw = jest.fn();
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({
+    render: draw, setSize: jest.fn(), dispose: jest.fn(),
+  }));
+
+  act(() => root.render(createElement(Scene, { props: { ...props, frame: 0 } })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('/rig/driver: Driver unavailable');
+  expect(draw).not.toHaveBeenCalled();
+  act(() => root.render(createElement(Scene, { props: { ...props, frame: 1 } })));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(draw).toHaveBeenCalledTimes(1);
+});
+
 test('reports unsupported geometry from stored scene data without crashing the block', () => {
   const compiled = compileScene({ path: 'cube.vim3d', text: 'add cube' });
   if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
