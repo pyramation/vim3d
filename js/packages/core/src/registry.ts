@@ -1,3 +1,4 @@
+import { channelOperators } from './ch-operators.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -82,7 +83,7 @@ export interface ContextDefinition {
 
 export const BUILTIN_CONTEXTS: readonly ContextDefinition[] = freeze([
   { name: 'audio', stage: 'audio', nodeTypes: audio },
-  { name: 'ch', stage: 'ch', nodeTypes: [] },
+  { name: 'ch', stage: 'ch', nodeTypes: channelOperators },
   { name: 'geo', stage: 'geo', nodeTypes: geo },
   { name: 'obj', stage: 'obj', nodeTypes: [] },
   { name: 'sim', stage: 'reserved', nodeTypes: [] },

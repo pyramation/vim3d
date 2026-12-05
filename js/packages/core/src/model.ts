@@ -1,5 +1,6 @@
 import type { Expression } from './expression.js';
 import type { Extensions } from './contexts.js';
+import type { ChannelOperatorDefinition } from './ch-operators.js';
 import { aim, column, cross, decompose, dot, euler, identity, matrix, normalize, scale, worldUp } from './math.js';
 import type { RampStop } from './ramp.js';
 import { fail, finite, type CompiledScene, type GeometrySnapshot, type LightKind,
@@ -32,7 +33,7 @@ export interface Table {
   asset: string;
   sampleRate?: number;
   interpolation: 'step' | 'linear';
-  boundary: 'wrap' | 'clamp';
+  boundary: 'wrap' | 'clamp' | 'cycle' | 'hold';
 }
 
 export interface Channel {
@@ -40,7 +41,9 @@ export interface Channel {
   name: string;
   source: SourceLocation;
   table?: Table;
+  extend?: Table['boundary'];
   ramp?: readonly RampStop[];
+  operator?: { definition: ChannelOperatorDefinition; props: Record<string, string | number> };
   live?: boolean;
   ports: Map<string, ChannelPort>;
 }

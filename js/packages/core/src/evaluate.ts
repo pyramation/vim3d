@@ -1,4 +1,5 @@
-import { sample } from './channels.js';
+import { cyclic, sample } from './channels.js';
+import { createChannelSampler, type ChannelHistory } from './ch-operators.js';
 import { checkAudioFrame, createContextEvaluation } from './contexts.js';
 import { applyRange } from './ranges.js';
 import { sampleRamp } from './ramp.js';
@@ -10,6 +11,8 @@ import { active, channelPath, copyState, isColor, objectPath, plans, positionSte
 import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot,
   type LiveChannelInput, type LiveChannelSample, type Matrix4, type ObjectSnapshot, type Result,
   type SourceLocation, type Vec3 } from './types.js';
+
+const channelHistories = new WeakMap<CompiledScene, Map<string, ChannelHistory>>();
 
 export function evaluateFrame(scene: CompiledScene, frame: number, options: EvaluateFrameOptions = {}): Result<FrameSnapshot> {
   try {
@@ -78,9 +81,26 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     worlds.set(worldStep(object), object);
   }
   const outputs = new Map<string, { channel: Channel; name: string; port: ChannelPort; cache: Map<number, number> }>();
+  const operators = new Map<string, ReturnType<typeof createChannelSampler>>();
+  let histories: Map<string, ChannelHistory>;
+  if (!scene.liveChannels.length && !options?.liveChannels && !options?.audio) {
+    histories = channelHistories.get(scene);
+    if (!histories) {
+      histories = new Map();
+      channelHistories.set(scene, histories);
+    }
+  }
   for (const channel of plan.channels) {
     for (const [name, port] of channel.ports) {
-      outputs.set(channelPath(channel) + '/' + name, { channel, name, port, cache: new Map() });
+      const path = channelPath(channel) + '/' + name;
+      outputs.set(path, { channel, name, port, cache: new Map() });
+      if (channel.operator) operators.set(path, createChannelSampler(q =>
+        applyRange(scene.ranges, channelPath(channel) + '/input/value', expr(port.expression, q, port.source)),
+      frameCount, port.source, histories && (() => {
+        const history = histories.get(path) ?? [];
+        histories.set(path, history);
+        return history;
+      })));
     }
   }
   const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read, scene.ranges);
@@ -97,6 +117,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       q = frame;
     }
     const { channel, name, port, cache } = outputs.get(path);
+    if (channel.extend) q = cyclic(channel.extend) ? wrap(q, frameCount) : Math.max(0, Math.min(frameCount === undefined ? Infinity : frameCount - 1, q));
     if (channel.ramp) return applyRange(scene.ranges, path, sampleRamp(channel.ramp, rampPosition ?? 0));
     const value = cache.get(q);
     if (value !== undefined) return value;
@@ -104,6 +125,14 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     if (port.live) {
       if (q !== frame) fail('off-time-live-channel', 'Live channel does not support off-time reads: ' + path, port.source);
       result = readLivePort(options, channel, name, path, port.source);
+    } else if (channel.operator) {
+      const { definition, props } = channel.operator;
+      const sampler = operators.get(path);
+      const sampleOperator = (at: number) => finite(definition.sample(props, at, fps, port.source, sampler), path, port.source);
+      if (channel.extend && cyclic(channel.extend) && !Number.isInteger(q) && definition.usesHistory?.(props, fps)) {
+        const left = Math.floor(q), t = q - left;
+        result = finite((1 - t) * sampleOperator(left) + t * sampleOperator(wrap(left + 1, frameCount)), path, port.source);
+      } else result = sampleOperator(q);
     } else {
       result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
     }

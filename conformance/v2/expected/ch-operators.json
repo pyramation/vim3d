@@ -1,0 +1,13 @@
+{
+  "options": {"fps": 10, "frameCount": 12},
+  "frames": [
+    {"frame": 0, "channels": {"/ch/held/value": 0, "/ch/cycled/value": 0, "/ch/limited/value": 0,
+      "/ch/lagged/value": 0, "/ch/sprung/value": 0, "/ch/filtered/value": 0.3333333333}},
+    {"frame": 1, "channels": {"/ch/held/value": 1, "/ch/cycled/value": 1, "/ch/limited/value": 0.75,
+      "/ch/lagged/value": 0.5, "/ch/sprung/value": 0.2642411177, "/ch/filtered/value": 0.6666666667},
+     "objects": {"/obj/limit": {"parameters": {"ty": 2.5}}, "/obj/lag": {"parameters": {"ty": 2}},
+       "/obj/spring": {"parameters": {"ty": 1.5284822354}}, "/obj/filter": {"parameters": {"ty": 2.3333333333}}}},
+    {"frame": 5, "channels": {"/ch/held/value": 0, "/ch/cycled/value": 1, "/ch/limited/value": 0.75,
+      "/ch/lagged/value": 0.31640625, "/ch/sprung/value": 0.4229617091, "/ch/filtered/value": 0}}
+  ]
+}

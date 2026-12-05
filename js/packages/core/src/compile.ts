@@ -1,6 +1,7 @@
 import { expand, type ExpandedLine } from '@vim3d/parser';
 
-import { loadTable, validSegment } from './channels.js';
+import { boundaryMode, cyclic, loadTable, validSegment } from './channels.js';
+import { channelOperators } from './ch-operators.js';
 import { Extensions, jsonProp, type ExtensionNode, type ExtensionSource } from './contexts.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
@@ -171,6 +172,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     if (!node.ports.has(name)) fail('missing-target', 'Unknown channel port: ' + path, source);
     return channelPath(node) + '/' + name;
   };
+  const channelInput = (path: string, source: SourceLocation): string => {
+    const explicit = /^\/ch\/([^/]+)\/input\/value$/.exec(path);
+    if (!explicit) return channelOutput(path, source);
+    if (!chNames.get(explicit[1])?.operator) fail('missing-target', 'Unknown operator input: ' + path, source);
+    return channelOutput('/ch/' + explicit[1] + '/value', source);
+  };
   const scalar = (node: SceneObject, param: string, source: SourceLocation): string => {
     if (!Object.hasOwn(node.authored.parameters, param)) {
       fail('unsupported-parameter', 'Unsupported parameter: ' + objectPath(node) + '/' + param, source);
@@ -226,11 +233,15 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     } else if (command === 'node') {
       checkArity(command, args, [2], source);
       const path = extensionAddress(args[0], source);
-      if (path.startsWith('/ch/') && args[1] === 'ch:ramp') {
+      const definition = path.startsWith('/ch/') ? channelOperators.find(operator => operator.type === args[1]) : undefined;
+      if (path.startsWith('/ch/') && (args[1] === 'ch:ramp' || definition)) {
         const [, , name, ...extra] = path.split('/');
-        if (!validSegment(name) || extra.length) fail('invalid-path', 'Expected a ramp node path: ' + path, source);
+        if (!validSegment(name) || extra.length) fail('invalid-path', 'Expected a channel node path: ' + path, source);
         if (chNames.has(name)) fail('duplicate-name', 'Name is already used: ' + path, source);
-        const channel: Channel = { id: nextId++, name, source, ramp: [], ports: new Map([['value', { source }]]) };
+        const channel: Channel = { id: nextId++, name, source, ports: new Map([['value', { source }]]) };
+        if (definition) channel.operator = { definition, props: Object.assign(Object.create(null),
+          Object.fromEntries(definition.props.flatMap(p => p.default === undefined ? [] : [[p.name, p.default]]))) };
+        else channel.ramp = [];
         chNames.set(name, channel);
         channels.push(channel);
         current = channel;
@@ -375,9 +386,14 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     if (command === 'range') {
       checkArity(command, args, [3, 4], source);
       const address = extensionAddress(args[0], source);
-      const path = address.startsWith('/ch/') ? channelOutput(address, source)
-        : address.startsWith('/obj/') ? objectScalar(address, source)
-          : extensions.numericPort(address, source);
+      let path: string;
+      if (address.startsWith('/ch/')) {
+        if (address.endsWith('/input/value')) {
+          channelInput(address, source);
+          path = address;
+        } else path = channelOutput(address, source);
+      } else if (address.startsWith('/obj/')) path = objectScalar(address, source);
+      else path = extensions.numericPort(address, source);
       const min = readNumber(args[1], source), max = readNumber(args[2], source);
       const mode = args[3] ?? 'clamp';
       if (min > max || (mode !== 'clamp' && mode !== 'error')) {
@@ -388,7 +404,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     } else if (command === 'set') {
       const [target] = args;
       if (!target) fail('invalid-operands', 'Expected set KEY VALUE', source);
-      if (!target.startsWith('/') && !isExtension(current) && !(isChannel(current) && current.ramp)) {
+      if (!target.startsWith('/') && !isExtension(current) && !isChannel(current)) {
         fail('invalid-subject', 'set requires a context node', source);
       }
       const address = target.startsWith('/') ? extensionAddress(target, source)
@@ -396,19 +412,39 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       if (address.startsWith('/ch/')) {
         const [, , name, key, ...extra] = address.split('/');
         const node = chNames.get(name);
-        if (!node?.ramp || key !== 'stops' || extra.length) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
-        node.ramp = rampStops(jsonProp(lineText, () => fail('invalid-ramp', 'Expected JSON ramp stops', source)), source);
+        if (!node || extra.length) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
+        if (key === 'extend' || key === 'boundary') {
+          checkArity(command, args, [2], source);
+          const mode = args[1];
+          if (node.live || !boundaryMode(mode) || (!node.table && cyclic(mode) && options.frameCount === undefined)) {
+            fail('invalid-channel-extend', 'Invalid extend mode for ' + address, source);
+          }
+          if (node.table) node.table.boundary = mode;
+          else node.extend = mode;
+        } else if (node.ramp && key === 'stops') {
+          node.ramp = rampStops(jsonProp(lineText, () => fail('invalid-ramp', 'Expected JSON ramp stops', source)), source);
+        } else {
+          const spec = node.operator?.definition.props.find(p => p.name === key);
+          if (!spec) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
+          checkArity(command, args, [2], source);
+          node.operator.props[key] = spec.type === 'number' ? readNumber(args[1], source) : args[1];
+        }
       } else extensions.property(address, args.slice(1), lineText, source);
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
       const from = extensionSource(extensionAddress(args[0], source), source);
       if (isBuiltInPath(to)) {
-        if (from.stage === 'audio') {
-          if (from.type !== 'number') fail('extension-port-type', 'Expected an audio scalar at ' + from.address, source);
-          const path = to.startsWith('/ch/') ? channelOutput(to, source) : objectScalar(to, source);
+        if (from.stage === 'audio' || from.stage === 'ch') {
+          if (from.type !== 'number') fail('extension-port-type', 'Expected a numeric output at ' + from.address, source);
+          const path = to.startsWith('/ch/') ? channelInput(to, source) : objectScalar(to, source);
+          const operator = expressionPorts.get(path)?.node.operator;
+          if (from.stage === 'ch' && to.startsWith('/ch/') && !operator) {
+            fail('extension-stage', 'Expected a channel operator input: ' + to, source);
+          }
           driveScalar(path, { kind: 'reference', name: 'ch', path: from.address }, source);
-          contextWires.push({ to: path, input: from.address, from });
+          if (from.stage === 'ch') depend(path, from.path);
+          contextWires.push({ to: path, input: operator ? 'value' : from.address, from });
           continue;
         }
         const [, context, name, input, extra] = to.split('/');
@@ -445,7 +481,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         extensions.input(address, 'number', { kind: 'expr', expression, references: [...references.values()], source }, source);
         continue;
       }
-      const path = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
+      const path = address.startsWith('/ch/') ? channelInput(address, source) : objectScalar(address, source);
       driveScalar(path, bind(text, path, source), source);
     } else if (command === 'register' || command === 'ref') {
       const register = command === 'register';
@@ -540,17 +576,26 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   for (const [path, { node, name, port }] of expressionPorts) {
+    const extend = node.extend ? [prop('extend', node.extend)] : [];
     if (node.ramp) {
       if (!node.ramp.length) fail('invalid-ramp', 'Missing ramp stops for ' + channelPath(node), port.source);
-      graph.add(path, 'ch:ramp', 'number', [prop('target', path), prop('stops', node.ramp)], port.source);
+      graph.add(path, 'ch:ramp', 'number', [prop('target', path), prop('stops', node.ramp), ...extend], port.source);
       continue;
     }
     if (!port.samples && !port.expression && !port.live) fail('missing-channel-driver', 'Missing driver for ' + path, port.source);
+    if (node.operator) {
+      const { definition, props } = node.operator;
+      definition.validate(props, message => fail('invalid-channel-operator', channelPath(node) + ': ' + message, node.source));
+      graph.addNode(path, { context: 'ch', type: definition.type, inputs: definition.inputs, outputs: definition.outputs,
+        props: [prop('target', path), prop('expr/value', port.expression), ...Object.entries(props).map(([key, value]) => prop(key, value)), ...extend],
+      }, node.source);
+      continue;
+    }
     const nodeType = node.table ? 'source:table' : port.live ? 'source:live' : 'source:expression';
     const nodeProps = node.table
       ? [prop('asset', node.table.asset), prop('sampling', node.table)]
       : port.live ? [] : [prop('ast', port.expression)];
-    graph.add(path, nodeType, 'number', [prop('target', path), prop('port', name), ...nodeProps], port.source);
+    graph.add(path, nodeType, 'number', [prop('target', path), prop('port', name), ...nodeProps, ...extend], port.source);
   }
   for (const object of objects) {
     const path = objectPath(object);
@@ -605,6 +650,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   for (const path of finished.order) {
     if (path.startsWith('/ch/') && [...(inputs.get(path) ?? [])].some(input => audioChannels.has(input))) {
       audioChannels.add(path);
+    }
+  }
+  for (const [path, { node }] of expressionPorts) {
+    if (!livePorts.has(path) && !audioChannels.has(path)) continue;
+    if (node.extend || node.operator?.definition.usesHistory?.(node.operator.props, fps)) {
+      fail('off-time-channel-operator', 'Channel requires unavailable off-frame input: ' + path, node.source);
     }
   }
   const scene: CompiledScene = freeze({
