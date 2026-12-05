@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import { compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
+
+const usage = `Usage:
+  vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
+  vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
+      [--fps <fps>] [--frame-count <count>] [-o, --output <file>]`;
+
+function readAsset(path: string): Buffer | null {
+  try {
+    return readFileSync(path);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw error;
+  }
+}
+
+function report(diagnostics: readonly Diagnostic[]): number {
+  for (const { source, code, message, dependencyPath } of diagnostics) {
+    const location = source ? `${source.file}:${source.line}: ` : '';
+    const chain = dependencyPath?.length ? ` (${dependencyPath.join(' -> ')})` : '';
+    console.error(`${location}[${code}] ${message}${chain}`);
+  }
+  return 1;
+}
+
+function frameNumber(value: string): number {
+  const frame = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(frame)) {
+    throw new Error(`Invalid frame number: ${value}`);
+  }
+  return frame;
+}
+
+function run([command, ...args]: string[]): number {
+  if ((command === '--help' || command === '-h') && !args.length) {
+    console.log(usage);
+    return 0;
+  }
+  if (command !== 'check' && command !== 'eval') throw new Error(usage);
+
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      help: { type: 'boolean', short: 'h' },
+      fps: { type: 'string' },
+      'frame-count': { type: 'string' },
+      ...(command === 'eval' ? {
+        frame: { type: 'string' },
+        frames: { type: 'string' },
+        output: { type: 'string', short: 'o' },
+      } as const : {}),
+    },
+  });
+  if (values.help) {
+    console.log(usage);
+    return 0;
+  }
+  if (positionals.length !== 1) throw new Error(usage);
+
+  let start = 0;
+  let end = 0;
+  if (values.frames !== undefined) {
+    if (values.frame !== undefined) throw new Error('Use either --frame or --frames, not both');
+    const bounds = values.frames.split(':');
+    if (bounds.length !== 2) throw new Error('Expected --frames <start:end>');
+    [start, end] = bounds.map(frameNumber);
+    if (start > end) throw new Error('Frame range must be in ascending order');
+  } else if (values.frame !== undefined) {
+    start = end = frameNumber(values.frame);
+  }
+
+  const path = resolve(positionals[0]);
+  const base = dirname(path);
+  const scene = compileScene({ path, text: readFileSync(path, 'utf8') }, {
+    fps: values.fps === undefined ? undefined : Number(values.fps),
+    frameCount: values['frame-count'] === undefined ? undefined : frameNumber(values['frame-count']),
+    readFile: file => readAsset(resolve(base, file)),
+  });
+  if ('diagnostics' in scene) return report(scene.diagnostics);
+  if (command === 'check') return 0;
+
+  const snapshots: FrameSnapshot[] = [];
+  for (let frame = start; frame <= end; frame++) {
+    const snapshot = evaluateFrame(scene.value, frame);
+    if ('diagnostics' in snapshot) return report(snapshot.diagnostics);
+    snapshots.push(snapshot.value);
+  }
+  const json = JSON.stringify(values.frames === undefined ? snapshots[0] : snapshots, null, 2) + '\n';
+  if (values.output !== undefined) writeFileSync(values.output, json);
+  else process.stdout.write(json);
+  return 0;
+}
+
+try {
+  process.exitCode = run(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

@@ -1,0 +1,69 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const fixtures = resolve(__dirname, '../../../../conformance/v2');
+const cli = resolve(__dirname, '../dist/cli.js');
+
+function run(command: string, scene: string, ...args: string[]) {
+  return spawnSync(process.execPath, [cli, command, join(fixtures, 'cases', scene + '.vim3d'), ...args], {
+    cwd: __dirname, encoding: 'utf8',
+  });
+}
+
+function expected(scene: string) {
+  return JSON.parse(readFileSync(join(fixtures, 'expected', scene + '.json'), 'utf8'));
+}
+
+test('checks a scene with an include', () => {
+  expect(run('check', 'events')).toMatchObject({ status: 0, stdout: '', stderr: '' });
+});
+
+test.each(['ambiguous', 'missing', 'constraint-cycle'])('prints check diagnostics for %s', scene => {
+  const { diagnostics } = expected(scene);
+  const result = run('check', scene);
+  expect(result).toMatchObject({ status: 1, stdout: '' });
+  for (const { source, code, message } of diagnostics) {
+    expect(result.stderr).toContain(`${source.file}:${source.line}: [${code}] ${message}`);
+  }
+});
+
+test('evaluates one frame to stdout', () => {
+  const { frame, objects } = expected('events').frames[2];
+  const result = run('eval', 'events', '--frame', String(frame));
+  expect(result).toMatchObject({ status: 0, stderr: '' });
+  const snapshot = JSON.parse(result.stdout);
+  expect(snapshot.frame).toBe(frame);
+  for (const [path, object] of Object.entries(objects)) {
+    expect(snapshot.objects.find(candidate => candidate.path === path)).toMatchObject(object);
+  }
+});
+
+test('evaluates an inclusive frame range with channel assets and writes JSON to a file', () => {
+  const { options, frames } = expected('channels');
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const file = join(directory, 'frames.json');
+    const result = run('eval', 'channels', '--frames', '0:3', '--fps', String(options.fps),
+      '--frame-count', String(options.frameCount), '--output', file);
+    expect(result).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    const snapshots = JSON.parse(readFileSync(file, 'utf8'));
+    expect(snapshots).toHaveLength(frames.length);
+    frames.forEach(({ frame, time, channels, objects }, i) => {
+      const snapshot = snapshots[i];
+      expect(snapshot).toMatchObject({ frame, time, channels });
+      for (const [path, object] of Object.entries(objects)) {
+        expect(snapshot.objects.find(candidate => candidate.path === path)).toMatchObject(object);
+      }
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('does not emit partial JSON when a frame is outside the clip', () => {
+  const result = run('eval', 'events', '--frames', '0:2', '--frame-count', '2');
+  expect(result).toMatchObject({ status: 1, stdout: '' });
+  expect(result.stderr).toContain('[invalid-frame]');
+});
