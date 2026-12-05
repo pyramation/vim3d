@@ -83,7 +83,7 @@ function disposeEntry(object: RenderObject): void {
 }
 
 export class Vim3DThreeScene {
-  readonly scene = new Scene();
+  readonly scene: Scene = new Scene();
   private readonly entries = new Map<string, Entry>();
 
   getObject(path: string): Object3D | undefined {
