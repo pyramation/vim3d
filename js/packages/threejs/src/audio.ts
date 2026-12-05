@@ -160,20 +160,31 @@ export class WebAudioChannelSource {
 
   static fromMediaElement(element: HTMLMediaElement, options: WebAudioConnectOptions = {}): WebAudioChannelSource {
     const { context, owned } = createAudioContext(options.audioContext);
+    const monitor = options.monitor ?? true;
     const analyser = configureAnalyser(context, options);
     const node = context.createMediaElementSource(element);
     node.connect(analyser);
-    if (options.monitor ?? true) analyser.connect(context.destination);
-    return new WebAudioChannelSource(analyser, {
-      ...options,
-      audioContext: context,
-      ownedContext: owned,
-      starter: () => { void element.play(); },
-      cleanup: () => {
-        try { node.disconnect(); } catch { /* ignore */ }
-        try { analyser.disconnect(); } catch { /* ignore */ }
-      },
-    });
+    if (monitor) analyser.connect(context.destination);
+    const restoreOutput = () => {
+      try { node.disconnect(); } catch { /* ignore */ }
+      try { analyser.disconnect(); } catch { /* ignore */ }
+      if (!owned && monitor) {
+        try { node.connect(context.destination); } catch { /* ignore */ }
+      }
+    };
+    try {
+      return new WebAudioChannelSource(analyser, {
+        ...options,
+        audioContext: context,
+        ownedContext: owned,
+        starter: () => { void element.play(); },
+        cleanup: restoreOutput,
+      });
+    } catch (error) {
+      restoreOutput();
+      if (owned) void owned.close();
+      throw error;
+    }
   }
 
   static fromAudioBuffer(buffer: AudioBuffer, options: WebAudioConnectOptions = {}): WebAudioChannelSource {
