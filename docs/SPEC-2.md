@@ -186,6 +186,11 @@ no host-language coercion is allowed.
 | `min(x,...)`, `max(x,...)`, `clamp(x,lo,hi)` | Extrema of one or more arguments; clamp inclusively with `lo <= hi`. |
 | `lerp(a,b,u)` | `a + (b-a) × u`; does not clamp. |
 | `fit(x,a,b,c,d)` | `lerp(c,d,clamp((x-a)/(b-a),0,1))`, requiring `a < b`. |
+| `fit01(x,c,d)`, `fit10(x,c,d)`, `fit11(x,c,d)` | Clamped remaps from 0→1, 1→0, and −1→1 respectively, to c→d. |
+| `efit(x,a,b,c,d)` | `lerp(c,d,(x-a)/(b-a))` without clamping; requires `a != b`. |
+| `sign(x)`, `deg(x)`, `rad(x)` | Sign (−1, 0, or 1), radians to degrees, and degrees to radians. |
+| `modulo(a,b)` | `a - b × floor(a/b)`, requiring a nonzero divisor. |
+| `rand(seed)` | Deterministic hash in [0, 1): truncate the seed, reduce modulo 2³², apply the noise mix below, and divide by 2³². |
 | `smoothstep(a,b,x)` | `u² × (3-2u)`, where `u = clamp((x-a)/(b-a),0,1)` and `a < b`. |
 | `pow(x,y)`, `sqrt(x)`, `exp(x)`, `log(x)` | Real power, nonnegative square root, base-e exponent and natural log (positive argument). |
 | `noise(x[,seed])` | Deterministic one-dimensional value noise, defined below. |
@@ -210,6 +215,23 @@ on objects;
 live sources have no off-time reads. Within a sampled channel expression,
 `$F`, `$T`, and implicit `ch()` use the queried sample time. In object
 expressions they use the current scene time.
+
+`node /ch/NAME ch:ramp` defines a scalar ramp. Use `set stops JSON` to
+give it a nonempty array of `{"pos":0,"value":0,"interp":"linear"}` objects.
+Positions must be distinct and in [0, 1]; the evaluator sorts the stops.
+The left stop controls interpolation to the next: `linear` (default),
+`smooth` (smoothstep), or `constant` (hold until the next stop).
+`chramp(path,u)` reads a ramp at position `u`, clamped to [0, 1], holding
+the endpoint values outside its stops. An ordinary channel read samples
+the ramp at position 0.
+
+`range TARGET MIN MAX [clamp|error]` declares inclusive bounds on an
+absolute numeric parameter or port path. Bounds must be finite with
+`MIN <= MAX`. The default `clamp` bounds the evaluated value;
+`error` reports `range-violation` instead. Ranges apply before consumers
+read the value, including before object transforms and constraints.
+They bound local parameters, not constrained world-space positions.
+An explicit color range takes precedence over the default [0, 1] clamp.
 
 An implementation must parse to an AST, check operator/function arities and
 literal reference paths, and extract a dependency edge for every reference,

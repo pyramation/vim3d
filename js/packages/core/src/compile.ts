@@ -1,14 +1,15 @@
 import { expand, type ExpandedLine } from '@vim3d/parser';
 
 import { loadTable, validSegment } from './channels.js';
-import { Extensions, type ExtensionNode, type ExtensionSource } from './contexts.js';
+import { Extensions, jsonProp, type ExtensionNode, type ExtensionSource } from './contexts.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { allowedSource, createContextRegistry, type ContextStage } from './registry.js';
+import { rampStops } from './ramp.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type Driver, type Event, type SceneObject } from './model.js';
-import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp,
+import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp, type ParameterRange,
   type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
 const aliases: Record<string, string> = {
@@ -17,7 +18,7 @@ const aliases: Record<string, string> = {
 };
 const primitives = new Set(['cube', 'grid', 'sphere', 'ellipse', 'ellipseFace', 'circle', 'circleFace', 'ring']);
 const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', channel: 'ch' };
-const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children', 'connect', 'set']);
+const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children', 'connect', 'set', 'range']);
 
 type Node = SceneObject | Channel;
 type Selection = Node | ExtensionNode;
@@ -81,7 +82,7 @@ export function compileScene(source: SceneSource, options: CompileOptions = {}):
         return data instanceof Uint8Array ? decoder.decode(data) : data ?? null;
       },
       expandDirectives: true,
-      reservedCommands: ['expr', 'parent'],
+      reservedCommands: ['expr', 'parent', 'range'],
       preserveText: true,
     });
     if (expanded.problems.length) return { diagnostics: expanded.problems.map(problem => ({
@@ -156,12 +157,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   const getObject = (name: string, source: SourceLocation) => lookup(name, 'obj', source) as SceneObject;
-  const channelOutput = (path: string, source: SourceLocation): string => {
+  const channelOutput = (path: string, source: SourceLocation, ramp = false): string => {
     const parts = path.split('/');
     if (parts[0] || parts[1] !== 'ch' || (parts.length !== 3 && parts.length !== 4)) {
       fail('invalid-path', 'Expected a channel output path: ' + path, source);
     }
     const node = lookup(parts[2], 'ch', source) as Channel;
+    if (ramp && !node.ramp) fail('invalid-ramp', 'chramp requires a ch:ramp node: ' + path, source);
     if (parts.length === 3 && (node.ports.size !== 1 || !node.ports.has('value'))) {
       fail('ambiguous-channel', 'Channel shorthand requires a sole value port: ' + path, source);
     }
@@ -223,7 +225,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       fail('invalid-curve', 'Expected a curve vertex or end', source);
     } else if (command === 'node') {
       checkArity(command, args, [2], source);
-      current = extensions.add(extensionAddress(args[0], source), args[1], source);
+      const path = extensionAddress(args[0], source);
+      if (path.startsWith('/ch/') && args[1] === 'ch:ramp') {
+        const [, , name, ...extra] = path.split('/');
+        if (!validSegment(name) || extra.length) fail('invalid-path', 'Expected a ramp node path: ' + path, source);
+        if (chNames.has(name)) fail('duplicate-name', 'Name is already used: ' + path, source);
+        const channel: Channel = { id: nextId++, name, source, ramp: [], ports: new Map([['value', { source }]]) };
+        chNames.set(name, channel);
+        channels.push(channel);
+        current = channel;
+      } else current = extensions.add(path, args[1], source);
     } else if (command === 'begin') {
       checkArity(command, args, [0, 1], source);
       if (args.length && args[0] !== 'draw') fail('invalid-curve', 'Only authored curve vertices are supported', source);
@@ -309,6 +320,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   const graph = new GraphBuilder();
+  const ranges: Record<string, ParameterRange> = Object.create(null);
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
   for (const channel of channels) {
     for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
@@ -323,6 +335,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const bind = (text: string, path: string, source: SourceLocation) =>
     bindExpression(parseExpression(text, source), (ref, name) => {
       const address = normalizePath(ref, path.slice(0, path.lastIndexOf('/')), source);
+      if (name === 'chramp' && !address.startsWith('/ch/')) fail('invalid-ramp', 'chramp requires a ch:ramp node: ' + address, source);
       const targetStage: ContextStage = path.startsWith('/ch/') ? 'ch' : 'obj';
       if (!isBuiltInPath(address) && registry.get(address.split('/')[1])) {
         const from = extensionSource(address, source);
@@ -342,15 +355,15 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         if (path.startsWith('/ch/')) fail('channel-object-reference', 'Channel expressions cannot read object parameters: ' + address, source);
         if (name !== 'ch') fail('off-time-object-reference', name + ' requires a channel: ' + address, source);
       }
-      const input = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
-      if (name !== 'ch' && input.startsWith('/ch/')) offTimeRefs.push({ path: input, source });
+      const input = address.startsWith('/ch/') ? channelOutput(address, source, name === 'chramp') : objectScalar(address, source);
+      if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: input, source });
       depend(path, input);
       return input;
     });
   const driveScalar = (path: string, expression: ReturnType<typeof parseExpression>, source: SourceLocation) => {
     if (path.startsWith('/ch/')) {
-      const { port } = expressionPorts.get(path);
-      if (port.samples || port.expression || port.live) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
+      const { node, port } = expressionPorts.get(path);
+      if (node.ramp || port.samples || port.expression || port.live) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
       port.expression = expression;
       port.source = source;
     } else addDriver(path, { kind: 'expr', expression, ...range([], 0, source) });
@@ -359,13 +372,33 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   for (const { command, args, source, current, text: lineText } of pending) {
     if (command === 'parent') continue;
     const numberAt = (i: number, fallback: number) => args[i] === undefined ? fallback : readNumber(args[i], source);
-    if (command === 'set') {
+    if (command === 'range') {
+      checkArity(command, args, [3, 4], source);
+      const address = extensionAddress(args[0], source);
+      const path = address.startsWith('/ch/') ? channelOutput(address, source)
+        : address.startsWith('/obj/') ? objectScalar(address, source)
+          : extensions.numericPort(address, source);
+      const min = readNumber(args[1], source), max = readNumber(args[2], source);
+      const mode = args[3] ?? 'clamp';
+      if (min > max || (mode !== 'clamp' && mode !== 'error')) {
+        fail('invalid-range', 'Expected MIN <= MAX and mode clamp or error', source);
+      }
+      if (ranges[path]) fail('overlapping-ranges', 'Range already declared for ' + path, source);
+      ranges[path] = { min, max, mode, source };
+    } else if (command === 'set') {
       const [target] = args;
       if (!target) fail('invalid-operands', 'Expected set KEY VALUE', source);
-      if (!target.startsWith('/') && !isExtension(current)) fail('invalid-subject', 'set requires an extension node', source);
+      if (!target.startsWith('/') && !isExtension(current) && !(isChannel(current) && current.ramp)) {
+        fail('invalid-subject', 'set requires a context node', source);
+      }
       const address = target.startsWith('/') ? extensionAddress(target, source)
-        : (current as ExtensionNode).path + '/' + target;
-      extensions.property(address, args.slice(1), lineText, source);
+        : (isChannel(current) ? channelPath(current) : (current as ExtensionNode).path) + '/' + target;
+      if (address.startsWith('/ch/')) {
+        const [, , name, key, ...extra] = address.split('/');
+        const node = chNames.get(name);
+        if (!node?.ramp || key !== 'stops' || extra.length) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
+        node.ramp = rampStops(jsonProp(lineText, () => fail('invalid-ramp', 'Expected JSON ramp stops', source)), source);
+      } else extensions.property(address, args.slice(1), lineText, source);
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
@@ -398,12 +431,14 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         const references = new Map<string, ExtensionSource>();
         const owner = address.slice(0, address.lastIndexOf('/'));
         const expression = bindExpression(parseExpression(text, source), (ref, name) => {
-          const from = extensionSource(normalizePath(ref, owner, source), source);
+          const address = normalizePath(ref, owner, source);
+          if (name === 'chramp') channelOutput(address, source, true);
+          const from = extensionSource(address, source);
           if (name !== 'ch' && !from.address.startsWith('/ch/')) {
             fail('off-time-extension-reference', name + ' requires a channel: ' + from.address, source);
           }
           if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
-          if (name !== 'ch' && from.address.startsWith('/ch/')) offTimeRefs.push({ path: from.address, source });
+          if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: from.address, source });
           references.set(from.address, from);
           return from.address;
         });
@@ -460,8 +495,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 
   function validateState(object: SceneObject, state: SceneObject['authored'], source: SourceLocation): void {
     if (state.matrix && (object.aimBindings.length || object.pathBindings.length ||
-        [...translations, ...rotations, ...scales].some(p => drivers.has(objectPath(object) + '/' + p)))) {
-      fail('invalid-trs', 'Drivers and constraints require a non-sheared, nonsingular TRS matrix', source);
+        [...rotations, ...scales].some(p => {
+          const target = objectPath(object) + '/' + p;
+          return drivers.has(target) || ranges[target];
+        }))) {
+      fail('invalid-trs', 'Rotation and scale drivers and ranges, and constraints, require a non-sheared, nonsingular TRS matrix', source);
     }
   }
   for (const object of objects) validateState(object, object.authored, object.source);
@@ -502,6 +540,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   for (const [path, { node, name, port }] of expressionPorts) {
+    if (node.ramp) {
+      if (!node.ramp.length) fail('invalid-ramp', 'Missing ramp stops for ' + channelPath(node), port.source);
+      graph.add(path, 'ch:ramp', 'number', [prop('target', path), prop('stops', node.ramp)], port.source);
+      continue;
+    }
     if (!port.samples && !port.expression && !port.live) fail('missing-channel-driver', 'Missing driver for ' + path, port.source);
     const nodeType = node.table ? 'source:table' : port.live ? 'source:live' : 'source:expression';
     const nodeProps = node.table
@@ -568,6 +611,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     fps,
     ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
     graph: finished.graph,
+    ...(Object.keys(ranges).length && { ranges }),
     liveChannels,
     ...((viewCamera || backgroundColor || display) && { view: {
       ...(viewCamera && { camera: objectPath(viewCamera) }),

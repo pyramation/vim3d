@@ -1,0 +1,10 @@
+{
+  "frames": [
+    {"frame": 0, "channels": {"/ch/shape/value": 0, "/ch/progress/value": 0},
+     "objects": {"/obj/bounded": {"parameters": {"tx": -3, "ty": 1.5, "tz": 1, "sy": 0.8}}}},
+    {"frame": 12, "channels": {"/ch/progress/value": 0.5},
+     "objects": {"/obj/bounded": {"parameters": {"tx": 0, "ty": 2.25, "tz": 0, "sy": 0.975}}}},
+    {"frame": 48, "channels": {"/ch/progress/value": 1},
+     "objects": {"/obj/bounded": {"parameters": {"tx": 3, "ty": 3, "tz": -1, "sy": 1.15}}}}
+  ]
+}

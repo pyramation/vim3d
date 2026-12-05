@@ -10,5 +10,5 @@ export type {
   ExtensionContextStage, ExtensionNodeEvalContext, ExtensionNodeType, ExtensionPropDefinition, FrameSnapshot,
   GeometrySnapshot, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, LightKind,
   LightSnapshot, LiveChannelInput, LiveChannelSample, MaterialSnapshot, Matrix4, ObjectKind, ObjectSnapshot,
-  Result, SceneSource, SourceLocation, Vec3,
+  ParameterRange, Result, SceneSource, SourceLocation, Vec3,
 } from './types.js';

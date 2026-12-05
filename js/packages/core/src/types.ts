@@ -76,12 +76,20 @@ export interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly ranges?: Readonly<Record<string, ParameterRange>>;
   readonly liveChannels: readonly string[];
   readonly view?: {
     readonly camera?: string;
     readonly backgroundColor?: Vec3;
     readonly display?: 'none';
   };
+}
+
+export interface ParameterRange {
+  readonly min: number;
+  readonly max: number;
+  readonly mode: 'clamp' | 'error';
+  readonly source: SourceLocation;
 }
 
 export type Vec3 = readonly [number, number, number];

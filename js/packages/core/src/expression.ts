@@ -2,7 +2,7 @@ import { fail, finite, type SourceLocation } from './types.js';
 
 const variables = ['$F', '$T', '$FPS', '$NFRAMES', '$PI', '$TAU', '$E'] as const;
 export type Variable = typeof variables[number];
-export type ReferenceFunction = 'ch' | 'chf' | 'cht';
+export type ReferenceFunction = 'ch' | 'chf' | 'cht' | 'chramp';
 export type UnaryOperator = '+' | '-';
 export type BinaryOperator = '+' | '-' | '*' | '/' | '%' | '^';
 export type Expression =
@@ -17,16 +17,23 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const unit = (u: number) => Math.max(0, Math.min(1, u));
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
+function boundedLerp(a: number, b: number, u: number): number {
+  if (u <= 0) return a;
+  if (u >= 1) return b;
+  return Math.max(Math.min(a, b), Math.min(Math.max(a, b), lerp(a, b, u)));
+}
+
 function noise(x: number, seed = 0): number {
   const i = Math.floor(x);
   if (![i, i + 1, seed].every(Number.isSafeInteger)) return NaN;
-  const hash = (j: number) => {
-    let n = j ^ seed;
-    n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
-    n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
-    return 2 * ((n ^ (n >>> 16)) >>> 0) / 4294967295 - 1;
-  };
+  const hash = (j: number) => 2 * mix32(j ^ seed) / 4294967295 - 1;
   return lerp(hash(i), hash(i + 1), smooth(x - i));
+}
+
+function mix32(n: number): number {
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+  return (n ^ (n >>> 16)) >>> 0;
 }
 
 const functions = {
@@ -36,7 +43,21 @@ const functions = {
   round: [1, 1, Math.round], min: [1, Infinity, Math.min], max: [1, Infinity, Math.max],
   clamp: [3, 3, (x, lo, hi) => lo <= hi ? Math.max(lo, Math.min(hi, x)) : NaN],
   lerp: [3, 3, lerp],
-  fit: [5, 5, (x, a, b, c, d) => a < b ? lerp(c, d, unit((x - a) / (b - a))) : NaN],
+  fit: [5, 5, (x, a, b, c, d) => {
+    if (a >= b) return NaN;
+    if (x <= a) return c;
+    if (x >= b) return d;
+    return boundedLerp(c, d, (x - a) / (b - a));
+  }],
+  fit01: [3, 3, (x, c, d) => boundedLerp(c, d, x)],
+  fit10: [3, 3, (x, c, d) => boundedLerp(d, c, x)],
+  fit11: [3, 3, (x, c, d) => boundedLerp(c, d, (x + 1) / 2)],
+  efit: [5, 5, (x, a, b, c, d) => a !== b ? lerp(c, d, (x - a) / (b - a)) : NaN],
+  rand: [1, 1, seed => mix32(seed) / 4294967296],
+  sign: [1, 1, x => x === 0 ? 0 : Math.sign(x)],
+  deg: [1, 1, x => x * (180 / Math.PI)],
+  rad: [1, 1, x => x * (Math.PI / 180)],
+  modulo: [2, 2, (a, b) => a - b * Math.floor(a / b)],
   smoothstep: [3, 3, (a, b, x) => a < b ? smooth(unit((x - a) / (b - a))) : NaN],
   pow: [2, 2, Math.pow], sqrt: [1, 1, Math.sqrt], exp: [1, 1, Math.exp],
   log: [1, 1, Math.log], noise: [1, 2, noise],
@@ -75,7 +96,7 @@ export function parseExpression(text: string, source: SourceLocation): Expressio
     next();
     if (/^[\d.]/.test(word)) return { kind: 'number', value: finite(Number(word), 'Number literal', source) };
     if (variables.includes(word as Variable)) return { kind: 'variable', name: word as Variable };
-    if (word === 'ch' || word === 'chf' || word === 'cht') {
+    if (word === 'ch' || word === 'chf' || word === 'cht' || word === 'chramp') {
       expect('(');
       const path = current;
       if (!/^['"]/.test(path)) invalid('Expected a literal path');
@@ -142,7 +163,7 @@ interface ExpressionContext {
   fps: number;
   frameCount?: number;
   source: SourceLocation;
-  read: (path: string, frame: number) => number;
+  read: (path: string, frame: number, rampPosition?: number) => number;
 }
 
 export function evaluateExpression(ast: Expression, context: ExpressionContext): number {
@@ -160,6 +181,7 @@ export function evaluateExpression(ast: Expression, context: ExpressionContext):
         break;
       case 'reference': {
         const time = node.time ? visit(node.time) : frame;
+        if (node.name === 'chramp') return read(node.path, frame, time);
         return read(node.path, finite(node.name === 'cht' ? time * fps : time, 'Sample frame', source));
       }
       case 'unary': return node.op === '-' ? -visit(node.operand) : visit(node.operand);

@@ -45,6 +45,8 @@ const audio: BuiltinNodeType[] = [
   },
 ];
 
+export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1 });
+
 const geo: BuiltinNodeType[] = [
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
@@ -56,11 +58,12 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:transform',
-    inputs: [...ports('object', 'geometry'), ...ports('number', 'tx', 'ty', 'tz', 'sx', 'sy', 'sz')],
+    inputs: [...ports('object', 'geometry'), ...ports('number', ...Object.keys(geoTransformDefaults))],
     outputs: ports('object', 'geometry'), props: [],
     evaluate: ({ inputs }) => ({ geometry: {
       kind: 'transform', geometry: inputs.geometry ?? null,
-      translate: [inputs.tx ?? 0, inputs.ty ?? 0, inputs.tz ?? 0], scale: [inputs.sx ?? 1, inputs.sy ?? 1, inputs.sz ?? 1],
+      translate: [inputs.tx ?? geoTransformDefaults.tx, inputs.ty ?? geoTransformDefaults.ty, inputs.tz ?? geoTransformDefaults.tz],
+      scale: [inputs.sx ?? geoTransformDefaults.sx, inputs.sy ?? geoTransformDefaults.sy, inputs.sz ?? geoTransformDefaults.sz],
     } }),
   },
   {
