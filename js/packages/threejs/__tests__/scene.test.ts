@@ -71,6 +71,37 @@ test.each(['channels', 'audio', 'events', 'constraints'])('draws every frame in 
   expect(adapter.scene.children).toHaveLength(0);
 });
 
+test('centers a look-at target through a sheared camera rig', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add null', 'scale 3 1 2',
+    'add camera', 'position 0 2 5', 'parent cam1 null1',
+    'add null', 'position 7 3 0', 'lookat cam1 null2',
+  ].join('\n') }));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(snapshot);
+
+  const camera = adapter.getCamera('/obj/cam1');
+  const target = new Vector3().setFromMatrixPosition(adapter.getObject('/obj/null2').matrixWorld);
+  const x = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const z = new Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+  expect(Math.abs(x.dot(z))).toBeGreaterThan(1);
+
+  const expectCentered = () => {
+    const projected = target.clone().project(camera);
+    expect(projected.x).toBeCloseTo(0);
+    expect(projected.y).toBeCloseTo(0);
+    expect(projected.z).toBeGreaterThan(-1);
+    expect(projected.z).toBeLessThan(1);
+  };
+  expectCentered();
+  adapter.scene.updateMatrixWorld(true);
+  expectCentered();
+  camera.updateWorldMatrix(true, false);
+  expectCentered();
+  expect(camera.matrixWorld.elements).toEqual(snapshot.cameras.find(({ path }) => path === '/obj/cam1').worldMatrix);
+});
+
 test('maps optional light poses, color, and visibility without using authored parameters', () => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add light', 'position 1 2 3', 'diffuse 0.2 0.3 0.4 1',

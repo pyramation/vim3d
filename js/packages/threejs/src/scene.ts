@@ -14,6 +14,18 @@ interface Entry {
   geometry?: GeometrySnapshot;
 }
 
+class SnapshotCamera extends PerspectiveCamera {
+  override updateMatrixWorld(force?: boolean): void {
+    super.updateMatrixWorld(force);
+    this.matrixWorldInverse.copy(this.matrixWorld).invert();
+  }
+
+  override updateWorldMatrix(updateParents: boolean, updateChildren: boolean, force?: boolean): void {
+    super.updateWorldMatrix(updateParents, updateChildren, force);
+    this.matrixWorldInverse.copy(this.matrixWorld).invert();
+  }
+}
+
 function renderType(snapshot: ObjectSnapshot): string {
   if (snapshot.camera) return 'camera';
   if (snapshot.light) return snapshot.light.kind;
@@ -23,7 +35,7 @@ function renderType(snapshot: ObjectSnapshot): string {
 
 function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
   switch (type) {
-    case 'camera': return new PerspectiveCamera();
+    case 'camera': return new SnapshotCamera();
     case 'point': return new PointLight();
     case 'spot': return new SpotLight();
     case 'directional': return new DirectionalLight();
@@ -116,7 +128,7 @@ export class Vim3DThreeScene {
         object.near = znear;
         object.far = zfar;
         object.updateProjectionMatrix();
-        object.updateMatrixWorld();
+        object.matrixWorldInverse.copy(object.matrixWorld).invert();
       } else if (sample.light && (object instanceof PointLight ||
           object instanceof SpotLight || object instanceof DirectionalLight)) {
         const { position, direction, enabled } = sample.light;
