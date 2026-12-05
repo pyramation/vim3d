@@ -36,3 +36,13 @@ test.each(['text', 'bytes'])('UTF-8 names in includes returned as %s resolve in 
   const { objects } = value(evaluateFrame(scene, 0));
   expect(objects.find(object => object.path === '/obj/null2').parameters.ty).toBe(4);
 });
+
+test('timed select binds to the object available under that name at the event source', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add null', 'name early', 'at 0 s early', 'at 0 position 4 0 0',
+    'name renamed', 'add null', 'name early',
+  ].join('\n') }));
+  const { objects } = value(evaluateFrame(scene, 0));
+  expect(objects.find(object => object.path === '/obj/renamed').parameters.tx).toBe(4);
+  expect(objects.find(object => object.path === '/obj/early').parameters.tx).toBe(0);
+});

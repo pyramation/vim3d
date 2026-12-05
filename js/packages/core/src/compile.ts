@@ -95,7 +95,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const drivers = new Map<string, Driver[]>();
   const events: Event[] = [];
   const pending: { command: string; args: string[]; source: SourceLocation; current: Node }[] = [];
-  const timed: { frame: number; args: string[]; source: SourceLocation; objectCount: number }[] = [];
+  const timed: ({ frame: number; source: SourceLocation } & (
+    { selection: SceneObject } | { command: string; args: string[]; objectCount: number }
+  ))[] = [];
   let nextId = 0;
 
   function nextName(type: keyof typeof prefixes, names: ReadonlyMap<string, Node>): string {
@@ -204,7 +206,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       else rename(objNames, current, name, source);
     } else if (command === 'at') {
       if (args.length < 2) fail('invalid-operands', 'Expected at FRAME COMMAND', source);
-      timed.push({ frame: readFrame(args[0], source), args: args.slice(1), source, objectCount: nextId });
+      const [frameText, eventCommand, ...values] = args;
+      const frame = readFrame(frameText, source);
+      if (commandOf(eventCommand) === 'select') {
+        checkArity('select', values, [1], source);
+        const selection = lookup(values[0], 'either', source);
+        if (isChannel(selection)) {
+          fail('event-missing-target', 'Object is not available at the event source: ' + values[0], source);
+        }
+        timed.push({ frame, source, selection });
+      } else timed.push({ frame, source, command: eventCommand, args: values, objectCount: nextId });
     } else if (deferred.has(command)) {
       pending.push({ command, args, source, current });
     } else if (editCommands.has(command)) {
@@ -311,20 +322,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const state = new Map(objects.map(object => [object, copyState(object.authored)]));
   const lightChanges = new Map<SceneObject, Map<number, boolean>>();
   let selected = current;
-  for (const { frame, args, source, objectCount } of timed.sort((a, b) => a.frame - b.frame)) {
-    const [word, ...values] = args;
-    const command = commandOf(word);
-    if (command === 'select') {
-      checkArity(command, values, [1], source);
-      selected = lookup(values[0], 'either', source);
-      if (isChannel(selected) || selected.id >= objectCount) {
-        fail('event-missing-target', 'Object is not available at the event source: ' + values[0], source);
-      }
+  for (const event of timed.sort((a, b) => a.frame - b.frame)) {
+    if ('selection' in event) {
+      selected = event.selection;
       continue;
     }
-    if (!editCommands.has(command)) fail('forbidden-event-command', 'at cannot execute ' + word, source);
+    const { frame, args, source, objectCount } = event;
+    const command = commandOf(event.command);
+    if (!editCommands.has(command)) fail('forbidden-event-command', 'at cannot execute ' + event.command, source);
     if (isChannel(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
-    const edit = propertyEdit(command, values, selected, source);
+    const edit = propertyEdit(command, args, selected, source);
     edit(state.get(selected));
     validateState(selected, state.get(selected), source);
     events.push({ frame, object: selected, edit });
