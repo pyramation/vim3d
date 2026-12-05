@@ -187,6 +187,7 @@ float getAnim(vector <animation_t> &animations, int i, long unsigned int time) {
         if (animations.size() <= 0) return;
         for(unsigned int i=0;i<animations.size();i++) {
             if (!(animations[i].start <= time && time <= animations[i].end)) continue;
+            if (animations[i].param != UPDATE && animations[i].chan->points.empty()) continue;
             switch(animations[i].param) {
                 case TX: if (isCamera(animOBJ)) C(animOBJ)->eye.x = anim(i); else animOBJ->M.a03 = anim(i); break;
                 case TY: if (isCamera(animOBJ)) C(animOBJ)->eye.y = anim(i); else animOBJ->M.a13 = anim(i); break;
@@ -1388,11 +1389,18 @@ bool Scene::dumpScene(const String &filename) {
         } else if (isCamera(o)) {
             fprintf(fd, "%s\n", Utils::CamProperties(C(o)).c_str());
         } else if (isChannel(o)) {
-
-            // TO DO, if procedurally generated, what expression???
-
-            fprintf(fd, "load channel %s\nname %s\n", Commands::quoteWord(o->filepath).c_str(),
-                    Commands::quoteWord(o->name).c_str());
+            if (o->filepath.empty()) {
+                fputs("add channel\n", fd);
+                if (!CH(o)->points.empty()) {
+                    fputs("channel samples", fd);
+                    for (const Point &point : CH(o)->points)
+                        fprintf(fd, " %.9g %.9g %.9g", point.x, point.y, point.z);
+                    fputc('\n', fd);
+                }
+            } else {
+                fprintf(fd, "load channel %s\n", Commands::quoteWord(o->filepath).c_str());
+            }
+            fprintf(fd, "name %s\n", Commands::quoteWord(o->name).c_str());
         } else if (isPoly(o)) {
             // write out OBJs!
         }

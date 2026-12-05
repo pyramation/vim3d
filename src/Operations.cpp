@@ -1035,6 +1035,19 @@ void Operations::View(vector<String>args) {
 
 // can we use eval??
 void Operations::ChannelOp(vector<String>args) {
+    if (!args.empty() && args[0] == "samples") {
+        if (!isChannel(selOBJ) || args.size() < 4 || (args.size() - 1) % 3 != 0) {
+            outbuf_ = wrong_args(OP_CHANNEL);
+            return;
+        }
+        Channel * chan = CH(selOBJ);
+        chan->filepath.clear();
+        chan->points.clear();
+        for (unsigned int i = 1; i < args.size(); i += 3)
+            chan->points.push_back(Point(s2f(i), s2f(i+1), s2f(i+2)));
+        chan->setBounds();
+        return;
+    }
     if (args.size() == 1 && isChannel(selOBJ)) {
         String type = args[0];
         if (match("derivative")) {

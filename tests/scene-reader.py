@@ -142,4 +142,27 @@ with TemporaryDirectory() as cwd:
     nodes = loads((Path(cwd) / 'reloaded.json').read_bytes())['nodes']
     assert {node['name'] for node in nodes} >= {'ch(1)', '# key light'}, nodes
 
+with TemporaryDirectory() as cwd:
+    directory = Path(cwd)
+    scene = directory / 'scene.vim3d'
+    scene.write_bytes(b'add cube\nname box\nadd channel\nc sine\nname "sine wave"\n'
+                      b'register box tx "sine wave" 8 1 0\nsave saved.vim3d\n'
+                      b'export original.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    saved = (directory / 'saved.vim3d').read_bytes()
+    scene.write_bytes(saved + b'export reloaded.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    original = loads((directory / 'original.json').read_bytes())
+    reloaded = loads((directory / 'reloaded.json').read_bytes())
+    assert original['samples'][0]['matrices'] != original['samples'][1]['matrices']
+    assert reloaded['samples'] == original['samples']
+    scene.write_bytes(saved)
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+
+    scene.write_bytes(saved + b'add channel\nname empty\nregister box ty empty 1 1 5\n'
+                      b'export empty.json 3 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 3 frames\n')
+    assert loads((directory / 'empty.json').read_bytes())['samples'] == reloaded['samples']
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
+print('scene-reader: procedural channel save/reload and empty channel playback passed')
