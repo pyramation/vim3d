@@ -260,8 +260,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     if (command === 'expr') {
       checkArity(command, args, [2], source);
       const [target, text] = args;
-      const path = target.startsWith('/ch/') ? channelOutput(target, source) : objectScalar(target, source);
       if (!target.startsWith('/')) fail('invalid-path', 'Expression targets must be absolute', source);
+      const address = normalizePath(target, '/', source);
+      const path = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
       const expression = bind(text, path, source);
       if (path.startsWith('/ch/')) {
         const { port } = expressionPorts.get(path);

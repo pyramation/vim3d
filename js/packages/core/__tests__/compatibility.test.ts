@@ -61,3 +61,19 @@ test.each([
     }],
   });
 });
+
+test('normalizes absolute expression targets in both contexts', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add channel', 'expr /ch/./ch1/value "7"', 'add null',
+    'expr /obj/null1/../null1/tx "ch(\'/ch/ch1\')"',
+  ].join('\n') }));
+  const snapshot = value(evaluateFrame(scene, 0));
+  expect(snapshot.channels['/ch/ch1/value']).toBe(7);
+  expect(snapshot.objects.find(object => object.path === '/obj/null1').parameters.tx).toBe(7);
+});
+
+test.each(['/../obj/null1/tx', 'null1/tx'])('rejects invalid expression target %s', target => {
+  expect(compileScene({ path: 'memory', text: 'add null\nexpr ' + target + ' "1"' })).toEqual({
+    diagnostics: [expect.objectContaining({ code: 'invalid-path', source: { file: 'memory', line: 2 } })],
+  });
+});
