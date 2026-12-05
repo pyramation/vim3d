@@ -1,0 +1,240 @@
+/** @jest-environment jsdom */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { TextDecoder, TextEncoder } from 'node:util';
+import { act, createElement, createRef } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { FrameSnapshot } from '@vim3d/core';
+import { Color, PerspectiveCamera, type Scene, type Vector2 } from 'three';
+import type { Vim3DViewerHandle, Vim3DViewerProps } from '../dist/index.js';
+
+Object.assign(globalThis, { TextDecoder, TextEncoder });
+const { Vim3DPlayer } = require('@vim3d/threejs') as typeof import('@vim3d/threejs');
+const { Vim3DViewer } = require('../dist/index.js') as typeof import('../dist/index.js');
+
+const fixtures = join(__dirname, '../../../../conformance/v2');
+const source = (name: string) => ({
+  path: name + '.vim3d',
+  text: readFileSync(join(fixtures, 'cases', name + '.vim3d'), 'utf8'),
+});
+const readFile = (file: string) => readFileSync(join(fixtures, 'cases', file), 'utf8');
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  jest.restoreAllMocks();
+});
+
+function harness() {
+  const rootRef = createRef<Vim3DViewerHandle>();
+  let width = 0, height = 0;
+  const renderer = {
+    render: jest.fn((_scene: Scene, _camera: PerspectiveCamera) => {}),
+    setSize: jest.fn((w: number, h: number) => { width = w; height = h; }),
+    getSize: (size: Vector2) => size.set(width, height),
+    setPixelRatio: jest.fn(),
+    dispose: jest.fn(),
+  };
+  const createRenderer = jest.fn(() => renderer);
+  const render = (props: Vim3DViewerProps) => {
+    act(() => root.render(createElement(Vim3DViewer, { ref: rootRef, createRenderer, ...props })));
+  };
+  return { rootRef, renderer, createRenderer, render };
+}
+
+function clock() {
+  const scheduled = new Map<number, FrameRequestCallback>();
+  let handle = 0;
+  jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+    scheduled.set(++handle, callback);
+    return handle;
+  });
+  jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { scheduled.delete(id); });
+  return {
+    scheduled,
+    tick(time: number) {
+      const pending = [...scheduled.values()];
+      scheduled.clear();
+      act(() => { for (const callback of pending) callback(time); });
+    },
+  };
+}
+
+test.each([
+  ['channels', '/obj/hero'], ['audio', '/obj/speaker'], ['constraints', '/obj/follower'],
+])('mounts and draws the %s fixture through the real player', (name, path) => {
+  const { render, renderer, rootRef, createRenderer } = harness();
+  const onFrame = jest.fn<void, [FrameSnapshot]>();
+  const onCompile = jest.fn(), onReady = jest.fn();
+  const { options } = JSON.parse(readFileSync(join(fixtures, 'expected', name + '.json'), 'utf8'));
+  render({ source: source(name), compileOptions: { ...options, readFile }, autoPlay: false, frame: 1,
+    onFrame, onCompile, onReady, className: 'preview' });
+
+  expect(createRenderer).toHaveBeenCalledWith(host.querySelector('.preview canvas'));
+  expect(onCompile).toHaveBeenCalledWith({ value: expect.anything() });
+  const player = rootRef.current.getPlayer();
+  expect(player).toBeInstanceOf(Vim3DPlayer);
+  expect(onReady).toHaveBeenCalledWith(player);
+  expect(onFrame).toHaveBeenCalledTimes(1);
+  const [snapshot] = onFrame.mock.calls[0];
+  const sample = snapshot.objects.find(object => object.path === path);
+  expect(snapshot.frame).toBe(1);
+  expect(Object.isFrozen(snapshot)).toBe(true);
+  expect(player.adapter.getObject(path).matrixWorld.elements).toEqual(sample.worldMatrix);
+  expect(renderer.render).toHaveBeenCalledWith(rootRef.current.getScene(), expect.any(PerspectiveCamera));
+});
+
+test('syncs frame, playing, fps, and loop without replacing the player', () => {
+  const timer = clock();
+  const { render, rootRef, createRenderer } = harness();
+  const base = { source: 'add cube', compileOptions: { frameCount: 4 }, autoPlay: true };
+  render({ ...base, playing: false, frame: 1 });
+  expect(rootRef.current.getFrame()).toBe(1);
+  expect(timer.scheduled.size).toBe(0);
+  render({ ...base, playing: true, frame: 2, fps: 10, loop: true });
+  timer.tick(100);
+  timer.tick(300);
+  expect(rootRef.current.getFrame()).toBe(0);
+  render({ ...base, playing: false });
+  expect(timer.scheduled.size).toBe(0);
+  act(() => { rootRef.current.seek(3); rootRef.current.step(); });
+  expect(rootRef.current.getFrame()).toBe(3);
+  act(() => rootRef.current.play());
+  expect(timer.scheduled.size).toBe(1);
+  act(() => rootRef.current.pause());
+  expect(timer.scheduled.size).toBe(0);
+  act(() => { rootRef.current.stop(); });
+  expect(rootRef.current.getFrame()).toBe(0);
+  expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['constraint-cycle', 'dependency-cycle'], ['channel-object', 'channel-object-reference'],
+])('disposes the old scene and reports diagnostics when the source becomes %s', (name, code) => {
+  const timer = clock();
+  const { render, rootRef, renderer, createRenderer } = harness();
+  const onDiagnostics = jest.fn(), onCompile = jest.fn();
+  render({ source: 'add cube' });
+  const player = rootRef.current.getPlayer();
+  const dispose = jest.spyOn(player, 'dispose');
+  expect(timer.scheduled.size).toBe(1);
+
+  render({ source: source(name), onDiagnostics, onCompile });
+  expect(onDiagnostics).toHaveBeenCalledWith([expect.objectContaining({ code })]);
+  expect(onCompile).toHaveBeenCalledWith({ diagnostics: expect.any(Array) });
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(player.adapter.scene.children).toHaveLength(0);
+  expect(renderer.dispose).toHaveBeenCalledTimes(1);
+  expect(timer.scheduled.size).toBe(0);
+  expect(rootRef.current.getPlayer()).toBeUndefined();
+  expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
+test('hides the old canvas after an invalid edit and reveals it after a new scene renders', () => {
+  const { render, createRenderer, renderer } = harness();
+  render({ source: 'add cube', autoPlay: false });
+  const canvas = host.querySelector('canvas');
+  expect(getComputedStyle(canvas).visibility).toBe('visible');
+
+  render({ source: source('constraint-cycle'), autoPlay: false });
+  expect(getComputedStyle(canvas).visibility).toBe('hidden');
+  expect(renderer.render).toHaveBeenCalledTimes(1);
+
+  render({ source: 'add sphere', autoPlay: false });
+  expect(createRenderer).toHaveBeenLastCalledWith(canvas);
+  expect(renderer.render).toHaveBeenCalledTimes(2);
+  expect(getComputedStyle(canvas).visibility).toBe('visible');
+});
+
+test('starts autoplay when correcting an invalid initial frame', () => {
+  const timer = clock();
+  const { render, rootRef, createRenderer } = harness();
+  const onDiagnostics = jest.fn();
+  const props = { source: 'add null\nexpr /obj/null1/tx "1 / (1 - $F)"',
+    fps: 10, playing: true, onDiagnostics };
+  render({ ...props, frame: 1 });
+  expect(onDiagnostics).toHaveBeenCalledWith([expect.objectContaining({ code: 'non-finite' })]);
+  expect(timer.scheduled.size).toBe(0);
+
+  render({ ...props, frame: 2 });
+  expect(rootRef.current.getFrame()).toBe(2);
+  expect(timer.scheduled.size).toBe(1);
+  timer.tick(100);
+  timer.tick(200);
+  expect(rootRef.current.getFrame()).toBe(3);
+  expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
+test('reports frame diagnostics and renderer setup errors separately', () => {
+  const { render, rootRef } = harness();
+  const onDiagnostics = jest.fn(), onError = jest.fn();
+  render({ source: 'add null\nexpr /obj/null1/tx "1 / (1 - $F)"', autoPlay: false, onDiagnostics, onError });
+  act(() => { rootRef.current.seek(1); });
+  expect(onDiagnostics).toHaveBeenCalledWith([expect.objectContaining({ code: 'non-finite' })]);
+  expect(rootRef.current.getFrame()).toBe(0);
+  expect(onError).not.toHaveBeenCalled();
+
+  const error = new Error('no WebGL context');
+  render({ source: 'add cube', onError, createRenderer: () => { throw error; } });
+  expect(onError).toHaveBeenCalledWith(error);
+  expect(rootRef.current.getPlayer()).toBeUndefined();
+});
+
+test('uses the canvas aspect on initial draw and resize when the renderer has no getSize', () => {
+  const { render } = harness();
+  let width = 320;
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+  const aspects: number[] = [];
+  const renderer = Object.freeze({
+    render: (_scene: Scene, camera: PerspectiveCamera) => { aspects.push(camera.aspect); },
+    setSize: jest.fn(),
+    dispose: jest.fn(),
+  });
+  render({ source: 'add cube', autoPlay: false, createRenderer: () => renderer });
+  expect(renderer.setSize).toHaveBeenLastCalledWith(320, 200, false);
+  expect(aspects).toEqual([1.6]);
+
+  width = 500;
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(renderer.setSize).toHaveBeenLastCalledWith(500, 200, false);
+  expect(aspects).toEqual([1.6, 2.5]);
+  expect(renderer).not.toHaveProperty('getSize');
+});
+
+test('updates pixel ratio, size, and background and releases playback on unmount', () => {
+  const timer = clock();
+  const { render, rootRef, renderer } = harness();
+  let width = 320;
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+  const base = { source: 'add cube', width: '100%', height: 200, backgroundColor: '#112233' };
+  render({ ...base, pixelRatio: 2 });
+  const player = rootRef.current.getPlayer();
+  expect(renderer.setSize).toHaveBeenLastCalledWith(320, 200, false);
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+  expect((player.adapter.scene.background as Color).getHexString()).toBe('112233');
+  expect(player.adapter.getCamera().aspect).toBeCloseTo(1.6);
+
+  width = 500;
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(renderer.setSize).toHaveBeenLastCalledWith(500, 200, false);
+  expect(player.adapter.getCamera().aspect).toBe(2.5);
+  render({ ...base, backgroundColor: '#334455', pixelRatio: 1 });
+  expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+  expect((player.adapter.scene.background as Color).getHexString()).toBe('334455');
+  expect(timer.scheduled.size).toBe(1);
+  act(() => root.render(null));
+  expect(renderer.dispose).toHaveBeenCalledTimes(1);
+  expect(player.adapter.scene.children).toHaveLength(0);
+  expect(timer.scheduled.size).toBe(0);
+});
