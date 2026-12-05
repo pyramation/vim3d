@@ -1163,6 +1163,13 @@ String spec2Word(const String &word) {
     return String();
 }
 
+bool isPathInteger(const String &word) {
+    const char *start = word.c_str();
+    char *end = NULL;
+    strtol(start, &end, 10);
+    return end != start && *end == '\0';
+}
+
 /* what in a line is Spec 2, or nothing */
 String spec2(const vector<String> &w) {
     unsigned int first = w.size() >= 3 && w[0] == "at" ? 2 : 0;
@@ -1183,6 +1190,12 @@ String spec2(const vector<String> &w) {
     for (unsigned int k = first + 1; k < w.size(); k++) {
         String word = spec2Word(w[k]);
         if (!word.empty()) return word;
+    }
+    if (command == "path") {
+        if (first + 6 < w.size() && !isPathInteger(w[first + 6]))
+            return String("path (a non-integer frequency or position expression)");
+        if (first + 7 < w.size() && !isPathInteger(w[first + 7]))
+            return String("path (a non-integer shift)");
     }
     return String();
 }

@@ -16,3 +16,8 @@ include parts/spec2.vim3d
 add sphere
 name torch(1)
 diffuse 1 0 0 1
+path box box 0 0 0 1/2
+path box box 0 0 0 0.5
+path box box 0 0 0 1 0.5
+path box box 0 0 0 "ch('/ch/travel')"
+path box box 0 0 0 -1 +2
