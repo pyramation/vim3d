@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { TextDecoder, TextEncoder } from 'node:util';
 import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { FrameSnapshot } from '@vim3d/core';
+import type { ExtensionContextDefinition, FrameSnapshot } from '@vim3d/core';
 import { Color, PerspectiveCamera, type Scene, type Vector2 } from 'three';
 import type { Vim3DViewerHandle, Vim3DViewerProps } from '../dist/index.js';
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
 const { Vim3DPlayer } = require('@vim3d/threejs') as typeof import('@vim3d/threejs');
 const { compileScene, toStorageGraph } = require('@vim3d/core') as typeof import('@vim3d/core');
-const { Vim3DViewer, blockDefinitions, blockRegistry } = require('../dist/index.js') as typeof import('../dist/index.js');
+const { Vim3DViewer, blockDefinitions, blockRegistry, createBlockRegistry } = require('../dist/index.js') as typeof import('../dist/index.js');
 
 const fixtures = join(__dirname, '../../../../conformance/v2');
 const source = (name: string) => ({
@@ -89,6 +89,30 @@ test.each(['vim3d:Scene', 'scene:*'] as const)('draws a stored scene and seeks o
   act(() => root.render(createElement(SceneBlock, { props: { ...data, playing: false, frame: 3 } })));
   expect(draw.mock.results.at(-1)?.value).toBe(3);
   expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
+test('renders an authored scene with extension contexts supplied by the host', () => {
+  const evaluate = jest.fn(() => ({ value: 3 }));
+  const contexts: ExtensionContextDefinition[] = [{
+    name: 'rig', stage: 'evaluate',
+    nodeTypes: [{ type: 'fixture:driver', props: [], inputs: [], outputs: [{ name: 'value', type: 'number' }], evaluate }],
+  }];
+  const compiled = compileScene({
+    path: 'rig.vim3d', text: 'add cube\nnode /rig/driver fixture:driver',
+  }, { contexts });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const props = { definition: { graph: toStorageGraph(compiled.value) }, playing: false };
+  const draw = jest.fn();
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({
+    render: draw, setSize: jest.fn(), dispose: jest.fn(),
+  }));
+
+  act(() => root.render(createElement(blockRegistry['scene:*'], { props })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Missing host context /rig');
+  act(() => root.render(createElement(createBlockRegistry({ contexts })['scene:*'], { props })));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(evaluate).toHaveBeenCalled();
+  expect(draw).toHaveBeenCalledTimes(1);
 });
 
 test('reports malformed scene storage instead of mounting a canvas', () => {
