@@ -138,6 +138,19 @@ test('box and Gaussian filters smooth an impulse and hold the finite frame domai
   expect(frameValue(gaussian, 1)).toBeCloseTo((1 + tail) / (1 + 2 * tail), 12);
 });
 
+test.each(['lag', 'spring', 'filter'])('blends a fractional cycle seam on ch:%s', type => {
+  const scene = value(compile([
+    `node /ch/op ch:${type}`, 'set extend cycle', input('$F'),
+    'add channel', 'name positive', 'expr /ch/positive "chf(\'/ch/op\', 3.5)"',
+    'add channel', 'name negative', 'expr /ch/negative "chf(\'/ch/op\', -0.5)"',
+  ], { fps: 10, frameCount: 4 }));
+  const start = frameValue(scene, 0), end = frameValue(scene, 3);
+  expect(start).not.toBe(end);
+  for (const head of ['positive', 'negative']) {
+    expect(frameValue(scene, 0, head)).toBeCloseTo((start + end) / 2, 12);
+  }
+});
+
 test('chains a loaded table through spring and limit into an object and exposes typed graph edges', () => {
   const scene = value(compile([
     'load channel pulse.chan', 'name pulse', 'node /ch/spring ch:spring', 'connect /ch/pulse /ch/spring/value',

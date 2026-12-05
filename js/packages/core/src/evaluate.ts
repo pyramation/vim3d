@@ -127,7 +127,11 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       result = readLivePort(options, channel, name, path, port.source);
     } else if (channel.operator) {
       const { definition, props } = channel.operator;
-      result = finite(definition.sample(props, q, fps, port.source, operators.get(path)), path, port.source);
+      if (channel.extend && cyclic(channel.extend) && !Number.isInteger(q) && definition.usesHistory?.(props)) {
+        const left = Math.floor(q), t = q - left;
+        result = (1 - t) * read(path, left) + t * read(path, left + 1);
+      } else result = definition.sample(props, q, fps, port.source, operators.get(path));
+      finite(result, path, port.source);
     } else {
       result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
     }
