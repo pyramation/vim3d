@@ -151,6 +151,16 @@ test.each(['lag', 'spring', 'filter'])('blends a fractional cycle seam on ch:%s'
   }
 });
 
+test('centers an unextended filter window on the requested pre-roll and post-roll frames', () => {
+  const scene = value(compile([
+    'node /ch/op ch:filter', 'set type box', 'set width 0.2', input('$F'),
+    'add channel', 'name preroll', 'expr /ch/preroll "chf(\'/ch/op\', -2)"',
+    'add channel', 'name postroll', 'expr /ch/postroll "chf(\'/ch/op\', 5)"',
+  ], { fps: 10, frameCount: 4 }));
+  expect(frameValue(scene, 0, 'preroll')).toBe(0);
+  expect(frameValue(scene, 0, 'postroll')).toBeCloseTo(3, 12);
+});
+
 test('chains a loaded table through spring and limit into an object and exposes typed graph edges', () => {
   const scene = value(compile([
     'load channel pulse.chan', 'name pulse', 'node /ch/spring ch:spring', 'connect /ch/pulse /ch/spring/value',

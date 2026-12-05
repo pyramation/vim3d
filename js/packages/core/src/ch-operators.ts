@@ -141,10 +141,12 @@ export const channelOperators: readonly ChannelOperatorDefinition[] = [
     },
     sample(props, frame, fps, source, { end, read }) {
       const radius = Math.floor(Number(props.width) * fps / 2);
-      if (!radius) return read(frame);
+      if (!radius) return read(clampFrame(frame, end));
       if (!Number.isSafeInteger(radius)) fail('invalid-channel-operator', 'Filter window is too wide', source);
-      return interpolateFrames(clampFrame(frame, end), i => {
-        if (!Number.isSafeInteger(i + radius)) fail('invalid-channel-operator', 'Filter sample frame is out of range', source);
+      return interpolateFrames(frame, i => {
+        if (!Number.isSafeInteger(i - radius) || !Number.isSafeInteger(i + radius)) {
+          fail('invalid-channel-operator', 'Filter sample frame is out of range', source);
+        }
         let average = 0, total = 0;
         for (let offset = -radius; offset <= radius; offset++) {
           const weight = props.type === 'box' ? 1 : Math.exp(-2 * (offset / radius) ** 2);
