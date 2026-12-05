@@ -92,6 +92,8 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
 
   useEffect(() => { current.current = props; });
   useEffect(() => {
+    const output = canvas.current;
+    output.style.visibility = 'hidden';
     const result = attempt(() => compileScene(
       typeof source === 'string' ? { path: 'scene.vim3d', text: source } : source, compileOptions,
     ), current.current);
@@ -103,7 +105,6 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
     }
 
     const host = container.current;
-    const output = canvas.current;
     const scene = result.value;
     let renderer: Vim3DRenderTarget | undefined;
     let player: Vim3DPlayer | undefined;
@@ -150,6 +151,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
       player = new Vim3DPlayer(scene, {
         renderer, fps: settings.fps, loop: settings.loop,
         onFrame: snapshot => {
+          if (!rendered) output.style.visibility = '';
           rendered = true;
           current.current.onFrame?.(snapshot);
         },

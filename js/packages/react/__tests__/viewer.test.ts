@@ -139,6 +139,22 @@ test.each([
   expect(createRenderer).toHaveBeenCalledTimes(1);
 });
 
+test('hides the old canvas after an invalid edit and reveals it after a new scene renders', () => {
+  const { render, createRenderer, renderer } = harness();
+  render({ source: 'add cube', autoPlay: false });
+  const canvas = host.querySelector('canvas');
+  expect(getComputedStyle(canvas).visibility).toBe('visible');
+
+  render({ source: source('constraint-cycle'), autoPlay: false });
+  expect(getComputedStyle(canvas).visibility).toBe('hidden');
+  expect(renderer.render).toHaveBeenCalledTimes(1);
+
+  render({ source: 'add sphere', autoPlay: false });
+  expect(createRenderer).toHaveBeenLastCalledWith(canvas);
+  expect(renderer.render).toHaveBeenCalledTimes(2);
+  expect(getComputedStyle(canvas).visibility).toBe('visible');
+});
+
 test('starts autoplay when correcting an invalid initial frame', () => {
   const timer = clock();
   const { render, rootRef, createRenderer } = harness();
