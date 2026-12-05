@@ -1,0 +1,111 @@
+import { compileScene, evaluateFrame, type ContextValue, type Result } from '@vim3d/core';
+import { BoxGeometry, Group, Mesh, MeshPhongMaterial, SphereGeometry, Vector3 } from 'three';
+import { Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+const compiled = (text: string) => value(compileScene({ path: 'memory', text }));
+const path = '/obj/geo1';
+const procedural = [
+  'add geo', 'position 4 0 0', 'diffuse 1 0.25 0.5 0.75',
+  'node /geo/box geo:box', 'set width 2', 'set height 3', 'set depth 4',
+  'node /geo/sphere geo:sphere', 'set radius 1.5', 'set segments 24',
+  'node /geo/move geo:transform', 'node /geo/together geo:merge',
+  'connect /geo/sphere/geometry /geo/move/geometry',
+  'add channel', 'expr /ch/ch1 "$F + 2"',
+  'connect /ch/ch1 /geo/move/tx', 'expr /geo/move/sy "0.5"',
+  'connect /geo/box/geometry /geo/together/a', 'connect /geo/move/geometry /geo/together/b',
+  'connect /geo/together/geometry /obj/geo1/geometry',
+].join('\n');
+
+test('plays a compiled merge of a box and an animated, scaled sphere', () => {
+  const renderer = { render: jest.fn() };
+  const player = new Vim3DPlayer(compiled(procedural), { renderer });
+  const snapshot = value(player.seek(0));
+  const root = player.adapter.getObject(path) as Group;
+  expect(root).toBeInstanceOf(Group);
+  expect(root.matrix.elements).toEqual(snapshot.objects.find(object => object.path === path).worldMatrix);
+  const [box, moved] = root.children[0].children as [Mesh<BoxGeometry, MeshPhongMaterial>, Group];
+  const sphere = moved.children[0] as Mesh<SphereGeometry, MeshPhongMaterial>;
+  expect(box.geometry).toBeInstanceOf(BoxGeometry);
+  expect(box.geometry.parameters).toMatchObject({ width: 2, height: 3, depth: 4 });
+  expect(sphere.geometry).toBeInstanceOf(SphereGeometry);
+  expect(sphere.geometry.parameters).toMatchObject({ radius: 1.5, widthSegments: 24 });
+  expect(moved.scale.toArray()).toEqual([1, 0.5, 1]);
+  expect(sphere.material).toBe(box.material);
+  expect([...box.material.color.toArray(), box.material.opacity]).toEqual(
+    snapshot.objects.find(object => object.path === path).material.diffuse);
+  expect(box.material.transparent).toBe(true);
+  expect(sphere.getWorldPosition(new Vector3()).toArray()).toEqual([6, 0, 0]);
+
+  const geometry = sphere.geometry;
+  const dispose = jest.spyOn(geometry, 'dispose');
+  value(player.seek(3));
+  expect(player.adapter.getObject(path)).toBe(root);
+  expect(moved.children[0]).toBe(sphere);
+  expect(sphere.geometry).toBe(geometry);
+  expect(sphere.getWorldPosition(new Vector3()).toArray()).toEqual([9, 0, 0]);
+  expect(renderer.render).toHaveBeenCalledTimes(2);
+  expect(dispose).not.toHaveBeenCalled();
+  player.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+test('prefers procedural geometry and releases replaced meshes and shared material exactly once', () => {
+  const adapter = new Vim3DThreeScene();
+  const regular = value(evaluateFrame(compiled('add cube'), 0));
+  const apply = (proceduralGeometry: ContextValue) => adapter.applyFrameSnapshot({
+    ...regular, objects: regular.objects.map(object => object.path === path ? { ...object, proceduralGeometry } : object),
+  });
+  adapter.applyFrameSnapshot(regular);
+  const initial = adapter.getObject(path) as Mesh;
+  const initialDispose = jest.spyOn(initial.geometry, 'dispose');
+  apply({ primitive: 'box', args: [1, 2, 3] });
+  const root = adapter.getObject(path);
+  expect(root).toBeInstanceOf(Group);
+  expect(initialDispose).toHaveBeenCalledTimes(1);
+  const mesh = root.children[0] as Mesh<BoxGeometry, MeshPhongMaterial>;
+  const firstDispose = jest.spyOn(mesh.geometry, 'dispose');
+  const materialDispose = jest.spyOn(mesh.material, 'dispose');
+  apply({ kind: 'merge', geometries: [
+    { primitive: 'box', args: [4, 5, 6] }, { primitive: 'sphere', args: [2, 2, 16] },
+  ] });
+  expect(firstDispose).toHaveBeenCalledTimes(1);
+  expect(materialDispose).not.toHaveBeenCalled();
+  const childDisposals = root.children[0].children.map(child => jest.spyOn((child as Mesh).geometry, 'dispose'));
+  adapter.applyFrameSnapshot(regular);
+  expect(adapter.getObject(path)).toBeInstanceOf(Mesh);
+  expect(root.parent).toBeNull();
+  expect(materialDispose).toHaveBeenCalledTimes(1);
+  for (const dispose of childDisposals) expect(dispose).toHaveBeenCalledTimes(1);
+
+  apply({ primitive: 'box', args: [1, 2, 3] });
+  const removed = adapter.getObject(path).children[0] as Mesh<BoxGeometry, MeshPhongMaterial>;
+  const removedGeometry = jest.spyOn(removed.geometry, 'dispose');
+  const removedMaterial = jest.spyOn(removed.material, 'dispose');
+  adapter.applyFrameSnapshot({ ...regular, objects: [] });
+  adapter.dispose();
+  expect(removedGeometry).toHaveBeenCalledTimes(1);
+  expect(removedMaterial).toHaveBeenCalledTimes(1);
+});
+
+test('ignores malformed and empty branches without discarding valid siblings', () => {
+  const adapter = new Vim3DThreeScene();
+  const snapshot = value(evaluateFrame(compiled('add geo'), 0));
+  const proceduralGeometry = { kind: 'merge', geometries: [
+    null, { primitive: 'no-such-shape' }, { primitive: 'sphere', args: [1, 1, Infinity] },
+    { kind: 'transform', translate: [0, 0, 0], scale: [1, 1, 1], geometry: null },
+    { primitive: 'box', args: [1, 1, 1] },
+  ] };
+  adapter.applyFrameSnapshot({ ...snapshot, objects: snapshot.objects.map(object =>
+    object.path === path ? { ...object, proceduralGeometry } : object) });
+  const [empty, box] = adapter.getObject(path).children[0].children;
+  expect(empty).toBeInstanceOf(Group);
+  expect(empty.children).toHaveLength(0);
+  expect(box).toBeInstanceOf(Mesh);
+  expect(adapter.getObject(path).children[0].children).toHaveLength(2);
+  adapter.dispose();
+});
