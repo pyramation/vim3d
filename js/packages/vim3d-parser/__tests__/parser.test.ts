@@ -154,6 +154,16 @@ test('command diagnostics use canonical names and the most advanced failed form'
   ]);
 });
 
+test.each(['hold', 'clamp', 'cycle', 'wrap'])('rejects %s as a timed edit modifier', mode => {
+  expect(check('s', scene(`vim3d 2\nat 1 diffuse 1 0 0 1 ${mode}`))).toStrictEqual([
+    { file: 's', line: 2, message: `at 1: '${mode}' is a channel extend mode; timed property edits already persist until changed` },
+  ]);
+});
+
+test('accepts plain timed edits and extend mode words as names', () => {
+  expect(check('s', scene('vim3d 2\nat 1 s hold\nat 1 diffuse 1 0 0 1'))).toStrictEqual([]);
+});
+
 test('a Spec 1 read names Spec 2 lines and drops them; a Spec 2 read keeps them', () => {
   const source = scene('add cube\nexpr /obj/box/tx "$F*2"\nm chf(\'x\') 0 0\nm $FX 0 0\nload channel $F.json\nfile $T.png\n');
   const tail = ' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core';

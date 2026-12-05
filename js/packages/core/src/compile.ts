@@ -306,7 +306,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       if (args.length < 2) fail('invalid-operands', 'Expected at FRAME COMMAND', source);
       const [frameText, eventCommand, ...values] = args;
       const frame = readFrame(frameText, source);
-      if (commandOf(eventCommand) === 'select') {
+      const inner = commandOf(eventCommand);
+      const last = values[values.length - 1];
+      if ((editCommands.has(inner) || (inner === 'select' && values.length > 1)) && boundaryMode(last)) {
+        fail('invalid-operands', `at ${frameText}: '${last}' is a channel extend mode; timed property edits already persist until changed`, source);
+      }
+      if (inner === 'select') {
         checkArity('select', values, [1], source);
         const selection = lookup(values[0], 'either', source);
         if (isChannel(selection)) {

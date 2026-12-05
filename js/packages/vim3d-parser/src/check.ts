@@ -70,6 +70,7 @@ function matches(items: Item[], i: number, args: string[], at: number, best: Fai
 }
 
 const cannotSchedule = new Set(['at', 'strict', 'record', 'export']);
+const extendModes = new Set(['hold', 'cycle', 'clamp', 'wrap']);
 
 function checkCommand(command: CommandSpec, args: string[]): string | null {
   const forms = signatures.get(command);
@@ -83,7 +84,12 @@ function checkCommand(command: CommandSpec, args: string[]): string | null {
     if (!inner) return `at: '${name}' is not a command`;
     if (cannotSchedule.has(inner.name)) return `at: ${inner.name} cannot run at a frame`;
     const message = checkCommand(inner, innerArgs);
-    return message === null ? null : `at ${frame}: ${message}`;
+    if (message === null) return null;
+    const last = innerArgs[innerArgs.length - 1];
+    if (extendModes.has(last)) {
+      return `at ${frame}: '${last}' is a channel extend mode; timed property edits already persist until changed`;
+    }
+    return `at ${frame}: ${message}`;
   }
   let message = best.message || 'wrong arguments';
   if (message.startsWith('missing') || message.includes('too many')) {

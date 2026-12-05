@@ -287,6 +287,11 @@ events, change the clock, or trigger output. Validate each event against
 the objects available at its source and the selection at its execution
 point. The first evaluation applies frame 0 events before sampling.
 
+Timed property edits persist in the authored state until another event
+changes the property; they do not interpolate between frames.
+`at 1 diffuse 1 0 0 1` needs no trailing `hold`. Channel extend modes
+(`hold`, `clamp`, `cycle`, and `wrap`) are not modifiers for `at`.
+
 ### Phase 2: Channel context
 
 Evaluate frame-local audio nodes (§7) before channels.

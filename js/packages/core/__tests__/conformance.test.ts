@@ -92,6 +92,27 @@ test('mutual root look-at is not a rotation cycle; coincidence preserves authore
   expect(one.objects.find(o => o.path === '/obj/null2').worldMatrix[8]).toBeCloseTo(-1);
 });
 
+test.each(['hold', 'clamp', 'cycle', 'wrap'])('rejects %s as a timed edit modifier', mode => {
+  expect(compileScene({ path: 'memory', text: `add cube\nat 1 diffuse 1 0 0 1 ${mode}` })).toEqual({
+    diagnostics: [{
+      code: 'invalid-operands', source: { file: 'memory', line: 2 },
+      message: `at 1: '${mode}' is a channel extend mode; timed property edits already persist until changed`,
+    }],
+  });
+});
+
+test('plain timed edits persist across frames until changed', () => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    'add cube', 'name hold', 'at 1 s hold',
+    'at 1 diffuse 1 0 0 1', 'at 3 diffuse 0 0 1 1',
+  ].join('\n') }));
+  const diffuse = (frame: number) =>
+    success(evaluateFrame(scene, frame)).objects.find(o => o.path === '/obj/hold')?.material?.diffuse;
+  expect([0, 1, 2, 3, 4].map(diffuse)).toEqual([
+    [1, 1, 1, 1], [1, 0, 0, 1], [1, 0, 0, 1], [0, 0, 1, 1], [0, 0, 1, 1],
+  ]);
+});
+
 test('a path-driven world position does not read its own parent rotation', () => {
   const scene = success(compileScene({ path: 'memory', text: [
     'add null', 'add null', 'parent null2 null1', 'lookat null1 null2',
