@@ -191,6 +191,8 @@ test('connects Web Audio file, buffer, media element, and microphone sources wit
   expect(play).toHaveBeenCalledTimes(1);
   elementSource.dispose();
   expect(elEnv.elementNode.disconnect).toHaveBeenCalled();
+  // Caller-owned context with monitor enabled restores direct output route on dispose
+  expect(elEnv.elementNode.connect).toHaveBeenCalledWith(elEnv.context.destination);
   expect(elEnv.context.close).not.toHaveBeenCalled();
 
   // 2. File (ArrayBuffer) with auto-created AudioContext (owned -> closed on dispose)
@@ -287,4 +289,62 @@ test('drives Vim3DPlayer frames reactively from WebAudioChannelSource', () => {
   expect(() => audio.sample(3, 0.1)).not.toThrow();
   audio.dispose();
   expect(() => audio.sample(4, 0.2)).toThrow('disposed');
+});
+
+test('aligns recorded audio rows to scene frames, skips out-of-range seeks, and cleans up failed setups', async () => {
+  const mock = createMockAnalyser({ sampleRate: 48000, fftSize: 256 });
+  const audio = new WebAudioChannelSource(mock.analyser, { record: true });
+
+  // Skip frame 1: frame 0 silent, frame 2 has bass
+  audio.sample(0, 0);
+  mock.setTone(100, 1);
+  const f2 = audio.sample(2, 2 / 30);
+  const table = audio.toChannelTable(30);
+  expect(table.channels.bass).toHaveLength(3);
+  expect(table.channels.bass[0]).toBe(0);
+  expect(table.channels.bass[1]).toBe(0);
+  expect(table.channels.bass[2]).toBeCloseTo(f2.values.bass, 6);
+
+  // Out-of-range seek in Vim3DPlayer must not sample the live provider
+  const compiled = compileScene({
+    path: 'bounded.vim3d',
+    text: 'add cube\nexpr /obj/geo1/ty "ch(\'/ch/music/bass\')"',
+  }, { fps: 30, frameCount: 3, liveChannels: { music: audio.ports } });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const spySample = jest.spyOn(audio, 'sample');
+  const player = new Vim3DPlayer(compiled.value, { renderer: { render: jest.fn() }, liveChannels: { music: audio } });
+  expect(player.seek(10)).toEqual({ diagnostics: [expect.objectContaining({ code: 'invalid-frame' })] });
+  expect(player.seek(-1)).toEqual({ diagnostics: [expect.objectContaining({ code: 'invalid-frame' })] });
+  expect(spySample).not.toHaveBeenCalled();
+  player.dispose();
+
+  // Failed autoplay setup in fromAudioBuffer must not start playback
+  const start = jest.fn();
+  const disconnect = jest.fn();
+  const ctx = {
+    destination: {},
+    createAnalyser: () => ({ fftSize: 256, frequencyBinCount: 128, connect: jest.fn(), disconnect, getByteFrequencyData: jest.fn() }),
+    createBufferSource: () => ({ buffer: null, loop: false, connect: jest.fn(), disconnect, start, stop: jest.fn() }),
+  } as unknown as AudioContext;
+  expect(() => WebAudioChannelSource.fromAudioBuffer({} as AudioBuffer, {
+    audioContext: ctx, autoplay: true, smoothing: 1,
+  })).toThrow(RangeError);
+  expect(start).not.toHaveBeenCalled();
+
+  // Failed AudioContext creation in fromMicrophone must still stop acquired mic tracks
+  const track = { stop: jest.fn() };
+  const prevNavigator = globalThis.navigator;
+  const prevAudioContext = globalThis.AudioContext;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { mediaDevices: { getUserMedia: jest.fn(async () => ({ getTracks: () => [track] })) } },
+  });
+  (globalThis as unknown as { AudioContext: unknown }).AudioContext = undefined;
+  try {
+    await expect(WebAudioChannelSource.fromMicrophone()).rejects.toThrow('AudioContext');
+    expect(track.stop).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNavigator });
+    (globalThis as unknown as { AudioContext: unknown }).AudioContext = prevAudioContext;
+  }
 });
