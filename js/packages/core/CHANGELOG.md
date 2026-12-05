@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.2](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.1...@vim3d/core@0.2.2) (2026-12-05)
+
+
+### Features
+
+* **core:** add declared safe param ranges, fit/math/chramp expressions, and fix test scene clipping ([#51](https://github.com/pyramation/vim3d/issues/51)) ([d8cce35](https://github.com/pyramation/vim3d/commit/d8cce353a5d52045460f2f09b4bb9dc76fd39cb2))
+* **core:** add /ch limit, lag, spring, filter nodes and cycle/hold extend modes ([#52](https://github.com/pyramation/vim3d/issues/52)) ([c514a92](https://github.com/pyramation/vim3d/commit/c514a924d13b777ab981975ca0ed788bf9d162ab))
+
+
+
+
+
 ## [0.2.1](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.0...@vim3d/core@0.2.1) (2026-12-05)
 
 

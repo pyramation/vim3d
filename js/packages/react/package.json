@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/react",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "React components for Vim3D scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/react",
