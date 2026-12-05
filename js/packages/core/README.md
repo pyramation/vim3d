@@ -29,10 +29,11 @@ exposes scalar, position, and transform dependencies. Frame snapshots hold
 evaluated scalar values and final local and world transforms; a renderer
 does not run expressions or constraints again.
 
-Use `JSON.stringify(toStorageGraph(scene.value.graph))` after compilation
-to store the dependency graph in the [`@fbp/spec` format](../../../docs/SPEC-2.md#2-storing-the-graph).
-Import `toStorageGraph` from `@vim3d/core`. The stored graph is for
-interchange; it is not a replacement for the compiled scene when evaluating frames.
+Use `serializeStorageGraph(toStorageGraph(scene.value))` after successful
+compilation to store the scene in the [`@fbp/spec` format](../../../docs/SPEC-2.md#2-storing-the-graph).
+Use `fromStorageGraph(JSON.parse(text))` to load it back into a compiled scene
+without rereading source or assets. `hashStorageGraph` computes the SHA-256
+digest of the canonical storage JSON.
 
 For a procedural channel, use `add channel` and drive its `value` port
 with `expr`. For live browser sources (such as Web Audio), declare

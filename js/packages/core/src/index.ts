@@ -1,7 +1,7 @@
 export const name = '@vim3d/core';
 export { compileScene } from './compile.js';
 export { evaluateFrame } from './evaluate.js';
-export { toStorageGraph } from './storage.js';
+export { fromStorageGraph, hashStorageGraph, serializeStorageGraph, toStorageGraph } from './storage.js';
 export type { StorageGraph } from './storage.js';
 export { BUILTIN_CONTEXTS, createContextRegistry } from './registry.js';
 export type { ContextDefinition, ContextRegistry, ContextStage } from './registry.js';

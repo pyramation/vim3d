@@ -9,7 +9,8 @@ import { allowedSource, createContextRegistry, type ContextStage } from './regis
 import { rampStops } from './ramp.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
-  worldStep, type ActiveRange, type Channel, type ChannelPort, type Driver, type Event, type SceneObject } from './model.js';
+  worldStep, type ActiveRange, type Channel, type ChannelPort, type ContextWire, type Driver, type Event, type Plan,
+  type SceneObject } from './model.js';
 import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp, type ParameterRange,
   type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
@@ -330,7 +331,6 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     child.parent = args[1] === '/obj' ? undefined : getObject(args[1], source);
   }
 
-  const graph = new GraphBuilder();
   const ranges: Record<string, ParameterRange> = Object.create(null);
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
   for (const channel of channels) {
@@ -338,7 +338,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
   const inputs = new Map<string, Set<string>>();
   const offTimeRefs: { path: string; source: SourceLocation }[] = [];
-  const contextWires: { to: string; input: string; from: ExtensionSource }[] = [];
+  const contextWires: ContextWire[] = [];
   const depend = (path: string, on: string) => {
     if (!inputs.has(path)) inputs.set(path, new Set());
     inputs.get(path).add(on);
@@ -554,7 +554,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     const edit = propertyEdit(command, args, selected, source);
     edit(state.get(selected));
     validateState(selected, state.get(selected), source);
-    events.push({ frame, object: selected, edit });
+    events.push({ frame, object: selected, command, args, source, edit });
     if (selected.kind === 'light' && command === 'light') {
       if (!lightChanges.has(selected)) lightChanges.set(selected, new Map());
       lightChanges.get(selected).set(frame, state.get(selected).light === 'spot');
@@ -575,6 +575,28 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
   }
 
+  return finishScene({
+    fps, frameCount: options.frameCount, ranges,
+    ...((viewCamera || backgroundColor || display) && { view: {
+      ...(viewCamera && { camera: objectPath(viewCamera) }),
+      ...(backgroundColor && { backgroundColor }),
+      ...(display && { display }),
+    } }),
+  }, { objects, channels, drivers, events, extensions, inputs, contextWires }, offTimeRefs);
+}
+
+export function finishScene(
+  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view'>,
+  plan: Omit<Plan, 'order' | 'audioChannels'>,
+  offTimeRefs: readonly { path: string; source: SourceLocation }[] = [],
+): CompiledScene {
+  const { fps, frameCount, ranges, view } = metadata;
+  const { objects, channels, drivers, events, extensions, inputs, contextWires } = plan;
+  const graph = new GraphBuilder();
+  const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
+  for (const channel of channels) {
+    for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
+  }
   for (const [path, { node, name, port }] of expressionPorts) {
     const extend = node.extend ? [prop('extend', node.extend)] : [];
     if (node.ramp) {
@@ -616,15 +638,15 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       ...(object.parent ? [prop('parent', objectPath(object.parent))] : []),
       ...object.aimBindings.map(binding => prop('lookat', { target: objectPath(binding.target), start: binding.start,
         end: Number.isFinite(binding.end) ? binding.end : null }))], object.aimBindings[0]?.source ?? object.source);
-    translations.forEach(param => depend(pos, path + '/' + param));
-    [...rotations, ...scales].forEach(param => depend(world, path + '/' + param));
-    depend(world, pos);
+    translations.forEach(param => graph.depend(pos, path + '/' + param));
+    [...rotations, ...scales].forEach(param => graph.depend(world, path + '/' + param));
+    graph.depend(world, pos);
     if (object.parent) {
-      depend(world, worldStep(object.parent));
-      if (!coversTimeline(object.pathBindings)) depend(pos, worldStep(object.parent));
+      graph.depend(world, worldStep(object.parent));
+      if (!coversTimeline(object.pathBindings)) graph.depend(pos, worldStep(object.parent));
     }
-    for (const binding of object.pathBindings) depend(pos, worldStep(binding.curve));
-    for (const binding of object.aimBindings) depend(world, positionStep(binding.target));
+    for (const binding of object.pathBindings) graph.depend(pos, worldStep(binding.curve));
+    for (const binding of object.aimBindings) graph.depend(world, positionStep(binding.target));
   }
 
   for (const [path, dependencies] of inputs) for (const input of dependencies) graph.depend(path, input);
@@ -660,19 +682,15 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
   const scene: CompiledScene = freeze({
     fps,
-    ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
+    ...(frameCount !== undefined && { frameCount }),
     graph: finished.graph,
-    ...(Object.keys(ranges).length && { ranges }),
+    ...(ranges && Object.keys(ranges).length && { ranges }),
     liveChannels,
-    ...((viewCamera || backgroundColor || display) && { view: {
-      ...(viewCamera && { camera: objectPath(viewCamera) }),
-      ...(backgroundColor && { backgroundColor }),
-      ...(display && { display }),
-    } }),
+    ...(view && { view }),
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
-  plans.set(scene, { objects, channels, drivers, events, order: finished.order, extensions, audioChannels });
+  plans.set(scene, { ...plan, order: finished.order, audioChannels });
   return scene;
 }
 

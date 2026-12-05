@@ -72,75 +72,59 @@ interactive view and display modes are outside this contract.
 
 ## 2. Storing the graph
 
-For persistence or interchange, use the
+A Vim3D scene is stored as a graph in the
 [`@fbp/spec` storage schema](https://github.com/constructive-io/fbp/tree/main/packages/spec#storage-schema).
-In TypeScript, `toStorageGraph(compiled.graph)` returns the storage data
-to pass to `JSON.stringify`. `CompiledScene.graph` remains the typed
-execution view for existing callers. Stored graph JSON represents the
-dependency graph, not a saved `CompiledScene`: it doesn't contain the
-runtime plan, and `evaluateFrame` still takes the result of `compileScene`.
+`CompiledScene.graph` remains the typed execution graph for existing callers.
+To save and load a compiled scene:
 
-A stored graph has `nodes` and `edges`, with optional inline `definitions`.
-Vim3D emits one definition per context and node type. The instance references
-it by `(context, type)`, matching the definition's `(context, name)`;
-`category` is a palette label, not part of the identity. An instance has
-no `inputs` or `outputs` arrays. The definition declares the ports and
-prop types used across its instances; an instance's props contain names
-and values, not types. The graph's interface is not stored as port arrays.
-An edge has `src` and `dst` port references, each with `node` and `port`.
-Endpoints must belong to the same graph scope. The optional FBP edge field
-`channel` is a routing namespace, not a sample store.
-
-This excerpt shows two nodes in one graph scope even though their contexts
-differ. Vim3D's flat projection uses the execution node IDs, which escape
-`%` as `%25` and `/` as `%2F` in the original scene paths. The AST prop is
-data, not executable host code.
-
-```json
-{
-  "name": "scene",
-  "nodes": [
-    {"name": "%2Fch%2Framp%2Fvalue", "context": "ch", "type": "source:expression", "props": [
-      {"name": "target", "value": "/ch/ramp/value"},
-      {"name": "port", "value": "value"},
-      {"name": "ast", "value": {"kind": "number", "value": 2}}
-    ]},
-    {"name": "%2Fobj%2Fhero%2Fty", "context": "obj", "type": "parameter:scalar", "props": [
-      {"name": "target", "value": "/obj/hero/ty"},
-      {"name": "ast", "value": {"kind": "reference", "name": "ch", "path": "/ch/ramp/value"}}
-    ]}
-  ],
-  "edges": [
-    {"src": {"node": "%2Fch%2Framp%2Fvalue", "port": "value"},
-     "dst": {"node": "%2Fobj%2Fhero%2Fty", "port": "%2Fch%2Framp%2Fvalue"}}
-  ],
-  "definitions": [
-    {"context": "ch", "name": "source:expression", "category": "source",
-     "inputs": [], "outputs": [{"name": "value", "type": "number"}],
-     "props": [{"name": "target", "type": "string"}, {"name": "port", "type": "string"}, {"name": "ast", "type": "object"}]},
-    {"context": "obj", "name": "parameter:scalar", "category": "parameter",
-     "inputs": [{"name": "%2Fch%2Framp%2Fvalue", "type": "number"}],
-     "outputs": [{"name": "value", "type": "number"}],
-     "props": [{"name": "target", "type": "string"}, {"name": "ast", "type": "object"}]}
-  ]
-}
+```ts
+const stored = toStorageGraph(compiled);
+const text = serializeStorageGraph(stored);
+const hash = await hashStorageGraph(stored);
+const loaded = fromStorageGraph(JSON.parse(text));
 ```
 
-The interchange schema also supports subnets with child `nodes` and
-scope-local `edges`. For the root graph and any subnet, derive the interface
-from `graphInput`, `graphOutput`, and `graphProp` boundary nodes. Vim3D
-currently emits a flat graph; subnets are not additional scene text syntax.
-Transform parenting is a separate
-`parent` reference on a scene object, **not** subnet containment. Constraints
-and expressions can read across transform parents without crossing an FBP
-scope. Connections across actual subnet boundaries must use its ports.
+`fromStorageGraph` returns the same result shape as `compileScene`. The saved
+scene includes authored state, channel samples, drivers, constraints, timed
+events, and view and timing settings, so loading needs neither the original
+scene text nor its asset files. Supply the original host context definitions
+as `{ contexts }` if the scene uses plugins; the graph stores their data and
+type names, not executable implementations. Live inputs still come from the
+host at evaluation time.
 
-`@fbp/evaluator` may execute a prevalidated, pure per-frame subgraph with
-explicit `frame`, `time`, and `fps` inputs. Its pull evaluation is not
-the frame contract. `@vim3d/core` owns timeline state and replay, type and
-cycle validation, cache lifetime across frames, transform and constraint
-math, and snapshot emission. A conforming implementation need not depend
-on any FBP runtime package.
+The root graph holds subnets for `obj`, `ch`, and the scene's other contexts, so `/obj/hero` and
+`/ch/music` identify nodes by their existing scene paths. The reserved
+`@scene` root node stores scene-wide settings. Stored nodes use only
+`name`, `type`, `props`, `nodes`, and `edges`. Ports and property types
+are declared by the inline definitions: for example, `scene:channel-2`
+resolves to a definition with category `scene` and name `channel-2` in the
+graph's `vim3d` context. Generated type names identify declaration shapes
+within the saved graph, not scene paths or stable plugin identifiers.
+
+A scope stores only edges whose endpoints are immediate children of that
+scope. A cross-context read stores a `ref: true` property whose value is its
+canonical property path. For example, the following fragments belong to the
+`music` node in `ch` and the reading node in `obj`, respectively:
+
+```json
+{"name": "bass", "value": {"source": {"file": "demo.vim3d", "line": 1}, "samples": [0, 1]}}
+```
+
+```json
+{"name": "/ref/0", "ref": true, "value": "/ch/music/bass"}
+```
+
+Here `bass` is a named output descriptor on `music`. Loading resolves the
+reference to that property; Vim3D samples it at the requested frame when
+evaluating the expression. This is not an edge between subnets and does not
+require an FBP evaluator to sample a channel. Dependencies between members
+of the same node stay on that node. Transform parenting is a separate scene
+relationship, not containment.
+
+`serializeStorageGraph` emits canonical JSON with object keys ordered by
+UTF-8 bytes and array order preserved. `hashStorageGraph` returns its lowercase
+SHA-256 hex digest using Web Crypto. Saving a loaded scene again produces the
+same bytes and hash. These storage rules do not add any scene text syntax.
 
 ## 3. Expressions
 
@@ -606,7 +590,7 @@ frame; `chf()` and `cht()` still read only built-in channels. Built-in
 expressions cannot read plugin outputs.
 
 Core validates registrations, names, types, stages, required props, and
-single drivers at compile time. The graph exposes each extension node
+single drivers at compile time. The typed execution graph exposes each extension node
 with its context, type, declared ports and configured props, and an edge
 for each source read by an input, including reads in expressions. Cycles
 are diagnosed with an ordered dependency path. Within each stage, core

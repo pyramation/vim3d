@@ -1,5 +1,5 @@
 import type { Expression } from './expression.js';
-import type { Extensions } from './contexts.js';
+import type { Extensions, ExtensionSource } from './contexts.js';
 import type { ChannelOperatorDefinition } from './ch-operators.js';
 import { aim, column, cross, decompose, dot, euler, identity, matrix, normalize, scale, worldUp } from './math.js';
 import type { RampStop } from './ramp.js';
@@ -79,7 +79,15 @@ export type PropertyEdit = (state: Authored) => void;
 export interface Event {
   frame: number;
   object: SceneObject;
+  command: string;
+  args: string[];
+  source: SourceLocation;
   edit: PropertyEdit;
+}
+export interface ContextWire {
+  to: string;
+  input: string;
+  from: ExtensionSource;
 }
 export interface Plan {
   extensions: Extensions;
@@ -89,6 +97,8 @@ export interface Plan {
   drivers: Map<string, Driver[]>;
   events: Event[];
   order: string[];
+  inputs: Map<string, Set<string>>;
+  contextWires: ContextWire[];
 }
 export const plans = new WeakMap<CompiledScene, Plan>();
 export const objectPath = (object: SceneObject) => '/obj/' + object.name;
