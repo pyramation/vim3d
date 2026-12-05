@@ -386,7 +386,20 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     }
     return path;
   }
-  const ast = (owner: string, expression: Expression) => bindExpression(expression, address => resolve(owner, address));
+  const reads = new Map<string, Set<string>>();
+  function recordRead(target: string, from: string): void {
+    if (!reads.has(target)) reads.set(target, new Set());
+    reads.get(target).add(from);
+  }
+  function readAddress(owner: string, member: string, from: string): string {
+    const address = resolve(owner, from);
+    const scope = scopeOf(owner);
+    const kind = scope !== 'ch' && scope !== 'obj' ? 'expression' : scopeOf(address) === 'audio' ? 'wire' : 'depend';
+    recordRead(JSON.stringify([owner, kind, member]), from);
+    return address;
+  }
+  const ast = (owner: string, member: string, expression: Expression) =>
+    bindExpression(expression, address => readAddress(owner, member, address));
   function objectAt(path: string): SceneObject {
     const object = objects.get(path);
     if (!object) invalid('Missing object ' + path);
@@ -415,8 +428,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
         const info = prop<Parameter>(path, param);
         parameters[param] = info.value;
         if (info.drivers.length) drivers.set(path + '/' + param, info.drivers.map(driver => driver.kind === 'expr'
-          ? loadSpan({ ...driver, expression: ast(path, driver.expression) })
-          : loadSpan({ ...driver, input: resolve(path, driver.input) })));
+          ? loadSpan({ ...driver, expression: ast(path, param, driver.expression) })
+          : loadSpan({ ...driver, input: readAddress(path, param, driver.input) })));
       }
       objects.set(path, {
         id: objects.size, name, kind: data.kind, source: data.source, authored: { ...data.authored, parameters },
@@ -431,7 +444,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       const ports = new Map<string, ChannelPort>();
       for (const { name: port } of def.outputs ?? []) {
         const descriptor = prop<ChannelPort>(path, port);
-        ports.set(port, { ...descriptor, ...(descriptor.expression && { expression: ast(path, descriptor.expression) }) });
+        ports.set(port, { ...descriptor, ...(descriptor.expression && { expression: ast(path, port, descriptor.expression) }) });
       }
       channels.set(path, { ...config, name, id: channels.size, ports,
         ...(operator && { operator: { definition, props: Object.fromEntries(operator.props) } }),
@@ -453,18 +466,27 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     for (const [input, expression, source] of prop<ExtensionData>(path, dataProp).expressions) {
       const references = new Map<string, ExtensionSource>();
       const decoded = bindExpression(expression, value => {
-        const address = resolve(path, value);
+        const address = readAddress(path, input, value);
         references.set(address, sourceAt(address));
         return address;
       });
       extensions.input(path + '/' + input, 'number', { kind: 'expr', expression: decoded, references: [...references.values()], source }, source);
     }
   }
+  const linkedReads = new Map<string, Set<string>>();
   for (const { to, port, from } of links) {
     if (!nodes.has(to)) invalid('Missing edge destination ' + to);
     const [kind, member, input] = JSON.parse(port) as Link;
     const target = to + '/' + member;
     const address = resolve(to, from);
+    const readKey = JSON.stringify([to, kind, member]);
+    if (kind === 'depend' || kind === 'expression' || (kind === 'wire' && scopeOf(address) === 'audio')) {
+      if (!reads.get(readKey)?.has(from)) invalid('Stored links disagree with reads for ' + target);
+      if (!linkedReads.has(readKey)) linkedReads.set(readKey, new Set());
+      linkedReads.get(readKey).add(from);
+    } else if (kind === 'wire' && scopeOf(address) === 'ch' && !reads.get(JSON.stringify([to, 'depend', member]))?.has(from)) {
+      invalid('Stored links disagree with reads for ' + target);
+    }
     if (kind === 'depend') {
       if (!inputs.has(target)) inputs.set(target, new Set());
       inputs.get(target).add(address);
@@ -474,6 +496,12 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       const from = sourceAt(address);
       extensions.input(target, from.type, { kind: 'wire', from }, source);
     } else if (kind !== 'expression') invalid('Unknown link on ' + to);
+  }
+  for (const [key, addresses] of reads) {
+    if (linkedReads.get(key)?.size !== addresses.size) {
+      const [owner, , member] = JSON.parse(key) as [string, string, string];
+      invalid('Stored links disagree with reads for ' + owner + '/' + member);
+    }
   }
   const loadedEvents = events.map(({ object: path, ...event }) => {
     const object = objectAt(path);

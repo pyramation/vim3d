@@ -102,3 +102,34 @@ test('canonical bytes and hash ignore graph ordering and view state', async () =
   expect(value(fromStorageGraph(reordered))).not.toHaveProperty('view');
   expect(serializeStorageGraph(toStorageGraph(value(fromStorageGraph(reordered))))).toBe(serializeStorageGraph(stored));
 });
+
+test('rejects an expression whose stored dependencies disagree with its reads', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'add channel', 'name first', 'expr /ch/first "2"',
+    'add channel', 'name second', 'expr /ch/second "ch(\'/ch/first/value\')"',
+    'add channel', 'name third', 'expr /ch/third "ch(\'/ch/second/value\')"',
+  ].join('\n') }));
+  const stored = toStorageGraph(scene);
+  const editChannels = (edit: (node: StorageGraph['nodes'][number]) => StorageGraph['nodes'][number]) =>
+    ({ ...stored, nodes: stored.nodes.map(node => node.name === 'ch' ? edit(node) : node) });
+  const rewired = editChannels(node => ({
+    ...node, edges: node.edges.map(edge => edge.dst.node === 'second'
+      ? { ...edge, src: { node: 'third', port: 'value' } } : edge),
+  }));
+  const edited = editChannels(node => ({
+    ...node, nodes: node.nodes.map(child => child.name !== 'second' ? child : {
+      ...child, props: child.props.map(prop => prop.name !== 'value' ? prop : {
+        ...prop, value: { ...(prop.value as object), expression: { kind: 'reference', name: 'ch', path: '/ch/third/value' } },
+      }),
+    }),
+  }));
+  const mismatch = { diagnostics: [{
+    code: 'invalid-storage-graph', message: 'Stored links disagree with reads for /ch/second/value',
+  }] };
+  expect(fromStorageGraph(rewired)).toEqual(mismatch);
+  expect(fromStorageGraph(edited)).toEqual(mismatch);
+  expect(fromStorageGraph({
+    ...edited, nodes: edited.nodes.map(node => node.name !== 'ch' ? node
+      : { ...node, edges: rewired.nodes.find(scope => scope.name === 'ch').edges }),
+  })).toMatchObject({ diagnostics: [{ code: 'dependency-cycle' }] });
+});

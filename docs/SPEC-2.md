@@ -116,7 +116,8 @@ An edge in `obj` wires the `value` output of its `graphInput` to the
 reading node. The boundary nodes declare each port's `portName` and
 `dataType`; here both have type `number`. A stored expression uses
 `$ch/music/bass` as its input address, which the loader resolves by following
-the root connection. `ref: true` is only for property-to-property references,
+the root connection. The loader rejects expression reads and dependency
+links that disagree. `ref: true` is only for property-to-property references,
 not port connections. Dependencies between members of the same node stay
 on that node. Transform parenting is a separate relationship, not containment.
 
