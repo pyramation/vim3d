@@ -63,18 +63,12 @@ importers:
 
   packages/react:
     dependencies:
-      '@types/three':
-        specifier: ^0.185.4
-        version: 0.185.4
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
       '@vim3d/threejs':
         specifier: workspace:^
         version: link:../threejs/dist
-      three:
-        specifier: ^0.185.1
-        version: 0.185.1
     devDependencies:
       '@types/react':
         specifier: ^19.0.0
@@ -82,6 +76,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.0.0
         version: 19.3.0(@types/react@19.3.3)
+      '@types/three':
+        specifier: ^0.185.4
+        version: 0.185.4
       jest-environment-jsdom:
         specifier: ^30.4.1
         version: 30.5.2
@@ -94,6 +91,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
+      three:
+        specifier: ^0.185.1
+        version: 0.185.1
     publishDirectory: dist
 
   packages/threejs:
