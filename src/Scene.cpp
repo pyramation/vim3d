@@ -966,7 +966,7 @@ int Scene::go(int argc, char* argv[]) {
         if (!fd) { fprintf(stderr, "%s: no such scene\n", argv[2]); return 2; }
         fclose(fd);
         loadScene(argv[2]);
-        if (Check::on || Check::spec2) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
+        if (Check::on) { Check::file = argv[2]; Check::stopIfProblems(NULL); }
         exit(0);
     }
 
@@ -1005,8 +1005,7 @@ int Scene::go(int argc, char* argv[]) {
     } else
         loadScene((char *) "scene1");
     /* a strict scene with problems stops before anything is drawn */
-    if (Check::spec2 && argc == 2) Check::file = argv[1];
-    if (Check::on || Check::spec2) Check::stopIfProblems("drawing");
+    if (Check::on) Check::stopIfProblems("drawing");
 
     glutDisplayFunc(display);
     glutSpecialFunc(specialKey);
@@ -1359,8 +1358,8 @@ void Scene::loadScene(String filename) {
     vector<SceneLine> lines;
     int spec2Before = Check::spec2;
     expandFile(filename, NULL, lines);
-    /* a Spec 2 scene does not run at all; vim3d itself stops with exit 2 */
-    if (Check::spec2 > spec2Before && !Check::on) lines.clear();
+    /* a Spec 2 scene, or one it loads, runs nothing: outside --check, vim3d stops here with exit 2 */
+    if (Check::spec2 > spec2Before && !Check::dry) { Check::file = filename; Check::stopIfProblems(NULL); }
     for (unsigned int i = 0; i < lines.size(); i++) {
         Check::file = lines[i].file;
         Check::line = lines[i].number;

@@ -109,4 +109,11 @@ with TemporaryDirectory() as cwd:
           + b'scene.vim3d: 1 problem\n', status=2)
     assert not (Path(cwd) / 'saved.vim3d').exists()
 
+    (Path(cwd) / 'child.vim3d').write_bytes(b'add cube\nm 1 ch("x") 0\n')
+    for strict in (b'', b'strict\n'):
+        scene.write_bytes(strict + b'add sphere\nload child.vim3d\nsave saved.vim3d\nquit\n')
+        check(cwd, '--no-window', stderr=b'child.vim3d:2: ch() (a channel read)' + tail
+              + b'child.vim3d: 1 problem\n', status=2)
+        assert not (Path(cwd) / 'saved.vim3d').exists()
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')

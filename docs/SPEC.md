@@ -81,7 +81,8 @@ scenes with @vim3d/core`: `expr`, `parent`, `add null`, a JSON `load channel`,
 a `/obj` or `/ch` node path, a `ch()`, `chf()` or `cht()` read, or an expression
 variable (`$F`, `$T`, `$FPS`, `$NFRAMES`, `$PI`, `$TAU`, `$E`) in an argument of
 any command but a file one (`file`, `load`, `texture`, `record`, `export`,
-`save`, `write`, `normalmap`). The line is dropped, and a scene with one runs
+`save`, `write`, `normalmap`). The line is dropped, and a scene with one, or one
+that loads such a scene, runs
 nothing: Vim3D prints the problems and exits with status 2.
 
 - **`include FILE`** runs the lines of FILE there, as if they were written in
