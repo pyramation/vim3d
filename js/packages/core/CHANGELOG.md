@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.5](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.4...@vim3d/core@0.2.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* **core:** canonically sort nested storage graphs before hashing ([#62](https://github.com/pyramation/vim3d/issues/62)) ([4d15e38](https://github.com/pyramation/vim3d/commit/4d15e389926c3b45c5f8917e53d766b79d432d5d))
+
+
+
+
+
 ## [0.2.4](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.3...@vim3d/core@0.2.4) (2026-12-05)
 
 
