@@ -17,6 +17,12 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const unit = (u: number) => Math.max(0, Math.min(1, u));
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
+function boundedLerp(a: number, b: number, u: number): number {
+  if (u <= 0) return a;
+  if (u >= 1) return b;
+  return Math.max(Math.min(a, b), Math.min(Math.max(a, b), lerp(a, b, u)));
+}
+
 function noise(x: number, seed = 0): number {
   const i = Math.floor(x);
   if (![i, i + 1, seed].every(Number.isSafeInteger)) return NaN;
@@ -37,10 +43,15 @@ const functions = {
   round: [1, 1, Math.round], min: [1, Infinity, Math.min], max: [1, Infinity, Math.max],
   clamp: [3, 3, (x, lo, hi) => lo <= hi ? Math.max(lo, Math.min(hi, x)) : NaN],
   lerp: [3, 3, lerp],
-  fit: [5, 5, (x, a, b, c, d) => a < b ? lerp(c, d, unit((x - a) / (b - a))) : NaN],
-  fit01: [3, 3, (x, c, d) => lerp(c, d, unit(x))],
-  fit10: [3, 3, (x, c, d) => lerp(d, c, unit(x))],
-  fit11: [3, 3, (x, c, d) => lerp(c, d, unit((x + 1) / 2))],
+  fit: [5, 5, (x, a, b, c, d) => {
+    if (a >= b) return NaN;
+    if (x <= a) return c;
+    if (x >= b) return d;
+    return boundedLerp(c, d, (x - a) / (b - a));
+  }],
+  fit01: [3, 3, (x, c, d) => boundedLerp(c, d, x)],
+  fit10: [3, 3, (x, c, d) => boundedLerp(d, c, x)],
+  fit11: [3, 3, (x, c, d) => boundedLerp(c, d, (x + 1) / 2)],
   efit: [5, 5, (x, a, b, c, d) => a !== b ? lerp(c, d, (x - a) / (b - a)) : NaN],
   rand: [1, 1, seed => mix32(seed) / 4294967296],
   sign: [1, 1, x => x === 0 ? 0 : Math.sign(x)],

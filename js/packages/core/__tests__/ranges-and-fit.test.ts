@@ -66,6 +66,17 @@ test.each([
   expect(value(evaluateFrame(scene, 3)).channels['/ch/ch1/value']).toBeCloseTo(expected, 12);
 });
 
+test('clamped fits hit the exact endpoints of an error range', () => {
+  const scene = value(compile('add null',
+    'expr /obj/null1/tx "fit01(1, 0.3, 0.1)"', 'range /obj/null1/tx 0.1 0.3 error',
+    'expr /obj/null1/ty "fit10(1, 0.1, 0.3)"', 'range /obj/null1/ty 0.1 0.3 error',
+    'expr /obj/null1/tz "fit11(1, 0.3, 0.1)"', 'range /obj/null1/tz 0.1 0.3 error',
+    'expr /obj/null1/sx "fit(3, 1, 2, 0.3, 0.1)"', 'range /obj/null1/sx 0.1 0.3 error',
+  ));
+  const object = value(evaluateFrame(scene, 0)).objects.find(o => o.path === '/obj/null1');
+  expect(object.parameters).toMatchObject({ tx: 0.1, ty: 0.1, tz: 0.1, sx: 0.1 });
+});
+
 test.each(['modulo(1, 0)', 'efit(3, 1, 1, 0, 1)'])('diagnoses %s', expression => {
   const scene = value(compile('add channel', `expr /ch/ch1 "${expression}"`));
   expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'non-finite' }] });
