@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.1](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.2.0...@vim3d/react@0.2.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **react:** move `three` to `peerDependencies` (`>=0.170.0 <1.0.0`) and `@types/three` to `devDependencies`
+
+
+
+
+
 # [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.1.0...@vim3d/react@0.2.0) (2026-12-05)
 
 

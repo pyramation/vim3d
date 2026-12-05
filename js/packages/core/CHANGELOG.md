@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.1](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.2.0...@vim3d/core@0.2.1) (2026-12-05)
+
+
+### Features
+
+* **core:** unified context registry, `/audio`, `/geo`, and plugin extension contexts ([#48](https://github.com/pyramation/vim3d/issues/48))
+* **core:** require `@vim3d/parser@^0.2.1` for Spec 2 string/headerless expansion
+
+
+
+
+
 # [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.1.0...@vim3d/core@0.2.0) (2026-12-05)
 
 
