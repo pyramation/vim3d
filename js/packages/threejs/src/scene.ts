@@ -1,8 +1,8 @@
 import {
   BufferGeometry, DirectionalLight, DoubleSide, Group, Line, LineBasicMaterial,
-  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight,
+  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3,
 } from 'three';
-import type { FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
+import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import { createGeometry, isLine } from './geometry.js';
 
 type Surface = Mesh<BufferGeometry, MeshPhongMaterial> | Line<BufferGeometry, LineBasicMaterial>;
@@ -14,18 +14,6 @@ interface Entry {
   geometry?: GeometrySnapshot;
 }
 
-class SnapshotCamera extends PerspectiveCamera {
-  override updateMatrixWorld(force?: boolean): void {
-    super.updateMatrixWorld(force);
-    this.matrixWorldInverse.copy(this.matrixWorld).invert();
-  }
-
-  override updateWorldMatrix(updateParents: boolean, updateChildren: boolean, force?: boolean): void {
-    super.updateWorldMatrix(updateParents, updateChildren, force);
-    this.matrixWorldInverse.copy(this.matrixWorld).invert();
-  }
-}
-
 function renderType(snapshot: ObjectSnapshot): string {
   if (snapshot.camera) return 'camera';
   if (snapshot.light) return snapshot.light.kind;
@@ -35,7 +23,7 @@ function renderType(snapshot: ObjectSnapshot): string {
 
 function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
   switch (type) {
-    case 'camera': return new SnapshotCamera();
+    case 'camera': return new PerspectiveCamera();
     case 'point': return new PointLight();
     case 'spot': return new SpotLight();
     case 'directional': return new DirectionalLight();
@@ -43,6 +31,29 @@ function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
     case 'mesh': return new Mesh(createGeometry(geometry), new MeshPhongMaterial({ side: DoubleSide }));
     default: return new Group();
   }
+}
+
+function applyCamera(camera: PerspectiveCamera, sample: CameraSnapshot): void {
+  const { position, direction, up, fovy, znear, zfar } = sample;
+  camera.position.fromArray(position);
+  camera.up.fromArray(up);
+  const z = new Vector3(...direction).negate().normalize();
+  if (z.lengthSq() === 0) z.set(0, 0, 1);
+  const x = new Vector3().crossVectors(camera.up, z);
+  if (x.lengthSq() < Number.EPSILON) {
+    if (Math.abs(z.x) < 0.9) x.set(1, 0, 0);
+    else x.set(0, 1, 0);
+    x.cross(z);
+  }
+  x.normalize();
+  const y = new Vector3().crossVectors(z, x);
+  camera.matrix.makeBasis(x, y, z).setPosition(camera.position);
+  camera.quaternion.setFromRotationMatrix(camera.matrix);
+  camera.scale.setScalar(1);
+  camera.fov = fovy;
+  camera.near = znear;
+  camera.far = zfar;
+  camera.updateProjectionMatrix();
 }
 
 function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?: MaterialSnapshot): void {
@@ -108,7 +119,11 @@ export class Vim3DThreeScene {
         this.entries.set(path, entry);
       }
       const { object } = entry;
-      object.matrix.fromArray(sample.worldMatrix);
+      if (object instanceof PerspectiveCamera && sample.camera) {
+        applyCamera(object, sample.camera);
+      } else {
+        object.matrix.fromArray(sample.worldMatrix);
+      }
       object.matrixWorld.copy(object.matrix);
       object.matrixWorldNeedsUpdate = true;
       object.visible = sample.visible;
@@ -120,15 +135,8 @@ export class Vim3DThreeScene {
           entry.geometry = geometry;
         }
         applyMaterial(object.material, sample.material);
-      } else if (object instanceof PerspectiveCamera && sample.camera) {
-        const { position, up, fovy, znear, zfar } = sample.camera;
-        object.position.fromArray(position);
-        object.up.fromArray(up);
-        object.fov = fovy;
-        object.near = znear;
-        object.far = zfar;
-        object.updateProjectionMatrix();
-        object.matrixWorldInverse.copy(object.matrixWorld).invert();
+      } else if (object instanceof PerspectiveCamera) {
+        object.updateMatrixWorld();
       } else if (sample.light && (object instanceof PointLight ||
           object instanceof SpotLight || object instanceof DirectionalLight)) {
         const { position, direction, enabled } = sample.light;

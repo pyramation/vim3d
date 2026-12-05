@@ -19,8 +19,10 @@ function verifySnapshot(adapter: Vim3DThreeScene, snapshot: FrameSnapshot): void
     const object = adapter.getObject(sample.path);
     expect(object.parent).toBe(adapter.scene);
     expect(object.matrixAutoUpdate).toBe(false);
-    expect(object.matrix.elements).toEqual(sample.worldMatrix);
-    expect(object.matrixWorld.elements).toEqual(sample.worldMatrix);
+    if (!sample.camera) {
+      expect(object.matrix.elements).toEqual(sample.worldMatrix);
+      expect(object.matrixWorld.elements).toEqual(sample.worldMatrix);
+    }
     if (sample.camera) {
       const camera = adapter.getCamera(sample.path);
       expect(camera).toBe(object);
@@ -71,9 +73,9 @@ test.each(['channels', 'audio', 'events', 'constraints'])('draws every frame in 
   expect(adapter.scene.children).toHaveLength(0);
 });
 
-test('centers a look-at target through a sheared camera rig', () => {
+test.each([['sheared', '3 1 2'], ['uniformly scaled', '2 2 2']])('centers the target without distorting distance through a %s camera rig', (rig, scale) => {
   const scene = value(compileScene({ path: 'memory', text: [
-    'add null', 'scale 3 1 2',
+    'add null', 'scale ' + scale,
     'add camera', 'position 0 2 5', 'parent cam1 null1',
     'add null', 'position 7 3 0', 'lookat cam1 null2',
   ].join('\n') }));
@@ -83,23 +85,33 @@ test('centers a look-at target through a sheared camera rig', () => {
 
   const camera = adapter.getCamera('/obj/cam1');
   const target = new Vector3().setFromMatrixPosition(adapter.getObject('/obj/null2').matrixWorld);
-  const x = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-  const z = new Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
-  expect(Math.abs(x.dot(z))).toBeGreaterThan(1);
+  const { worldMatrix } = snapshot.cameras.find(({ path }) => path === '/obj/cam1');
+  const x = new Vector3(...worldMatrix.slice(0, 3));
+  const z = new Vector3(...worldMatrix.slice(8, 11));
+  if (rig === 'sheared') expect(Math.abs(x.dot(z))).toBeGreaterThan(1);
+  else {
+    expect(x.dot(z)).toBeCloseTo(0);
+    expect(z.length()).toBeCloseTo(2);
+  }
 
-  const expectCentered = () => {
+  const expectRigidView = () => {
     const projected = target.clone().project(camera);
-    expect(projected.x).toBeCloseTo(0);
-    expect(projected.y).toBeCloseTo(0);
+    expect(projected.x).toBeCloseTo(0, 12);
+    expect(projected.y).toBeCloseTo(0, 12);
     expect(projected.z).toBeGreaterThan(-1);
     expect(projected.z).toBeLessThan(1);
+    const targetInView = target.clone().applyMatrix4(camera.matrixWorldInverse);
+    expect(targetInView.z).toBeCloseTo(-target.distanceTo(camera.position), 12);
+    const offset = new Vector3(3, 4, 5);
+    const offAxisInView = offset.clone().add(camera.position).applyMatrix4(camera.matrixWorldInverse);
+    expect(offAxisInView.length()).toBeCloseTo(offset.length(), 12);
+    expect(camera.matrixWorld.determinant()).toBeCloseTo(1, 12);
   };
-  expectCentered();
+  expectRigidView();
   adapter.scene.updateMatrixWorld(true);
-  expectCentered();
+  expectRigidView();
   camera.updateWorldMatrix(true, false);
-  expectCentered();
-  expect(camera.matrixWorld.elements).toEqual(snapshot.cameras.find(({ path }) => path === '/obj/cam1').worldMatrix);
+  expectRigidView();
 });
 
 test('maps optional light poses, color, and visibility without using authored parameters', () => {

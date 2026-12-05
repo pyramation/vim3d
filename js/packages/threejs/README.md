@@ -1,8 +1,8 @@
 # @vim3d/threejs
 
 Draws the immutable frame snapshots produced by `@vim3d/core`. Core owns
-channels, expressions, timed edits, and transforms; this package uses the
-snapshot's world matrices directly.
+channels, expressions, timed edits, and transforms. This package uses the
+snapshot's world matrices directly for non-camera objects.
 
 ```ts
 import { compileScene } from '@vim3d/core';
@@ -32,8 +32,9 @@ speed only, not the scene's evaluation clock. Use `onFrame` and
 `onDiagnostics` to observe playback.
 
 If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
-render its `scene` yourself. A camera's pose comes from its world matrix;
-light colors use the snapshot's diffuse RGB and default Three.js intensity
+render its `scene` yourself. Cameras use the snapshot's evaluated position,
+direction, and up to form a rigid view without rig scale or shear.
+Light colors use the snapshot's diffuse RGB and default Three.js intensity
 (core does not expose an intensity field). Surface diffuse alpha controls
 opacity; Phong specular RGB and shininess are mapped directly, and ambient
 RGB is approximated with emissive RGB. Nulls and empty geometry are groups,
