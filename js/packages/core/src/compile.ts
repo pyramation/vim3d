@@ -1,11 +1,12 @@
 import { expand, type ExpandedLine } from '@vim3d/parser';
+
 import { loadTable, validSegment } from './channels.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
-import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
-  plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
-  worldStep, type ActiveRange, type Channel, type ChannelPort, type Driver, type Event, type SceneObject } from './model.js';
-import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp,
+import { type ActiveRange, type Channel, channelPath, type ChannelPort, checkArity, copyState, defaults, type Driver, editCommands, type Event, objectPath,
+  plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, type SceneObject,translations,
+  worldStep } from './model.js';
+import { type CompiledScene, type CompileOptions, EvaluationError, fail, freeze, type GraphProp,
   type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
 const aliases: Record<string, string> = {
@@ -99,6 +100,26 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     { selection: SceneObject } | { command: string; args: string[]; objectCount: number }
   ))[] = [];
   let nextId = 0;
+
+  for (const [name, portNames] of Object.entries(options.liveChannels ?? {})) {
+    if (!validSegment(name)) fail('invalid-live-channel', 'Invalid live channel name: ' + name, root);
+    if (!Array.isArray(portNames) || !portNames.length) {
+      fail('invalid-live-channel', 'Live channel must declare at least one port: ' + name, root);
+    }
+    const ports = new Map<string, ChannelPort>();
+    for (const portName of portNames) {
+      if (typeof portName !== 'string' || !validSegment(portName)) {
+        fail('invalid-live-channel', 'Invalid live channel port name: ' + String(portName), root);
+      }
+      if (ports.has(portName)) {
+        fail('invalid-live-channel', 'Duplicate live channel port: /ch/' + name + '/' + portName, root);
+      }
+      ports.set(portName, { live: true, source: root });
+    }
+    const channel: Channel = { id: nextId++, name, source: root, live: true, ports };
+    channels.push(channel);
+    chNames.set(name, channel);
+  }
 
   function nextName(type: keyof typeof prefixes, names: ReadonlyMap<string, Node>): string {
     let n = counters.get(type) ?? 0;
@@ -238,6 +259,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
   }
   const inputs = new Map<string, Set<string>>();
+  const offTimeRefs: { path: string; source: SourceLocation }[] = [];
   const depend = (path: string, on: string) => {
     if (!inputs.has(path)) inputs.set(path, new Set());
     inputs.get(path).add(on);
@@ -250,6 +272,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         if (name !== 'ch') fail('off-time-object-reference', name + ' requires a channel: ' + address, source);
       }
       const input = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
+      if (name !== 'ch' && input.startsWith('/ch/')) offTimeRefs.push({ path: input, source });
       depend(path, input);
       return input;
     });
@@ -266,7 +289,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const expression = bind(text, path, source);
       if (path.startsWith('/ch/')) {
         const { port } = expressionPorts.get(path);
-        if (port.samples || port.expression) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
+        if (port.samples || port.expression || port.live) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
         port.expression = expression;
         port.source = source;
       } else addDriver(path, { kind: 'expr', expression, ...range([], 0, source) });
@@ -284,6 +307,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const common = { input, scale: numberAt(end + 1, 1), offset: numberAt(end + 2, 0), ...range(args, end + 4, source) };
       const freq = numberAt(end, 1);
       const shift = numberAt(end + 3, 0);
+      if (register && (freq !== 1 || shift !== 0 || args[1] === 'rx' || args[1] === 'ry' || args[1] === 'rz')) {
+        offTimeRefs.push({ path: input, source });
+      }
       addDriver(path, register ? { kind: 'register', freq, shift, ...common } : { kind: 'ref', ...common });
       depend(path, input);
     } else if (command === 'path') {
@@ -357,10 +383,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   for (const [path, { node, name, port }] of expressionPorts) {
-    if (!port.samples && !port.expression) fail('missing-channel-driver', 'Missing driver for ' + path, port.source);
-    graph.add(path, node.table ? 'source:table' : 'source:expression', 'number',
-      [prop('target', path), prop('port', name), ...(node.table ? [prop('asset', node.table.asset),
-        prop('sampling', node.table)] : [prop('ast', port.expression)])], port.source);
+    if (!port.samples && !port.expression && !port.live) fail('missing-channel-driver', 'Missing driver for ' + path, port.source);
+    const nodeType = node.table ? 'source:table' : port.live ? 'source:live' : 'source:expression';
+    const nodeProps = node.table
+      ? [prop('asset', node.table.asset), prop('sampling', node.table)]
+      : port.live ? [] : [prop('ast', port.expression)];
+    graph.add(path, nodeType, 'number', [prop('target', path), prop('port', name), ...nodeProps], port.source);
   }
   for (const object of objects) {
     const path = objectPath(object);
@@ -394,8 +422,22 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 
   for (const [path, dependencies] of inputs) for (const input of dependencies) graph.depend(path, input);
   const finished = graph.finish();
+  const livePorts = new Set<string>();
+  for (const path of finished.order) {
+    const entry = expressionPorts.get(path);
+    if (!entry) continue;
+    if (entry.port.live || [...(inputs.get(path) ?? [])].some(dep => livePorts.has(dep))) {
+      livePorts.add(path);
+    }
+  }
+  for (const ref of offTimeRefs) {
+    if (livePorts.has(ref.path)) {
+      fail('off-time-live-channel', 'Live channel does not support off-time reads: ' + ref.path, ref.source);
+    }
+  }
+  const liveChannels = channels.filter(channel => channel.live).map(channelPath).sort(comparePaths);
   const scene: CompiledScene = freeze({ fps, ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
-    graph: finished.graph });
+    graph: finished.graph, liveChannels });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
   plans.set(scene, { objects, channels, drivers, events, order: finished.order });

@@ -2,26 +2,61 @@ import { sample } from './channels.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, scale, sub, worldUp, wrap } from './math.js';
-import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
-  scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
-import { EvaluationError, fail, finite, freeze, type CompiledScene, type FrameSnapshot, type Matrix4,
-  type ObjectSnapshot, type Result, type SourceLocation, type Vec3 } from './types.js';
+import { active, type Channel, channelPath, type ChannelPort, copyState, isColor, objectPath, plans, positionStep, rotations,
+  scales, type SceneObject,translations, vector, worldStep } from './model.js';
+import { type CompiledScene, type EvaluateOptions, EvaluationError, fail, finite, type FrameSnapshot,
+  freeze,   type LiveChannelInput, type LiveChannelSample, type Matrix4, type ObjectSnapshot, type Result,
+  type SourceLocation, type Vec3 } from './types.js';
 
-export function evaluateFrame(scene: CompiledScene, frame: number): Result<FrameSnapshot> {
+export function evaluateFrame(scene: CompiledScene, frame: number, options?: EvaluateOptions): Result<FrameSnapshot> {
   try {
     if (!Number.isSafeInteger(frame) || frame < 0 || (scene.frameCount !== undefined && frame >= scene.frameCount)) {
       fail('invalid-frame', 'Frame is outside the scene: ' + frame);
     }
-    return { value: evaluate(scene, frame) };
+    return { value: evaluate(scene, frame, options) };
   } catch (error) {
     if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
     throw error;
   }
 }
 
-function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
+function isLiveSample(input: LiveChannelInput): input is LiveChannelSample {
+  return typeof input === 'object' && input !== null && 'values' in input
+    && typeof input.values === 'object' && input.values !== null;
+}
+
+function readLivePort(
+  options: EvaluateOptions | undefined,
+  channel: Channel,
+  portName: string,
+  path: string,
+  source: SourceLocation,
+): number {
+  const input = options?.liveChannels?.[channel.name] ?? options?.liveChannels?.[channelPath(channel)];
+  if (!input || typeof input !== 'object') {
+    fail('missing-live-channel', 'Missing live channel input for ' + path, source);
+  }
+  let values: Readonly<Record<string, number>>;
+  if (isLiveSample(input)) {
+    if (input.timestamp !== undefined) {
+      finite(input.timestamp, 'Live channel timestamp for ' + channelPath(channel), source);
+    }
+    values = input.values;
+  } else {
+    values = input;
+  }
+  const value = values[portName];
+  if (value === undefined) fail('missing-live-channel', 'Missing live channel value for ' + path, source);
+  if (typeof value !== 'number') fail('non-finite', path + ' must be finite', source);
+  return finite(value, path, source);
+}
+
+function evaluate(scene: CompiledScene, frame: number, options?: EvaluateOptions): FrameSnapshot {
   const plan = plans.get(scene);
   if (!plan) fail('invalid-scene', 'Scene was not created by compileScene');
+  if (options?.deterministic && scene.liveChannels.length) {
+    fail('non-deterministic-live-channel', 'Deterministic evaluation cannot run a scene with live channels');
+  }
   const { fps, frameCount } = scene;
   const time = finite(frame / fps, 'Scene time');
   const state = new Map(plan.objects.map(object => [object, copyState(object.authored)]));
@@ -39,10 +74,10 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
     positions.set(positionStep(object), object);
     worlds.set(worldStep(object), object);
   }
-  const outputs = new Map<string, { channel: Channel; port: ChannelPort; cache: Map<number, number> }>();
+  const outputs = new Map<string, { channel: Channel; name: string; port: ChannelPort; cache: Map<number, number> }>();
   for (const channel of plan.channels) {
     for (const [name, port] of channel.ports) {
-      outputs.set(channelPath(channel) + '/' + name, { channel, port, cache: new Map() });
+      outputs.set(channelPath(channel) + '/' + name, { channel, name, port, cache: new Map() });
     }
   }
   const expr = (ast: Expression, q: number, source: SourceLocation) =>
@@ -52,10 +87,16 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
       const { object, name } = parameters.get(path);
       return state.get(object).parameters[name];
     }
-    const { channel, port, cache } = outputs.get(path);
+    const { channel, name, port, cache } = outputs.get(path);
     const value = cache.get(q);
     if (value !== undefined) return value;
-    const result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
+    let result: number;
+    if (port.live) {
+      if (q !== frame) fail('off-time-live-channel', 'Live channel does not support off-time reads: ' + path, port.source);
+      result = readLivePort(options, channel, name, path, port.source);
+    } else {
+      result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
+    }
     cache.set(q, result);
     return result;
   }

@@ -17,10 +17,23 @@ export interface SceneSource {
   readonly text: string;
 }
 
+export interface LiveChannelSample {
+  readonly timestamp?: number;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+export type LiveChannelInput = Readonly<Record<string, number>> | LiveChannelSample;
+
 export interface CompileOptions {
   readonly readFile?: (path: string) => string | Uint8Array | null;
   readonly fps?: number;
   readonly frameCount?: number;
+  readonly liveChannels?: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface EvaluateOptions {
+  readonly liveChannels?: Readonly<Record<string, LiveChannelInput>>;
+  readonly deterministic?: boolean;
 }
 
 export interface GraphPort {
@@ -63,6 +76,7 @@ export interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly liveChannels: readonly string[];
 }
 
 export type Vec3 = readonly [number, number, number];

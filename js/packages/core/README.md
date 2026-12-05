@@ -30,5 +30,9 @@ evaluated scalar values and final local and world transforms; a renderer
 does not run expressions or constraints again.
 
 For a procedural channel, use `add channel` and drive its `value` port
-with `expr`. For authored path vertices, use `begin draw`, one XYZ
-triplet per line, and `end`.
+with `expr`. For live browser sources (such as Web Audio), declare
+`liveChannels` in `compileScene` options and supply per-frame samples in
+`evaluateFrame(scene, frame, { liveChannels })`; off-time reads (`chf`,
+`cht`, or non-unit `register`) and `{ deterministic: true }` reject live
+graphs. For authored path vertices, use `begin draw`, one XYZ triplet per
+line, and `end`.
