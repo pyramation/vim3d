@@ -19,10 +19,18 @@ export interface SceneSource {
   readonly text: string;
 }
 
+export interface LiveChannelSample {
+  readonly timestamp?: number;
+  readonly values: Readonly<Record<string, number>>;
+}
+
+export type LiveChannelInput = Readonly<Record<string, number>> | LiveChannelSample;
+
 export interface CompileOptions {
   readonly readFile?: (path: string) => string | Uint8Array | null;
   readonly fps?: number;
   readonly frameCount?: number;
+  readonly liveChannels?: Readonly<Record<string, readonly string[]>>;
   readonly contexts?: readonly ExtensionContextDefinition[];
 }
 
@@ -68,6 +76,7 @@ export interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly liveChannels: readonly string[];
   readonly view?: {
     readonly camera?: string;
     readonly backgroundColor?: Vec3;
@@ -166,7 +175,11 @@ export interface AudioFrameData {
 
 export interface EvaluateFrameOptions {
   readonly audio?: Readonly<Record<string, AudioFrameData>>;
+  readonly liveChannels?: Readonly<Record<string, LiveChannelInput>>;
+  readonly deterministic?: boolean;
 }
+
+export type EvaluateOptions = EvaluateFrameOptions;
 
 export interface ExtensionNodeType {
   readonly type: string;

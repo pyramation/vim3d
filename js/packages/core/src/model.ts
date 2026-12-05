@@ -39,12 +39,14 @@ export interface Channel {
   name: string;
   source: SourceLocation;
   table?: Table;
+  live?: boolean;
   ports: Map<string, ChannelPort>;
 }
 
 export interface ChannelPort {
   samples?: number[];
   expression?: Expression;
+  live?: boolean;
   source: SourceLocation;
 }
 
