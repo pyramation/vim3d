@@ -2,22 +2,14 @@
 
 For the original C++ format, see the [Vim3D 1.0 Specification](SPEC.md).
 
-This page defines the scene state that a Vim3D 2.0 evaluator produces at each
-frame. [The scene grammar](grammar.md) defines how to read a file. The renderer
-uses the evaluated state; it does not decide how the scene moves.
+Vim3D 2.0 is the default for `@vim3d/core` and `@vim3d/threejs`. Start a
+scene with its commands. The renderer consumes frame snapshots from the evaluator.
 
-## 1. Scene header and authority
+When tooling checks a scene for Vim3D 1.0 and finds a construct specific to
+2.0, such as `expr`, it must report an error at that line:
+“This command requires Vim3D 2.0. Use a Vim3D 2.0 evaluator.”
 
-The first nonblank, noncomment line of the root scene must be `vim3d 2`.
-That header selects the evaluation rules on this page for the entire scene.
-Each file's own header determines how that file expands. Commands emitted by
-`include`, `repeat`, or `define` run under the root scene's evaluation rules
-and in its scope.
-
-This specification defines the contract for `@vim3d/core`, the evaluator,
-and `@vim3d/threejs`, a consumer of the evaluated frame snapshots.
-
-## 2. Contexts and names
+## 1. Contexts and names
 
 **`/obj`** is a single-level network of scene objects: geometry, cameras,
 lights, nulls (empty transforms), and curves. Adding a camera after a sphere
@@ -31,7 +23,7 @@ null; `add null` creates one explicitly.
 provide one or more named scalar output ports: file samples, procedural
 signals, math or filter results, or audio features.
 `load channel FILE` reads a `.chan` file with one port, `value`, or a
-`.json` file with the named ports defined in §6. It makes the channel
+`.json` file with the named ports defined in §5. It makes the channel
 node current for `name`; its values are not object parameters. **`/sim`**
 is reserved for future dynamic, potentially stateful systems; it does not
 define a simulator or an implicit feedback mechanism.
@@ -64,7 +56,7 @@ both contexts is ambiguous and must be written as an absolute path.
 `name NAME` renames the current node. Dependency references bind to the
 final names at compilation.
 
-## 3. Storing the graph
+## 2. Storing the graph
 
 The portable graph follows the JSON concepts in
 [`@fbp/types` and `@fbp/spec`](https://github.com/constructive-io/fbp).
@@ -118,7 +110,7 @@ cycle validation, cache lifetime across frames, transform and constraint
 math, and snapshot emission. A conforming implementation need not depend
 on any FBP runtime package.
 
-## 4. Expressions
+## 3. Expressions
 
 `expr TARGET "EXPRESSION"` drives a writable scalar port or object
 parameter. The second argument is **one scene word**; the grammar below
@@ -126,7 +118,6 @@ consumes its contents. To put a path literal inside that word, use single
 quotes in scene text, e.g.:
 
 ```text
-vim3d 2
 load channel ramp.chan
 name ramp
 add sphere 4
@@ -212,7 +203,7 @@ count when checking cycles. A change of sample time does not remove a
 dependency or permit self-reference. No dynamic paths, mutable variables,
 assignment, host JavaScript evaluation, or other side effects are allowed.
 
-## 5. Evaluating a frame
+## 4. Evaluating a frame
 
 A scene has integer frames `f = 0,1,2,…` at `t = f / fps`. The configured
 finite positive FPS defaults to 30; display refresh, wall-clock time, and
@@ -224,8 +215,11 @@ snapshot or a committed checkpoint.
 
 ### Compilation
 
-Expand and parse setup and timed commands, preserving source locations and
-token boundaries. Build object/channel tables and lower `register`, `ref`,
+Use the word and expansion rules in the [scene grammar](grammar.md).
+`include`, `repeat`, and `define` are available without a version line;
+their expansions run in the same scene scope. Expand and parse setup and
+timed commands, preserving source locations and token boundaries.
+Build object/channel tables and lower `register`, `ref`,
 `path`, `lookat`, `children lookat`, and `expr` to typed dependencies.
 Resolve names, check operands and frame ranges, and reject a cycle with
 its ordered dependency path. A stable topological order breaks ties by
@@ -385,7 +379,7 @@ local and world transforms. Camera and light pose must reflect final
 constraints. An exporter or `@vim3d/threejs` must consume these results,
 not run a second animation or constraint pass.
 
-## 6. Audio and spectral channels
+## 5. Audio and spectral channels
 
 | Tier | Source and contract |
 | --- | --- |
@@ -397,7 +391,7 @@ These tiers do not make video frames an audio playback clock. Input
 resolution and audio I/O belong to the host; playback, mixing, device
 permissions, and media container output are outside this contract.
 
-## 7. Core contract and conformance
+## 6. Core contract and conformance
 
 These TypeScript shapes describe the API boundary; they are not an
 implementation or a published package API yet.
@@ -430,7 +424,7 @@ declare function compileScene(source: SceneSource, options?: CompileOptions): Re
 declare function evaluateFrame(scene: CompiledScene, frame: number): Result<FrameSnapshot>;
 ```
 
-`GraphNode` and `GraphEdge` follow §3. `SceneSource` carries root path
+`GraphNode` and `GraphEdge` follow §2. `SceneSource` carries root path
 and text; compile options supply asset lookup, FPS and optional frame count.
 The compiled scene also owns its immutable assets, setup, and event plan.
 `ObjectSnapshot` carries canonical path, kind, optional parent path, final
@@ -458,7 +452,6 @@ For example, with the following scene and a `ramp.chan` containing the two
 rows `0 0.25` and `1 0.75`, the camera remains independent of the sphere.
 
 ```text
-vim3d 2
 load channel ramp.chan
 name ramp
 add sphere 4
