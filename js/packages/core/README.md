@@ -32,8 +32,9 @@ does not run expressions or constraints again.
 Use `serializeStorageGraph(toStorageGraph(scene.value))` after successful
 compilation to store the scene in the [`@fbp/spec` format](../../../docs/SPEC-2.md#2-storing-the-graph).
 Use `fromStorageGraph(JSON.parse(text))` to load it back into a compiled scene
-without rereading source or assets. `hashStorageGraph` computes the SHA-256
-digest of the canonical storage JSON.
+without rereading source or assets. The saved graph routes cross-context
+data through subnet boundary ports and excludes view settings.
+`hashStorageGraph` computes the SHA-256 digest of the canonical storage JSON.
 
 For a procedural channel, use `add channel` and drive its `value` port
 with `expr`. For live browser sources (such as Web Audio), declare

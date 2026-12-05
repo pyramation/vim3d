@@ -17,7 +17,6 @@ import {
 export interface StorageProp {
   readonly name: string;
   readonly value?: unknown;
-  readonly ref?: true;
 }
 
 export interface StorageNode {
@@ -50,7 +49,7 @@ export interface StorageGraph {
   readonly definitions: readonly StorageDefinition[];
 }
 
-type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view'>;
+type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges'>;
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
 type StoredDriver = Span<Driver>;
 type Parameter = { value: number; drivers: StoredDriver[] };
@@ -78,8 +77,7 @@ type SceneData = SceneMetadata & {
 
 const dataProp = '/data';
 const linksProp = '/links';
-const refPrefix = '/ref/';
-const hint = '$';
+const inputMarker = '$';
 const scopeOf = (path: string) => path.split('/')[1];
 const ownerOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
 const memberOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -95,7 +93,7 @@ type PendingNode = {
   inputs: Map<string, Declaration>;
   outputs: Map<string, Declaration>;
   links: StoredLink[];
-  reference: (path: string) => string;
+  route: (path: string) => string;
 };
 
 export function toStorageGraph(scene: CompiledScene): StorageGraph {
@@ -104,18 +102,9 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   const pending = new Map<string, PendingNode>();
   function node(path: string, category: string): PendingNode {
     const props = new Map<string, StorageProp>();
-    const refs = new Map<string, string>();
     const entry: PendingNode = {
       path, category, props, inputs: new Map(), outputs: new Map(), links: [],
-      reference(address) {
-        if (scopeOf(address) === scopeOf(path)) return address;
-        if (!refs.has(address)) {
-          const name = refPrefix + refs.size;
-          refs.set(address, hint + name);
-          props.set(name, { name, value: address, ref: true });
-        }
-        return refs.get(address);
-      },
+      route: address => scopeOf(address) === scopeOf(path) ? address : inputMarker + address.slice(1),
     };
     pending.set(path, entry);
     return entry;
@@ -128,10 +117,10 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     entry.outputs.set(name, { name, type });
   }
   function expression(entry: PendingNode, ast: Expression): Expression {
-    return bindExpression(ast, entry.reference);
+    return bindExpression(ast, entry.route);
   }
   const sceneData: SceneData = {
-    fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, view: scene.view,
+    fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges,
     contexts: plan.extensions.registry.contexts
       .filter(({ stage }) => stage === 'evaluate' || stage === 'output').map(({ name }) => name).sort(comparePaths),
     events: plan.events.map(({ object, frame, command, args, source }) => ({
@@ -148,7 +137,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     const { parameters, ...authored } = object.authored;
     const data: ObjectData = {
       kind, source, authored, parent: parent && objectPath(parent), geometry,
-      geometrySource: geometrySource && entry.reference(geometrySource),
+      geometrySource: geometrySource && entry.route(geometrySource),
       paths: pathBindings.map(({ curve, ...span }) => storeSpan({ ...span, curve: objectPath(curve) })),
       aims: aimBindings.map(({ target, ...span }) => storeSpan({ ...span, target: objectPath(target) })),
     };
@@ -156,7 +145,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     for (const name of Object.keys(parameters).sort(comparePaths)) {
       const drivers: StoredDriver[] = (plan.drivers.get(path + '/' + name) ?? []).map(driver =>
         driver.kind === 'expr' ? storeSpan({ ...driver, expression: expression(entry, driver.expression) })
-          : storeSpan({ ...driver, input: entry.reference(driver.input) }));
+          : storeSpan({ ...driver, input: entry.route(driver.input) }));
       output(entry, name, 'number', { value: parameters[name], drivers } satisfies Parameter);
     }
     output(entry, 'worldMatrix', 'matrix4');
@@ -177,20 +166,48 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
 
   const edges = new Map<string, GraphEdge[]>();
+  const rootEdges: GraphEdge[] = [];
+  const boundaries = new Map<string, Map<string, StorageNode>>();
+  const addEdge = (scope: string, edge: GraphEdge) => {
+    if (!edges.has(scope)) edges.set(scope, []);
+    edges.get(scope).push(edge);
+  };
+  function boundary(scope: string, kind: 'graphInput' | 'graphOutput', portName: string, dataType: GraphPortType) {
+    if (!boundaries.has(scope)) boundaries.set(scope, new Map());
+    const ports = boundaries.get(scope);
+    const key = kind + '/' + portName;
+    const existing = ports.get(key);
+    if (existing) return { name: existing.name, created: false };
+    let index = ports.size;
+    let name: string;
+    do name = '@boundary-' + index++;
+    while (pending.has('/' + scope + '/' + name) || plan.extensions.nodes.has('/' + scope + '/' + name)
+      || [...ports.values()].some(port => port.name === name));
+    ports.set(key, { name, type: kind, props: [{ name: 'portName', value: portName }, { name: 'dataType', value: dataType }] });
+    return { name, created: true };
+  }
   function link(to: string, role: Link, from: string, type: GraphPortType): void {
     const entry = pending.get(to);
     const scope = scopeOf(to);
     const port = JSON.stringify(role);
-    if (scopeOf(from) !== scope || ownerOf(from) === to) {
-      entry.links.push({ port, from: entry.reference(from) });
+    if (ownerOf(from) === to) {
+      entry.links.push({ port, from });
       return;
     }
-    const name = memberOf(to);
-    const connections = edges.get(scope) ?? [];
+    let src = { node: memberOf(ownerOf(from)), port: memberOf(from) };
+    const sourceScope = scopeOf(from);
+    if (sourceScope !== scope) {
+      const outputPort = from.slice(sourceScope.length + 2);
+      const inputPort = from.slice(1);
+      const output = boundary(sourceScope, 'graphOutput', outputPort, type);
+      const input = boundary(scope, 'graphInput', inputPort, type);
+      if (output.created) addEdge(sourceScope, { src, dst: { node: output.name, port: 'value' } });
+      if (input.created) rootEdges.push({ src: { node: sourceScope, port: outputPort }, dst: { node: scope, port: inputPort } });
+      src = { node: input.name, port: 'value' };
+    }
     const previous = entry.inputs.get(port);
     entry.inputs.set(port, { name: port, type, ...(previous && { multi: true }) });
-    connections.push({ src: { node: memberOf(ownerOf(from)), port: memberOf(from) }, dst: { node: name, port } });
-    edges.set(scope, connections);
+    addEdge(scope, { src, dst: { node: memberOf(to), port } });
   }
 
   for (const [path, extension] of [...plan.extensions.nodes].sort(([a], [b]) => comparePaths(a, b))) {
@@ -224,8 +241,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     const { category } = entry;
     const inputs = [...entry.inputs.values()].sort((a, b) => comparePaths(a.name, b.name));
     const outputs = [...entry.outputs.values()].sort((a, b) => comparePaths(a.name, b.name));
-    const props = [...entry.props.values()].sort((a, b) => comparePaths(a.name, b.name)).map(({ name, ref }) =>
-      ({ name, type: ref ? 'string' as const : 'object' as const }));
+    const props = [...entry.props.keys()].sort(comparePaths).map(name => ({ name, type: 'object' as const }));
     const signature = JSON.stringify([category, inputs, outputs, props]);
     let found = types.get(signature);
     if (!found) {
@@ -247,8 +263,8 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     }
   }
   const nodes = [...scopes].sort(([a], [b]) => comparePaths(a, b)).map(([name, nodes]) =>
-    ({ name, type: 'subnet', nodes, edges: edges.get(name) ?? [] }));
-  return JSON.parse(serializeStorageGraph({ context: 'vim3d', nodes: [metadata, ...nodes], edges: [], definitions }));
+    ({ name, type: 'subnet', nodes: [...nodes, ...(boundaries.get(name)?.values() ?? [])], edges: edges.get(name) ?? [] }));
+  return JSON.parse(serializeStorageGraph({ context: 'vim3d', nodes: [metadata, ...nodes], edges: rootEdges, definitions }));
 }
 
 function invalid(message: string): never {
@@ -277,11 +293,11 @@ export function fromStorageGraph(
 }
 
 function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): CompiledScene {
-  if (graph.context !== 'vim3d' || graph.edges.length) invalid('Expected a Vim3D graph with scope-local edges');
+  if (graph.context !== 'vim3d') invalid('Expected a Vim3D graph');
   const settings = graph.nodes.find(node => node.name === '@scene');
   if (!settings) invalid('Missing @scene settings');
   const metadata = propsOf(settings).get(dataProp)?.value as SceneData;
-  const { contexts, events, fps, frameCount, ranges, view } = metadata;
+  const { contexts, events, fps, frameCount, ranges } = metadata;
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
@@ -298,32 +314,72 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const declarations = new Map(graph.definitions.map(def => [def.category + ':' + def.name, def]));
   const nodes = new Map<string, { props: Map<string, StorageProp>; def: StorageDefinition }>();
   const links: { to: string; port: string; from: string }[] = [];
+  type Boundary = { kind: 'graphInput' | 'graphOutput'; name: string; type: string; source?: string };
+  const boundaryNodes = new Map<string, Boundary>();
+  const inputPorts = new Map<string, Boundary>();
+  const outputPorts = new Map<string, Boundary>();
   for (const scope of graph.nodes) {
     if (scope === settings) continue;
     if (!validSegment(scope.name) || scope.type !== 'subnet') invalid('Expected a context subnet');
     const prefix = '/' + scope.name + '/';
     for (const node of scope.nodes) {
-      const def = declarations.get(node.type);
-      if (!validSegment(node.name) || nodes.has(prefix + node.name) || !def || def.context !== 'vim3d') {
+      const path = prefix + node.name;
+      if (!validSegment(node.name) || nodes.has(path) || boundaryNodes.has(path)) {
         invalid('Invalid node in /' + scope.name + ': ' + node.name);
       }
-      nodes.set(prefix + node.name, { props: propsOf(node), def });
+      const props = propsOf(node);
+      if (node.type === 'graphInput' || node.type === 'graphOutput') {
+        const name = props.get('portName')?.value;
+        const type = props.get('dataType')?.value;
+        const ports = node.type === 'graphInput' ? inputPorts : outputPorts;
+        if (typeof name !== 'string' || !name || typeof type !== 'string' || ports.has(prefix + name)) {
+          invalid('Invalid boundary ' + path);
+        }
+        const boundary: Boundary = { kind: node.type, name, type };
+        boundaryNodes.set(path, boundary);
+        ports.set(prefix + name, boundary);
+        continue;
+      }
+      const def = declarations.get(node.type);
+      if (!def || def.context !== 'vim3d') invalid('Missing node definition for ' + path);
+      nodes.set(path, { props, def });
     }
     for (const { src, dst } of scope.edges) {
       if (!validSegment(src.node) || !validSegment(dst.node)) invalid('Expected scope-local edge endpoints');
-      links.push({ to: prefix + dst.node, port: dst.port, from: prefix + src.node + '/' + src.port });
+      const to = prefix + dst.node;
+      const from = prefix + src.node;
+      const output = boundaryNodes.get(to);
+      const input = boundaryNodes.get(from);
+      const sourceType = input ? input.type : nodes.get(from)?.def.outputs?.find(port => port.name === src.port)?.type;
+      const destType = output ? output.type : nodes.get(to)?.def.inputs?.find(port => port.name === dst.port)?.type;
+      if (!sourceType || sourceType !== destType) invalid('Mismatched edge ports in /' + scope.name);
+      if (output) {
+        if (output.kind !== 'graphOutput' || input || dst.port !== 'value' || output.source) invalid('Invalid graphOutput ' + to);
+        output.source = from + '/' + src.port;
+      } else if (input) {
+        if (input.kind !== 'graphInput' || src.port !== 'value') invalid('Invalid graphInput ' + from);
+        links.push({ to, port: dst.port, from: inputMarker + input.name });
+      } else links.push({ to, port: dst.port, from: from + '/' + src.port });
     }
+  }
+  for (const { src, dst } of graph.edges) {
+    if (!validSegment(src.node) || !validSegment(dst.node) || src.node === dst.node) invalid('Expected an edge between context subnets');
+    const output = outputPorts.get('/' + src.node + '/' + src.port);
+    const input = inputPorts.get('/' + dst.node + '/' + dst.port);
+    if (!input || input.source || !output?.source || output.type !== input.type) invalid('Invalid subnet connection');
+    input.source = output.source;
   }
 
   function prop<T>(path: string, name: string): T {
     return nodes.get(path)?.props.get(name)?.value as T;
   }
   function resolve(owner: string, path: string): string {
-    if (path.startsWith(hint)) {
-      const ref = nodes.get(owner)?.props.get(path.slice(hint.length));
-      if (ref?.ref !== true || typeof ref.value !== 'string') invalid('Missing reference on ' + owner);
-      path = ref.value;
-    }
+    if (path.startsWith(inputMarker)) {
+      const port = path.slice(inputMarker.length);
+      const boundary = inputPorts.get('/' + scopeOf(owner) + '/' + port);
+      if (!boundary?.source) invalid('Unconnected subnet input ' + port);
+      path = boundary.source;
+    } else if (scopeOf(path) !== scopeOf(owner)) invalid('Cross-context read requires a subnet input');
     const target = nodes.get(ownerOf(path));
     if (!target?.props.has(memberOf(path)) || !target.def.outputs?.some(output => output.name === memberOf(path))) {
       invalid('Missing output property ' + path);
@@ -425,7 +481,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     if (!edit) invalid('Invalid event command ' + event.command);
     return { ...event, object, edit };
   });
-  return finishScene({ fps, frameCount, ranges, view }, {
+  return finishScene({ fps, frameCount, ranges }, {
     objects: [...objects.values()], channels: [...channels.values()], drivers, events: loadedEvents, extensions, inputs, contextWires,
   });
 }
@@ -441,8 +497,31 @@ function json(value: unknown): string {
   return invalid('Expected finite JSON scene data');
 }
 
+function sorted<T>(values: readonly T[] | undefined, key: (value: T) => string): T[] | undefined {
+  return values && [...values].sort((a, b) => comparePaths(key(a), key(b)));
+}
+
+function sortedNodes(nodes: readonly StorageNode[] | undefined): StorageNode[] | undefined {
+  return sorted(nodes, node => node.name)?.map(node => ({
+    ...node,
+    props: sorted(node.props, prop => prop.name),
+    nodes: sortedNodes(node.nodes),
+    edges: sorted(node.edges, json),
+  }));
+}
+
 export function serializeStorageGraph(graph: StorageGraph): string {
-  return json(graph);
+  return json({
+    ...graph,
+    nodes: sortedNodes(graph.nodes),
+    edges: sorted(graph.edges, json),
+    definitions: sorted(graph.definitions, def => json([def.context, def.category, def.name]))?.map(def => ({
+      ...def,
+      props: sorted(def.props, prop => prop.name),
+      inputs: sorted(def.inputs, port => port.name),
+      outputs: sorted(def.outputs, port => port.name),
+    })),
+  });
 }
 
 export async function hashStorageGraph(graph: StorageGraph): Promise<string> {

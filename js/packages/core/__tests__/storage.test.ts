@@ -1,7 +1,8 @@
 import Ajv from 'ajv';
 
 import {
-  compileScene, evaluateFrame, fromStorageGraph, hashStorageGraph, type Result, serializeStorageGraph, toStorageGraph,
+  compileScene, evaluateFrame, fromStorageGraph, hashStorageGraph, type Result, serializeStorageGraph, type StorageGraph,
+  toStorageGraph,
 } from '../dist/index.js';
 import schema from './fbp-graph.schema.json';
 
@@ -10,7 +11,7 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
-test('stores named scenes, resolves cross-context reads, and keeps ref bindings distinct', async () => {
+test('stores named scenes, routes typed subnet dataflow, and keeps timed bindings distinct', async () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',
     'add null', 'name hero', 'expr /obj/hero/ty "ch(\'/ch/ramp/value\')"',
@@ -21,16 +22,28 @@ test('stores named scenes, resolves cross-context reads, and keeps ref bindings 
   const storage = toStorageGraph(scene);
   const validate = new Ajv().addKeyword('x-spec-rules').compile(schema);
   expect(validate(storage)).toBe(true);
-  const ramp = storage.nodes.find(node => node.name === 'ch').nodes.find(node => node.name === 'ramp');
-  const hero = storage.nodes.find(node => node.name === 'obj').nodes.find(node => node.name === 'hero');
+  const channels = storage.nodes.find(node => node.name === 'ch');
+  const objects = storage.nodes.find(node => node.name === 'obj');
+  const ramp = channels.nodes.find(node => node.name === 'ramp');
+  const hero = objects.nodes.find(node => node.name === 'hero');
   expect(ramp.props).toContainEqual(expect.objectContaining({ name: 'value' }));
-  expect(hero.props).toContainEqual(expect.objectContaining({ value: '/ch/ramp/value', ref: true }));
+  const output = channels.nodes.find(node => node.type === 'graphOutput');
+  const input = objects.nodes.find(node => node.type === 'graphInput');
+  expect(output.props).toEqual([{ name: 'dataType', value: 'number' }, { name: 'portName', value: 'ramp/value' }]);
+  expect(input.props).toEqual([{ name: 'dataType', value: 'number' }, { name: 'portName', value: 'ch/ramp/value' }]);
+  expect(channels.edges).toContainEqual({
+    src: { node: 'ramp', port: 'value' }, dst: { node: output.name, port: 'value' },
+  });
+  expect(objects.edges).toContainEqual({
+    src: { node: input.name, port: 'value' }, dst: { node: 'hero', port: '["depend","ty"]' },
+  });
   expect(hero.props.find(prop => prop.name === 'tx')).toMatchObject({
     value: { drivers: [{ start: 0, end: 1 }, { start: 2, end: 3 }] },
   });
   expect(hero.props.filter(({ name }) => name === 'tx')).toHaveLength(1);
-  expect(storage.edges).toEqual([]);
+  expect(storage.edges).toEqual([{ src: { node: 'ch', port: 'ramp/value' }, dst: { node: 'obj', port: 'ch/ramp/value' } }]);
   for (const node of storage.nodes.flatMap(node => node.nodes ?? [node])) {
+    if (node.type === 'graphInput' || node.type === 'graphOutput') continue;
     const definition = storage.definitions.find(({ category, name }) => category + ':' + name === node.type);
     expect(definition).toBeDefined();
     expect(definition.inputs.every(({ name }) => !name.includes('/obj/'))).toBe(true);
@@ -48,17 +61,44 @@ test('stores named scenes, resolves cross-context reads, and keeps ref bindings 
   expect(await hashStorageGraph(storage)).toMatch(/^[a-f0-9]{64}$/);
 });
 
-test('changing a stored reference changes the sampled property after loading', () => {
+test('rewiring a root edge changes the sampled output and disconnecting it is rejected', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',
     'add channel', 'name other', 'expr /ch/other "3"',
     'add null', 'name hero', 'expr /obj/hero/ty "ch(\'/ch/ramp/value\')"',
+    'expr /obj/hero/tz "ch(\'/ch/other/value\')"',
   ].join('\n') }));
-  const storage = JSON.parse(serializeStorageGraph(toStorageGraph(scene)).replaceAll('/ch/ramp/value', '/ch/other/value'));
-  const result = value(evaluateFrame(value(fromStorageGraph(storage)), 0));
+  const storage = toStorageGraph(scene);
+  const rewired = { ...storage, edges: storage.edges.map(edge => edge.src.port === 'ramp/value'
+    ? { ...edge, src: { node: 'ch', port: 'other/value' } } : edge) };
+  const result = value(evaluateFrame(value(fromStorageGraph(rewired)), 0));
   expect(result.objects.find(object => object.path === '/obj/hero').parameters.ty).toBe(3);
-  const broken = JSON.parse(serializeStorageGraph(storage).replaceAll('/ch/other/value', '/ch/missing/value'));
+  const broken = { ...storage, edges: storage.edges.filter(edge => edge.src.port !== 'ramp/value') };
   expect(fromStorageGraph(broken)).toEqual({
-    diagnostics: [{ code: 'invalid-storage-graph', message: 'Missing output property /ch/missing/value' }],
+    diagnostics: [{ code: 'invalid-storage-graph', message: 'Unconnected subnet input ch/ramp/value' }],
   });
+});
+
+test('canonical bytes and hash ignore graph ordering and view state', async () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'add channel', 'name ramp', 'expr /ch/ramp "2"',
+    'add channel', 'name other', 'expr /ch/other "3"',
+    'add null', 'name hero', 'expr /obj/hero/ty "ch(\'/ch/ramp/value\') + ch(\'/ch/other/value\')"',
+    'view camera Cam0', 'view bgcolor 0 0 0', 'display none',
+  ].join('\n') }));
+  const stored = toStorageGraph(scene);
+  const reverseNodes = (nodes: StorageGraph['nodes']): StorageGraph['nodes'] => [...nodes].reverse().map(node => ({
+    ...node,
+    props: node.props && [...node.props].reverse(),
+    edges: node.edges && [...node.edges].reverse(),
+    nodes: node.nodes && reverseNodes(node.nodes),
+  }));
+  const reordered = {
+    ...stored, nodes: reverseNodes(stored.nodes), edges: [...stored.edges].reverse(), definitions: [...stored.definitions].reverse(),
+  };
+  expect(serializeStorageGraph(reordered)).toBe(serializeStorageGraph(stored));
+  expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(stored));
+  expect(scene.view).toBeDefined();
+  expect(value(fromStorageGraph(reordered))).not.toHaveProperty('view');
+  expect(serializeStorageGraph(toStorageGraph(value(fromStorageGraph(reordered))))).toBe(serializeStorageGraph(stored));
 });

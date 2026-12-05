@@ -88,8 +88,12 @@ test('live audio flows through channels and objects into rig nodes and guarded o
   expect(rigScope.edges).toContainEqual(expect.objectContaining({
     src: { node: 'source', port: 'value' }, dst: expect.objectContaining({ node: 'result' }),
   }));
-  expect(rigScope.nodes.find(node => node.name === 'result').props)
-    .toContainEqual(expect.objectContaining({ ref: true, value: '/ch/feature/value' }));
+  expect(stored.edges).toContainEqual({
+    src: { node: 'ch', port: 'feature/value' }, dst: { node: 'rig', port: 'ch/feature/value' },
+  });
+  expect(stored.edges).toContainEqual({
+    src: { node: 'audio', port: 'fft/bass' }, dst: { node: 'ch', port: 'audio/fft/bass' },
+  });
   const loaded = value(fromStorageGraph(stored, { contexts: [rig, out] }));
   expect(loaded).toEqual(scene);
   const spectrum = [1, 2];

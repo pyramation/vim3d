@@ -86,14 +86,15 @@ const loaded = fromStorageGraph(JSON.parse(text));
 
 `fromStorageGraph` returns the same result shape as `compileScene`. The saved
 scene includes authored state, channel samples, drivers, constraints, timed
-events, and view and timing settings, so loading needs neither the original
-scene text nor its asset files. Supply the original host context definitions
+events, and timing settings, so loading needs neither the original scene
+text nor its asset files. View state, including camera selection, background
+color, and overlay visibility, is not saved. Supply the original host context definitions
 as `{ contexts }` if the scene uses plugins; the graph stores their data and
 type names, not executable implementations. Live inputs still come from the
 host at evaluation time.
 
-The root graph holds subnets for `obj`, `ch`, and the scene's other contexts, so `/obj/hero` and
-`/ch/music` identify nodes by their existing scene paths. The reserved
+The root graph holds subnets for `obj`, `ch`, and the scene's other contexts,
+so `/obj/hero` and `/ch/music` identify nodes by their existing scene paths. The reserved
 `@scene` root node stores scene-wide settings. Stored nodes use only
 `name`, `type`, `props`, `nodes`, and `edges`. Ports and property types
 are declared by the inline definitions: for example, `scene:channel-2`
@@ -102,29 +103,29 @@ graph's `vim3d` context. Generated type names identify declaration shapes
 within the saved graph, not scene paths or stable plugin identifiers.
 
 A scope stores only edges whose endpoints are immediate children of that
-scope. A cross-context read stores a `ref: true` property whose value is its
-canonical property path. For example, the following fragments belong to the
-`music` node in `ch` and the reading node in `obj`, respectively:
+scope. Dataflow across contexts uses their boundary ports. For example, to
+sample `/ch/music/bass` from `obj`, an edge in `ch` wires `music.bass` to
+the `value` input of a `graphOutput` exposing `music/bass`. A root edge
+connects the two subnets:
 
 ```json
-{"name": "bass", "value": {"source": {"file": "demo.vim3d", "line": 1}, "samples": [0, 1]}}
+{"src": {"node": "ch", "port": "music/bass"}, "dst": {"node": "obj", "port": "ch/music/bass"}}
 ```
 
-```json
-{"name": "/ref/0", "ref": true, "value": "/ch/music/bass"}
-```
-
-Here `bass` is a named output descriptor on `music`. Loading resolves the
-reference to that property; Vim3D samples it at the requested frame when
-evaluating the expression. This is not an edge between subnets and does not
-require an FBP evaluator to sample a channel. Dependencies between members
-of the same node stay on that node. Transform parenting is a separate scene
-relationship, not containment.
+An edge in `obj` wires the `value` output of its `graphInput` to the
+reading node. The boundary nodes declare each port's `portName` and
+`dataType`; here both have type `number`. A stored expression uses
+`$ch/music/bass` as its input address, which the loader resolves by following
+the root connection. `ref: true` is only for property-to-property references,
+not port connections. Dependencies between members of the same node stay
+on that node. Transform parenting is a separate relationship, not containment.
 
 `serializeStorageGraph` emits canonical JSON with object keys ordered by
-UTF-8 bytes and array order preserved. `hashStorageGraph` returns its lowercase
-SHA-256 hex digest using Web Crypto. Saving a loaded scene again produces the
-same bytes and hash. These storage rules do not add any scene text syntax.
+UTF-8 bytes and nodes, props, edges, and declarations sorted in every scope.
+Order is preserved inside property values, such as sample arrays and timed
+events. `hashStorageGraph` returns the lowercase SHA-256 hex digest using Web
+Crypto. Reordering graph entries does not change it. These storage rules do
+not add any scene text syntax.
 
 ## 3. Expressions
 
