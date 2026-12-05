@@ -23,6 +23,21 @@ test('clamps authored, timed, and driven object parameters before their consumer
   expect(value(compile('add null'))).not.toHaveProperty('ranges');
 });
 
+test('translation ranges update an authored shear matrix without changing its basis', () => {
+  const shear = [1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0];
+  const authored = ['add null', `matrix ${shear.join(' ')} 12 -5 2 1`];
+  const scene = value(compile(...authored, 'range /obj/null1/tx 0 4', 'range /obj/null1/ty -1 1',
+    'expr /obj/null1/tz "$F"', 'at 2 position -4 2 2'));
+  for (const [frame, xyz] of [[0, [4, -1, 0]], [2, [0, 1, 2]]] as const) {
+    const object = value(evaluateFrame(scene, frame)).objects.find(o => o.path === '/obj/null1');
+    expect(object.parameters).toMatchObject({ tx: xyz[0], ty: xyz[1], tz: xyz[2] });
+    expect(object.localMatrix).toEqual([...shear, ...xyz, 1]);
+    expect(object.worldMatrix).toEqual(object.localMatrix);
+  }
+  expect(compile(...authored, 'range /obj/null1/rx -1 1')).toMatchObject({ diagnostics: [{ code: 'invalid-trs' }] });
+  expect(compile(...authored, 'range /obj/null1/sx 1 2')).toMatchObject({ diagnostics: [{ code: 'invalid-trs' }] });
+});
+
 test('clamps channel samples and typed context inputs and outputs before downstream reads', () => {
   const scene = value(compile(
     'node /audio/mic audio:mic', 'range /audio/mic/rms 0 0.75',

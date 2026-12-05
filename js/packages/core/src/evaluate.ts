@@ -136,7 +136,9 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     const localPosition = pathBinding
       ? inverseDirection(parent, sub(worldPositions.get(object), column(parent, 3)), pathBinding.source)
       : vector(authored.parameters, translations);
-    const local = authored.matrix ?? matrix(localPosition, axes, sizes);
+    const local = authored.matrix
+      ? [...authored.matrix.slice(0, 12), ...localPosition, 1]
+      : matrix(localPosition, axes, sizes);
     const world = multiply(parent, local);
     for (const component of [...local, ...world]) finite(component, 'Final matrix component', binding?.source ?? object.source);
     localMatrices.set(object, local);

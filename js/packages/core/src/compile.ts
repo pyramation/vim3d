@@ -468,11 +468,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 
   function validateState(object: SceneObject, state: SceneObject['authored'], source: SourceLocation): void {
     if (state.matrix && (object.aimBindings.length || object.pathBindings.length ||
-        [...translations, ...rotations, ...scales].some(p => {
+        [...rotations, ...scales].some(p => {
           const target = objectPath(object) + '/' + p;
           return drivers.has(target) || ranges[target];
         }))) {
-      fail('invalid-trs', 'Drivers and constraints require a non-sheared, nonsingular TRS matrix', source);
+      fail('invalid-trs', 'Rotation and scale drivers and ranges, and constraints, require a non-sheared, nonsingular TRS matrix', source);
     }
   }
   for (const object of objects) validateState(object, object.authored, object.source);
