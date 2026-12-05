@@ -1,5 +1,12 @@
 # @vim3d/react
 
+`blockDefinitions` describes the web block `vim3d:Scene`. Its required
+`scene` prop is the result of `toStorageGraph` from `@vim3d/core`.
+For a named scene (`scene:<name>`), store that same payload as the
+definition's `graph` and pass the resolved definition as `props.definition`
+to the renderer, not as an instance prop in the stored graph. Compose
+`blockRegistry` into your Blocks renderer to support both forms.
+
 Render a Vim3D scene in React. The viewer compiles with `@vim3d/core` and
 uses `@vim3d/threejs` for drawing and playback.
 

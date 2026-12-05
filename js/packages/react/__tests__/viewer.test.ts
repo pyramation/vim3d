@@ -10,7 +10,8 @@ import type { Vim3DViewerHandle, Vim3DViewerProps } from '../dist/index.js';
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
 const { Vim3DPlayer } = require('@vim3d/threejs') as typeof import('@vim3d/threejs');
-const { Vim3DViewer } = require('../dist/index.js') as typeof import('../dist/index.js');
+const { compileScene, toStorageGraph } = require('@vim3d/core') as typeof import('@vim3d/core');
+const { Vim3DViewer, blockDefinitions, blockRegistry } = require('../dist/index.js') as typeof import('../dist/index.js');
 
 const fixtures = join(__dirname, '../../../../conformance/v2');
 const source = (name: string) => ({
@@ -68,6 +69,35 @@ function clock() {
     },
   };
 }
+
+test.each(['vim3d:Scene', 'scene:*'] as const)('draws a stored scene and seeks on a frame prop change via %s', type => {
+  const compiled = compileScene({
+    path: 'slider.vim3d', text: 'add cube\nname slider\nexpr /obj/slider/tx "$F"',
+  }, { frameCount: 4 });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const graph = toStorageGraph(compiled.value);
+  const data = type === 'vim3d:Scene' ? { scene: graph } : { definition: { graph } };
+  const draw = jest.fn((scene: Scene) => scene.getObjectByName('/obj/slider')?.matrixWorld.elements[12]);
+  const renderer = { render: draw, setSize: jest.fn(), dispose: jest.fn() };
+  const createRenderer = jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => renderer);
+  const SceneBlock = blockRegistry[type];
+
+  expect(blockDefinitions[0]).toMatchObject({ context: 'web', category: 'vim3d', name: 'Scene' });
+  act(() => root.render(createElement(SceneBlock, { props: { ...data, playing: false, frame: 1, width: '100%' } })));
+  expect(draw.mock.results.at(-1)?.value).toBe(1);
+  expect(host.querySelector('canvas').parentElement.style.width).toBe('100%');
+  act(() => root.render(createElement(SceneBlock, { props: { ...data, playing: false, frame: 3 } })));
+  expect(draw.mock.results.at(-1)?.value).toBe(3);
+  expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
+test('reports malformed scene storage instead of mounting a canvas', () => {
+  act(() => root.render(createElement(blockRegistry['vim3d:Scene'], {
+    props: { scene: { context: 'vim3d', nodes: [], edges: [], definitions: [] } },
+  })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Missing @scene settings');
+  expect(host.querySelector('canvas')).toBeNull();
+});
 
 test.each([
   ['channels', '/obj/hero'], ['audio', '/obj/speaker'], ['constraints', '/obj/follower'],
