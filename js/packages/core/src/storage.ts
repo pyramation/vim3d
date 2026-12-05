@@ -42,12 +42,19 @@ export interface StorageDefinition {
   readonly inputs?: readonly Declaration[];
   readonly outputs?: readonly Declaration[];
   readonly props?: readonly Omit<Declaration, 'multi'>[];
+  readonly graph?: StorageSubgraph;
 }
 
-export interface StorageGraph {
-  readonly context: 'vim3d';
+interface StorageSubgraph {
+  readonly name?: string;
+  readonly context?: string;
   readonly nodes: readonly StorageNode[];
   readonly edges: readonly GraphEdge[];
+  readonly definitions?: readonly StorageDefinition[];
+}
+
+export interface StorageGraph extends StorageSubgraph {
+  readonly context: 'vim3d';
   readonly definitions: readonly StorageDefinition[];
 }
 
@@ -592,8 +599,8 @@ function sortedNodes(nodes: readonly StorageNode[] | undefined): StorageNode[] |
   }));
 }
 
-export function serializeStorageGraph(graph: StorageGraph): string {
-  return json({
+function sortedGraph(graph: StorageSubgraph): StorageSubgraph {
+  return {
     ...graph,
     nodes: sortedNodes(graph.nodes),
     edges: sorted(graph.edges, json),
@@ -602,8 +609,13 @@ export function serializeStorageGraph(graph: StorageGraph): string {
       props: sorted(def.props, prop => prop.name),
       inputs: sorted(def.inputs, port => port.name),
       outputs: sorted(def.outputs, port => port.name),
+      graph: def.graph && sortedGraph(def.graph),
     })),
-  });
+  };
+}
+
+export function serializeStorageGraph(graph: StorageGraph): string {
+  return json(sortedGraph(graph));
 }
 
 export async function hashStorageGraph(graph: StorageGraph): Promise<string> {

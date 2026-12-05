@@ -141,6 +141,56 @@ test('canonical bytes and hash ignore graph ordering and view state', async () =
   expect(serializeStorageGraph(toStorageGraph(value(fromStorageGraph(reordered))))).toBe(serializeStorageGraph(stored));
 });
 
+test('canonicalizes definition graphs recursively without sorting property values', async () => {
+  const sceneGraph = toStorageGraph(value(compileScene({ path: 'storage.vim3d', text: '' })));
+  function graph(reverse: boolean): StorageGraph {
+    const order = <T>(items: T[]) => reverse ? items.reverse() : items;
+    const leaf = {
+      nodes: order([
+        { name: 'input', type: 'graphInput', props: order([
+          { name: 'portName', value: 'samples' }, { name: 'dataType', value: 'object' },
+        ]) },
+        { name: 'output', type: 'graphOutput', props: order([
+          { name: 'portName', value: 'result' }, { name: 'dataType', value: 'object' },
+        ]) },
+        { name: 'constant', type: 'scene:constant', props: [{ name: 'samples', value: [3, 1, 2] }] },
+      ]),
+      edges: order([
+        { src: { node: 'input', port: 'value' }, dst: { node: 'constant', port: 'samples' } },
+        { src: { node: 'constant', port: 'samples' }, dst: { node: 'output', port: 'value' } },
+      ]),
+    };
+    return {
+      ...sceneGraph,
+      definitions: [...sceneGraph.definitions, {
+        context: 'vim3d', category: 'scene', name: 'outer',
+        graph: {
+          nodes: [{ name: 'inline', type: 'subnet', ...leaf }],
+          edges: [],
+          definitions: order([
+            { context: 'vim3d', category: 'scene', name: 'inner', graph: leaf },
+            {
+              context: 'vim3d', category: 'scene', name: 'constant',
+              props: order([{ name: 'samples' }, { name: 'label' }]),
+              inputs: order([{ name: 'samples' }, { name: 'reset' }]),
+              outputs: order([{ name: 'samples' }, { name: 'label' }]),
+            },
+          ]),
+        },
+      }],
+    };
+  }
+  const original = graph(false);
+  const reordered = graph(true);
+  expect(reordered).not.toEqual(original);
+  const validate = new Ajv().addKeyword('x-spec-rules').compile(schema);
+  expect(validate(reordered)).toBe(true);
+  const serialized = serializeStorageGraph(original);
+  expect(serializeStorageGraph(reordered)).toBe(serialized);
+  expect(serialized).toContain('"value":[3,1,2]');
+  expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(original));
+});
+
 test('rejects an expression whose stored dependencies disagree with its reads', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name first', 'expr /ch/first "2"',

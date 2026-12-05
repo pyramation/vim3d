@@ -127,7 +127,8 @@ not port connections. Dependencies between members of the same node stay
 on that node. Transform parenting is a separate relationship, not containment.
 
 `serializeStorageGraph` emits canonical JSON with object keys ordered by
-UTF-8 bytes and nodes, props, edges, and declarations sorted in every scope.
+UTF-8 bytes and nodes, props, edges, and declarations sorted in every scope,
+including graphs nested inside definitions.
 Order is preserved inside property values, such as sample arrays and timed
 events. `hashStorageGraph` returns the lowercase SHA-256 hex digest using Web
 Crypto. Reordering graph entries does not change it. These storage rules do
