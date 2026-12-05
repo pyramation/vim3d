@@ -112,7 +112,7 @@ export class WebAudioChannelSource {
   private prevValues?: Record<string, number>;
   private travel = 0;
   private recording: boolean;
-  private recorded: Map<string, number[]> = new Map();
+  private recordedFrames: Map<number, Record<string, number>> = new Map();
   private disposed = false;
 
   constructor(analyser: AnalyserLike, options: InternalOptions = {}) {
@@ -156,7 +156,6 @@ export class WebAudioChannelSource {
     } else if (typeof analyser.getByteTimeDomainData === 'function') {
       this.byteTimeData = new Uint8Array(timeSize);
     }
-    for (const port of this.ports) this.recorded.set(port, []);
   }
 
   static fromMediaElement(element: HTMLMediaElement, options: WebAudioConnectOptions = {}): WebAudioChannelSource {
@@ -309,10 +308,10 @@ export class WebAudioChannelSource {
     this.prevValues = undefined;
     this.travel = 0;
     this.prevSpectrum.fill(0);
-    for (const samples of this.recorded.values()) samples.length = 0;
+    this.recordedFrames.clear();
   }
 
-  sample(_frame = 0, time?: number): LiveChannelSample {
+  sample(frame = 0, time?: number): LiveChannelSample {
     this.assertActive();
     this.analyser.getByteFrequencyData(this.freqData);
     const binCount = this.freqData.length;
@@ -391,8 +390,8 @@ export class WebAudioChannelSource {
     }
     this.prevValues = values;
 
-    if (this.recording) {
-      for (const port of this.ports) this.recorded.get(port).push(values[port]);
+    if (this.recording && Number.isSafeInteger(frame) && frame >= 0) {
+      this.recordedFrames.set(frame, { ...values });
     }
 
     return { timestamp, values };
@@ -402,11 +401,18 @@ export class WebAudioChannelSource {
     if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
       throw new RangeError('Channel table sampleRate must be finite and positive');
     }
-    const channels: Record<string, readonly number[]> = {};
-    for (const port of this.ports) {
-      const samples = this.recorded.get(port);
-      if (!samples.length) throw new Error('No recorded audio samples to export');
-      channels[port] = [...samples];
+    if (!this.recordedFrames.size) throw new Error('No recorded audio samples to export');
+    let maxFrame = 0;
+    for (const frame of this.recordedFrames.keys()) {
+      if (frame > maxFrame) maxFrame = frame;
+    }
+    const channels: Record<string, number[]> = {};
+    for (const port of this.ports) channels[port] = [];
+    let last: Record<string, number> | undefined;
+    for (let f = 0; f <= maxFrame; f++) {
+      const entry = this.recordedFrames.get(f) ?? last;
+      if (entry) last = entry;
+      for (const port of this.ports) channels[port].push(entry ? entry[port] : 0);
     }
     return {
       sampleRate,
