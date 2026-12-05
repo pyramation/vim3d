@@ -96,12 +96,11 @@ export function expand(path: string, {
     let version = expandDirectives ? 2 : 1;
     let start = 0;
     for (const line of source) {
-      if (expandDirectives) break;
       const tokens = words(line.text);
       if (!tokens.length) continue;
       if (tokens[0] === 'vim3d') {
         if (tokens.length === 2 && (tokens[1] === '1' || tokens[1] === '2')) {
-          version = Number(tokens[1]);
+          if (!expandDirectives) version = Number(tokens[1]);
         } else {
           report(line, "this Vim3D reads 'vim3d 1' and 'vim3d 2'");
         }
@@ -173,7 +172,7 @@ export function expand(path: string, {
         }
       } else if (directives.has(first)) {
         report(line, `${first} is version 2: put 'vim3d 2' as the file's first line`);
-      } else if (first === 'vim3d' && !expandDirectives) {
+      } else if (first === 'vim3d') {
         report(line, "the version line ('vim3d 2') comes first in a file");
       } else if (tokens.length) {
         lines.push({ file: line.file, line: line.line, words: tokens });

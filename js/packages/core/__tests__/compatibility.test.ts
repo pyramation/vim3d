@@ -14,3 +14,14 @@ test('ref reads its first object and drives its second object', () => {
   expect(objects.find(object => object.path === '/obj/null1').parameters.tx).toBe(3);
   expect(objects.find(object => object.path === '/obj/null2').parameters.ty).toBe(7);
 });
+
+test('leading legacy headers in root and include do not select expansion semantics', () => {
+  const scene = value(compileScene({ path: 'root.vim3d', text: '# scene\nvim3d 2\ninclude shared.vim3d' }, {
+    readFile: path => path === 'shared.vim3d'
+      ? 'vim3d 1\nrepeat 2\nadd null\nend'
+      : null,
+  }));
+  expect(value(evaluateFrame(scene, 0)).objects.map(object => object.path)).toEqual([
+    '/obj/Cam0', '/obj/null1', '/obj/null2',
+  ]);
+});
