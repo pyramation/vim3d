@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
-import { compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
+import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
 
 const usage = `Usage:
   vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
@@ -37,7 +38,30 @@ function frameNumber(value: string): number {
   return frame;
 }
 
-function run([command, ...args]: string[]): number {
+async function writeRange(scene: CompiledScene, first: FrameSnapshot, end: number, output?: string): Promise<number> {
+  let diagnostics: readonly Diagnostic[] | undefined;
+  const indent = (snapshot: FrameSnapshot) => JSON.stringify(snapshot, null, 2).replace(/^/gm, '  ');
+
+  function* chunks(): Generator<string> {
+    yield '[\n' + indent(first);
+    for (let frame = first.frame + 1; frame <= end; frame++) {
+      const snapshot = evaluateFrame(scene, frame);
+      if ('diagnostics' in snapshot) {
+        diagnostics = snapshot.diagnostics;
+        return;
+      }
+      yield ',\n' + indent(snapshot.value);
+    }
+    yield '\n]\n';
+  }
+
+  await pipeline(chunks(), output === undefined ? process.stdout : createWriteStream(output), {
+    end: output !== undefined,
+  });
+  return diagnostics ? report(diagnostics) : 0;
+}
+
+async function run([command, ...args]: string[]): Promise<number> {
   if ((command === '--help' || command === '-h') && !args.length) {
     console.log(usage);
     return 0;
@@ -87,21 +111,20 @@ function run([command, ...args]: string[]): number {
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
 
-  const snapshots: FrameSnapshot[] = [];
-  for (let frame = start; frame <= end; frame++) {
-    const snapshot = evaluateFrame(scene.value, frame);
-    if ('diagnostics' in snapshot) return report(snapshot.diagnostics);
-    snapshots.push(snapshot.value);
-  }
-  const json = JSON.stringify(values.frames === undefined ? snapshots[0] : snapshots, null, 2) + '\n';
+  const { frameCount } = scene.value;
+  const snapshot = evaluateFrame(scene.value, frameCount !== undefined && end >= frameCount ? end : start);
+  if ('diagnostics' in snapshot) return report(snapshot.diagnostics);
+  if (values.frames !== undefined) return writeRange(scene.value, snapshot.value, end, values.output);
+
+  const json = JSON.stringify(snapshot.value, null, 2) + '\n';
   if (values.output !== undefined) writeFileSync(values.output, json);
   else process.stdout.write(json);
   return 0;
 }
 
-try {
-  process.exitCode = run(process.argv.slice(2));
-} catch (error) {
+void run(process.argv.slice(2)).then(code => {
+  process.exitCode = code;
+}, error => {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
-}
+});

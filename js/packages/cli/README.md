@@ -11,7 +11,8 @@ npx --package @vim3d/cli vim3d-cli eval path/to/scene.vim3d --frames 0:12 -o fra
 `check` compiles the scene without evaluating frames and is silent on success.
 `eval` writes one snapshot (frame 0 by default) or an array for the inclusive
 `--frames START:END` range. JSON goes to stdout unless you pass `--output FILE`
-(`-o FILE`).
+(`-o FILE`). Ranges are streamed; if evaluation fails midway, the output is
+incomplete and should be discarded.
 
 Both commands accept `--fps FPS` (default 30) and `--frame-count COUNT` to
 configure the clip length. Frames are zero-based and must be below the clip

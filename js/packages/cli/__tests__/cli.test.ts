@@ -52,6 +52,13 @@ test('evaluates one frame to stdout', () => {
   }
 });
 
+test('writes a frame range to stdout as one JSON array', () => {
+  const range = run('eval', 'events', '--frames', '2:3');
+  expect(range).toMatchObject({ status: 0, stderr: '' });
+  const snapshots = [2, 3].map(frame => JSON.parse(run('eval', 'events', '--frame', String(frame)).stdout));
+  expect(range.stdout).toBe(JSON.stringify(snapshots, null, 2) + '\n');
+});
+
 test('evaluates an inclusive frame range with channel assets and writes JSON to a file', () => {
   const { options, frames } = expected('channels');
   const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
