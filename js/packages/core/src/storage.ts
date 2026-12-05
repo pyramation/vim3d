@@ -457,10 +457,11 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     for (const { port, from } of prop<StoredLink[]>(path, linksProp) ?? []) links.push({ to: path, port, from });
   }
   for (const [path, object] of objects) {
-    const { parent, paths, aims } = prop<ObjectData>(path, dataProp);
+    const { parent, paths, aims, geometrySource } = prop<ObjectData>(path, dataProp);
     if (parent) object.parent = objectAt(parent);
     object.pathBindings = paths.map(span => loadSpan({ ...span, curve: objectAt(span.curve) }));
     object.aimBindings = aims.map(span => loadSpan({ ...span, target: objectAt(span.target) }));
+    if (geometrySource) recordRead(JSON.stringify([path, 'wire', memberOf(worldStep(object))]), geometrySource);
   }
   for (const [path] of extensions.nodes) {
     for (const [input, expression, source] of prop<ExtensionData>(path, dataProp).expressions) {
@@ -480,8 +481,10 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     const target = to + '/' + member;
     const address = resolve(to, from);
     const readKey = JSON.stringify([to, kind, member]);
-    if (kind === 'depend' || kind === 'expression' || (kind === 'wire' && scopeOf(address) === 'audio')) {
+    const stage = scopeOf(address);
+    if (kind === 'depend' || kind === 'expression' || (kind === 'wire' && (stage === 'audio' || stage === 'geo'))) {
       if (!reads.get(readKey)?.has(from)) invalid('Stored links disagree with reads for ' + target);
+      if (stage === 'geo' && kind === 'wire' && input !== 'geometry') invalid('Invalid geometry wire for ' + target);
       if (!linkedReads.has(readKey)) linkedReads.set(readKey, new Set());
       linkedReads.get(readKey).add(from);
     } else if (kind === 'wire' && scopeOf(address) === 'ch' && !reads.get(JSON.stringify([to, 'depend', member]))?.has(from)) {

@@ -134,6 +134,24 @@ test('rejects an expression whose stored dependencies disagree with its reads', 
   })).toMatchObject({ diagnostics: [{ code: 'dependency-cycle' }] });
 });
 
+test('round-trips connected object geometry and rejects a missing local connection', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'add geo', 'node /geo/box geo:box', 'connect /geo/box/geometry /obj/geo1/geometry',
+  ].join('\n') }));
+  const stored = toStorageGraph(scene);
+  const loaded = value(fromStorageGraph(stored));
+  const reloaded = value(fromStorageGraph(toStorageGraph(loaded)));
+  expect(evaluateFrame(reloaded, 0)).toEqual(evaluateFrame(scene, 0));
+
+  const disconnected = {
+    ...stored, nodes: stored.nodes.map(node => node.name === 'obj'
+      ? { ...node, edges: node.edges.filter(edge => edge.dst.node !== 'geo1') } : node),
+  };
+  expect(fromStorageGraph(disconnected)).toEqual({
+    diagnostics: [{ code: 'invalid-storage-graph', message: 'Stored links disagree with reads for /obj/geo1/@world' }],
+  });
+});
+
 test('loads subnets without optional child or edge arrays', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: '' }));
   const stored = toStorageGraph(scene);
