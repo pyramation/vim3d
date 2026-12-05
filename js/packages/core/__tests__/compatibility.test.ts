@@ -1,0 +1,16 @@
+import { compileScene, evaluateFrame, type Result } from '../dist/index.js';
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+test('ref reads its first object and drives its second object', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add null', 'position 3 0 0', 'add null', 'position 0 20 0',
+    'ref null1 tx null2 ty 99 2 1 5',
+  ].join('\n') }));
+  const { objects } = value(evaluateFrame(scene, 0));
+  expect(objects.find(object => object.path === '/obj/null1').parameters.tx).toBe(3);
+  expect(objects.find(object => object.path === '/obj/null2').parameters.ty).toBe(7);
+});

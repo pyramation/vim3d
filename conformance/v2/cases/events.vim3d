@@ -14,4 +14,4 @@ at 3 s peer0
 at 3 position 9 0 0
 at 2 translate 4 0 0
 expr /obj/peer0/tz "ch('../peer1/ty') + 2"
-ref peer1 ty peer0 tx
+ref peer0 tx peer1 ty

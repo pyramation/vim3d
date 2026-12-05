@@ -257,12 +257,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const register = command === 'register';
       const end = register ? 3 : 4;
       checkArity(command, args, [end, end + 1, end + 2, end + 3, end + 4, end + 6], source);
-      const path = scalar(getObject(args[0], source), args[1], source);
+      const targetIndex = register ? 0 : 2;
+      const path = scalar(getObject(args[targetIndex], source), args[targetIndex + 1], source);
       if (register && !/^(?:[tr][xyz]|(?:diff|spec|amb)[rgba]|shine)$/.test(args[1])) {
         fail('unsupported-parameter', 'register cannot write ' + path, source);
       }
       const input = register ? channelOutput(args[2].startsWith('/') ? args[2] : '/ch/' + args[2], source)
-        : scalar(getObject(args[2], source), args[3], source);
+        : scalar(getObject(args[0], source), args[1], source);
       const common = { input, scale: numberAt(end + 1, 1), offset: numberAt(end + 2, 0), ...range(args, end + 4, source) };
       const freq = numberAt(end, 1);
       const shift = numberAt(end + 3, 0);
