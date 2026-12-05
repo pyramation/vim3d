@@ -66,8 +66,13 @@ export function compileScene(source: SceneSource, options: CompileOptions = {}):
     if (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0)) {
       fail('invalid-frame-count', 'Frame count must be a nonnegative safe integer');
     }
+    const decoder = new TextDecoder();
     const expanded = expand(source.path, {
-      readFile: file => file === source.path ? source.text : options.readFile?.(file) ?? null,
+      readFile: file => {
+        if (file === source.path) return source.text;
+        const data = options.readFile?.(file);
+        return data instanceof Uint8Array ? decoder.decode(data) : data ?? null;
+      },
       expandDirectives: true,
       reservedCommands: ['expr', 'parent'],
     });

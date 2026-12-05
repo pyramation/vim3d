@@ -25,3 +25,14 @@ test('leading legacy headers in root and include do not select expansion semanti
     '/obj/Cam0', '/obj/null1', '/obj/null2',
   ]);
 });
+
+test.each(['text', 'bytes'])('UTF-8 names in includes returned as %s resolve in the root scene', format => {
+  const included = 'add null\nname café\nposition 4 0 0';
+  const scene = value(compileScene({ path: 'root.vim3d', text: [
+    'include shared.vim3d', 'add null', 'expr /obj/null2/ty "ch(\'/obj/café/tx\')"',
+  ].join('\n') }, {
+    readFile: path => path !== 'shared.vim3d' ? null : format === 'text' ? included : new TextEncoder().encode(included),
+  }));
+  const { objects } = value(evaluateFrame(scene, 0));
+  expect(objects.find(object => object.path === '/obj/null2').parameters.ty).toBe(4);
+});
