@@ -59,6 +59,25 @@ test('writes a frame range to stdout as one JSON array', () => {
   expect(range.stdout).toBe(JSON.stringify(snapshots, null, 2) + '\n');
 });
 
+test('preserves Unicode separators in names when indenting a frame range', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const name = 'line\u2028separator\u2029paragraph';
+    const scene = join(directory, 'unicode.vim3d');
+    writeFileSync(scene, `add null\nname "${name}"\n`);
+
+    const single = spawnSync(process.execPath, [cli, 'eval', scene, '--frame', '0'], { encoding: 'utf8' });
+    const range = spawnSync(process.execPath, [cli, 'eval', scene, '--frames', '0:0'], { encoding: 'utf8' });
+    expect(single).toMatchObject({ status: 0, stderr: '' });
+    expect(range).toMatchObject({ status: 0, stderr: '' });
+    const snapshot = JSON.parse(single.stdout);
+    expect(snapshot.objects).toContainEqual(expect.objectContaining({ path: `/obj/${name}` }));
+    expect(range.stdout).toBe(JSON.stringify([snapshot], null, 2) + '\n');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('evaluates an inclusive frame range with channel assets and writes JSON to a file', () => {
   const { options, frames } = expected('channels');
   const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));

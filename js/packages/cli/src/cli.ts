@@ -42,7 +42,7 @@ function frameNumber(value: string): number {
 
 async function writeRange(scene: CompiledScene, first: FrameSnapshot, end: number, output?: string): Promise<number> {
   let diagnostics: readonly Diagnostic[] | undefined;
-  const indent = (snapshot: FrameSnapshot) => JSON.stringify(snapshot, null, 2).replace(/^/gm, '  ');
+  const indent = (snapshot: FrameSnapshot) => '  ' + JSON.stringify(snapshot, null, 2).replaceAll('\n', '\n  ');
 
   function* chunks(): Generator<string> {
     yield '[\n' + indent(first);
