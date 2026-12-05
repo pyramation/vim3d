@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "Channel.h"
 #include "Scene.h"
+#include "TextFormat.h"
 
 float Channel::globalMaxY=0.0f;
 float Channel::globalMinY=0.0f;
@@ -331,15 +332,11 @@ Channel Channel::operator - (const float &f) const {
 }
 
 String Channel::propertyInfo() {
-    char s[1024];
-    sprintf(s, "name: %s\nstart: %d end: %d\nscopeStart: %d scopeEnd: %d\nsampleRate: %f\nmin(%f,%f,%f) max(%f,%f,%f)\n",
+    return TextFormat::format("name: %s\nstart: %d end: %d\nscopeStart: %d scopeEnd: %d\nsampleRate: %f\nmin(%f,%f,%f) max(%f,%f,%f)\n",
             name.c_str(), start, end, scopeStart, scopeEnd, sampleRate, 
             minX,minY,minZ, maxX,maxY,maxZ);
-    String n(s);
-    return n;
 }
 
 
 Channel::~Channel() { printf("deleting channel %s\n", name.c_str());}
-
 

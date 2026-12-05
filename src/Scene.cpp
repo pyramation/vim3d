@@ -1,5 +1,7 @@
 #include <sys/stat.h>
 #include "Scene.h"
+#include <cerrno>
+#include <fstream>
 #include <map>
 #include <ctype.h>
 #include "Check.h"
@@ -14,6 +16,7 @@
 #include <algorithm>
 
 #include "Utils.h"
+#include "TextFormat.h"
 #include "Term.h"
 #include "Func.h"
 #include "vectorUtils.h"
@@ -805,15 +808,14 @@ void Scene::captureFrame() {
     if (offscreen) Offscreen::readFrom();
     else glReadBuffer(GL_BACK);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
-    char name[1024];
-    snprintf(name, sizeof(name), "%s/frame%06lu.%s", recordDir.c_str(), recorded, recordPng ? "png" : "ppm");
+    String name = TextFormat::format("%s/frame%06lu.%s", recordDir.c_str(), recorded, recordPng ? "png" : "ppm");
     if (recordPng) {
         /* OpenGL's rows run bottom to top; a picture's top to bottom */
         stbi_flip_vertically_on_write(1);
-        if (!stbi_write_png(name, w, h, 3, pixels, 3*w)) { fprintf(stderr, "record: cannot write %s\n", name); exit(1); }
+        if (!stbi_write_png(name.c_str(), w, h, 3, pixels, 3*w)) { fprintf(stderr, "record: cannot write %s\n", name.c_str()); exit(1); }
     } else {
-        FILE * fd = fopen(name, "wb");
-        if (!fd) { fprintf(stderr, "record: cannot write %s\n", name); exit(1); }
+        FILE * fd = fopen(name.c_str(), "wb");
+        if (!fd) { fprintf(stderr, "record: cannot write %s\n", name.c_str()); exit(1); }
         fprintf(fd, "P6\n%d %d\n255\n", w, h);
         for (int row = h-1; row >= 0; row--) fwrite(pixels + 3*row*w, 1, 3*w, fd);
         fclose(fd);
@@ -1050,21 +1052,17 @@ struct SceneLine {
 
 /* a file's lines, and whether its first line says `vim3d 2` */
 bool readLines(const String &file, vector<SceneLine> &lines, int &version, unsigned int &from) {
-    FILE * fd = fopen(file.c_str(), "r");
+    std::ifstream fd(file.c_str(), std::ios::binary);
     if (!fd) return false;
-    char s[512];
-    int number = 0;
-    while ((fgets(s, 512, fd)) != NULL) {
-        number++;
-        if (Check::on && strlen(s) == 511 && s[510] != '\n') {
-            Check::file = file;
-            Check::line = number;
-            Check::report(String("the line is longer than 511 bytes, and is cut"));
-        }
-        SceneLine one = {String(s), file, number};
+    String text;
+    for (int number = 1; std::getline(fd, text); number++) {
+        String::size_type nul = text.find('\0');
+        if (nul != String::npos) text.resize(nul);
+        else if (!fd.eof()) text += '\n';
+        SceneLine one = {text, file, number};
         lines.push_back(one);
     }
-    fclose(fd);
+    if (fd.bad()) return false;
     /* an optional first line, 'vim3d 2', says the file is version 2: include and repeat */
     version = 1;
     from = 0;
@@ -1171,14 +1169,16 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
         }
         if (version >= 2 && first == "repeat") {
             char *end = NULL;
-            long times = w.size() == 2 ? strtol(w[1].c_str(), &end, 10) : -1;
-            if (w.size() != 2 || !end || *end || times < 0) {
+            const char *arg = w.size() == 2 ? w[1].c_str() : "";
+            errno = 0;
+            long times = strtol(arg, &end, 10);
+            if (w.size() != 2 || end == arg || *end || errno == ERANGE || times < 0) {
                 problem(line, String("repeat <times>, then lines, then end"));
                 times = 0;
             }
             unsigned int body = at + 1, close = closing(lines, at, to);
             if (close >= to) problem(line, String("repeat with no end"));
-            for (long i = 0; i < times; i++) {
+            for (long i = 0; body < close && i < times; i++) {
                 char counted[32];
                 snprintf(counted, sizeof(counted), "%ld", i);
                 expand(lines, body, close, version, String(counted), out);
@@ -1203,7 +1203,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
                     made.params.push_back(w[k]);
                 }
                 for (unsigned int b = at + 1; b < close && b < to; b++) made.body.push_back(lines[b]);
-                if (fine) defines[w[1]] = made;
+                if (fine && close < to) defines[w[1]] = made;
             }
             at = close < to ? close : to;
             continue;
@@ -1303,8 +1303,7 @@ void Scene::loadScene(String filename) {
         String text = lines[i].text;
         Term::parse(text, false);
     }
-    Check::file = filename;
-    if (Check::on && (ivMODE & BEGIN_MODE)) Check::report(String("begin with no end"));
+    if (Check::on && (ivMODE & BEGIN_MODE)) Check::unclosedBegin();
     Check::file = wasFile;
     Check::line = wasLine;
 
@@ -1321,35 +1320,29 @@ void Scene::loadScene(String filename) {
     }
 }
 
-void Scene::dumpScene(String filename) {
+bool Scene::dumpScene(const String &filename) {
     if (allObjects.size() <= 0) {
         printf("no objects\n");
-        return;
+        return false;
     }
-    FILE * fd = fopen(filename.c_str(), "w"); if (!fd) return;
-    //String dirname = String(filename+"-files");
-    // Directory::makeDir(dirname);
+    FILE * fd = fopen(filename.c_str(), "w");
+    if (!fd) return false;
 
-    fprintf(fd,"#created by Dan Lynch\n");
+    fputs("#created by Dan Lynch\n", fd);
     gen_t::iterator cursor; 
     for(cursor = allObjects.begin(); cursor < allObjects.end(); cursor++) {
         Generic * o = *cursor;
         if (isLight(o)) {
-            String lightInfo = Utils::LightProperties(L(o));
-            fprintf(fd, "%s\n", lightInfo.c_str());
+            fprintf(fd, "%s\n", Utils::LightProperties(L(o)).c_str());
         } else if (isGeo(o)) {
-            String geoInfo = Utils::GeoProperties(G(o));
-            fprintf(fd, "%s\n", geoInfo.c_str());
+            fprintf(fd, "%s\n", Utils::GeoProperties(G(o)).c_str());
         } else if (isCamera(o)) {
-            String camInfo = Utils::CamProperties(C(o));
-            fprintf(fd, "%s\n", camInfo.c_str());
+            fprintf(fd, "%s\n", Utils::CamProperties(C(o)).c_str());
         } else if (isChannel(o)) {
 
             // TO DO, if procedurally generated, what expression???
 
-            String chanInfo = String("load channel " + o->filepath);
-            fprintf(fd, "%s\n", chanInfo.c_str());
-            fprintf(fd, "name %s\n", o->name.c_str());
+            fprintf(fd, "load channel %s\nname %s\n", o->filepath.c_str(), o->name.c_str());
         } else if (isPoly(o)) {
             // write out OBJs!
         }
@@ -1384,12 +1377,14 @@ void Scene::dumpScene(String filename) {
                     a.freqscalar,a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
     }
+    bool complete = !ferror(fd);
+    return fclose(fd) == 0 && complete;
 }
 
 void deleteObj (Generic * o) { delete o; }
 void Scene::Exit() {
     printf("exiting...\n");
-    dumpScene((char *) "dump");
+    dumpScene("dump");
 
     for_each (allObjects.begin(), allObjects.end(), deleteObj);
     delete window;

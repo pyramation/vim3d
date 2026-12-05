@@ -8,7 +8,7 @@ A file that starts with `vim3d 2` may also `include` other files, `repeat` lines
 A scene file is plain text containing Vim3D commands, evaluated in order. It
 does not require an extension or a header. Use one command per line, separate
 arguments with spaces, and omit the interactive `:` prefix. Prefer LF line
-endings and short lines: the loader reads at most 511 bytes at once. Paths and
+endings. Lines have no fixed length limit. Paths and
 names are not shell-quoted; use names without whitespace or colons. Blank
 lines and standalone `#` notes are fine between commands; do not put comments
 inside point blocks or after command arguments.

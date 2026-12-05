@@ -1,0 +1,104 @@
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+
+binary = Path(__file__).resolve().parents[1] / 'src' / 'vim3d'
+
+
+def check(cwd, mode, stdout=b'', stderr=b'', status=0):
+    actual = run([binary, mode, 'scene.vim3d'], cwd=cwd, capture_output=True, timeout=10)
+    assert actual.returncode == status, actual
+    assert actual.stdout == stdout, actual.stdout
+    assert actual.stderr == stderr, actual.stderr
+
+
+with TemporaryDirectory() as cwd:
+    scene = Path(cwd) / 'scene.vim3d'
+    part = Path(cwd) / 'part.vim3d'
+    part.write_bytes(b'#' + b' ' * 510 + b'not_a_command\r\nadd cube\r\n')
+    name = b'x' * 1500
+    scene.write_bytes(b'vim3d 2\r\ninclude part.vim3d\r\nname ' + name + b'\r\nm 1 2 3')
+    check(cwd, '--expand', b'part.vim3d:2\tadd\tcube\nscene.vim3d:3\tname\t' + name
+          + b'\nscene.vim3d:4\tm\t1\t2\t3\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+
+    scene.write_bytes(b'add "' + name + b'\r\nadd "last')
+    check(cwd, '--expand', b'scene.vim3d:1\tadd\t' + name + b'\r\n\nscene.vim3d:2\tadd\tlast\n')
+
+    scene.write_bytes(b'vim3d 2\ninclude part.vim3d\0suffix\n\0quit\nm 1 2 3\0suffix\n')
+    check(cwd, '--expand', b'part.vim3d:2\tadd\tcube\nscene.vim3d:4\tm\t1\t2\t3\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+
+    scene.write_bytes(b'add "cube\0ignored\nadd sphere')
+    check(cwd, '--expand', b'scene.vim3d:1\tadd\tcube\nscene.vim3d:2\tadd\tsphere\n')
+
+    scene.write_bytes(b'vim3d 2\nrepeat ""\nadd cube\nend\nrepeat 9999999999999999999999\n'
+                      b'add cube\nend\nrepeat\nend\nrepeat 0\nadd cube\nend\n')
+    check(cwd, '--expand', stderr=b''.join(
+        b'scene.vim3d:%d: repeat <times>, then lines, then end\n' % line for line in (2, 5, 8)
+    ), status=2)
+
+    scene.write_bytes(b'vim3d 2\ndefine tag A B LONG\nname $A\nend\ntag $B result unused\n')
+    check(cwd, '--expand', b'scene.vim3d:3\tname\t$B\n')
+
+    part.write_bytes(b'vim3d 2\ndefine tag\nadd cube\n')
+    scene.write_bytes(b'vim3d 2\ninclude part.vim3d\ntag\n')
+    check(cwd, '--expand', b'scene.vim3d:3\ttag\n', b'part.vim3d:2: define with no end\n', 2)
+
+    part.write_bytes(b'begin draw\n')
+    scene.write_bytes(b'vim3d 2\ninclude part.vim3d\n1 2 3\n')
+    check(cwd, '--check', stderr=b'part.vim3d:1: begin with no end\nscene.vim3d: 1 problem\n', status=2)
+
+    camera = b'c' * 3000
+    light = b'l' * 3000
+    cube = b'g' * 70000
+    save = Path(cwd) / 'saved.vim3d'
+    save.write_bytes(b'previous save\n')
+    scene.write_bytes(b'add camera\nname ' + camera + b'\nadd light\nname ' + light
+                      + b'\nadd cube\nname ' + cube + b'\nsave saved.vim3d\n')
+    check(cwd, '--no-window')
+    saved = save.read_bytes()
+    for kind, label in ((b'camera', camera), (b'light', light), (b'cube', cube)):
+        assert b'add ' + kind + b'\nname ' + label + b'\n' in saved, kind
+    assert saved.count(b'\nmatrix ') == 4
+
+    scene.write_bytes(b'add light\nname ' + light + b'\npinfo\nadd cube\nname ' + cube
+                      + b'\npinfo\nadd channel\nname ' + b'q' * 3000 + b'\npinfo\nls\n')
+    check(cwd, '--no-window')
+
+    mesh = Path(cwd) / 'objects' / 'objs' / 'shape.obj'
+    mesh.parent.mkdir(parents=True)
+    mesh.write_bytes(b'previous mesh\n')
+    (Path(cwd) / 'directory.vim3d').mkdir()
+    shape = b'add circleFace 1 6\nname shape\n'
+    for dest in (b'missing/save.vim3d', b'directory.vim3d'):
+        scene.write_bytes(shape + b'save ' + dest + b'\n')
+        check(cwd, '--no-window')
+        assert mesh.read_bytes() == b'previous mesh\n', dest
+
+    scene.write_bytes(shape + b'save saved.vim3d\n')
+    check(cwd, '--no-window')
+    assert b'file objects/objs/shape.obj\n' in save.read_bytes()
+    assert b'\nv ' in mesh.read_bytes()
+
+    link = Path(cwd) / 'linked.vim3d'
+    link.symlink_to(save.name)
+    scene.write_bytes(b'add cube\nname symlink-target\nsave linked.vim3d\n')
+    check(cwd, '--no-window')
+    assert link.is_symlink()
+    assert b'name symlink-target\n' in save.read_bytes()
+
+    locked = Path(cwd) / 'locked'
+    locked.mkdir()
+    locked_save = locked / save.name
+    locked_save.write_bytes(b'previous save\n')
+    locked.chmod(0o555)
+    try:
+        scene.write_bytes(b'add cube\nname in-place\nsave locked/saved.vim3d\n')
+        check(cwd, '--no-window')
+        assert b'name in-place\n' in locked_save.read_bytes()
+    finally:
+        locked.chmod(0o755)
+
+print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')

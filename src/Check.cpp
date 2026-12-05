@@ -15,10 +15,29 @@ String file = String("scene");
 int line = 0;
 /* checking a command that runs later (at): what is current then is not known now */
 static bool later = false;
+static String beginFile;
+static int beginLine;
+static bool pendingBegin;
 
-void report(const String &message) {
+static void reportAt(const String &file, int line, const String &message) {
     problems++;
     fprintf(stderr, "%s:%d: %s\n", file.c_str(), line, message.c_str());
+}
+
+void report(const String &message) {
+    reportAt(file, line, message);
+}
+
+void markBegin() {
+    beginFile = file;
+    beginLine = line;
+    pendingBegin = true;
+}
+
+void unclosedBegin() {
+    if (!pendingBegin) return;
+    reportAt(beginFile, beginLine, "begin with no end");
+    pendingBegin = false;
 }
 
 bool exists(const String &path) {

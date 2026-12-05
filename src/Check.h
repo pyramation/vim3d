@@ -24,6 +24,8 @@ namespace Check {
     extern int line;
 
     void report(const String &message);
+    void markBegin();
+    void unclosedBegin();
     /* a command line about to run; false when it should not run */
     bool command(const String &name, const vector<String> &args);
     /* a point between `begin` and `end` */

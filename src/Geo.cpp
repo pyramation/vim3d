@@ -3,6 +3,7 @@
 #include "vectorUtils.h"
 #include "Utils.h"
 #include "Term.h"
+#include "TextFormat.h"
 
 void Geo::defaults() {
     diffuse[0] = 0.8f; diffuse[1] = 0.8f; diffuse[2] = 0.8f; diffuse[3] = 1.0f; 
@@ -103,8 +104,7 @@ void Geo::addPoly(Poly * poly) { Scene::addPoly(poly); }
 void Geo::addGeo(Geo * geo) { objs.push_back((Object *) geo); bound(); }
 
 String Geo::propertyInfo() {
-    char s[1024];
-    sprintf(s, "name: %s\ndiffuse:  %f %f %f %f\nspecular: %f %f %f %f\nambient:  %f %f %f %f\nemission:  %f %f %f %f\nshininess:%f\nrefractive index: %f\ncentroid:(%f,%f,%f)\nbounds: (%f,%f,%f),(%f,%f,%f)\n",
+    return TextFormat::format("name: %s\ndiffuse:  %f %f %f %f\nspecular: %f %f %f %f\nambient:  %f %f %f %f\nemission:  %f %f %f %f\nshininess:%f\nrefractive index: %f\ncentroid:(%f,%f,%f)\nbounds: (%f,%f,%f),(%f,%f,%f)\n",
             name.c_str(),
             diffuse[0], diffuse[1], diffuse[2], diffuse[3],
             specular[0], specular[1], specular[2], specular[3],
@@ -114,8 +114,6 @@ String Geo::propertyInfo() {
             refractiveIndex,
             cx,cy,cz,
             minX,minY,minZ, maxX,maxY,maxZ);
-    String n(s);
-    return n;
 }
 
 void Geo::copyPoints(vector <Point> * points) {

@@ -9,6 +9,7 @@
 #include "Ray.h"
 #include "Cloth.h"
 #include "Term.h"
+#include "Check.h"
 
 #define args(x) (*(args.begin()+x))
 #define s2f(x) (atof(args(x).c_str()))
@@ -74,8 +75,7 @@ void Operations::quit(vector<String>args) {
 void Operations::save(vector<String>args) {
     if (args.size() > 0) {
         String filename = args(0);
-        Scene::dumpScene(filename.c_str());
-        outbuf_ = String(filename + " has been written");
+        outbuf_ = Scene::dumpScene(filename) ? filename + " has been written" : "cannot write " + filename;
     } else outbuf_ = String("Please specify a Scene name");
 }
 
@@ -1440,6 +1440,7 @@ void Operations::Select(vector<String>args){
 } 
 
 void Operations::BeginOp(vector<String>args){
+    Check::markBegin();
     ivMODE=BEGIN_MODE;
     if (args.size()==1) {
         String type = args(0);
@@ -2030,4 +2031,3 @@ void Operations::send(vector<String>args) {
 
 void Operations::testing(vector<String>args) { }
 Operations::~Operations() {}
-
