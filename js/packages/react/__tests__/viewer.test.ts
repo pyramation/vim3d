@@ -123,6 +123,38 @@ test('reports malformed scene storage instead of mounting a canvas', () => {
   expect(host.querySelector('canvas')).toBeNull();
 });
 
+test('reports unsupported geometry from stored scene data without crashing the block', () => {
+  const compiled = compileScene({ path: 'cube.vim3d', text: 'add cube' });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const graph = toStorageGraph(compiled.value);
+  const malformed = {
+    ...graph,
+    nodes: graph.nodes.map(scope => scope.name !== 'obj' ? scope : {
+      ...scope,
+      nodes: scope.nodes?.map(node => ({
+        ...node,
+        props: node.props?.map(prop => prop.name !== '/data' ? prop : {
+          ...prop, value: { ...prop.value as object, geometry: { primitive: 'unsupported', args: [] } },
+        }),
+      })),
+    }),
+  };
+  const dispose = jest.fn();
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({
+    render: jest.fn(), setSize: jest.fn(), dispose,
+  }));
+  const Scene = blockRegistry['vim3d:Scene'];
+
+  act(() => root.render(createElement(Scene, { props: { scene: malformed, playing: false } })));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Unsupported Vim3D geometry: unsupported');
+  expect(host.querySelector('canvas')).toBeNull();
+  expect(dispose).toHaveBeenCalledTimes(1);
+
+  act(() => root.render(createElement(Scene, { props: { scene: graph, playing: false } })));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector('canvas')).not.toBeNull();
+});
+
 test.each([
   ['channels', '/obj/hero'], ['audio', '/obj/speaker'], ['constraints', '/obj/follower'],
 ])('mounts and draws the %s fixture through the real player', (name, path) => {
