@@ -212,6 +212,44 @@ test.each(['root', 'nested'])('canonicalizes %s definitions with an omitted cate
   expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(original));
 });
 
+test('keeps omitted and explicitly empty definition categories distinct when sorting', async () => {
+  const definitions = [
+    { context: 'vim3d', name: 'asset' },
+    { context: 'vim3d', category: '', name: 'asset' },
+  ];
+  const graph = (definitions: readonly object[]) => JSON.parse(JSON.stringify({
+    context: 'vim3d', nodes: [], edges: [],
+    definitions: [{ context: 'vim3d', category: 'scene', name: 'outer', graph: { nodes: [], edges: [], definitions } }],
+  }));
+  const original = graph(definitions);
+  const reversed = graph([...definitions].reverse());
+  const serialized = serializeStorageGraph(original);
+  expect(serializeStorageGraph(reversed)).toBe(serialized);
+  expect(serialized).toContain('"definitions":[{"context":"vim3d","name":"asset"},{"category":"","context":"vim3d","name":"asset"}]');
+  expect(await hashStorageGraph(reversed)).toBe(await hashStorageGraph(original));
+});
+
+test('breaks equal sort keys using the full canonical entry, including nested graphs', async () => {
+  function fixture(reverse: boolean): StorageGraph {
+    const order = <T>(items: T[]) => reverse ? items.reverse() : items;
+    const definition = (value: number) => ({
+      context: 'vim3d', category: 'scene', name: 'asset',
+      graph: {
+        nodes: order([
+          { name: 'same', type: 'constant', props: order([{ name: 'value', value }, { name: 'value', value: 0 }]) },
+          { name: 'same', type: 'constant', props: order([{ name: 'label', value: 1 }, { name: 'label', value: 2 }]) },
+        ]),
+        edges: [],
+      },
+    });
+    return { context: 'vim3d', nodes: [], edges: [], definitions: order([definition(1), definition(2)]) };
+  }
+  const original = fixture(false);
+  const reversed = fixture(true);
+  expect(serializeStorageGraph(reversed)).toBe(serializeStorageGraph(original));
+  expect(await hashStorageGraph(reversed)).toBe(await hashStorageGraph(original));
+});
+
 test('rejects an expression whose stored dependencies disagree with its reads', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name first', 'expr /ch/first "2"',

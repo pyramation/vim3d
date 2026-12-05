@@ -586,31 +586,32 @@ function json(value: unknown): string {
   return invalid('Expected finite JSON scene data');
 }
 
-function sorted<T>(values: readonly T[] | undefined, key: (value: T) => string): T[] | undefined {
-  return values && [...values].sort((a, b) => comparePaths(key(a), key(b)));
+function sorted<T>(values: readonly T[] | undefined, key?: (value: T) => string): T[] | undefined {
+  return values && [...values].sort((a, b) =>
+    (key && comparePaths(key(a), key(b))) || comparePaths(json(a), json(b)));
 }
 
 function sortedNodes(nodes: readonly StorageNode[] | undefined): StorageNode[] | undefined {
-  return sorted(nodes, node => node.name)?.map(node => ({
+  return sorted(nodes?.map(node => ({
     ...node,
     props: sorted(node.props, prop => prop.name),
     nodes: sortedNodes(node.nodes),
-    edges: sorted(node.edges, json),
-  }));
+    edges: sorted(node.edges),
+  })), node => node.name);
 }
 
 function sortedGraph(graph: StorageSubgraph): StorageSubgraph {
   return {
     ...graph,
     nodes: sortedNodes(graph.nodes),
-    edges: sorted(graph.edges, json),
-    definitions: sorted(graph.definitions, def => json([def.context, def.category ?? '', def.name]))?.map(def => ({
+    edges: sorted(graph.edges),
+    definitions: sorted(graph.definitions?.map(def => ({
       ...def,
       props: sorted(def.props, prop => prop.name),
       inputs: sorted(def.inputs, port => port.name),
       outputs: sorted(def.outputs, port => port.name),
       graph: def.graph && sortedGraph(def.graph),
-    })),
+    })), def => json([def.context, def.category ?? '', def.name, def.category !== undefined])),
   };
 }
 
