@@ -80,7 +80,7 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
   const args = tokens.slice(first + 1);
   let kinds: string[] | undefined;
   for (const [index, { text, quoted }] of args.entries()) {
-    if (quoted) continue;
+    if (quoted || (command === 's' && index === 0)) continue;
     if (!spec2Word(text)) continue;
     kinds ??= operandKinds(spec, args.map(({ text }) => text));
     const found = spec2Word(text, kinds[index]);

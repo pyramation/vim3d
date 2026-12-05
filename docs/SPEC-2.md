@@ -54,6 +54,9 @@ counter. Creating an object or channel makes it current. `s NAME` (or
 both contexts is ambiguous and must be written as an absolute path.
 `name NAME` renames the current node. Operands to `name` and `s` are literal
 strings, never channel reads or expressions, whether quoted or unquoted.
+A slash-prefixed operand to `s` is still a literal string: Spec 2 resolves
+`s /obj/Deck` as an absolute path to the object named `Deck`, while Spec 1
+looks for the exact name `/obj/Deck`. Quoting does not change that lookup.
 For example, `name ch(1)` names the current node `ch(1)`. Dependency
 references bind to the final names at compilation.
 
