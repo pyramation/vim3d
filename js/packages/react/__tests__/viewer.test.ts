@@ -139,6 +139,25 @@ test.each([
   expect(createRenderer).toHaveBeenCalledTimes(1);
 });
 
+test('starts autoplay when correcting an invalid initial frame', () => {
+  const timer = clock();
+  const { render, rootRef, createRenderer } = harness();
+  const onDiagnostics = jest.fn();
+  const props = { source: 'add null\nexpr /obj/null1/tx "1 / (1 - $F)"',
+    fps: 10, playing: true, onDiagnostics };
+  render({ ...props, frame: 1 });
+  expect(onDiagnostics).toHaveBeenCalledWith([expect.objectContaining({ code: 'non-finite' })]);
+  expect(timer.scheduled.size).toBe(0);
+
+  render({ ...props, frame: 2 });
+  expect(rootRef.current.getFrame()).toBe(2);
+  expect(timer.scheduled.size).toBe(1);
+  timer.tick(100);
+  timer.tick(200);
+  expect(rootRef.current.getFrame()).toBe(3);
+  expect(createRenderer).toHaveBeenCalledTimes(1);
+});
+
 test('reports frame diagnostics and renderer setup errors separately', () => {
   const { render, rootRef } = harness();
   const onDiagnostics = jest.fn(), onError = jest.fn();

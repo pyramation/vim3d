@@ -164,12 +164,12 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
           const resized = resize();
           const recolored = next.background !== settings.background;
           if (recolored) background(next.background);
-          if (next.frame !== settings.frame && next.frame !== undefined) player.seek(next.frame);
-          else if ((resized || recolored) && rendered) player.renderFrame(player.getFrame());
-          if (next.playing !== settings.playing) {
-            if (next.playing) player.play();
-            else player.pause();
-          }
+          let seekSucceeded = false;
+          if (next.frame !== settings.frame && next.frame !== undefined) {
+            seekSucceeded = 'value' in player.seek(next.frame);
+          } else if ((resized || recolored) && rendered) player.renderFrame(player.getFrame());
+          if (next.playing && (seekSucceeded || !settings.playing)) player.play();
+          else if (!next.playing && settings.playing) player.pause();
           settings = next;
         },
       };
