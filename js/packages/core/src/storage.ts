@@ -322,7 +322,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     if (scope === settings) continue;
     if (!validSegment(scope.name) || scope.type !== 'subnet') invalid('Expected a context subnet');
     const prefix = '/' + scope.name + '/';
-    for (const node of scope.nodes) {
+    for (const node of scope.nodes ?? []) {
       const path = prefix + node.name;
       if (!validSegment(node.name) || nodes.has(path) || boundaryNodes.has(path)) {
         invalid('Invalid node in /' + scope.name + ': ' + node.name);
@@ -344,7 +344,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       if (!def || def.context !== 'vim3d') invalid('Missing node definition for ' + path);
       nodes.set(path, { props, def });
     }
-    for (const { src, dst } of scope.edges) {
+    for (const { src, dst } of scope.edges ?? []) {
       if (!validSegment(src.node) || !validSegment(dst.node)) invalid('Expected scope-local edge endpoints');
       const to = prefix + dst.node;
       const from = prefix + src.node;

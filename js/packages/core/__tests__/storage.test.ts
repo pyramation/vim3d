@@ -133,3 +133,15 @@ test('rejects an expression whose stored dependencies disagree with its reads', 
       : { ...node, edges: rewired.nodes.find(scope => scope.name === 'ch').edges }),
   })).toMatchObject({ diagnostics: [{ code: 'dependency-cycle' }] });
 });
+
+test('loads subnets without optional child or edge arrays', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: '' }));
+  const stored = toStorageGraph(scene);
+  const compact = {
+    ...stored, nodes: stored.nodes.map(node => node.name === 'ch' ? { name: node.name, type: node.type }
+      : node.name === 'obj' ? { name: node.name, type: node.type, nodes: node.nodes } : node),
+  };
+  const validate = new Ajv().addKeyword('x-spec-rules').compile(schema);
+  expect(validate(compact)).toBe(true);
+  expect(value(fromStorageGraph(compact))).toEqual(scene);
+});
