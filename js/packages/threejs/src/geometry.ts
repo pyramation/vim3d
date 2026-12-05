@@ -1,5 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, PlaneGeometry, RingGeometry, SphereGeometry, Vector3,
+  BoxGeometry, BufferGeometry, CircleGeometry, Group, Mesh, MeshPhongMaterial, Object3D, PlaneGeometry,
+  RingGeometry, SphereGeometry, Vector3,
 } from 'three';
 import type { GeometrySnapshot } from '@vim3d/core';
 
@@ -63,4 +64,73 @@ export function createGeometry({ primitive, args, vertices }: GeometrySnapshot):
     }
     default: throw new Error('Unsupported Vim3D geometry: ' + primitive);
   }
+}
+
+function numbers(value: unknown, count: number): value is number[] {
+  return Array.isArray(value) && value.length === count && Array.from(value).every(Number.isFinite);
+}
+
+export function disposeProceduralGeometry(root: Object3D): void {
+  root.traverse(object => {
+    if (object instanceof Mesh) object.geometry.dispose();
+  });
+  root.clear();
+}
+
+export function updateProceduralGeometry(root: Group, descriptor: unknown, material: MeshPhongMaterial): void {
+  const ancestors = new Set<object>();
+
+  function updateChildren(group: Group, descriptors: readonly unknown[]): void {
+    const previous = [...group.children];
+    const next: Object3D[] = [];
+    for (const child of descriptors) {
+      const object = update(previous[next.length], child);
+      if (object) next.push(object);
+    }
+    if (previous.length === next.length && previous.every((object, i) => object === next[i])) return;
+    group.clear();
+    for (let i = 0; i < previous.length; i++) {
+      if (previous[i] !== next[i]) disposeProceduralGeometry(previous[i]);
+    }
+    for (const object of next) group.add(object);
+  }
+
+  function update(previous: Object3D | undefined, value: unknown): Object3D | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
+    const { kind, primitive, args, geometry, geometries, translate, scale } = value as Record<string, unknown>;
+    if (primitive === 'box' && numbers(args, 3)) {
+      const [width, height, depth] = args;
+      if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {
+        const p = previous.geometry.parameters;
+        if (p.width === width && p.height === height && p.depth === depth) return previous;
+      }
+      return new Mesh(new BoxGeometry(width, height, depth), material);
+    }
+    if (primitive === 'sphere' && numbers(args, 3)) {
+      const [radius, , detail] = args;
+      const widthSegments = segments(detail, 3), heightSegments = segments(detail / 2, 2);
+      if (previous instanceof Mesh && previous.geometry instanceof SphereGeometry) {
+        const p = previous.geometry.parameters;
+        if (p.radius === radius && p.widthSegments === widthSegments && p.heightSegments === heightSegments) return previous;
+      }
+      return new Mesh(new SphereGeometry(radius, widthSegments, heightSegments), material);
+    }
+    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3);
+    const merge = kind === 'merge' && Array.isArray(geometries);
+    if (!transform && !merge) return;
+    const group = previous instanceof Group ? previous : new Group();
+    if (transform) {
+      group.position.fromArray(translate);
+      group.scale.fromArray(scale);
+    } else {
+      group.position.set(0, 0, 0);
+      group.scale.setScalar(1);
+    }
+    ancestors.add(value);
+    updateChildren(group, transform ? [geometry] : geometries as unknown[]);
+    ancestors.delete(value);
+    return group;
+  }
+
+  updateChildren(root, [descriptor]);
 }

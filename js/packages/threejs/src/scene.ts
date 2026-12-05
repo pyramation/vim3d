@@ -3,7 +3,7 @@ import {
   Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3,
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
-import { createGeometry, isLine } from './geometry.js';
+import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
 
 type Surface = Mesh<BufferGeometry, MeshPhongMaterial> | Line<BufferGeometry, LineBasicMaterial>;
 type Light = PointLight | SpotLight | DirectionalLight;
@@ -12,11 +12,13 @@ interface Entry {
   object: RenderObject;
   type: string;
   geometry?: GeometrySnapshot;
+  proceduralMaterial?: MeshPhongMaterial;
 }
 
 function renderType(snapshot: ObjectSnapshot): string {
   if (snapshot.camera) return 'camera';
   if (snapshot.light) return snapshot.light.kind;
+  if (snapshot.proceduralGeometry !== undefined) return 'procedural';
   if (!snapshot.geometry) return 'group';
   return isLine(snapshot.geometry.primitive) ? 'line' : 'mesh';
 }
@@ -71,9 +73,12 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?:
   }
 }
 
-function disposeEntry(object: RenderObject): void {
+function disposeEntry({ object, proceduralMaterial }: Entry): void {
   object.removeFromParent();
-  if (object instanceof Mesh || object instanceof Line) {
+  if (proceduralMaterial) {
+    disposeProceduralGeometry(object);
+    proceduralMaterial.dispose();
+  } else if (object instanceof Mesh || object instanceof Line) {
     object.geometry.dispose();
     object.material.dispose();
   } else if (object instanceof PointLight || object instanceof SpotLight || object instanceof DirectionalLight) {
@@ -109,13 +114,14 @@ export class Vim3DThreeScene {
       let entry = this.entries.get(path);
       if (!entry || entry.type !== type) {
         const object = createObject(type, geometry);
-        if (entry) disposeEntry(entry.object);
+        if (entry) disposeEntry(entry);
         object.name = path;
         object.matrixAutoUpdate = false;
         object.matrixWorldAutoUpdate = false;
         this.scene.add(object);
         if (object instanceof SpotLight || object instanceof DirectionalLight) this.scene.add(object.target);
-        entry = { object, type, geometry };
+        entry = { object, type, geometry,
+          ...(type === 'procedural' && { proceduralMaterial: new MeshPhongMaterial({ side: DoubleSide }) }) };
         this.entries.set(path, entry);
       }
       const { object } = entry;
@@ -127,7 +133,10 @@ export class Vim3DThreeScene {
       object.matrixWorld.copy(object.matrix);
       object.matrixWorldNeedsUpdate = true;
       object.visible = sample.visible;
-      if (object instanceof Mesh || object instanceof Line) {
+      if (entry.proceduralMaterial && object instanceof Group) {
+        applyMaterial(entry.proceduralMaterial, sample.material);
+        updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial);
+      } else if (object instanceof Mesh || object instanceof Line) {
         if (geometry !== entry.geometry) {
           const next = createGeometry(geometry);
           object.geometry.dispose();
@@ -150,16 +159,16 @@ export class Vim3DThreeScene {
         }
       }
     }
-    for (const [path, { object }] of this.entries) {
+    for (const [path, entry] of this.entries) {
       if (!seen.has(path)) {
-        disposeEntry(object);
+        disposeEntry(entry);
         this.entries.delete(path);
       }
     }
   }
 
   dispose(): void {
-    for (const { object } of this.entries.values()) disposeEntry(object);
+    for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
   }
 }
