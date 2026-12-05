@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "React components for Vim3D scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/react",
@@ -29,7 +29,21 @@
     "test": "jest",
     "test:watch": "jest --watch"
   },
+  "dependencies": {
+    "@types/three": "^0.185.4",
+    "@vim3d/core": "workspace:^",
+    "@vim3d/threejs": "workspace:^",
+    "three": "^0.185.1"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
   "devDependencies": {
-    "makage": "^0.8.0"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jest-environment-jsdom": "^30.4.1",
+    "makage": "^0.8.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

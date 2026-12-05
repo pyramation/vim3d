@@ -52,6 +52,21 @@ both contexts is ambiguous and must be written as an absolute path.
 `name NAME` renames the current node. Dependency references bind to the
 final names at compilation.
 
+### Scene view
+
+Setup accepts `view camera CAMERA` (also `view cam CAMERA`),
+`view bgcolor R G B`, and `display none` (also `disp none`). These select
+a viewing camera, set the background colour with three finite numbers, and
+request scene-only display without editor overlays, respectively. The
+camera must already exist, and may be named by its bare name or absolute
+object path. Choosing a viewing camera does not change the current node.
+
+The last setting of each kind wins. Core preserves authored settings as
+optional `CompiledScene.view` metadata; the camera is stored as its final
+canonical object path. These commands do not affect the evaluation graph
+or frame snapshots, and are not allowed in timed events. Other legacy
+interactive view and display modes are outside this contract.
+
 ## 2. Storing the graph
 
 The portable graph follows the JSON concepts in
@@ -407,6 +422,11 @@ interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly view?: {
+    readonly camera?: string;
+    readonly backgroundColor?: readonly [number, number, number];
+    readonly display?: 'none';
+  };
 }
 interface FrameSnapshot {
   readonly frame: number;

@@ -11,7 +11,7 @@ import { type CompiledScene, type CompileOptions, EvaluationError, fail, freeze,
 
 const aliases: Record<string, string> = {
   s: 'select', m: 'translate', mv: 'translate', cam: 'camera', l: 'light',
-  zNear: 'znear', zFar: 'zfar', reg: 'register', reference: 'ref',
+  zNear: 'znear', zFar: 'zfar', reg: 'register', reference: 'ref', disp: 'display',
 };
 const primitives = new Set(['cube', 'grid', 'sphere', 'ellipse', 'ellipseFace', 'circle', 'circleFace', 'ring']);
 const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', channel: 'ch' };
@@ -173,6 +173,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   };
 
   let current: Node = addObject('camera', root, 'Cam0');
+  let viewCamera: SceneObject | undefined;
+  let backgroundColor: Vec3 | undefined;
+  let display: 'none' | undefined;
   let curve: { object: SceneObject; points: Vec3[] } | undefined;
   for (const line of lines) {
     const [word, ...args] = line.words;
@@ -225,6 +228,21 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       if (!validSegment(name)) fail('invalid-name', 'Invalid name: ' + name, source);
       if (isChannel(current)) rename(chNames, current, name, source);
       else rename(objNames, current, name, source);
+    } else if (command === 'view') {
+      if (args[0] === 'camera' || args[0] === 'cam') {
+        checkArity(command, args, [2], source);
+        const camera = getObject(args[1], source);
+        if (camera.kind !== 'camera') fail('invalid-target', 'Expected a camera: ' + args[1], source);
+        viewCamera = camera;
+      } else if (args[0] === 'bgcolor') {
+        checkArity(command, args, [4], source);
+        const [r, g, b] = numbers(args.slice(1));
+        backgroundColor = [r, g, b];
+      } else fail('invalid-operands', 'Expected view camera NAME or view bgcolor R G B', source);
+    } else if (command === 'display') {
+      checkArity(command, args, [1], source);
+      if (args[0] !== 'none') fail('invalid-operands', 'Expected display none', source);
+      display = 'none';
     } else if (command === 'at') {
       if (args.length < 2) fail('invalid-operands', 'Expected at FRAME COMMAND', source);
       const [frameText, eventCommand, ...values] = args;
@@ -436,8 +454,17 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
   }
   const liveChannels = channels.filter(channel => channel.live).map(channelPath).sort(comparePaths);
-  const scene: CompiledScene = freeze({ fps, ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
-    graph: finished.graph, liveChannels });
+  const scene: CompiledScene = freeze({
+    fps,
+    ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
+    graph: finished.graph,
+    liveChannels,
+    ...((viewCamera || backgroundColor || display) && { view: {
+      ...(viewCamera && { camera: objectPath(viewCamera) }),
+      ...(backgroundColor && { backgroundColor }),
+      ...(display && { display }),
+    } }),
+  });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
   plans.set(scene, { objects, channels, drivers, events, order: finished.order });

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { compileScene, evaluateFrame, type CompileOptions, type Diagnostic, type Result } from '../dist/index.js';
+import { compileScene, evaluateFrame, type CompiledScene, type CompileOptions, type Diagnostic, type Result } from '../dist/index.js';
 
 const fixtures = resolve(__dirname, '../../../../conformance/v2');
 const cases = join(fixtures, 'cases');
@@ -35,6 +35,7 @@ test.each(caseNames)('%s', name => {
   const fixture = JSON.parse(readFileSync(join(expected, name + '.json'), 'utf8')) as {
     options?: Omit<CompileOptions, 'readFile'>;
     diagnostics?: Diagnostic[];
+    view?: CompiledScene['view'];
     frames?: { frame: number; objects?: Record<string, unknown> }[];
   };
   const scene = compileScene({ path, text: readFileSync(join(cases, path), 'utf8') }, {
@@ -49,6 +50,7 @@ test.each(caseNames)('%s', name => {
     return;
   }
   const compiled = success(scene);
+  compare(compiled.view, fixture.view);
   for (const { frame, objects = {}, ...rest } of [...fixture.frames].reverse()) {
     const snapshot = success(evaluateFrame(compiled, frame));
     expect(snapshot.frame).toBe(frame);

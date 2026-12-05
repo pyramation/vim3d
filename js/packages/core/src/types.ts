@@ -77,6 +77,11 @@ export interface CompiledScene {
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
   readonly liveChannels: readonly string[];
+  readonly view?: {
+    readonly camera?: string;
+    readonly backgroundColor?: Vec3;
+    readonly display?: 'none';
+  };
 }
 
 export type Vec3 = readonly [number, number, number];

@@ -1,0 +1,12 @@
+add camera
+name "Main view"
+view camera Cam0
+view bgcolor 0.1 0.2 0.3
+display none
+add cube
+view cam "/obj/Main view"
+view bgcolor 0 0.25 0.5
+disp none
+position 1 2 3
+s "Main view"
+name "Final view"

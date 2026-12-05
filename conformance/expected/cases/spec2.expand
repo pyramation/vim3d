@@ -1,0 +1,19 @@
+spec2.vim3d:4	name	hero
+spec2.vim3d:5	add	cube
+spec2.vim3d:6	name	box
+parts/spec2.vim3d:1	add	cube
+spec2.vim3d:16	add	sphere
+spec2.vim3d:17	name	torch(1)
+spec2.vim3d:18	diffuse	1	0	0	1
+--- stderr
+spec2.vim3d:3: add null is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:7: expr (an expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:8: parent is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:9: expr (an expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:10: '/ch/ramp' (a node path) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:11: '/obj/box' (a node path) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:12: load channel features.json (a JSON channel) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:13: ch() (a channel read) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:14: $FPS (an expression variable) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+parts/spec2.vim3d:2: parent is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+--- exit 2

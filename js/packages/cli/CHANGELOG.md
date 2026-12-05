@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.1.0...@vim3d/cli@0.2.0) (2026-12-05)
+
+
+### Features
+
+* **cli:** check and eval Spec 2 scenes via @vim3d/core ([#42](https://github.com/pyramation/vim3d/issues/42)) ([79fc346](https://github.com/pyramation/vim3d/commit/79fc3467f8246c4903fe51aeca509d405777c7bb))
+
+
+
+
+
 # 0.1.0 (2026-12-04)
 
 

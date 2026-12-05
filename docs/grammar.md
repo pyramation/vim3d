@@ -139,7 +139,11 @@ count is `index` (none outside a repeat):
 7. `include`, `repeat` or `define` in a version 1 file is a problem and the line
    is dropped; the lines after it, up to its `end`, are read as plain lines.
    `vim3d` is a problem and is dropped (§3).
-8. Any other line with words is a line that runs.
+8. A line in Spec 2 (`expr`, `parent`, `add null`, a JSON `load channel`, or a
+   `/obj` or `/ch` path, `ch()`, `chf()`, `cht()` read or expression variable
+   in a non-file command's arguments; [SPEC.md](SPEC.md) §1.2) is a problem
+   naming Spec 2, and is dropped.
+9. Any other line with words is a line that runs.
 
 A problem is reported as `FILE:LINE: message`, using the source file and
 physical line of the offending text, even after expansion. A block with no
