@@ -1,25 +1,26 @@
 import { sample } from './channels.js';
+import { createContextEvaluation } from './contexts.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, scale, sub, worldUp, wrap } from './math.js';
 import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
   scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
-import { EvaluationError, fail, finite, freeze, type CompiledScene, type FrameSnapshot, type Matrix4,
+import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot, type Matrix4,
   type ObjectSnapshot, type Result, type SourceLocation, type Vec3 } from './types.js';
 
-export function evaluateFrame(scene: CompiledScene, frame: number): Result<FrameSnapshot> {
+export function evaluateFrame(scene: CompiledScene, frame: number, options: EvaluateFrameOptions = {}): Result<FrameSnapshot> {
   try {
     if (!Number.isSafeInteger(frame) || frame < 0 || (scene.frameCount !== undefined && frame >= scene.frameCount)) {
       fail('invalid-frame', 'Frame is outside the scene: ' + frame);
     }
-    return { value: evaluate(scene, frame) };
+    return { value: evaluate(scene, frame, options) };
   } catch (error) {
     if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
     throw error;
   }
 }
 
-function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
+function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOptions): FrameSnapshot {
   const plan = plans.get(scene);
   if (!plan) fail('invalid-scene', 'Scene was not created by compileScene');
   const { fps, frameCount } = scene;
@@ -45,9 +46,11 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
       outputs.set(channelPath(channel) + '/' + name, { channel, port, cache: new Map() });
     }
   }
+  const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read);
   const expr = (ast: Expression, q: number, source: SourceLocation) =>
     evaluateExpression(ast, { frame: q, fps, frameCount, source, read });
   function read(path: string, q: number): number {
+    if (path.startsWith('/audio/')) return contexts.read(path, q) as number;
     if (path.startsWith('/obj/')) {
       const { object, name } = parameters.get(path);
       return state.get(object).parameters[name];
@@ -61,9 +64,11 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
   }
 
   const channels: Record<string, number> = Object.create(null);
+  contexts.run('audio');
   for (const path of plan.order) {
     if (outputs.has(path)) channels[path] = read(path, frame);
   }
+  contexts.run('geo');
 
   for (const path of plan.order) {
     const target = parameters.get(path);
@@ -138,6 +143,7 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
       path: objectPath(object), kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),
       localMatrix, worldMatrix, parameters: p, visible: authored.visible,
       ...(object.geometry && { geometry: object.geometry }),
+      ...(object.geometrySource && { proceduralGeometry: contexts.read(object.geometrySource, frame) }),
       ...(Object.hasOwn(p, 'diffr') && { material: {
         diffuse: [p.diffr, p.diffg, p.diffb, p.diffa], ambient: [p.ambr, p.ambg, p.ambb, p.amba],
         specular: [p.specr, p.specg, p.specb, p.speca], ...(p.shine !== undefined && { shininess: p.shine }),
@@ -153,6 +159,7 @@ function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
     };
     return snapshot;
   });
-  return freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
+  const snapshot = freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
     lights: objects.filter(o => o.kind === 'light') });
+  return contexts.finish(snapshot);
 }
