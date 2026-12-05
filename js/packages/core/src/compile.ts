@@ -514,6 +514,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   extensions.addToGraph(graph);
   for (const { to, input, from } of contextWires) graph.wire(to, input, from.path, from.port);
   const finished = graph.finish();
+  const audioChannels = new Set(contextWires.filter(({ to, from }) =>
+    to.startsWith('/ch/') && from.stage === 'audio').map(({ to }) => to));
+  for (const path of finished.order) {
+    if (path.startsWith('/ch/') && [...(inputs.get(path) ?? [])].some(input => audioChannels.has(input))) {
+      audioChannels.add(path);
+    }
+  }
   const scene: CompiledScene = freeze({ fps, ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
     graph: finished.graph,
     ...((viewCamera || backgroundColor || display) && { view: {
@@ -524,7 +531,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
-  plans.set(scene, { objects, channels, drivers, events, order: finished.order, extensions });
+  plans.set(scene, { objects, channels, drivers, events, order: finished.order, extensions, audioChannels });
   return scene;
 }
 

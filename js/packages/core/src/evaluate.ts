@@ -1,5 +1,5 @@
 import { sample } from './channels.js';
-import { createContextEvaluation } from './contexts.js';
+import { checkAudioFrame, createContextEvaluation } from './contexts.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, scale, sub, worldUp, wrap } from './math.js';
@@ -54,6 +54,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     if (path.startsWith('/obj/')) {
       const { object, name } = parameters.get(path);
       return state.get(object).parameters[name];
+    }
+    if (plan.audioChannels.has(path)) {
+      checkAudioFrame(path, q, frame);
+      q = frame;
     }
     const { channel, port, cache } = outputs.get(path);
     const value = cache.get(q);

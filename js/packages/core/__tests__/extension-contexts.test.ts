@@ -203,3 +203,24 @@ test('audio scalar connections can drive built-in channels and object parameters
   expect(snapshot.channels['/ch/ch1/value']).toBe(0.25);
   expect(snapshot.objects[0].parameters.tx).toBe(0.75);
 });
+
+test('seconds-based sampling within rounding error reads the exact current audio frame', () => {
+  const scene = value(compile([
+    'node /audio/mic audio:mic', 'add channel', 'name live',
+    'expr /ch/live "ch(\'/audio/mic/rms\') + ($F - 31) * 100"',
+    'expr /obj/Cam0/tx "cht(\'/ch/live\', $T)"',
+  ].join('\n'), { fps: 30 }));
+  const snapshot = value(evaluateFrame(scene, 31, { audio: { mic: { rms: 0.25 } } }));
+  expect(snapshot.objects[0].parameters.tx).toBe(0.25);
+});
+
+test('an off-frame audio-derived channel cannot shift nested sampling back to the current frame', () => {
+  const scene = value(compile([
+    'node /audio/mic audio:mic', 'add channel', 'name raw',
+    'expr /ch/raw "ch(\'/audio/mic/rms\')"',
+    'add channel', 'name live', 'expr /ch/live "chf(\'/ch/raw\', $FPS + 1)"',
+    'expr /obj/Cam0/tx "chf(\'/ch/live\', $F - 1)"',
+  ].join('\n'), { fps: 30 }));
+  const error = diagnostic(evaluateFrame(scene, 31, { audio: { mic: { rms: 0.25 } } }), 'off-time-audio-reference');
+  expect(error.message).toContain('/ch/live/value');
+});

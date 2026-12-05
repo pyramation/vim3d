@@ -200,6 +200,12 @@ export class Extensions {
   }
 }
 
+export function checkAudioFrame(path: string, sampleFrame: number, frame: number): void {
+  if (Math.abs(sampleFrame - frame) > 1e-9) {
+    fail('off-time-audio-reference', 'Audio features are available only at the evaluated frame: ' + path);
+  }
+}
+
 export function createContextEvaluation(
   extensions: Extensions, order: readonly string[], frame: number, time: number, fps: number,
   frameCount: number | undefined, options: EvaluateFrameOptions, readBuiltIn: (path: string, frame: number) => number,
@@ -222,9 +228,7 @@ export function createContextEvaluation(
       if (key === 'worldMatrix' || key === 'localMatrix') return object[key];
       return object.parameters[key];
     }
-    if (sampleFrame !== frame && path.startsWith('/audio/')) {
-      fail('off-time-audio-reference', 'Audio features are available only at the evaluated frame: ' + path);
-    }
+    if (path.startsWith('/audio/')) checkAudioFrame(path, sampleFrame, frame);
     return values.get(path);
   };
 

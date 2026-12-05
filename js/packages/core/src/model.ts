@@ -76,6 +76,7 @@ export interface Event {
 }
 export interface Plan {
   extensions: Extensions;
+  audioChannels: ReadonlySet<string>;
   objects: SceneObject[];
   channels: Channel[];
   drivers: Map<string, Driver[]>;
