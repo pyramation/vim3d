@@ -1,0 +1,143 @@
+export interface SourceLocation {
+  readonly file: string;
+  readonly line: number;
+}
+
+export interface Diagnostic {
+  readonly code: string;
+  readonly message: string;
+  readonly source?: SourceLocation;
+  readonly dependencyPath?: readonly string[];
+}
+
+export type Result<T> = { readonly value: T } | { readonly diagnostics: readonly Diagnostic[] };
+
+export interface SceneSource {
+  readonly path: string;
+  readonly text: string;
+}
+
+export interface CompileOptions {
+  readonly readFile?: (path: string) => string | Uint8Array | null;
+  readonly fps?: number;
+  readonly frameCount?: number;
+}
+
+export interface GraphPort {
+  readonly name: string;
+  readonly type: 'number' | 'vector3' | 'matrix4';
+}
+
+export interface GraphProp {
+  readonly name: string;
+  readonly type: 'string' | 'number' | 'object';
+  readonly value: unknown;
+}
+
+export interface GraphNode {
+  readonly name: string;
+  readonly context: 'obj' | 'ch';
+  readonly type: string;
+  readonly inputs: readonly GraphPort[];
+  readonly outputs: readonly GraphPort[];
+  readonly props: readonly GraphProp[];
+}
+
+export interface GraphEndpoint {
+  readonly node: string;
+  readonly port: string;
+}
+
+export interface GraphEdge {
+  readonly src: GraphEndpoint;
+  readonly dst: GraphEndpoint;
+}
+
+export interface EvaluationGraph {
+  readonly name: string;
+  readonly nodes: readonly GraphNode[];
+  readonly edges: readonly GraphEdge[];
+}
+
+export interface CompiledScene {
+  readonly fps: number;
+  readonly frameCount?: number;
+  readonly graph: EvaluationGraph;
+}
+
+export type Vec3 = readonly [number, number, number];
+export type Matrix4 = readonly number[];
+export type ObjectKind = 'geo' | 'curve' | 'null' | 'camera' | 'light';
+export type LightKind = 'point' | 'directional' | 'spot';
+export type ChannelSnapshot = Readonly<Record<string, number>>;
+export interface GeometrySnapshot {
+  readonly primitive: string;
+  readonly args: readonly number[];
+  readonly vertices?: readonly Vec3[];
+}
+export interface CameraSnapshot {
+  readonly position: Vec3;
+  readonly direction: Vec3;
+  readonly up: Vec3;
+  readonly fovy: number;
+  readonly znear: number;
+  readonly zfar: number;
+}
+export interface LightSnapshot {
+  readonly kind: LightKind;
+  readonly position: Vec3;
+  readonly direction: Vec3;
+  readonly enabled: boolean;
+}
+export interface MaterialSnapshot {
+  readonly diffuse: readonly number[];
+  readonly ambient: readonly number[];
+  readonly specular: readonly number[];
+  readonly shininess?: number;
+}
+export interface ObjectSnapshot {
+  readonly path: string;
+  readonly kind: ObjectKind;
+  readonly parent?: string;
+  readonly localMatrix: Matrix4;
+  readonly worldMatrix: Matrix4;
+  readonly parameters: Readonly<Record<string, number>>;
+  readonly visible: boolean;
+  readonly geometry?: GeometrySnapshot;
+  readonly material?: MaterialSnapshot;
+  readonly camera?: CameraSnapshot;
+  readonly light?: LightSnapshot;
+}
+
+export interface FrameSnapshot {
+  readonly frame: number;
+  readonly time: number;
+  readonly fps: number;
+  readonly objects: readonly ObjectSnapshot[];
+  readonly channels: ChannelSnapshot;
+  readonly cameras: readonly ObjectSnapshot[];
+  readonly lights: readonly ObjectSnapshot[];
+}
+
+export class EvaluationError extends Error {
+  constructor(readonly diagnostic: Diagnostic) {
+    super(diagnostic.message);
+  }
+}
+
+export function fail(code: string, message: string, source?: SourceLocation, dependencyPath?: readonly string[]): never {
+  throw new EvaluationError({ code, message, ...(source && { source }), ...(dependencyPath && { dependencyPath }) });
+}
+
+export function finite(value: number, description: string, source?: SourceLocation): number {
+  if (!Number.isFinite(value)) fail('non-finite', `${description} must be finite`, source);
+  return value;
+}
+
+export function freeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}

@@ -1,0 +1,8 @@
+load channel features.json
+name music
+add cube
+name speaker
+expr /obj/speaker/ty "8 * ch('/ch/music/bass')"
+expr /obj/speaker/diffr "2 * ch('/ch/music/loudness')"
+expr /obj/speaker/tx "chf('/ch/music/travel', -20)"
+register speaker tz /ch/music/mid

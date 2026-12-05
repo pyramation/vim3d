@@ -1,0 +1,28 @@
+add null
+name rig
+position 10 0 0
+scale 2 3 4
+add null
+name railBase
+position 0 4 0
+begin draw
+0 0 0
+1 0 0
+end
+name rail
+position 2 0 0
+parent rail railBase
+add sphere 1
+name follower
+scale 1 2 1
+parent follower rig
+add null
+name goal
+position 2 15 0
+add camera
+name camera
+position 2 6 10
+lookat camera follower
+s rig
+children lookat goal
+path follower rail 0 2 0

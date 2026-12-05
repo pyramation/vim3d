@@ -1,0 +1,120 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { compileScene, evaluateFrame, type CompileOptions, type Diagnostic, type Result } from '../dist/index.js';
+
+const fixtures = resolve(__dirname, '../../../../conformance/v2');
+const cases = join(fixtures, 'cases');
+const expected = join(fixtures, 'expected');
+const caseNames = readdirSync(cases).filter(file => file.endsWith('.vim3d')).map(file => file.slice(0, -6));
+
+function success<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+function compare(actual: unknown, desired: unknown): void {
+  if (typeof desired === 'number') {
+    expect(typeof actual).toBe('number');
+    expect(Math.abs(Number(actual) - desired)).toBeLessThanOrEqual(1e-6);
+  } else if (Array.isArray(desired)) {
+    expect(Array.isArray(actual)).toBe(true);
+    expect(actual).toHaveLength(desired.length);
+    desired.forEach((value, i) => compare((actual as unknown[])[i], value));
+  } else if (desired && typeof desired === 'object') {
+    expect(actual).toEqual(expect.any(Object));
+    for (const [key, value] of Object.entries(desired)) compare((actual as Record<string, unknown>)[key], value);
+  } else expect(actual).toEqual(desired);
+}
+
+test('every fixture has one case and one expected result', () => {
+  expect([...caseNames].sort()).toEqual(readdirSync(expected).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort());
+});
+
+test.each(caseNames)('%s', name => {
+  const path = name + '.vim3d';
+  const fixture = JSON.parse(readFileSync(join(expected, name + '.json'), 'utf8')) as {
+    options?: Omit<CompileOptions, 'readFile'>;
+    diagnostics?: Diagnostic[];
+    frames?: { frame: number; objects?: Record<string, unknown> }[];
+  };
+  const scene = compileScene({ path, text: readFileSync(join(cases, path), 'utf8') }, {
+    ...fixture.options,
+    readFile: name => {
+      try { return readFileSync(join(cases, name), 'utf8'); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
+    },
+  });
+  if (fixture.diagnostics) {
+    expect(scene).toEqual({ diagnostics: fixture.diagnostics });
+    return;
+  }
+  const compiled = success(scene);
+  for (const { frame, objects = {}, ...rest } of [...fixture.frames].reverse()) {
+    const snapshot = success(evaluateFrame(compiled, frame));
+    expect(snapshot.frame).toBe(frame);
+    compare(snapshot, rest);
+    for (const [path, object] of Object.entries(objects)) compare(snapshot.objects.find(o => o.path === path), object);
+  }
+});
+
+test('exposes typed dependencies and immutable, repeatable snapshots', () => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    'add null', 'add null', 'parent null2 null1',
+    'expr /obj/null2/ty "ch(\'/obj/null1/tx\')"',
+    'at 0 s null1', 'at 0 position 1 2 3', 'at 2 translate 1 0 0',
+  ].join('\n') }));
+  expect(scene.graph.edges).toContainEqual({
+    src: { node: '%2Fobj%2Fnull1%2Ftx', port: 'value' },
+    dst: { node: '%2Fobj%2Fnull2%2Fty', port: '%2Fobj%2Fnull1%2Ftx' },
+  });
+  const late = success(evaluateFrame(scene, 2));
+  const early = success(evaluateFrame(scene, 0));
+  expect(success(evaluateFrame(scene, 2))).toEqual(late);
+  expect(early.objects.find(o => o.path === '/obj/null2').worldMatrix.slice(12, 15)).toEqual([1, 3, 3]);
+  expect(Object.isFrozen(late)).toBe(true);
+  expect(Object.isFrozen(late.channels)).toBe(true);
+  expect(Object.isFrozen(late.objects[0].parameters)).toBe(true);
+  expect(Object.isFrozen(late.objects[0].worldMatrix)).toBe(true);
+  expect(Object.isFrozen(scene.graph.nodes[0].outputs[0])).toBe(true);
+});
+
+test('mutual root look-at is not a rotation cycle; coincidence preserves authored orientation', () => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    'add null', 'add null', 'rotate 90 0 1 0', 'lookat null1 null2', 'lookat null2 null1',
+    'at 1 position 1 0 0',
+  ].join('\n') }));
+  const zero = success(evaluateFrame(scene, 0));
+  expect(zero.objects.find(o => o.path === '/obj/null2').worldMatrix[8]).toBeCloseTo(1);
+  const one = success(evaluateFrame(scene, 1));
+  expect(one.objects.find(o => o.path === '/obj/null1').worldMatrix[8]).toBeCloseTo(1);
+  expect(one.objects.find(o => o.path === '/obj/null2').worldMatrix[8]).toBeCloseTo(-1);
+});
+
+test('a path-driven world position does not read its own parent rotation', () => {
+  const scene = success(compileScene({ path: 'memory', text: [
+    'add null', 'add null', 'parent null2 null1', 'lookat null1 null2',
+    'begin draw', '1 0 0', 'end', 'path null2 curve1',
+  ].join('\n') }));
+  const snapshot = success(evaluateFrame(scene, 0));
+  expect(snapshot.objects.find(o => o.path === '/obj/null1').worldMatrix[8]).toBeCloseTo(1);
+  expect(snapshot.objects.find(o => o.path === '/obj/null2').worldMatrix.slice(12, 15)).toEqual([1, 0, 0]);
+});
+
+test('rejects a point light as a look-at subject', () => {
+  expect(compileScene({ path: 'memory', text: 'add light\nlookat light1 Cam0' })).toEqual({
+    diagnostics: [expect.objectContaining({ code: 'invalid-lookat-subject' })],
+  });
+});
+
+test.each(['1/0', 'atan2(0,0)', 'noise(1,0.5)', '$NFRAMES'])('reports evaluation failure for %s', expression => {
+  const scene = success(compileScene({ path: 'memory', text: 'add null\nexpr /obj/null1/tx "' + expression + '"' }));
+  expect(evaluateFrame(scene, 0)).toEqual({ diagnostics: [
+    expect.objectContaining({ source: { file: 'memory', line: 2 } }),
+  ] });
+});
+
+test.each(['!1', '1 ? 2 : 3', 'sqrt()', 'ch(2)', 'globalThis'])('rejects non-grammar expression %s', expression => {
+  expect(compileScene({ path: 'memory', text: 'add null\nexpr /obj/null1/tx "' + expression + '"' })).toEqual({
+    diagnostics: [expect.objectContaining({ code: 'expression-syntax' })],
+  });
+});

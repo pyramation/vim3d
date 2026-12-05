@@ -1,0 +1,1 @@
+{"diagnostics":[{"code":"dependency-cycle","message":"Dependency cycle: /obj/null1/@world -> /obj/null2/@position -> /obj/null1/@world","source":{"file":"constraint-cycle.vim3d","line":4},"dependencyPath":["/obj/null1/@world","/obj/null2/@position","/obj/null1/@world"]}]}
