@@ -1,3 +1,40 @@
 # @vim3d/threejs
 
-This package is reserved for a Three.js renderer for Vim3D scenes.
+Draws the immutable frame snapshots produced by `@vim3d/core`. Core owns
+channels, expressions, timed edits, and transforms; this package uses the
+snapshot's world matrices directly.
+
+```ts
+import { compileScene } from '@vim3d/core';
+import { Vim3DPlayer } from '@vim3d/threejs';
+
+const compiled = compileScene({ path: 'scene.vim3d', text }, { readFile, frameCount: 120 });
+if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+
+const player = new Vim3DPlayer(compiled.value, { canvas, loop: true });
+player.play();
+// Later: player.pause(), player.seek(60), player.step(-1), or player.stop().
+// On teardown:
+player.dispose();
+```
+
+Pass a canvas (including an `OffscreenCanvas`), or supply a Three.js renderer
+or any compatible `render(scene, camera)` implementation. The player disposes
+only a renderer it created. Choose a snapshot camera by canonical path or
+pass a host camera for an editor view. By default it renders with the first
+visible snapshot camera. A supplied scheduler can drive playback without
+browser animation frames.
+
+`renderFrame` and `seek` return core's result; a diagnostic leaves the last
+drawn frame unchanged. Playback stops at the final frame unless looping is
+enabled. Loops require a configured frame count. `setFps` changes playback
+speed only, not the scene's evaluation clock. Use `onFrame` and
+`onDiagnostics` to observe playback.
+
+If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
+render its `scene` yourself. A camera's pose comes from its world matrix;
+light colors use the snapshot's diffuse RGB and default Three.js intensity
+(core does not expose an intensity field). Surface diffuse alpha controls
+opacity; Phong specular RGB and shininess are mapped directly, and ambient
+RGB is approximated with emissive RGB. Nulls and empty geometry are groups,
+so they do not draw by themselves.

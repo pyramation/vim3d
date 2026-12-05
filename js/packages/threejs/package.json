@@ -29,6 +29,11 @@
     "test": "jest",
     "test:watch": "jest --watch"
   },
+  "dependencies": {
+    "@types/three": "^0.185.4",
+    "@vim3d/core": "workspace:^",
+    "three": "^0.185.1"
+  },
   "devDependencies": {
     "makage": "^0.8.0"
   }

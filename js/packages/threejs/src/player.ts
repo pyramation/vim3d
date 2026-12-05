@@ -1,0 +1,186 @@
+import { evaluateFrame, type CompiledScene, type Diagnostic, type FrameSnapshot, type Result } from '@vim3d/core';
+import { Vector2, WebGLRenderer, type Camera } from 'three';
+import { Vim3DThreeScene } from './scene.js';
+
+export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize'>>;
+
+export interface FrameScheduler {
+  request(callback: (timestamp: number) => void): number;
+  cancel(handle: number): void;
+}
+
+export interface PlayerOptions {
+  readonly canvas?: HTMLCanvasElement | OffscreenCanvas;
+  readonly renderer?: FrameRenderer;
+  readonly camera?: string | Camera;
+  readonly scheduler?: FrameScheduler;
+  readonly fps?: number;
+  readonly loop?: boolean;
+  readonly onFrame?: (snapshot: FrameSnapshot) => void;
+  readonly onDiagnostics?: (diagnostics: readonly Diagnostic[]) => void;
+}
+
+const browserScheduler: FrameScheduler = {
+  request: callback => globalThis.requestAnimationFrame(callback),
+  cancel: handle => globalThis.cancelAnimationFrame(handle),
+};
+
+function assertFps(fps: number): void {
+  if (!Number.isFinite(fps) || fps <= 0) throw new RangeError('Playback FPS must be finite and positive');
+}
+
+export class Vim3DPlayer {
+  readonly adapter = new Vim3DThreeScene();
+  readonly renderer: FrameRenderer;
+  private readonly ownedRenderer?: WebGLRenderer;
+  private readonly scheduler: FrameScheduler;
+  private readonly rendererSize = new Vector2();
+  private fps: number;
+  private loop: boolean;
+  private frame = 0;
+  private rendered = false;
+  private playing = false;
+  private disposed = false;
+  private handle?: number;
+  private startTime?: number;
+  private startFrame = 0;
+
+  constructor(private readonly scene: CompiledScene, private readonly options: PlayerOptions) {
+    this.fps = options.fps ?? scene.fps;
+    assertFps(this.fps);
+    this.loop = options.loop ?? false;
+    this.scheduler = options.scheduler ?? browserScheduler;
+    if (!options.renderer) {
+      if (!options.canvas) throw new Error('A canvas or custom renderer is required');
+      this.ownedRenderer = new WebGLRenderer({ canvas: options.canvas, antialias: true });
+    }
+    this.renderer = options.renderer ?? this.ownedRenderer;
+  }
+
+  getFrame(): number {
+    return this.frame;
+  }
+
+  setFps(fps: number): void {
+    assertFps(fps);
+    this.fps = fps;
+    this.startTime = undefined;
+  }
+
+  setLoop(loop: boolean): void {
+    this.loop = loop;
+    this.startTime = undefined;
+  }
+
+  renderFrame(frame: number): Result<FrameSnapshot> {
+    this.assertActive();
+    const result = this.draw(frame);
+    if ('value' in result) this.startTime = undefined;
+    return result;
+  }
+
+  seek(frame: number): Result<FrameSnapshot> {
+    return this.renderFrame(frame);
+  }
+
+  step(delta = 1): Result<FrameSnapshot> {
+    if (!Number.isSafeInteger(delta)) throw new RangeError('Frame delta must be a safe integer');
+    return this.renderFrame(this.boundFrame(this.frame + delta));
+  }
+
+  play(): void {
+    this.assertActive();
+    if (this.playing) return;
+    this.playing = true;
+    this.startTime = undefined;
+    try {
+      if (!this.rendered && 'diagnostics' in this.draw(this.frame)) {
+        this.pause();
+        return;
+      }
+      if (this.playing) this.handle = this.scheduler.request(this.tick);
+    } catch (error) {
+      this.pause();
+      throw error;
+    }
+  }
+
+  pause(): void {
+    this.playing = false;
+    if (this.handle !== undefined) {
+      this.scheduler.cancel(this.handle);
+      this.handle = undefined;
+    }
+  }
+
+  stop(): Result<FrameSnapshot> {
+    this.pause();
+    return this.renderFrame(0);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pause();
+    this.adapter.dispose();
+    this.ownedRenderer?.dispose();
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw new Error('Vim3D player has been disposed');
+  }
+
+  private boundFrame(frame: number): number {
+    const count = this.scene.frameCount;
+    if (!count) return Math.max(0, frame);
+    if (!this.loop) return Math.max(0, Math.min(frame, count - 1));
+    return ((frame % count) + count) % count;
+  }
+
+  private draw(frame: number): Result<FrameSnapshot> {
+    const result = evaluateFrame(this.scene, frame);
+    if ('diagnostics' in result) {
+      this.options.onDiagnostics?.(result.diagnostics);
+      return result;
+    }
+    const snapshot = result.value;
+    this.adapter.applyFrameSnapshot(snapshot);
+    const choice = this.options.camera;
+    const snapshotCamera = typeof choice === 'string'
+      ? this.adapter.getCamera(choice) : choice === undefined ? this.adapter.getCamera() : undefined;
+    const camera = snapshotCamera ?? (typeof choice === 'object' ? choice : undefined);
+    if (!camera) throw new Error('No render camera found' + (choice ? ': ' + choice : ''));
+    if (snapshotCamera && this.renderer.getSize) {
+      const { x, y } = this.renderer.getSize(this.rendererSize);
+      if (x > 0 && y > 0) {
+        snapshotCamera.aspect = x / y;
+        snapshotCamera.updateProjectionMatrix();
+      }
+    }
+    this.renderer.render(this.adapter.scene, camera);
+    this.frame = frame;
+    this.rendered = true;
+    this.options.onFrame?.(snapshot);
+    return result;
+  }
+
+  private readonly tick = (timestamp: number): void => {
+    this.handle = undefined;
+    if (!this.playing) return;
+    if (this.startTime === undefined) {
+      this.startTime = timestamp;
+      this.startFrame = this.frame;
+    }
+    const next = this.startFrame + Math.floor((timestamp - this.startTime) * this.fps / 1000);
+    const frame = this.boundFrame(next);
+    try {
+      if (frame !== this.frame && 'diagnostics' in this.draw(frame)) this.pause();
+      const count = this.scene.frameCount;
+      if (!this.loop && count !== undefined && next >= count - 1) this.pause();
+      if (this.playing) this.handle = this.scheduler.request(this.tick);
+    } catch (error) {
+      this.pause();
+      throw error;
+    }
+  };
+}

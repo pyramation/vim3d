@@ -1,0 +1,149 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
+import {
+  DirectionalLight, Group, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight, SpotLight, Vector3,
+} from 'three';
+import { Vim3DThreeScene } from '../dist/index.js';
+
+const fixtures = join(__dirname, '../../../../conformance/v2');
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+function verifySnapshot(adapter: Vim3DThreeScene, snapshot: FrameSnapshot): void {
+  adapter.scene.updateMatrixWorld(true);
+  for (const sample of snapshot.objects) {
+    const object = adapter.getObject(sample.path);
+    expect(object.parent).toBe(adapter.scene);
+    expect(object.matrixAutoUpdate).toBe(false);
+    expect(object.matrix.elements).toEqual(sample.worldMatrix);
+    expect(object.matrixWorld.elements).toEqual(sample.worldMatrix);
+    if (sample.camera) {
+      const camera = adapter.getCamera(sample.path);
+      expect(camera).toBe(object);
+      expect(camera).toBeInstanceOf(PerspectiveCamera);
+      expect(camera.position.toArray()).toEqual(sample.camera.position);
+      expect(camera.up.toArray()).toEqual(sample.camera.up);
+      camera.getWorldDirection(new Vector3()).toArray().forEach((v, i) =>
+        expect(v).toBeCloseTo(sample.camera.direction[i]));
+      expect([camera.fov, camera.near, camera.far]).toEqual([sample.camera.fovy, sample.camera.znear, sample.camera.zfar]);
+    } else if (sample.geometry?.vertices) {
+      expect(object).toBeInstanceOf(Line);
+      const position = (object as Line).geometry.attributes.position;
+      expect(position.count).toBe(sample.geometry.vertices.length);
+      position.array.forEach((v, i) => expect(v).toBeCloseTo(sample.geometry.vertices.flat()[i]));
+    } else if (sample.geometry) {
+      expect(object).toBeInstanceOf(Mesh);
+      const material = (object as Mesh<never, MeshPhongMaterial>).material;
+      expect([...material.color.toArray(), material.opacity]).toEqual(sample.material.diffuse);
+    } else {
+      expect(object).toBeInstanceOf(Group);
+    }
+  }
+}
+
+test.each(['channels', 'audio', 'events', 'constraints'])('draws every frame in the %s fixture', name => {
+  const path = name + '.vim3d';
+  const expected = JSON.parse(readFileSync(join(fixtures, 'expected', name + '.json'), 'utf8'));
+  const scene = value(compileScene({ path, text: readFileSync(join(fixtures, 'cases', path), 'utf8') }, {
+    ...expected.options,
+    readFile: file => readFileSync(join(fixtures, 'cases', file), 'utf8'),
+  }));
+  const adapter = new Vim3DThreeScene();
+  const identities = new Map();
+  for (const { frame } of expected.frames) {
+    const snapshot = value(evaluateFrame(scene, frame));
+    const before = JSON.stringify(snapshot);
+    adapter.applyFrameSnapshot(snapshot);
+    verifySnapshot(adapter, snapshot);
+    expect(JSON.stringify(snapshot)).toBe(before);
+    expect(Object.isFrozen(snapshot.objects[0].worldMatrix)).toBe(true);
+    for (const { path } of snapshot.objects) {
+      const object = adapter.getObject(path);
+      if (identities.has(path)) expect(object).toBe(identities.get(path));
+      else identities.set(path, object);
+    }
+  }
+  adapter.dispose();
+  expect(adapter.scene.children).toHaveLength(0);
+});
+
+test('maps optional light poses, color, and visibility without using authored parameters', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add light', 'position 1 2 3', 'diffuse 0.2 0.3 0.4 1',
+    'add light', 'light spot', 'position 7 0 0', 'lookat light2 null1',
+    'add light', 'light dir',
+    'add null', 'position 7 0 -2', 'at 1 s light1', 'at 1 light off',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  const snapshot = value(evaluateFrame(scene, 0));
+  adapter.applyFrameSnapshot(snapshot);
+  const point = adapter.getObject('/obj/light1') as PointLight;
+  const spot = adapter.getObject('/obj/light2') as SpotLight;
+  const directional = adapter.getObject('/obj/light3') as DirectionalLight;
+  expect(point).toBeInstanceOf(PointLight);
+  expect(point.color.toArray()).toEqual([0.2, 0.3, 0.4]);
+  expect(point.position.toArray()).toEqual([1, 2, 3]);
+  expect(spot).toBeInstanceOf(SpotLight);
+  expect(spot.target.getWorldPosition(new Vector3()).toArray()).toEqual([7, 0, -1]);
+  expect(spot.matrixWorld.elements).toEqual(snapshot.lights[1].worldMatrix);
+  expect(directional).toBeInstanceOf(DirectionalLight);
+  expect(point.visible).toBe(true);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 1)));
+  expect(adapter.getObject('/obj/light1')).toBe(point);
+  expect(point.visible).toBe(false);
+  adapter.dispose();
+  expect(adapter.scene.children).toHaveLength(0);
+});
+
+test('maps primitive geometry and updates material opacity without rebuilding a mesh', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'diffuse 0.1 0.2 0.3 0.4', 'ambient 0.2 0.1 0 1', 'specular 0.3 0.4 0.5 1', 'shininess 16',
+    'matrix 1 0 0 0  0.5 1 0 0  0 0 1 0  10 0 0 1',
+    'at 1 s geo1', 'at 1 diffuse 0.5 0.6 0.7 1',
+    'add grid 2 3 4 5 6', 'add sphere 2 3 12', 'add ellipse', 'add ellipseFace',
+    'add circle', 'add circleFace', 'add ring 3 2 12',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  const snapshot = value(evaluateFrame(scene, 0));
+  adapter.applyFrameSnapshot(snapshot);
+  const cube = adapter.getObject('/obj/geo1') as Mesh<never, MeshPhongMaterial>;
+  expect(cube.matrixWorld.elements).toEqual(snapshot.objects.find(({ path }) => path === '/obj/geo1').worldMatrix);
+  expect(cube.material.emissive.toArray()).toEqual([0.2, 0.1, 0]);
+  expect(cube.material.specular.toArray()).toEqual([0.3, 0.4, 0.5]);
+  expect(cube.material.shininess).toBe(16);
+  expect(cube.material.opacity).toBe(0.4);
+  expect(cube.material.transparent).toBe(true);
+  for (const index of [2, 3, 5, 7, 8]) {
+    const mesh = adapter.getObject('/obj/geo' + index) as Mesh;
+    expect(mesh).toBeInstanceOf(Mesh);
+    expect(mesh.geometry.attributes.position.count).toBeGreaterThan(0);
+  }
+  for (const index of [4, 6]) expect(adapter.getObject('/obj/geo' + index)).toBeInstanceOf(Line);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 1)));
+  expect(adapter.getObject('/obj/geo1')).toBe(cube);
+  expect(cube.material.opacity).toBe(1);
+  expect(cube.material.transparent).toBe(false);
+});
+
+test('removes absent objects and disposes their resources exactly once', () => {
+  const adapter = new Vim3DThreeScene();
+  const scene = value(compileScene({ path: 'memory', text: 'add cube\nadd light\nlight spot' }));
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const cube = adapter.getObject('/obj/geo1') as Mesh;
+  const light = adapter.getObject('/obj/light1') as SpotLight;
+  const meshDispose = jest.spyOn(cube.geometry, 'dispose');
+  const materialDispose = jest.spyOn(cube.material as MeshPhongMaterial, 'dispose');
+  const lightDispose = jest.spyOn(light, 'dispose');
+  const empty = value(compileScene({ path: 'empty', text: '' }));
+  adapter.applyFrameSnapshot(value(evaluateFrame(empty, 0)));
+  expect(adapter.getObject('/obj/geo1')).toBeUndefined();
+  expect(light.target.parent).toBeNull();
+  adapter.dispose();
+  expect(meshDispose).toHaveBeenCalledTimes(1);
+  expect(materialDispose).toHaveBeenCalledTimes(1);
+  expect(lightDispose).toHaveBeenCalledTimes(1);
+});
