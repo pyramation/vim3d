@@ -22,6 +22,8 @@ namespace Check {
     /* where the line being read is */
     extern String file;
     extern int line;
+    /* lines written in Spec 2 (docs/SPEC-2.md), which this reader does not run */
+    extern int spec2;
 
     void report(const String &message);
     void markBegin();

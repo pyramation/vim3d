@@ -13,6 +13,7 @@ bool dry = false;
 int problems = 0;
 String file = String("scene");
 int line = 0;
+int spec2 = 0;
 /* checking a command that runs later (at): what is current then is not known now */
 static bool later = false;
 static String beginFile;
