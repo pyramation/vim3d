@@ -210,20 +210,28 @@ export class WebAudioChannelSource {
       started = true;
       source.start(when, offset);
     };
-    if (options.autoplay) startBuffer();
-    return new WebAudioChannelSource(analyser, {
-      ...options,
-      audioContext: context,
-      ownedContext: owned,
-      starter: startBuffer,
-      cleanup: () => {
-        if (started) {
-          try { source.stop(); } catch { /* ignore */ }
-        }
-        try { source.disconnect(); } catch { /* ignore */ }
-        try { analyser.disconnect(); } catch { /* ignore */ }
-      },
-    });
+    const disconnect = () => {
+      if (started) {
+        try { source.stop(); } catch { /* ignore */ }
+      }
+      try { source.disconnect(); } catch { /* ignore */ }
+      try { analyser.disconnect(); } catch { /* ignore */ }
+    };
+    try {
+      const channel = new WebAudioChannelSource(analyser, {
+        ...options,
+        audioContext: context,
+        ownedContext: owned,
+        starter: startBuffer,
+        cleanup: disconnect,
+      });
+      if (options.autoplay) channel.start();
+      return channel;
+    } catch (error) {
+      disconnect();
+      if (owned) void owned.close();
+      throw error;
+    }
   }
 
   static async fromFile(file: Blob | ArrayBuffer | string, options: WebAudioConnectOptions = {}): Promise<WebAudioChannelSource> {
