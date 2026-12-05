@@ -1046,6 +1046,14 @@ void Operations::ChannelOp(vector<String>args) {
             outbuf_ = wrong_args(OP_CHANNEL);
             return;
         }
+        for (unsigned int i = 1; i < args.size(); i++) {
+            char *end = NULL;
+            strtod(args[i].c_str(), &end);
+            if (!end || *end != '\0') {
+                outbuf_ = wrong_args(OP_CHANNEL);
+                return;
+            }
+        }
         Channel * chan = CH(selOBJ);
         chan->filepath.clear();
         chan->points.clear();
