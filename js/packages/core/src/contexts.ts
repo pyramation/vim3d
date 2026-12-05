@@ -5,7 +5,7 @@ import { allowedSource, type ContextRegistry, type ContextStage } from './regist
 import {
   EvaluationError, fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
   type EvaluateFrameOptions, type ExtensionNodeType, type ExtensionPropDefinition, type FrameSnapshot,
-  type GraphPort, type SourceLocation,
+  type GraphPort, type GraphProp, type SourceLocation,
 } from './types.js';
 
 const nodeType = /^[a-zA-Z][a-zA-Z0-9_-]*:[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -183,9 +183,15 @@ export class Extensions {
       for (const [name, prop] of definition.props) {
         if (prop.required && !node.props.has(name)) fail('missing-extension-prop', 'Missing required prop: ' + path + '/' + name, source);
       }
-      const props = [...node.props.keys()].sort(comparePaths).map(name => ({
+      const props: GraphProp[] = [...node.props.keys()].sort(comparePaths).map(name => ({
         name, type: definition.props.get(name).type, value: node.props.get(name),
       }));
+      for (const input of [...node.drivers.keys()].sort(comparePaths)) {
+        const driver = node.drivers.get(input);
+        if (driver.kind === 'expr') {
+          props.push({ name: 'expr/' + input, type: 'object', value: driver.expression });
+        }
+      }
       graph.addNode(path, { context, type: definition.type, props,
         inputs: [...definition.inputs.values()], outputs: [...definition.outputs.values()] }, source);
     }

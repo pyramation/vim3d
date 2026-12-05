@@ -233,3 +233,17 @@ test('a thrown plugin exception becomes a diagnostic at its node', () => {
     message: '/rig/lamp: boom', source: { file: 'scene.vim3d', line: 1 },
   });
 });
+
+test('the compiled graph retains input expression ASTs even without dependency edges', () => {
+  const scene = value(compile([
+    'node /rig/lamp fixture:lamp', 'set label lamp',
+    'expr /rig/lamp/level "42"', 'expr /rig/lamp/bias "$F"',
+  ].join('\n')));
+  const node = scene.graph.nodes.find(node => node.context === 'rig');
+  expect(node.props).toEqual([
+    { name: 'label', type: 'string', value: 'lamp' },
+    { name: 'expr/bias', type: 'object', value: { kind: 'variable', name: '$F' } },
+    { name: 'expr/level', type: 'object', value: { kind: 'number', value: 42 } },
+  ]);
+  expect(scene.graph.edges.some(edge => edge.dst.node === node.name)).toBe(false);
+});
