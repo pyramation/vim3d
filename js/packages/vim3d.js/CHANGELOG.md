@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.2](https://github.com/pyramation/vim3d/compare/vim3d.js@0.3.1...vim3d.js@0.3.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* Keep slash-prefixed selection names literal in the WASM Spec 1 scene reader ([#64](https://github.com/pyramation/vim3d/pull/64)).
+
+
+
+
+
 ## [0.3.1](https://github.com/pyramation/vim3d/compare/vim3d.js@0.3.0...vim3d.js@0.3.1) (2026-12-05)
 
 

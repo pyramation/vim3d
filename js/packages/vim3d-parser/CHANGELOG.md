@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.5](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.4...@vim3d/parser@0.2.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* Keep slash-prefixed names literal in Spec 1 `s`, `select`, and timed selection ([#64](https://github.com/pyramation/vim3d/pull/64)).
+
+
+
+
+
 ## [0.2.4](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.3...@vim3d/parser@0.2.4) (2026-12-05)
 
 

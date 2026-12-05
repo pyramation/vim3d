@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/parser",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "A Peggy-based parser for Vim3D scenes",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d-parser",
