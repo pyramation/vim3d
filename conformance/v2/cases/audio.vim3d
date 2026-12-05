@@ -1,8 +1,11 @@
+position 22 17 34
+camera lookat 8 6 5
 load channel features.json
 name music
 add cube
 name speaker
-expr /obj/speaker/ty "8 * ch('/ch/music/bass')"
+expr /obj/speaker/ty "fit01(ch('/ch/music/bass'), 0, 2)"
+range /obj/speaker/ty 0 2
 expr /obj/speaker/diffr "2 * ch('/ch/music/loudness')"
 expr /obj/speaker/tx "chf('/ch/music/travel', -20)"
 register speaker tz /ch/music/mid

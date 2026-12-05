@@ -1,5 +1,7 @@
 import { sample } from './channels.js';
 import { checkAudioFrame, createContextEvaluation } from './contexts.js';
+import { applyRange } from './ranges.js';
+import { sampleRamp } from './ramp.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, scale, sub, worldUp, wrap } from './math.js';
@@ -46,10 +48,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       outputs.set(channelPath(channel) + '/' + name, { channel, port, cache: new Map() });
     }
   }
-  const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read);
+  const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read, scene.ranges);
   const expr = (ast: Expression, q: number, source: SourceLocation) =>
     evaluateExpression(ast, { frame: q, fps, frameCount, source, read });
-  function read(path: string, q: number): number {
+  function read(path: string, q: number, rampPosition?: number): number {
     if (path.startsWith('/audio/')) return contexts.read(path, q) as number;
     if (path.startsWith('/obj/')) {
       const { object, name } = parameters.get(path);
@@ -60,9 +62,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       q = frame;
     }
     const { channel, port, cache } = outputs.get(path);
+    if (channel.ramp) return applyRange(scene.ranges, path, sampleRamp(channel.ramp, rampPosition ?? 0));
     const value = cache.get(q);
     if (value !== undefined) return value;
-    const result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
+    const result = applyRange(scene.ranges, path, channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source));
     cache.set(q, result);
     return result;
   }
@@ -90,7 +93,8 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       } else value = binding.scale * at(frame) + binding.offset;
     }
     finite(value, path, binding?.source ?? object.source);
-    values[name] = isColor(name) ? Math.min(1, Math.max(0, value)) : value;
+    values[name] = isColor(name) && !scene.ranges?.[path]
+      ? Math.min(1, Math.max(0, value)) : applyRange(scene.ranges, path, value);
   }
 
   const worldPositions = new Map<SceneObject, Vec3>();

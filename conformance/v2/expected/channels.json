@@ -2,12 +2,12 @@
   "options": {"fps": 4, "frameCount": 4},
   "frames": [
     {"frame": 0, "time": 0, "channels": {"/ch/ramp/value": 0.25, "/ch/wave/value": 0.25},
-     "objects": {"/obj/hero": {"parameters": {"tx": 509.25, "ty": 2, "tz": 5, "ry": 0}}}},
+     "objects": {"/obj/hero": {"parameters": {"tx": 1.25, "ty": 4.5, "tz": 5, "ry": 0}}}},
     {"frame": 1, "time": 0.25, "channels": {"/ch/ramp/value": 0.75, "/ch/wave/value": 1.75},
-     "objects": {"/obj/hero": {"parameters": {"tx": 509.25, "ty": 6, "tz": 4, "ry": 0}}}},
+     "objects": {"/obj/hero": {"parameters": {"tx": 1.25, "ty": 5.5, "tz": 4, "ry": 0}}}},
     {"frame": 2, "time": 0.5, "channels": {"/ch/ramp/value": 0.25, "/ch/wave/value": 2.25},
-     "objects": {"/obj/hero": {"parameters": {"tx": 509.25, "ty": 2, "tz": 3, "ry": 1}}}},
+     "objects": {"/obj/hero": {"parameters": {"tx": 1.25, "ty": 4.5, "tz": 3, "ry": 1}}}},
     {"frame": 3, "time": 0.75, "channels": {"/ch/ramp/value": 0.75, "/ch/wave/value": 3.75},
-     "objects": {"/obj/hero": {"parameters": {"tx": 509.25, "ty": 6, "tz": 4, "ry": 0}}}}
+     "objects": {"/obj/hero": {"parameters": {"tx": 1.25, "ty": 5.5, "tz": 4, "ry": 0}}}}
   ]
 }

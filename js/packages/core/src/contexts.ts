@@ -2,15 +2,22 @@ import { validSegment } from './channels.js';
 import { comparePaths, type GraphBuilder } from './graph.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { allowedSource, type ContextRegistry, type ContextStage } from './registry.js';
+import { applyRange } from './ranges.js';
 import {
   EvaluationError, fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
   type EvaluateFrameOptions, type ExtensionNodeType, type ExtensionPropDefinition, type FrameSnapshot,
-  type GraphPort, type GraphProp, type SourceLocation,
+  type GraphPort, type GraphProp, type ParameterRange, type SourceLocation,
 } from './types.js';
 
 const nodeType = /^[a-zA-Z][a-zA-Z0-9_-]*:[a-zA-Z][a-zA-Z0-9_-]*$/;
 const propTypes = new Set(['string', 'number', 'boolean', 'object']);
 const portTypes = new Set([...propTypes, 'vector3', 'matrix4']);
+
+export function jsonProp(text: string, invalid: () => never): unknown {
+  const raw = text?.trimEnd().match(/^[ \t:]*(?:set|"set")[ \t]+(?:"[^"]*"|[^ \t]+)[ \t]+(.*)$/)?.[1];
+  const literal = raw?.match(/^(?:"(?:\\.|[^"\\])*"|[^"#])*/)?.[0];
+  try { return JSON.parse(literal); } catch { return invalid(); }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' &&
@@ -135,9 +142,7 @@ export class Extensions {
     const invalid = () => fail('invalid-extension-prop', 'Expected ' + def.type + ' for ' + address, source);
     let value: unknown = args[0];
     if (def.type === 'object') {
-      const raw = text?.trimEnd().match(/^[ \t:]*(?:set|"set")[ \t]+(?:"[^"]*"|[^ \t]+)[ \t]+(.*)$/)?.[1];
-      const literal = raw?.match(/^(?:"(?:\\.|[^"\\])*"|[^"#])*/)?.[0];
-      try { value = JSON.parse(literal); } catch { invalid(); }
+      value = jsonProp(text, invalid);
     } else {
       if (args.length !== 1) fail('invalid-operands', 'Expected one value for ' + address, source);
       if (def.type === 'number') value = args[0].trim() === '' ? NaN : Number(args[0]);
@@ -165,6 +170,14 @@ export class Extensions {
     const port = node.definition.outputs.get(key);
     if (!port) fail('unknown-extension-port', 'Unknown output port: ' + address, source);
     return { address, path: node.path, port: key, type: port.type, stage: node.stage };
+  }
+
+  numericPort(address: string, source: SourceLocation): string {
+    const { node, key } = this.member(address, source);
+    if (node.definition.inputs.get(key)?.type !== 'number' && node.definition.outputs.get(key)?.type !== 'number') {
+      fail('extension-port-type', 'Expected a numeric port at ' + address, source);
+    }
+    return address;
   }
 
   private member(address: string, source: SourceLocation): { node: ExtensionNode; key: string } {
@@ -214,7 +227,8 @@ export function checkAudioFrame(path: string, sampleFrame: number, frame: number
 
 export function createContextEvaluation(
   extensions: Extensions, order: readonly string[], frame: number, time: number, fps: number,
-  frameCount: number | undefined, options: EvaluateFrameOptions, readBuiltIn: (path: string, frame: number) => number,
+  frameCount: number | undefined, options: EvaluateFrameOptions, readBuiltIn: (path: string, frame: number, rampPosition?: number) => number,
+  ranges: Readonly<Record<string, ParameterRange>> | undefined,
 ) {
   const used = new Set([...extensions.nodes.values()].map(node => node.context));
   const contextNames = extensions.registry.contexts.filter(({ stage, name }) =>
@@ -224,8 +238,8 @@ export function createContextEvaluation(
   const values = new Map<string, ContextValue>();
   const snapshots = new Map<string, ContextNodeSnapshot>();
   const sorted = [...extensions.nodes.keys()].sort(comparePaths);
-  const read = (path: string, sampleFrame: number): ContextValue => {
-    if (path.startsWith('/ch/')) return readBuiltIn(path, sampleFrame);
+  const read = (path: string, sampleFrame: number, rampPosition?: number): ContextValue => {
+    if (path.startsWith('/ch/')) return readBuiltIn(path, sampleFrame, rampPosition);
     if (path.startsWith('/obj/')) {
       const end = path.lastIndexOf('/');
       const object = objects.get(path.slice(0, end));
@@ -254,11 +268,12 @@ export function createContextEvaluation(
       const node = extensions.nodes.get(path);
       if (!node || node.stage !== stage) continue;
       const { definition, source, context } = node;
-      const inputs = freeze(Object.fromEntries([...node.drivers].map(([key, driver]) => [
-        key, driver.kind === 'wire' ? read(driver.from.address, frame) : evaluateExpression(driver.expression, {
-          frame, fps, frameCount, source: driver.source, read: (address, sampleFrame) => read(address, sampleFrame) as number,
-        }),
-      ])));
+      const inputs = freeze(Object.fromEntries([...node.drivers].map(([key, driver]) => {
+        const value = driver.kind === 'wire' ? read(driver.from.address, frame) : evaluateExpression(driver.expression, {
+          frame, fps, frameCount, source: driver.source, read: (address, sampleFrame, u) => read(address, sampleFrame, u) as number,
+        });
+        return [key, typeof value === 'number' ? applyRange(ranges, path + '/' + key, value) : value];
+      })));
       const props = freeze(Object.fromEntries(node.props));
       const evaluate = definition.evaluate;
       const audio = options.audio;
@@ -288,7 +303,7 @@ export function createContextEvaluation(
           fail('non-finite', address + ' must be finite', source);
         }
         if (!matches(value, type)) invalid();
-        const output = copyValue(value, invalid);
+        const output = typeof value === 'number' ? applyRange(ranges, address, value) : copyValue(value, invalid);
         values.set(address, output);
         return [name, output];
       }));

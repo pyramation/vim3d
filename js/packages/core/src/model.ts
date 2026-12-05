@@ -1,6 +1,7 @@
 import type { Expression } from './expression.js';
 import type { Extensions } from './contexts.js';
 import { aim, column, cross, decompose, dot, euler, identity, matrix, normalize, scale, worldUp } from './math.js';
+import type { RampStop } from './ramp.js';
 import { fail, finite, type CompiledScene, type GeometrySnapshot, type LightKind,
   type Matrix4, type ObjectKind, type SourceLocation, type Vec3 } from './types.js';
 
@@ -39,6 +40,7 @@ export interface Channel {
   name: string;
   source: SourceLocation;
   table?: Table;
+  ramp?: readonly RampStop[];
   ports: Map<string, ChannelPort>;
 }
 

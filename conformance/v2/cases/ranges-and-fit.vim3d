@@ -1,0 +1,16 @@
+position 10 8 18
+camera lookat 0 2 0
+fovy 34
+node /ch/shape ch:ramp
+set stops [{"pos":0,"value":0,"interp":"smooth"},{"pos":1,"value":1}]
+add channel
+name progress
+expr /ch/progress "chramp('/ch/shape', $F / 24)"
+add sphere 1.25
+name bounded
+diffuse 0.13 0.72 0.95 1
+expr /obj/bounded/tx "fit01(ch('/ch/progress'), -3, 3)"
+expr /obj/bounded/ty "efit($F, 0, 24, 1.5, 3)"
+expr /obj/bounded/tz "fit10(ch('/ch/progress'), -1, 1)"
+expr /obj/bounded/sy "fit11(2 * ch('/ch/progress') - 1, 0.8, 1.15)"
+range /obj/bounded/ty 1.5 3
