@@ -304,6 +304,31 @@ index `j` uses `j - N × floor(j/N)` in `wrap` or
 `step` reads index `i`; `linear` interpolates the looked-up values at
 `i` and `i+1` using `a`. In `wrap` mode linear interpolation can cross
 the last-to-first boundary. Sampling an empty table is invalid.
+`cycle` is an alias for `wrap`; `hold` is an alias for `clamp`.
+JSON tracks accept `boundary` or its alias `extend`.
+`set extend MODE` (or `set /ch/NAME/extend MODE`) overrides a loaded
+table's mode. On other deterministic channels it extends the scene frame
+domain: `hold` clamps to frame zero and, when known, the last frame;
+`cycle` wraps by the configured frame count, which is required.
+
+Create a channel operator with `node /ch/NAME TYPE`. Each has a numeric
+`value` input and output. Drive the input with `connect` or `expr` at
+`/ch/NAME/value` or `/ch/NAME/input/value`. Read the output as
+`ch('/ch/NAME')` or `ch('/ch/NAME/value')`. Use the explicit input path
+to range the input separately from the output.
+
+| Type | Properties and evaluation |
+| --- | --- |
+| `ch:limit` | `min` and `max` are optional bounds. `type` is `clamp` (default), `loop` (wrap to the lower bound at the upper bound), or `zigzag` (reflect at each bound). Loop and zigzag require finite, distinct bounds. Optional positive `quantize` rounds to the nearest zero-based step (ties toward positive infinity), then clamps again. |
+| `ch:lag` | `lagUp` and `lagDown` are nonnegative time constants in seconds (both default to 0.1). Starting at the frame-zero input, approach each new input by `1 - exp(-1 / (fps × tau))` of the gap. A zero time constant snaps in that direction. |
+| `ch:spring` | Positive `stiffness` (120), nonnegative `damping` (12), positive `mass` (1). Starts at the frame-zero input with zero velocity. Advances the damped harmonic oscillator exactly over each fixed frame step, holding that step's target at the input sampled for the step. |
+| `ch:filter` | Nonnegative `width` in seconds (0.2), `type` is `gaussian` (default) or `box`. At each integer center, read offsets `-r…r` where `r = floor(width × fps / 2)`. Clamp each sample to the scene frame domain. Box weights are uniform; Gaussian weights are `exp(-2 × (offset/r)^2)`, normalized to sum to 1. A zero radius passes the input through. |
+
+Temporal operators compute their samples from scene inputs, not playback
+state. Lag, spring, and filter interpolate fractional samples between
+integer results when smoothing. Operators requiring history reject
+dependencies on current-frame-only audio or live channels. Limit and
+zero-duration lag/filter can consume those channels at the current frame.
 
 This phase establishes channel outputs as functions of sample time. If an
 object's `chf` or `cht` time argument depends on another object parameter,

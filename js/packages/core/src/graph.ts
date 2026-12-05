@@ -110,7 +110,7 @@ export class GraphBuilder {
         edges.push({ src: { node: source.name, port: output.name }, dst: { node: node.name, port: source.name } });
         return { name: source.name, type: output.type };
       });
-      return { ...node, inputs: [...inputs, ...typedInputs] };
+      return { ...node, inputs: [...new Map([...node.inputs, ...inputs, ...typedInputs].map(port => [port.name, port])).values()] };
     });
     return { order, graph: { name: 'scene', nodes, edges } };
   }

@@ -1,4 +1,5 @@
-import { sample } from './channels.js';
+import { cyclic, sample } from './channels.js';
+import { createChannelSampler } from './ch-operators.js';
 import { checkAudioFrame, createContextEvaluation } from './contexts.js';
 import { applyRange } from './ranges.js';
 import { sampleRamp } from './ramp.js';
@@ -78,9 +79,12 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     worlds.set(worldStep(object), object);
   }
   const outputs = new Map<string, { channel: Channel; name: string; port: ChannelPort; cache: Map<number, number> }>();
+  const operators = new Map<string, ReturnType<typeof createChannelSampler>>();
   for (const channel of plan.channels) {
     for (const [name, port] of channel.ports) {
       outputs.set(channelPath(channel) + '/' + name, { channel, name, port, cache: new Map() });
+      if (channel.operator) operators.set(channelPath(channel) + '/' + name, createChannelSampler(q =>
+        applyRange(scene.ranges, channelPath(channel) + '/input/value', expr(port.expression, q, port.source)), frameCount, port.source));
     }
   }
   const contexts = createContextEvaluation(plan.extensions, plan.order, frame, time, fps, frameCount, options, read, scene.ranges);
@@ -97,6 +101,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       q = frame;
     }
     const { channel, name, port, cache } = outputs.get(path);
+    if (channel.extend) q = cyclic(channel.extend) ? wrap(q, frameCount) : Math.max(0, Math.min(frameCount === undefined ? Infinity : frameCount - 1, q));
     if (channel.ramp) return applyRange(scene.ranges, path, sampleRamp(channel.ramp, rampPosition ?? 0));
     const value = cache.get(q);
     if (value !== undefined) return value;
@@ -104,6 +109,9 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     if (port.live) {
       if (q !== frame) fail('off-time-live-channel', 'Live channel does not support off-time reads: ' + path, port.source);
       result = readLivePort(options, channel, name, path, port.source);
+    } else if (channel.operator) {
+      const { definition, props } = channel.operator;
+      result = finite(definition.sample(props, q, fps, port.source, operators.get(path)), path, port.source);
     } else {
       result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
     }
