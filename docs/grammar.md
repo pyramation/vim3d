@@ -1,5 +1,7 @@
 # The scene grammar
 
+For frame evaluation, expressions, and channels, see the [Vim3D 2.0 Specification](SPEC-2.md).
+
 This page is for writing a Vim3D scene reader in another language. It gives the
 exact syntax of a scene, how `include`, `repeat` and `define` expand, and how a
 command's arguments are written. [SPEC.md](SPEC.md) says what each command
@@ -9,16 +11,15 @@ A scene is read in four layers. Each layer's output feeds the next one, and the
 [conformance suite](../conformance) holds the expected output for each
 layer. An implementation can stop at any layer and still be tested against it.
 
-| Layer | Input → output | Reference | Suite file |
+| Layer | Input → output | Native reference | Suite file |
 | --- | --- | --- | --- |
 | 1. Words | a line of text → its words | `Commands::words` | `.expand` |
 | 2. Expansion | a file → the ordered lines that run, each with its file and line | `vim3d --expand` | `.expand` |
 | 3. Commands | each line → a command and arguments that fit its signature | `vim3d --check` | `.check` |
-| 4. Running | the commands → objects, materials, lights, camera, per frame | Legacy: native `export … quit`; v2: [evaluation specification](evaluation.md) | `.json` |
+| 4. Running | the commands → objects, materials, lights, camera, per frame | `export … quit` | `.json` |
 
 Layers 1 to 3 are syntax: a parser can do them with no geometry. Layer 4 is
-the meaning of the commands. Native exports are the compatibility reference,
-not the authority for Vim3D 2.0.
+the meaning of the commands, and the native engine is its reference.
 
 The grammars below use EBNF (ISO 14977): `,` joins, `|` chooses, `[ ]` is
 optional, `{ }` repeats zero or more times, `-` excludes.
@@ -75,11 +76,6 @@ version line = "vim3d" , ( "1" | "2" ) ;
 - With no version line, a file is version 1.
 - A `vim3d` line anywhere later is a problem and is dropped, in either version.
 - Each file has its own version: a version 2 file may include a version 1 file.
-- The per-file version controls expansion. Separately, the root header
-  selects [evaluation semantics](evaluation.md#1-versions-and-authority):
-  absent or `vim3d 1` is legacy; `vim3d 2` is v2. An include's header
-  does not change the root evaluator. The native engine recognizes version 2
-  expansion but still uses legacy evaluation.
 
 ## 4. Expansion
 
@@ -169,9 +165,8 @@ Two kinds of line are not commands:
 - `at FRAME COMMAND …` holds a command that is read and checked now, but runs
   when the frame clock reaches `FRAME`.
 
-The **Takes** column of [commands.md](commands.md) is each native command's
-signature, in this grammar. V2 adds the commands and operand forms defined
-in the [evaluation specification](evaluation.md).
+The **Takes** column of [commands.md](commands.md) is each command's signature,
+in this grammar:
 
 ```ebnf
 signature = form , { " | " , form } ;
@@ -207,12 +202,10 @@ for them.
 
 ## 6. Running
 
-For legacy behavior, see [SPEC.md](SPEC.md) §2 to §9. The reference output
-for the native compatibility suite is `export FILE 3 quit` (see
-[export.md](export.md)). For v2, the
-[evaluation specification](evaluation.md) defines frame order, channels,
-expressions, graph dependencies and output. A v2 engine need not reproduce
-legacy native exports.
+What each command does to the scene, and how frames, channels and `at` work,
+is [SPEC.md](SPEC.md) §2 to §9. The reference for the result is the native
+engine's export (`export FILE 3 quit`, see [export.md](export.md)): a renderer or
+an evaluator conforms when its export of a scene matches the native one.
 
 ## 7. The conformance suite
 
@@ -236,10 +229,6 @@ An implementation in another language can use the expected files directly. It
 conforms at a layer if it gives the same lines that run, the same problems at
 the same `FILE:LINE` (the message text is the native engine's, in English),
 and the same export.
-
-V2 evaluation fixtures belong in a separate `conformance/v2/` tree, with
-expectations defined by the [v2 specification](evaluation.md#7-core-contract-and-conformance).
-The native runner does not generate or update them.
 
 [`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 with
 [Peggy](../js/packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.

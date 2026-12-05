@@ -1,33 +1,21 @@
-# Vim3D 2.0 Frame Evaluation, Channels, and Node Graph Specification
+# Vim3D 2.0 Specification
+
+For the original C++ format, see the [Vim3D 1.0 Specification](SPEC.md).
 
 This page defines the scene state that a Vim3D 2.0 evaluator produces at each
 frame. [The scene grammar](grammar.md) defines how to read a file. The renderer
 uses the evaluated state; it does not decide how the scene moves.
 
-## 1. Versions and authority
+## 1. Scene header and authority
 
-**Vim3D 1.0** is the legacy C++ compatibility language. A root file with no
-header, or with `vim3d 1`, selects legacy evaluation. **Vim3D 2.0** selects
-the rules on this page with `vim3d 2` at the root. These rules take precedence
-over native exports and over conflicting behavior in [SPEC.md](SPEC.md).
-`@vim3d/core` is the intended evaluator; `@vim3d/threejs` will consume its results.
-Neither package is required to implement the legacy evaluator.
+The first nonblank, noncomment line of the root scene must be `vim3d 2`.
+That header selects the evaluation rules on this page for the entire scene.
+Each file's own header determines how that file expands. Commands emitted by
+`include`, `repeat`, or `define` run under the root scene's evaluation rules
+and in its scope.
 
-The same header also selects the **expansion** rules of its own file. A v1
-file included by a v2 root still expands as v1, but its emitted commands run
-under v2 semantics. It does not start a second evaluation or create a scope.
-The native engine already accepts `vim3d 2` for expansion; that does not
-make it a v2 evaluator. Existing native scenes and exports remain compatibility
-evidence, not expected outputs for this specification.
-
-| Legacy implementation behavior | Vim3D 2.0 |
-| --- | --- |
-| Interactive playback can advance past `at 0` before applying it. | The first snapshot includes the frame-zero events. |
-| A light's registered `specb` can write red. | It writes blue. |
-| Signed samples can pass through unsigned modulo; previous-frame sampling can underflow at zero. | Sampling uses signed arithmetic; the first active rotation frame has zero delta. |
-| A `ref` chain only propagates in one frame if registered in the right order; scalar source reads effectively support only `tx`, `ty`, `tz`. | Named scalar parameter reads are typed dependencies, regardless of declaration order. |
-| `path` reads raw curve points; `lookat` ignores parent transforms and can discard scale. | Constraints use world positions and preserve authored local scale. |
-| `at` joins words into text and tokenizes them again. | The scheduled command retains its parsed tokens and source location. |
+This specification defines the contract for `@vim3d/core`, the evaluator,
+and `@vim3d/threejs`, a consumer of the evaluated frame snapshots.
 
 ## 2. Contexts and names
 
@@ -41,7 +29,7 @@ null; `add null` creates one explicitly.
 
 **`/ch`** is the network of time-varying numeric channels. A channel node may
 provide one or more named scalar output ports: file samples, procedural
-signals, math or filter results, or audio features. Loading a legacy
+signals, math or filter results, or audio features.
 `load channel FILE` reads a `.chan` file with one port, `value`, or a
 `.json` file with the named ports defined in §6. It makes the channel
 node current for `name`; its values are not object parameters. **`/sim`**
@@ -70,8 +58,10 @@ Explicit names are preserved and unique within their context. Unnamed
 nodes use a type prefix and a 1-based counter in creation order, skipping
 occupied names: `geo1`, `cam1`, `light1`, `null1`, `curve1`, `ch1`.
 Setup starts with the default camera `Cam0` current. It does not consume a
-counter. Setup selection and renaming work as in
-[SPEC.md](SPEC.md#3-the-current-object); dependency references bind to the
+counter. Creating an object or channel makes it current. `s NAME` (or
+`select NAME`) selects an existing node; an unqualified name that matches
+both contexts is ambiguous and must be written as an absolute path.
+`name NAME` renames the current node. Dependency references bind to the
 final names at compilation.
 
 ## 3. Storing the graph
@@ -249,9 +239,9 @@ translation, rotation, material, or light property. A bare channel name
 selects its sole `value` port; an absolute channel path can select a
 named output of a multi-output node. `ref` reads any exposed
 scalar parameter, applies `scale × value + offset`, and writes a supported
-scalar parameter. On object reads legacy `FREQ` and `SHIFT` positions are
-accepted but do not retime the source. For `register`, omitted frequency,
-scale, offset, and shift are 1, 1, 0, 0. Constraint and driver ranges are
+scalar parameter. Object reads are always at the current frame; `FREQ`
+and `SHIFT` in a `ref` command have no effect. For `register`, omitted
+frequency, scale, offset, and shift are 1, 1, 0, 0. Constraint and driver ranges are
 inclusive, default to `0..∞`, and have nonnegative integer endpoints when
 specified. Source bindings persist until their range ends, not until an
 event happens to write the same parameter.
@@ -268,7 +258,7 @@ point. The first evaluation applies frame 0 events before sampling.
 
 ### Phase 2: Channel context
 
-Resolve demanded channel samples in dependency order. A legacy `.chan`
+Resolve demanded channel samples in dependency order. A `.chan`
 file is a nonempty table of finite `x y` rows. Ignore `x` for sampling.
 Its cadence defaults to one row per scene frame, and its default sampling
 is `step` and `wrap`. For a table whose sample rate is explicit, convert
@@ -310,8 +300,8 @@ plus an accumulated delta. The delta is zero at its first active frame
 and then adds `scale × (sample(f-1) - sample(f))` at each active frame,
 using the same frequency and shift for both samples. Offset cancels.
 This is equivalent to `scale × (sample(START) - sample(f))` for
-deterministic inputs. It gives no unsigned wrap or hidden mutable Euler
-state, and a timed edit to the authored rotation still takes effect.
+deterministic inputs. The delta applies to the current authored angle,
+so timed edits to that angle still take effect.
 
 ### Phase 4: Unconstrained transforms
 
@@ -362,8 +352,7 @@ writing the same component in overlapping ranges is a compile error.
   hint with `abs(dot(hint,d)) >= 1 - 10⁻⁸`, uses the world axis least
   aligned with `d` (ties X, Y, Z). Set `z = d` for geometry and nulls;
   set `z = -d` for cameras and spotlights. Then `x = normalize(up × z)`,
-  `y = z × x`, and `R_lookat = [x y z]` in world space. Geometry faces
-  along +Z in v2; the native compatibility basis uses +Y. Point and
+  `y = z × x`, and `R_lookat = [x y z]` in world space. Point and
   directional lights are not valid look-at subjects.
 
 For a positive uniform-scale parent, the orientation conversion is
@@ -400,7 +389,7 @@ not run a second animation or constraint pass.
 
 | Tier | Source and contract |
 | --- | --- |
-| **1 — deterministic tables** | `@vim3d/core` accepts legacy `.chan` files and JSON multi-channel tracks. Example: `{"sampleRate":30,"boundary":"clamp","interpolation":"linear","channels":{"bass":[0,1],"onset":[0,0]}}`. Rate is finite and positive, channels are nonempty equal-length finite arrays, and omitted sampling options use phase-2 defaults. Authors can supply `loudness`, `bass`, `mid`, `treble`, `onset`, `travel`, or any valid port names. |
+| **1 — deterministic tables** | `@vim3d/core` accepts `.chan` files and JSON multi-channel tracks. Example: `{"sampleRate":30,"boundary":"clamp","interpolation":"linear","channels":{"bass":[0,1],"onset":[0,0]}}`. Rate is finite and positive, channels are nonempty equal-length finite arrays, and omitted sampling options use phase-2 defaults. Authors can supply `loudness`, `bass`, `mid`, `treble`, `onset`, `travel`, or any valid port names. |
 | **2 — offline audio assets (reserved)** | `ch:audio_file` supplies decoded samples; `ch:fft` exposes spectra; `ch:band`, `ch:rms`, `ch:onset`, and `ch:lag` expose derived tracks. A later spec must fix decoded sample alignment, window size and shape, hop size, normalization, initial conditions, and algorithm versions before these produce portable results. |
 | **3 — live browser audio (reserved)** | A host may capture Web Audio `AudioContext`/`AnalyserNode` measurements and supply timestamped numeric values through the same `/ch` interface. Live evaluation is not seekable or reproducible unless the inputs are recorded; a conforming deterministic export must use recorded inputs or reject the live graph. |
 
@@ -449,14 +438,13 @@ local and world matrices, scalar parameters, and the applicable geometry,
 visibility, camera, light, and material data. A frame number must be a
 nonnegative safe integer and, if length is supplied, less than that length.
 
-V2 fixtures belong in a separate `conformance/v2/` tree. Use
+Store fixtures under `conformance/v2/`. Use
 `cases/<case>.vim3d` and adjacent input assets; put expected snapshots or
 diagnostics in `expected/<case>.json`. A fixture specifies its FPS and
 requested frames or relies on defaults documented with the case.
-`conformance/run.sh --update` must not generate v2 expectations. The
-legacy runner writes to `conformance/expected/` only; future core Jest
-tests should read the v2 fixtures and compare identifiers and diagnostics
-exactly, with an absolute numeric tolerance of `1e-6` for snapshots.
+Core Jest tests should read these fixtures and compare identifiers and
+diagnostics exactly, with an absolute numeric tolerance of `1e-6` for
+snapshots. Expected results must follow this specification.
 
 Coverage should include frame-zero events and quoted tokens; signed,
 fractional and wrapped/clamped samples; rotation start and bounded
@@ -464,8 +452,7 @@ drivers; expression precedence and forbidden syntax; independent objects
 and reversed-order reference chains; ambiguous writes and cycle paths;
 curve and follower parents; explicit look-at up, degenerate directions
 and scaled parents; replay versus sequential stepping; and a multi-output
-recorded audio-feature table. The spec examples and fixtures, not native
-exports, are the reference for these v2 cases.
+recorded audio-feature table.
 
 For example, with the following scene and a `ramp.chan` containing the two
 rows `0 0.25` and `1 0.75`, the camera remains independent of the sphere.
