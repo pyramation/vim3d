@@ -1,5 +1,4 @@
 #include <sys/stat.h>
-#include <unistd.h>
 #include "Scene.h"
 #include <cerrno>
 #include <fstream>
@@ -1321,75 +1320,33 @@ void Scene::loadScene(String filename) {
     }
 }
 
-namespace {
-
-struct SceneSave {
-    String path;
-    FILE *stream = nullptr;
-
-    explicit SceneSave(const String &filename) {
-        if (filename.empty()) return;
-        struct stat info;
-        bool replacing = lstat(filename.c_str(), &info) == 0;
-        if (replacing) {
-            if (!S_ISREG(info.st_mode) || access(filename.c_str(), W_OK) != 0) return;
-        } else if (errno != ENOENT) return;
-
-        path = folderOf(filename) + ".vim3d-save-XXXXXX";
-        int fd = mkstemp(&path[0]);
-        if (fd < 0) {
-            path.clear();
-            return;
-        }
-        if (!replacing || fchmod(fd, info.st_mode & 0777) == 0) stream = fdopen(fd, "w");
-        if (!stream) close(fd);
-    }
-
-    ~SceneSave() {
-        if (stream) fclose(stream);
-        if (!path.empty()) unlink(path.c_str());
-    }
-
-    void commit(const String &filename) {
-        bool complete = !ferror(stream);
-        if (fclose(stream) != 0) complete = false;
-        stream = nullptr;
-        if (complete && rename(path.c_str(), filename.c_str()) == 0) path.clear();
-    }
-};
-
-}  // namespace
-
-void Scene::dumpScene(String filename) {
+bool Scene::dumpScene(const String &filename) {
     if (allObjects.size() <= 0) {
         printf("no objects\n");
-        return;
+        return false;
     }
-    SceneSave save(filename);
-    FILE * fd = save.stream;
-    if (!fd) return;
+    FILE * fd = fopen(filename.c_str(), "w");
+    if (!fd) return false;
 
-    String text = "#created by Dan Lynch\n";
+    fputs("#created by Dan Lynch\n", fd);
     gen_t::iterator cursor; 
     for(cursor = allObjects.begin(); cursor < allObjects.end(); cursor++) {
         Generic * o = *cursor;
         if (isLight(o)) {
-            text += Utils::LightProperties(L(o)) + '\n';
+            fprintf(fd, "%s\n", Utils::LightProperties(L(o)).c_str());
         } else if (isGeo(o)) {
-            text += Utils::GeoProperties(G(o)) + '\n';
+            fprintf(fd, "%s\n", Utils::GeoProperties(G(o)).c_str());
         } else if (isCamera(o)) {
-            text += Utils::CamProperties(C(o)) + '\n';
+            fprintf(fd, "%s\n", Utils::CamProperties(C(o)).c_str());
         } else if (isChannel(o)) {
 
             // TO DO, if procedurally generated, what expression???
 
-            text += "load channel " + o->filepath + "\nname " + o->name + '\n';
+            fprintf(fd, "load channel %s\nname %s\n", o->filepath.c_str(), o->name.c_str());
         } else if (isPoly(o)) {
             // write out OBJs!
         }
     }
-
-    fputs(text.c_str(), fd);
 
     if (animations.size() > 0) {
         fprintf(fd, "\n#animations\n");
@@ -1420,13 +1377,14 @@ void Scene::dumpScene(String filename) {
                     a.freqscalar,a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
     }
-    save.commit(filename);
+    bool complete = !ferror(fd);
+    return fclose(fd) == 0 && complete;
 }
 
 void deleteObj (Generic * o) { delete o; }
 void Scene::Exit() {
     printf("exiting...\n");
-    dumpScene((char *) "dump");
+    dumpScene("dump");
 
     for_each (allObjects.begin(), allObjects.end(), deleteObj);
     delete window;

@@ -226,7 +226,7 @@ class Scene {
         static void toggleLights(bool onOff);
 
         static void loadScene(String filename);
-        static void dumpScene(String filename);
+        static bool dumpScene(const String &filename);
 
 
         /* buffer and commands */

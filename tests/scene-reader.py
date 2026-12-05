@@ -82,4 +82,23 @@ with TemporaryDirectory() as cwd:
     assert b'file objects/objs/shape.obj\n' in save.read_bytes()
     assert b'\nv ' in mesh.read_bytes()
 
+    link = Path(cwd) / 'linked.vim3d'
+    link.symlink_to(save.name)
+    scene.write_bytes(b'add cube\nname symlink-target\nsave linked.vim3d\n')
+    check(cwd, '--no-window')
+    assert link.is_symlink()
+    assert b'name symlink-target\n' in save.read_bytes()
+
+    locked = Path(cwd) / 'locked'
+    locked.mkdir()
+    locked_save = locked / save.name
+    locked_save.write_bytes(b'previous save\n')
+    locked.chmod(0o555)
+    try:
+        scene.write_bytes(b'add cube\nname in-place\nsave locked/saved.vim3d\n')
+        check(cwd, '--no-window')
+        assert b'name in-place\n' in locked_save.read_bytes()
+    finally:
+        locked.chmod(0o755)
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')

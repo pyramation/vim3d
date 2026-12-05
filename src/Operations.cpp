@@ -75,8 +75,7 @@ void Operations::quit(vector<String>args) {
 void Operations::save(vector<String>args) {
     if (args.size() > 0) {
         String filename = args(0);
-        Scene::dumpScene(filename.c_str());
-        outbuf_ = String(filename + " has been written");
+        outbuf_ = Scene::dumpScene(filename) ? filename + " has been written" : "cannot write " + filename;
     } else outbuf_ = String("Please specify a Scene name");
 }
 
@@ -2032,4 +2031,3 @@ void Operations::send(vector<String>args) {
 
 void Operations::testing(vector<String>args) { }
 Operations::~Operations() {}
-
