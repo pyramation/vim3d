@@ -8,7 +8,7 @@ expr /obj/box/tx "$F * 2"
 parent box hero
 at 2 expr /obj/box/ty "sin($T)"
 register box ty /ch/ramp
-s /obj/box
+ref /obj/box tx box tx
 load channel features.json
 m ch('hero') 0 0
 m $FPS 0 0

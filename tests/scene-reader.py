@@ -136,7 +136,20 @@ with TemporaryDirectory() as cwd:
     assert any(node['name'] == 'selected-cube' and node.get('mesh') for node in nodes), nodes
     assert all(node['name'] != 'ch(1)' for node in nodes), nodes
 
-    scene.write_bytes(b'lookat ch(1) $F 0 $F\ns /obj/box\n')
+    literal = b'add cube\nname /obj/Deck\ns /obj/Deck'
+    scene.write_bytes(literal)
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+    scene.write_bytes(literal + b'\nadd sphere\nselect /obj/Deck\nname /obj/SelectedDeck\n'
+                      b's Geo0\nat 0 select /obj/SelectedDeck\nat 0 m 2 0 0\n'
+                      b'export deck.json 1 quit\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+    check(cwd, '--no-window', stderr=b'exported 1 frames\n')
+    deck = loads((Path(cwd) / 'deck.json').read_bytes())
+    positions = {node['name']: matrix[12] for node, matrix in
+                 zip(deck['nodes'], deck['samples'][0]['matrices'])}
+    assert positions == {'/obj/SelectedDeck': 2, 'Geo0': 0}, positions
+
+    scene.write_bytes(b'lookat ch(1) $F 0 $F\nref /obj/box tx box tx\n')
     check(cwd, '--expand', stderr=b'scene.vim3d:1: $F (an expression variable)' + tail
           + b"scene.vim3d:2: '/obj/box' (a node path)" + tail, status=2)
 

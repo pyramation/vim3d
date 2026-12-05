@@ -1165,7 +1165,7 @@ String spec2(const vector<String> &w, const vector<bool> &quoted) {
     for (int f = 0; files[f]; f++) if (command == files[f]) return String();
     vector<String> kinds;
     for (unsigned int k = first + 1; k < w.size(); k++) {
-        if (quoted[k]) continue;
+        if (quoted[k] || (command == "s" && k == first + 1)) continue;
         if (Commands::spec2Operand(w[k]).empty()) continue;
         if (kinds.empty())
             kinds = Commands::operandKinds(found, vector<String>(w.begin() + first + 1, w.end()));

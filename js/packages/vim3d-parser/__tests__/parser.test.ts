@@ -203,11 +203,25 @@ test.each(['s', 'select'])('bare names stay literal in name and %s', (select) =>
 });
 
 test('references are literal names, but node paths and value expressions still require Spec 2', () => {
-  const source = scene('lookat ch(1) $F\nlookat ch(1) $F 0 $F\ns /obj/box\n');
+  const source = scene('lookat ch(1) $F\nlookat ch(1) $F 0 $F\nref /obj/box tx box tx\n');
   const result = expand('s', source);
   expect(result.lines.map(({ words }) => words)).toStrictEqual([['lookat', 'ch(1)', '$F']]);
   expect(result.problems.map(({ line, message }) => [line, message.split(' is Spec 2')[0]])).toStrictEqual([
     [2, '$F (an expression variable)'],
     [3, "'/obj/box' (a node path)"],
   ]);
+});
+
+test.each(['s', 'select'])('slash-prefixed names stay literal in %s', (select) => {
+  const source = scene(`add cube\nname /obj/Deck\n${select} /obj/Deck`);
+  expect(check('s', source)).toStrictEqual([]);
+  expect(expand('s', source)).toStrictEqual({
+    lines: [
+      { file: 's', line: 1, words: ['add', 'cube'] },
+      { file: 's', line: 2, words: ['name', '/obj/Deck'] },
+      { file: 's', line: 3, words: [select, '/obj/Deck'] },
+    ],
+    problems: [],
+  });
+  expect(check('s', scene(`add cube\nname /ch/Deck\nat 1 ${select} /ch/Deck`))).toStrictEqual([]);
 });
