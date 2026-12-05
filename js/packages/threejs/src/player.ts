@@ -157,7 +157,9 @@ export class Vim3DPlayer {
 
   private draw(frame: number): Result<FrameSnapshot> {
     let evaluateOptions: { liveChannels: Record<string, LiveChannelInput> } | undefined;
-    if (this.liveChannels.size) {
+    const validFrame = Number.isSafeInteger(frame) && frame >= 0
+      && (this.scene.frameCount === undefined || frame < this.scene.frameCount);
+    if (validFrame && this.liveChannels.size) {
       const time = frame / this.scene.fps;
       const sampled: Record<string, LiveChannelInput> = {};
       for (const [name, provider] of this.liveChannels) {
