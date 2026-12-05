@@ -12,8 +12,8 @@ PhysicalLine
 
 Words = [ \t:]* Blank* words:(word:Word Blank* { return word; })* Comment? { return words; }
 Word = Quoted / Bare
-Quoted = '"' text:$[^"]* '"'? { return text; }
-Bare = $([^ \t\r\n"#] [^ \t\r\n]*)
+Quoted = '"' text:$[^"]* '"'? { return { text, quoted: true }; }
+Bare = text:$([^ \t\r\n"#] [^ \t\r\n]*) { return { text, quoted: false }; }
 Blank = [ \t\r\n]
 Comment = "#" .*
 

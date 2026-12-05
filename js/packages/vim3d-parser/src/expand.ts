@@ -1,7 +1,7 @@
 import { findCommand } from './commands.js';
 import { parse } from './grammar/generated/parser.js';
 import { isInteger } from './numbers.js';
-import { byteString, words } from './words.js';
+import { byteString, tokenize, words } from './words.js';
 
 export type ReadFile = (path: string) => Uint8Array | null;
 export interface ParseOptions {
@@ -59,23 +59,26 @@ function spec2Word(word: string): string | null {
   return null;
 }
 
-function spec2(tokens: string[]): string | null {
-  const first = tokens.length >= 3 && tokens[0] === 'at' ? 2 : 0;
+function spec2(tokens: ReturnType<typeof tokenize>): string | null {
+  const first = tokens.length >= 3 && tokens[0].text === 'at' ? 2 : 0;
   if (first >= tokens.length) return null;
-  const command = findCommand(tokens[first])?.name ?? tokens[first];
-  const [kind, path] = tokens.slice(first + 1);
+  const name = tokens[first].text;
+  const command = findCommand(name)?.name ?? name;
+  const kind = tokens[first + 1]?.text;
+  const path = tokens[first + 2]?.text;
   if (command === 'expr') return 'expr (an expression)';
   if (command === 'parent') return 'parent';
   if (command === 'add' && kind === 'null') return 'add null';
   if (command === 'load' && kind === 'channel' && path?.endsWith('.json')) return `load channel ${path} (a JSON channel)`;
   if (fileCommands.has(command)) return null;
-  for (const word of tokens.slice(first + 1)) {
-    const found = spec2Word(word);
+  for (const { text, quoted } of tokens.slice(first + 1)) {
+    if (quoted) continue;
+    const found = spec2Word(text);
     if (found) return found;
   }
   if (command === 'path') {
-    const frequency = tokens[first + 6];
-    const shift = tokens[first + 7];
+    const frequency = tokens[first + 6]?.text;
+    const shift = tokens[first + 7]?.text;
     if (frequency !== undefined && !isInteger(frequency)) return 'path (a non-integer frequency or position expression)';
     if (shift !== undefined && !isInteger(shift)) return 'path (a non-integer shift)';
   }
@@ -155,9 +158,10 @@ export function expand(path: string, {
     for (let at = start; at < end; at++) {
       const line = source[at];
       const text = index === undefined ? line.text : line.text.replaceAll('$i', String(index));
-      const tokens = words(text);
+      const lexed = tokenize(text);
+      const tokens = lexed.map(({ text }) => text);
       const [first, argument] = tokens;
-      const newer = expandDirectives ? null : spec2(tokens);
+      const newer = expandDirectives ? null : spec2(lexed);
       if (version === 2 && first === 'include') {
         if (tokens.length !== 2) report(line, 'include <file>');
         else if (depth > 16) report(line, 'include: more than 16 deep; does a file include itself?');

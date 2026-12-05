@@ -1,5 +1,5 @@
 import {
-  BUILTIN_CONTEXTS, compileScene, createContextRegistry, evaluateFrame,
+  BUILTIN_CONTEXTS, compileScene, createContextRegistry, evaluateFrame, fromStorageGraph, toStorageGraph,
   type CompileOptions, type ExtensionContextDefinition, type ExtensionNodeType, type Result,
 } from '../dist/index.js';
 
@@ -83,9 +83,24 @@ test('live audio flows through channels and objects into rig nodes and guarded o
     { src: { node: graphName('/ch/feature/value'), port: 'value' }, dst: { node: graphName('/rig/result'), port: 'level' } },
     { src: { node: graphName('/rig/source'), port: 'value' }, dst: { node: graphName('/rig/result'), port: 'level' } },
   ]);
+  const stored = toStorageGraph(scene);
+  const rigScope = stored.nodes.find(node => node.name === 'rig');
+  expect(rigScope.edges).toContainEqual(expect.objectContaining({
+    src: { node: 'source', port: 'value' }, dst: expect.objectContaining({ node: 'result' }),
+  }));
+  expect(stored.edges).toContainEqual({
+    src: { node: 'ch', port: 'feature/value' }, dst: { node: 'rig', port: 'ch/feature/value' },
+  });
+  expect(stored.edges).toContainEqual({
+    src: { node: 'audio', port: 'fft/bass' }, dst: { node: 'ch', port: 'audio/fft/bass' },
+  });
+  const loaded = value(fromStorageGraph(stored, { contexts: [rig, out] }));
+  expect(loaded).toEqual(scene);
   const spectrum = [1, 2];
   for (const [frame, rms, level, sent] of [[0, 0.25, 1.5, true], [1, 0.75, 3.5, false]] as const) {
     const snapshot = value(evaluateFrame(scene, frame, { audio: { mic: { rms: 0 }, '/audio/mic': { rms }, fft: { bass: 0.25, spectrum } } }));
+    expect(evaluateFrame(loaded, frame, { audio: { mic: { rms: 0 }, '/audio/mic': { rms }, fft: { bass: 0.25, spectrum } } }))
+      .toEqual({ value: snapshot });
     expect(snapshot.channels['/ch/feature/value']).toBe(level / 2);
     expect(snapshot.objects.find(object => object.path === '/obj/anchor').parameters.tx).toBe(level / 2);
     const [result, source] = snapshot.contexts.rig;
@@ -157,6 +172,8 @@ test.each([
   ['node /rig/n fixture:lamp\nexpr /rig/n/level "1"\nconnect /obj/Cam0/tx /rig/n/level', 'overlapping-drivers'],
   ['node /rig/n fixture:lamp\nexpr /obj/Cam0/tx "ch(\'/rig/n/value\')"', 'extension-stage'],
   ['node /rig/n fixture:lamp\nadd channel\nexpr /ch/ch1 "ch(\'/rig/n/value\')"', 'extension-stage'],
+  ['add channel\nexpr /ch/ch1 "ch(\'/unknown/n/value\')"', 'invalid-path'],
+  ['expr /obj/Cam0/tx "chf(\'/unknown/n/value\', 0)"', 'invalid-path'],
   ['node /out/n rop:device\nnode /rig/n fixture:lamp\nconnect /out/n/sent /rig/n/level', 'extension-stage'],
   ['node /geo/n geo:box\nnode /geo/m geo:transform\nexpr /geo/m/tx "ch(\'/obj/Cam0/tx\')"', 'extension-stage'],
   ['node /audio/n audio:envelope\nconnect /obj/Cam0/tx /audio/n/value', 'extension-stage'],

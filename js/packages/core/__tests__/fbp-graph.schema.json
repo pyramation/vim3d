@@ -1,0 +1,215 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphSpec",
+  "description": "Storage schema for flow-based programming graphs. Boundary nodes (type='graphInput', 'graphOutput', 'graphProp') ARE the interface definition - no separate inputs/outputs/props arrays needed. This is the minimal canonical format for persistence.",
+  "$ref": "#/definitions/Graph",
+  "definitions": {
+    "NodeMeta": {
+      "type": "object",
+      "description": "Position and optional metadata for visual layout.",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "PortRef": {
+      "type": "object",
+      "description": "Reference to a port on a node within the same scope.",
+      "properties": {
+        "node": { "type": "string", "minLength": 1 },
+        "port": { "type": "string", "minLength": 1 }
+      },
+      "required": ["node", "port"],
+      "additionalProperties": false
+    },
+
+    "Edge": {
+      "type": "object",
+      "description": "A connection between two ports within the same scope.",
+      "properties": {
+        "src": { "$ref": "#/definitions/PortRef" },
+        "dst": { "$ref": "#/definitions/PortRef" },
+        "channel": {
+          "type": "string",
+          "description": "Optional channel namespace (default: 'main')."
+        }
+      },
+      "required": ["src", "dst"],
+      "additionalProperties": false
+    },
+
+    "PropValue": {
+      "type": "object",
+      "description": "A property value on a node instance.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "value": {
+          "description": "The property value (any JSON value)."
+        },
+        "ref": {
+          "type": "boolean",
+          "description": "If true, value is a reference path to another property."
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+
+    "Node": {
+      "type": "object",
+      "description": "A node instance in the graph. References a NodeDefinition by name. System types (graphInput/graphOutput/graphProp) are reserved names handled by the evaluator natively.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique instance name within the parent scope."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "References a NodeDefinition by name. System types: graphInput, graphOutput, graphProp."
+        },
+        "context": {
+          "type": "string",
+          "description": "Optional context override for cross-context references. If omitted, inherits from the parent graph."
+        },
+        "meta": { "$ref": "#/definitions/NodeMeta" },
+        "props": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/PropValue" },
+          "description": "Property values for this instance."
+        },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Node" },
+          "description": "Child nodes (makes this a subnet)."
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Edge" },
+          "description": "Edges within this scope."
+        }
+      },
+      "required": ["name", "type"],
+      "additionalProperties": false
+    },
+
+    "Graph": {
+      "type": "object",
+      "description": "Top-level graph container. The context field determines which evaluator/runtime handles execution. Interface is defined by boundary nodes (kind='graphInput', 'graphOutput', 'graphProp').",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optional graph name."
+        },
+        "context": {
+          "type": "string",
+          "description": "Evaluation context/runtime (e.g., 'js', 'function', 'sql', 'workflow'). Determines which evaluator handles this graph."
+        },
+        "nodes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Node" },
+          "description": "Root-level nodes."
+        },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Edge" },
+          "description": "Root-level edges."
+        },
+        "definitions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/NodeDefinition" },
+          "description": "Inline node definitions (optional)."
+        },
+        "meta": { "$ref": "#/definitions/NodeMeta" }
+      },
+      "required": ["nodes", "edges"],
+      "additionalProperties": false
+    },
+
+    "PortDef": {
+      "type": "object",
+      "description": "A port definition on a node type.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "description": "Data type shorthand (e.g., 'string', 'number', 'boolean', 'json', 'any', 'Element', 'signal')." },
+        "schema": { "type": "object", "description": "Optional JSON Schema for structured type validation. Use when the simple type string is insufficient (e.g., typed object shapes, enums, unions)." },
+        "multi": { "type": "boolean", "description": "If true, accepts multiple connections." },
+        "description": { "type": "string" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+
+    "PropDef": {
+      "type": "object",
+      "description": "A property definition on a node type.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "description": "Data type shorthand (e.g., 'string', 'number', 'boolean', 'json', 'any')." },
+        "schema": { "type": "object", "description": "Optional JSON Schema for structured type validation." },
+        "default": { "description": "Default value." },
+        "description": { "type": "string" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+
+    "NodeDefinition": {
+      "type": "object",
+      "description": "Definition of a node type. Identity is the (context, name) tuple. When a graph field is present, this is a digital asset (composite node) whose implementation is the internal sub-graph. When absent, it is a leaf node requiring an external implementation.",
+      "properties": {
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Evaluation context/runtime this definition belongs to (e.g., 'js', 'function', 'sql', 'workflow'). Determines which evaluator can execute this node."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/]+$",
+          "description": "Local identifier within the context (e.g., 'add', 'template', 'request'). Slash (/) is not allowed."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category for editor palette organization (not part of identity)."
+        },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/PortDef" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/PortDef" }
+        },
+        "props": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/PropDef" },
+          "description": "Promoted parameters. For digital assets, these flow into graphProp boundary nodes in the internal graph."
+        },
+        "graph": {
+          "$ref": "#/definitions/Graph",
+          "description": "Internal sub-graph (digital asset). When present, boundary nodes (graphInput/graphOutput/graphProp) define the interface. The graph IS the implementation."
+        },
+        "volatile": {
+          "type": "boolean",
+          "description": "If true, this node must always be re-evaluated even when inputs haven't changed (e.g., http/fetch, time/now)."
+        },
+        "icon": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["context", "name"],
+      "additionalProperties": false
+    }
+  },
+
+  "x-spec-rules": [
+    "Boundary nodes ARE the interface: Nodes with kind='graphInput', 'graphOutput', or 'graphProp' define the graph's ports. The port/prop name is stored in the portName/propName property.",
+    "Edges are per-scope: Each node with children stores its own edges array.",
+    "Paths: Node identity is path-based (e.g., '/subnet1/nested/myNode'). Root is '/'.",
+    "Minimal storage: Only store what's needed to reconstruct the graph. Derived data is computed at runtime."
+  ]
+}

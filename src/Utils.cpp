@@ -1,6 +1,8 @@
 #include "Utils.h"
+#include "Commands.h"
 #include "TextFormat.h"
 
+using Commands::quoteWord;
 using TextFormat::appendFormat;
 
 Utils::Utils() {}
@@ -20,10 +22,10 @@ String Utils::GeoProperties(Geo * g) {
     String text = "#geometry\n";
     if (g->group) {
         text += "obj group ";
-        for(unsigned int j=0;j<g->objs.size();j++) text += g->objs[j]->name + ' ';
+        for(unsigned int j=0;j<g->objs.size();j++) text += quoteWord(g->objs[j]->name) + ' ';
         text += '\n';
-    } else if (g->copy) text += "copy " + g->Target->name + ' ' + g->Template->name + '\n';
-    else if (P(g) && (P(g)->filepath.size() > 0)) text += "file " + P(g)->filepath + '\n';
+    } else if (g->copy) text += "copy " + quoteWord(g->Target->name) + ' ' + quoteWord(g->Template->name) + '\n';
+    else if (P(g) && (P(g)->filepath.size() > 0)) text += "file " + quoteWord(P(g)->filepath) + '\n';
     else if (isSphere(g)) {
         text += "add sphere\n";
     } else if (isCube(g)) {
@@ -34,7 +36,7 @@ String Utils::GeoProperties(Geo * g) {
     } else if (P(g) && !CV(g)) {
         P(g)->filepath = String(String("objects/objs/") + g->name + String(".obj"));
         P(g)->writeOBJ(P(g)->filepath);
-        text += "file " + P(g)->filepath + '\n';
+        text += "file " + quoteWord(P(g)->filepath) + '\n';
     } else if (CV(g)) {
         text += "begin draw\n";
         for(unsigned int i=0;i<CV(g)->points.size();i++) {
@@ -42,14 +44,14 @@ String Utils::GeoProperties(Geo * g) {
         }
         text += "end\n";
     } else text += "add geo\n";
-    text += "name " + g->name + '\n';
+    text += "name " + quoteWord(g->name) + '\n';
     if (g->history.size() > 0) {
         for(unsigned int i=0;i<g->history.size();i++) {
             text += g->history[i] + '\n';
         }
     }
     if (g->child) {
-        text += "obj child " + g->parent->name + ' ' + g->name + '\n';
+        text += "obj child " + quoteWord(g->parent->name) + ' ' + quoteWord(g->name) + '\n';
     }
     appendFormat(text, "diffuse %f %f %f %f\n", g->diffuse[0], g->diffuse[1], g->diffuse[2], g->diffuse[3]);
     appendFormat(text, "specular %f %f %f %f\n", g->specular[0], g->specular[1], g->specular[2], g->specular[3]);
@@ -67,7 +69,7 @@ String Utils::CamProperties(Camera * c) {
     String text = "#camera\n";
     /* the camera every scene starts with is selected, not made again */
     if (c->name == "Cam0") text += "s Cam0\n";
-    else text += "add camera\nname " + c->name + '\n';
+    else text += "add camera\nname " + quoteWord(c->name) + '\n';
     appendFormat(text, "znear %f\n", c->zNear);
     appendFormat(text, "zfar %f\n", c->zFar);
     appendFormat(text, "fovy %f\n", c->fovy);
@@ -80,7 +82,7 @@ String Utils::CamProperties(Camera * c) {
 
 /* LIGHT TYPE needed */
 String Utils::LightProperties(Light * l) {
-    String text = "#light\nadd light\nname " + l->name + '\n';
+    String text = "#light\nadd light\nname " + quoteWord(l->name) + '\n';
     appendFormat(text, "diffuse %f %f %f %f\n", l->diffuse[0], l->diffuse[1], l->diffuse[2], l->diffuse[3]);
     appendFormat(text, "specular %f %f %f %f\n", l->specular[0], l->specular[1], l->specular[2], l->specular[3]);
     appendFormat(text, "ambient %f %f %f %f\n", l->ambient[0], l->ambient[1], l->ambient[2], l->ambient[3]);

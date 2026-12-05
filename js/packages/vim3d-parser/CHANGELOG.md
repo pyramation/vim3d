@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.3](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.2...@vim3d/parser@0.2.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **parser:** keep quoted strings literal during Spec 2 scanning ([#55](https://github.com/pyramation/vim3d/issues/55)) ([aa0fe50](https://github.com/pyramation/vim3d/commit/aa0fe507c51f42a659da6ed499066fcec661588f))
+
+
+
+
+
 ## [0.2.2](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.1...@vim3d/parser@0.2.2) (2026-12-05)
 
 **Note:** Version bump only for package `@vim3d/parser`

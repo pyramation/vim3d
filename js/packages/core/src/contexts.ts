@@ -1,6 +1,6 @@
 import { validSegment } from './channels.js';
 import { comparePaths, type GraphBuilder } from './graph.js';
-import { evaluateExpression, type Expression } from './expression.js';
+import { evaluateExpression, type Expression, type ReferenceFunction } from './expression.js';
 import { allowedSource, geoTransformDefaults, type ContextRegistry, type ContextStage } from './registry.js';
 import { applyRange } from './ranges.js';
 import {
@@ -74,6 +74,49 @@ export interface ExtensionSource {
   port: string;
   type: GraphPort['type'];
   stage: ContextStage;
+}
+
+type RejectSource = (code: string, message: string) => never;
+
+export function validateExpressionSource(
+  target: 'ch' | 'obj' | 'extension', from: Pick<ExtensionSource, 'address' | 'stage' | 'type'>,
+  name: ReferenceFunction, ramp: boolean, reject: RejectSource,
+): void {
+  const { stage, address, type } = from;
+  if (name === 'chramp' && (stage !== 'ch' || !ramp)) {
+    reject('invalid-ramp', 'chramp requires a ch:ramp node: ' + address);
+  }
+  if (target === 'ch' || target === 'obj') {
+    if (stage === 'obj') {
+      if (target === 'ch') reject('channel-object-reference', 'Channel expressions cannot read object parameters: ' + address);
+      if (name !== 'ch') reject('off-time-object-reference', name + ' requires a channel: ' + address);
+    } else if (stage !== 'ch') {
+      if (!allowedSource(target, stage)) reject('extension-stage', 'Built-in nodes cannot read ' + address);
+      if (stage !== 'audio' || name !== 'ch') {
+        reject('off-time-extension-reference', 'Only ch() can read built-in audio scalars: ' + address);
+      }
+    }
+  } else if (name !== 'ch' && stage !== 'ch') {
+    reject('off-time-extension-reference', name + ' requires a channel: ' + address);
+  }
+  if (type !== 'number') reject('extension-port-type', 'Expected a number at ' + address);
+}
+
+export function validateGeometrySource(target: string, from: ExtensionSource, reject: RejectSource): void {
+  if (from.stage !== 'geo') reject('extension-stage', 'connect cannot drive this built-in input: ' + target);
+  if (from.type !== 'object') reject('extension-port-type', 'Expected object geometry at ' + target);
+}
+
+export function validateScalarConnectionSource(
+  target: string, operator: boolean, from: ExtensionSource, reject: RejectSource,
+): void {
+  if (from.stage !== 'audio' && from.stage !== 'ch') {
+    reject('extension-stage', 'connect cannot drive this built-in input: ' + target);
+  }
+  if (from.type !== 'number') reject('extension-port-type', 'Expected a numeric output at ' + from.address);
+  if (from.stage === 'ch' && target.startsWith('/ch/') && !operator) {
+    reject('extension-stage', 'Expected a channel operator input: ' + target);
+  }
 }
 
 type InputDriver = { kind: 'wire'; from: ExtensionSource } |

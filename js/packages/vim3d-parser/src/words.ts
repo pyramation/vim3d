@@ -6,6 +6,10 @@ export function byteString(bytes: Uint8Array): string {
   return result;
 }
 
-export function words(line: string | Uint8Array): string[] {
+export function tokenize(line: string | Uint8Array) {
   return parse(typeof line === 'string' ? line : byteString(line), { startRule: 'Words' });
+}
+
+export function words(line: string | Uint8Array): string[] {
+  return tokenize(line).map(({ text }) => text);
 }

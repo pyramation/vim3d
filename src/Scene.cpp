@@ -1139,39 +1139,14 @@ unsigned int closing(const vector<SceneLine> &lines, unsigned int at, unsigned i
  * error here, in every mode, so a Spec 2 scene stops instead of running half of it. */
 const char *spec2Tail = " is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core";
 
-bool nameChar(char c) {
-    return isalnum((unsigned char) c) || c == '_';
-}
-
-String spec2Word(const String &word) {
-    if (word == "/obj" || word == "/ch" || word.compare(0, 5, "/obj/") == 0 || word.compare(0, 4, "/ch/") == 0)
-        return String("'") + word + "' (a node path)";
-    static const char *reads[] = {"ch(", "chf(", "cht(", NULL};
-    for (int r = 0; reads[r]; r++) {
-        String read(reads[r]);
-        for (String::size_type at = word.find(read); at != String::npos; at = word.find(read, at + 1))
-            if (at == 0 || !nameChar(word[at - 1])) return read + ") (a channel read)";
-    }
-    static const char *variables[] = {"$NFRAMES", "$FPS", "$TAU", "$PI", "$F", "$T", "$E", NULL};
-    for (int v = 0; variables[v]; v++) {
-        String variable(variables[v]);
-        for (String::size_type at = word.find(variable); at != String::npos; at = word.find(variable, at + 1)) {
-            String::size_type after = at + variable.size();
-            if (after == word.size() || !nameChar(word[after])) return variable + " (an expression variable)";
-        }
-    }
-    return String();
-}
-
 bool isPathInteger(const String &word) {
     const char *start = word.c_str();
     char *end = NULL;
     strtol(start, &end, 10);
     return end != start && *end == '\0';
 }
-
 /* what in a line is Spec 2, or nothing */
-String spec2(const vector<String> &w) {
+String spec2(const vector<String> &w, const vector<bool> &quoted) {
     unsigned int first = w.size() >= 3 && w[0] == "at" ? 2 : 0;
     if (first >= w.size()) return String();
     const Command *found = Commands::find(w[first]);
@@ -1188,7 +1163,8 @@ String spec2(const vector<String> &w) {
     static const char *files[] = {"file", "load", "texture", "record", "export", "save", "write", "normalmap", NULL};
     for (int f = 0; files[f]; f++) if (command == files[f]) return String();
     for (unsigned int k = first + 1; k < w.size(); k++) {
-        String word = spec2Word(w[k]);
+        if (quoted[k]) continue;
+        String word = Commands::spec2Operand(w[k]);
         if (!word.empty()) return word;
     }
     if (command == "path") {
@@ -1224,7 +1200,8 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             String::size_type found;
             while ((found = line.text.find("$i")) != String::npos) line.text.replace(found, 2, index);
         }
-        vector<String> w = Commands::words(line.text);
+        vector<bool> quoted;
+        vector<String> w = Commands::words(line.text, &quoted);
         String first = w.empty() ? String() : w[0];
         if (version >= 2 && first == "include") {
             if (w.size() != 2) { problem(line, String("include <file>")); continue; }
@@ -1327,7 +1304,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             problem(line, String("the version line ('vim3d 2') comes first in a file"));
             continue;
         }
-        String newer = spec2(w);
+        String newer = spec2(w, quoted);
         if (!newer.empty()) {
             Check::spec2++;
             Check::file = line.file;
@@ -1426,7 +1403,8 @@ bool Scene::dumpScene(const String &filename) {
 
             // TO DO, if procedurally generated, what expression???
 
-            fprintf(fd, "load channel %s\nname %s\n", o->filepath.c_str(), o->name.c_str());
+            fprintf(fd, "load channel %s\nname %s\n", Commands::quoteWord(o->filepath).c_str(),
+                    Commands::quoteWord(o->name).c_str());
         } else if (isPoly(o)) {
             // write out OBJs!
         }
@@ -1439,9 +1417,9 @@ bool Scene::dumpScene(const String &filename) {
             animation_t a = *csr;
             if (!a.object || !a.chan) continue;
             fprintf(fd, "register %s %s %s %f %f %f %d %lu %lu\n",
-                    a.object->name.c_str(),
+                    Commands::quoteWord(a.object->name).c_str(),
                     (Utils::Param(a.param)).c_str(),
-                    a.chan->name.c_str(),
+                    Commands::quoteWord(a.chan->name).c_str(),
                     a.freqscalar, a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
     }
@@ -1454,9 +1432,9 @@ bool Scene::dumpScene(const String &filename) {
             if (!a.refObject || !a.targObject) continue;
             if (isGeo(a.targObject) && G(a.targObject)->inst) continue;
             fprintf(fd, "reference %s %s %s %s %d %f %f %d %lu %lu\n",
-                    a.refObject->name.c_str(),
+                    Commands::quoteWord(a.refObject->name).c_str(),
                     (Utils::Param(a.paramRef)).c_str(),
-                    a.targObject->name.c_str(),
+                    Commands::quoteWord(a.targObject->name).c_str(),
                     (Utils::Param(a.paramTarget)).c_str(),
                     a.freqscalar,a.scalar, a.offset, a.timeShift, a.start, a.end); 
         }
