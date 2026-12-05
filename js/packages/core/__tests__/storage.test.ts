@@ -79,6 +79,26 @@ test('rewiring a root edge changes the sampled output and disconnecting it is re
   });
 });
 
+test('rejects chramp reads rewired to an ordinary channel', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'node /ch/shape ch:ramp', 'set stops [{"pos":0,"value":0},{"pos":1,"value":4}]',
+    'add channel', 'name plain', 'expr /ch/plain "9"',
+    'add null', 'expr /obj/null1/tx "chramp(\'/ch/shape\', 0.5)"', 'expr /obj/null1/ty "ch(\'/ch/plain\')"',
+    'node /geo/motion geo:transform', 'expr /geo/motion/tx "chramp(\'/ch/shape\', 0.5)"',
+  ].join('\n') }));
+  const stored = toStorageGraph(scene);
+  expect(value(fromStorageGraph(stored))).toEqual(scene);
+  for (const target of ['obj', 'geo']) {
+    const rewired = {
+      ...stored, edges: stored.edges.map(edge => edge.src.port === 'shape/value' && edge.dst.node === target
+        ? { ...edge, src: { ...edge.src, port: 'plain/value' } } : edge),
+    };
+    expect(fromStorageGraph(rewired)).toEqual({
+      diagnostics: [{ code: 'invalid-storage-graph', message: 'chramp requires a ch:ramp node: /ch/plain/value' }],
+    });
+  }
+});
+
 test('canonical bytes and hash ignore graph ordering and view state', async () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',

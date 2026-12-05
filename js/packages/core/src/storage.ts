@@ -2,7 +2,7 @@ import { channelOperators } from './ch-operators.js';
 import { validSegment } from './channels.js';
 import { finishScene } from './compile.js';
 import { Extensions, type ExtensionSource } from './contexts.js';
-import { bindExpression, type Expression } from './expression.js';
+import { bindExpression, type Expression, type ReferenceFunction } from './expression.js';
 import { comparePaths } from './graph.js';
 import {
   type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, type Driver,
@@ -391,15 +391,18 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     if (!reads.has(target)) reads.set(target, new Set());
     reads.get(target).add(from);
   }
-  function readAddress(owner: string, member: string, from: string): string {
+  function readAddress(owner: string, member: string, from: string, name?: ReferenceFunction): string {
     const address = resolve(owner, from);
+    if (name === 'chramp' && (scopeOf(address) !== 'ch' || !prop<ChannelData>(ownerOf(address), dataProp)?.ramp)) {
+      invalid('chramp requires a ch:ramp node: ' + address);
+    }
     const scope = scopeOf(owner);
     const kind = scope !== 'ch' && scope !== 'obj' ? 'expression' : scopeOf(address) === 'audio' ? 'wire' : 'depend';
     recordRead(JSON.stringify([owner, kind, member]), from);
     return address;
   }
   const ast = (owner: string, member: string, expression: Expression) =>
-    bindExpression(expression, address => readAddress(owner, member, address));
+    bindExpression(expression, (address, name) => readAddress(owner, member, address, name));
   function objectAt(path: string): SceneObject {
     const object = objects.get(path);
     if (!object) invalid('Missing object ' + path);
@@ -466,8 +469,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   for (const [path] of extensions.nodes) {
     for (const [input, expression, source] of prop<ExtensionData>(path, dataProp).expressions) {
       const references = new Map<string, ExtensionSource>();
-      const decoded = bindExpression(expression, value => {
-        const address = readAddress(path, input, value);
+      const decoded = bindExpression(expression, (value, name) => {
+        const address = readAddress(path, input, value, name);
         references.set(address, sourceAt(address));
         return address;
       });
