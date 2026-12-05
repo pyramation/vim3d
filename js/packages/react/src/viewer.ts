@@ -149,7 +149,11 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
     try {
       renderer = createRenderer ? createRenderer(output) : new WebGLRenderer({ canvas: output, antialias: true });
       player = new Vim3DPlayer(scene, {
-        renderer, fps: settings.fps, loop: settings.loop,
+        renderer: renderer.getSize ? renderer : {
+          render: renderer.render.bind(renderer),
+          getSize: size => size.set(lastWidth, lastHeight),
+        },
+        fps: settings.fps, loop: settings.loop,
         onFrame: snapshot => {
           if (!rendered) output.style.visibility = '';
           rendered = true;

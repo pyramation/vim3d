@@ -189,6 +189,28 @@ test('reports frame diagnostics and renderer setup errors separately', () => {
   expect(rootRef.current.getPlayer()).toBeUndefined();
 });
 
+test('uses the canvas aspect on initial draw and resize when the renderer has no getSize', () => {
+  const { render } = harness();
+  let width = 320;
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+  const aspects: number[] = [];
+  const renderer = Object.freeze({
+    render: (_scene: Scene, camera: PerspectiveCamera) => { aspects.push(camera.aspect); },
+    setSize: jest.fn(),
+    dispose: jest.fn(),
+  });
+  render({ source: 'add cube', autoPlay: false, createRenderer: () => renderer });
+  expect(renderer.setSize).toHaveBeenLastCalledWith(320, 200, false);
+  expect(aspects).toEqual([1.6]);
+
+  width = 500;
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect(renderer.setSize).toHaveBeenLastCalledWith(500, 200, false);
+  expect(aspects).toEqual([1.6, 2.5]);
+  expect(renderer).not.toHaveProperty('getSize');
+});
+
 test('updates pixel ratio, size, and background and releases playback on unmount', () => {
   const timer = clock();
   const { render, rootRef, renderer } = harness();
