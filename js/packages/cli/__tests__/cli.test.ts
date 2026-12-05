@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -64,6 +64,7 @@ test('evaluates an inclusive frame range with channel assets and writes JSON to 
   const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
   try {
     const file = join(directory, 'frames.json');
+    writeFileSync(file, 'previous output');
     const result = run('eval', 'channels', '--frames', '0:3', '--fps', String(options.fps),
       '--frame-count', String(options.frameCount), '--output', file);
     expect(result).toMatchObject({ status: 0, stdout: '', stderr: '' });
@@ -76,6 +77,24 @@ test('evaluates an inclusive frame range with channel assets and writes JSON to 
         expect(snapshot.objects.find(candidate => candidate.path === path)).toMatchObject(object);
       }
     });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('keeps an existing output file when a later frame fails to evaluate', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const scene = join(directory, 'failure.vim3d');
+    const file = join(directory, 'frames.json');
+    writeFileSync(scene, 'add null\nexpr /obj/null1/tx "1/($F-1)"\n');
+    writeFileSync(file, 'previous output');
+
+    const result = spawnSync(process.execPath, [cli, 'eval', scene, '--frames', '0:1', '-o', file], { encoding: 'utf8' });
+    expect(result).toMatchObject({ status: 1, stdout: '' });
+    expect(result.stderr).toContain('Expression value');
+    expect(readFileSync(file, 'utf8')).toBe('previous output');
+    expect(readdirSync(directory).sort()).toEqual(['failure.vim3d', 'frames.json']);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

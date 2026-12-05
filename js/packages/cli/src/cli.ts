@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-import { createWriteStream, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { open, rename, rm } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
@@ -55,9 +57,18 @@ async function writeRange(scene: CompiledScene, first: FrameSnapshot, end: numbe
     yield '\n]\n';
   }
 
-  await pipeline(chunks(), output === undefined ? process.stdout : createWriteStream(output), {
-    end: output !== undefined,
-  });
+  if (output === undefined) {
+    await pipeline(chunks(), process.stdout, { end: false });
+  } else {
+    const temp = join(dirname(output), `.vim3d-cli-${randomUUID()}.tmp`);
+    const file = await open(temp, 'wx', 0o600);
+    try {
+      await pipeline(chunks(), file.createWriteStream());
+      if (!diagnostics) await rename(temp, output);
+    } finally {
+      await rm(temp, { force: true });
+    }
+  }
   return diagnostics ? report(diagnostics) : 0;
 }
 
