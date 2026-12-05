@@ -92,6 +92,17 @@ const SUBNET = 'core:subnet';
 const GRAPH_INPUT = 'core:graphInput';
 const GRAPH_OUTPUT = 'core:graphOutput';
 type BoundaryType = typeof GRAPH_INPUT | typeof GRAPH_OUTPUT;
+
+function storageNodeType(type: string): string {
+  switch (type) {
+    case 'subnet': return SUBNET;
+    case 'graphInput': return GRAPH_INPUT;
+    case 'graphOutput': return GRAPH_OUTPUT;
+    case 'graphProp': return 'core:graphProp';
+    default: return type;
+  }
+}
+
 const scopeOf = (path: string) => path.split('/')[1];
 const ownerOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
 const memberOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -336,7 +347,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const outputPorts = new Map<string, Boundary>();
   for (const scope of graph.nodes) {
     if (scope === settings) continue;
-    if (!validSegment(scope.name) || scope.type !== SUBNET) invalid('Expected a context subnet');
+    if (!validSegment(scope.name) || storageNodeType(scope.type) !== SUBNET) invalid('Expected a context subnet');
     const prefix = '/' + scope.name + '/';
     for (const node of scope.nodes ?? []) {
       const path = prefix + node.name;
@@ -344,19 +355,20 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
         invalid('Invalid node in /' + scope.name + ': ' + node.name);
       }
       const props = propsOf(node);
-      if (node.type === GRAPH_INPUT || node.type === GRAPH_OUTPUT) {
+      const nodeType = storageNodeType(node.type);
+      if (nodeType === GRAPH_INPUT || nodeType === GRAPH_OUTPUT) {
         const name = props.get('portName')?.value;
         const type = props.get('dataType')?.value;
-        const ports = node.type === GRAPH_INPUT ? inputPorts : outputPorts;
+        const ports = nodeType === GRAPH_INPUT ? inputPorts : outputPorts;
         if (typeof name !== 'string' || !name || typeof type !== 'string' || ports.has(prefix + name)) {
           invalid('Invalid boundary ' + path);
         }
-        const boundary: Boundary = { kind: node.type, name, type };
+        const boundary: Boundary = { kind: nodeType, name, type };
         boundaryNodes.set(path, boundary);
         ports.set(prefix + name, boundary);
         continue;
       }
-      const def = declarations.get(node.type);
+      const def = declarations.get(nodeType);
       if (!def || def.context !== 'vim3d') invalid('Missing node definition for ' + path);
       nodes.set(path, { props, def });
     }

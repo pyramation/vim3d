@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import publishedSchema from '@fbp/spec/graph.schema.json';
 
 import {
   compileScene, evaluateFrame, fromStorageGraph, hashStorageGraph, type Result, serializeStorageGraph, type StorageGraph,
@@ -22,6 +23,8 @@ test('stores named scenes, routes typed subnet dataflow, and keeps timed binding
   const storage = toStorageGraph(scene);
   const validate = new Ajv().addKeyword('x-spec-rules').compile(schema);
   expect(validate(storage)).toBe(true);
+  const validatePublished = new Ajv({ allErrors: true }).addKeyword('x-spec-rules').compile(publishedSchema);
+  if (!validatePublished(storage)) throw new Error(JSON.stringify(validatePublished.errors));
   const channels = storage.nodes.find(node => node.name === 'ch');
   const objects = storage.nodes.find(node => node.name === 'obj');
   expect(channels.type).toBe('core:subnet');
@@ -61,6 +64,31 @@ test('stores named scenes, routes typed subnet dataflow, and keeps timed binding
   expect(serializeStorageGraph(toStorageGraph(loaded))).toBe(serialized);
   expect(await hashStorageGraph(toStorageGraph(loaded))).toEqual(await hashStorageGraph(storage));
   expect(await hashStorageGraph(storage)).toMatch(/^[a-f0-9]{64}$/);
+});
+
+test('loads legacy subnet and boundary types and re-saves them as qualified types', () => {
+  const scene = value(compileScene({ path: 'legacy.vim3d', text: [
+    'add channel', 'name ramp', 'expr /ch/ramp "2"',
+    'add null', 'name hero', 'expr /obj/hero/ty "ch(\'/ch/ramp/value\')"',
+  ].join('\n') }));
+  const storage = toStorageGraph(scene);
+  const legacyTypes: Record<string, string> = {
+    'core:subnet': 'subnet',
+    'core:graphInput': 'graphInput',
+    'core:graphOutput': 'graphOutput',
+  };
+  const legacy = {
+    ...storage,
+    nodes: storage.nodes.map(node => ({
+      ...node,
+      type: legacyTypes[node.type] ?? node.type,
+      nodes: node.nodes?.map(child => ({ ...child, type: legacyTypes[child.type] ?? child.type })),
+    })),
+  };
+  const loaded = value(fromStorageGraph(legacy));
+  const frame = value(evaluateFrame(loaded, 0));
+  expect(frame.objects.find(object => object.path === '/obj/hero')?.parameters.ty).toBe(2);
+  expect(toStorageGraph(loaded)).toEqual(storage);
 });
 
 test('round-trips integer and expression path bindings including channel and audio reads', () => {
