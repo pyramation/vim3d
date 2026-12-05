@@ -299,6 +299,8 @@ test('aligns recorded audio rows to scene frames, skips out-of-range seeks, and 
   audio.sample(0, 0);
   mock.setTone(100, 1);
   const f2 = audio.sample(2, 2 / 30);
+  // Rewinding (e.g. player.stop() redrawing frame 0) must not overwrite the recorded frame 0
+  audio.sample(0, 0);
   const table = audio.toChannelTable(30);
   expect(table.channels.bass).toHaveLength(3);
   expect(table.channels.bass[0]).toBe(0);

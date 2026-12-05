@@ -417,7 +417,7 @@ export class WebAudioChannelSource {
     }
     this.prevValues = values;
 
-    if (this.recording && Number.isSafeInteger(frame) && frame >= 0) {
+    if (this.recording && Number.isSafeInteger(frame) && frame >= 0 && !this.recordedFrames.has(frame)) {
       this.recordedFrames.set(frame, { ...values });
     }
 
