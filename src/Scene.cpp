@@ -46,6 +46,8 @@ int Scene::recordH = 0;
 bool Scene::recordPng = false;
 bool Scene::offscreen = false;
 bool Scene::noGL = false;
+/* the window is open and taking commands */
+static bool editing = false;
 vector<Scene::timed_t> Scene::timed;
 
 /* at <frame> <command ...>: the command runs when the frame clock reaches the frame */
@@ -1018,6 +1020,7 @@ int Scene::go(int argc, char* argv[]) {
     if (recordFrames && !offscreen) glutReshapeWindow(recordW, recordH);
     else if (!recordFrames) glutReshapeWindow(640, 480);
     //glutReshapeWindow(screenWidth(), screenHeight());
+    editing = true;
     glutMainLoop();
     return 0;
 }
@@ -1359,7 +1362,12 @@ void Scene::loadScene(String filename) {
     int spec2Before = Check::spec2;
     expandFile(filename, NULL, lines);
     /* a Spec 2 scene, or one it loads, runs nothing: outside --check, vim3d stops here with exit 2 */
-    if (Check::spec2 > spec2Before && !Check::dry) { Check::file = filename; Check::stopIfProblems(NULL); }
+    if (Check::spec2 > spec2Before && !Check::dry) {
+        /* from the window, what was on screen is kept in dump, as on a normal exit */
+        if (editing) dumpScene("dump");
+        Check::file = filename;
+        Check::stopIfProblems(NULL);
+    }
     for (unsigned int i = 0; i < lines.size(); i++) {
         Check::file = lines[i].file;
         Check::line = lines[i].number;
