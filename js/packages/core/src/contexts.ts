@@ -3,7 +3,7 @@ import { comparePaths, type GraphBuilder } from './graph.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { allowedSource, type ContextRegistry, type ContextStage } from './registry.js';
 import {
-  fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
+  EvaluationError, fail, freeze, type AudioFrameData, type ContextNodeSnapshot, type ContextValue, type ContextValues,
   type EvaluateFrameOptions, type ExtensionNodeType, type ExtensionPropDefinition, type FrameSnapshot,
   type GraphPort, type SourceLocation,
 } from './types.js';
@@ -261,7 +261,14 @@ export function createContextEvaluation(
         ? Object.hasOwn(audio, path) ? audio[path] : Object.hasOwn(audio, name) ? audio[name] : undefined
         : undefined;
       const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }) });
-      const result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
+      let result: ContextValues | void;
+      try {
+        result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
+      } catch (error) {
+        if (error instanceof EvaluationError || (stage !== 'evaluate' && stage !== 'output')) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        fail('plugin-error', `${path}: ${message}`, source);
+      }
       const returned = result === undefined ? {} : result;
       if (!isRecord(returned)) fail('invalid-extension-output', 'Expected an output record from ' + path, source);
       for (const name of Object.keys(returned)) {

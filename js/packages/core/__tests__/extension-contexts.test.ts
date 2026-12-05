@@ -224,3 +224,12 @@ test('an off-frame audio-derived channel cannot shift nested sampling back to th
   const error = diagnostic(evaluateFrame(scene, 31, { audio: { mic: { rms: 0.25 } } }), 'off-time-audio-reference');
   expect(error.message).toContain('/ch/live/value');
 });
+
+test('a thrown plugin exception becomes a diagnostic at its node', () => {
+  const scene = value(compile('node /rig/lamp fixture:lamp\nset label lamp', { contexts: [
+    { ...rig, nodeTypes: [{ ...lamp, evaluate: () => { throw new Error('boom'); } }] },
+  ] }));
+  expect(diagnostic(evaluateFrame(scene, 0), 'plugin-error')).toMatchObject({
+    message: '/rig/lamp: boom', source: { file: 'scene.vim3d', line: 1 },
+  });
+});
