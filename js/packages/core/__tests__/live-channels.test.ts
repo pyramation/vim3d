@@ -150,3 +150,17 @@ test('reports diagnostics for missing, non-finite, or deterministic evaluation o
   expect(detScene.liveChannels).toEqual([]);
   expect(value(evaluateFrame(detScene, 3, { deterministic: true })).objects.find(o => o.path === '/obj/geo1').parameters.tx).toBe(3);
 });
+
+test('rejects off-time live channel reads from extension node expressions', () => {
+  expect(compileScene({
+    path: 'live-ext-chf.vim3d',
+    text: [
+      'node /geo/box geo:box',
+      'node /geo/transform geo:transform',
+      'connect /geo/box/geometry /geo/transform/geometry',
+      'expr /geo/transform/tx "chf(\'/ch/music/bass\', $F - 1)"',
+    ].join('\n'),
+  }, { liveChannels: { music: ['bass'] } })).toEqual({
+    diagnostics: [expect.objectContaining({ code: 'off-time-live-channel' })],
+  });
+});

@@ -403,6 +403,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
             fail('off-time-extension-reference', name + ' requires a channel: ' + from.address, source);
           }
           if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
+          if (name !== 'ch' && from.address.startsWith('/ch/')) offTimeRefs.push({ path: from.address, source });
           references.set(from.address, from);
           return from.address;
         });
