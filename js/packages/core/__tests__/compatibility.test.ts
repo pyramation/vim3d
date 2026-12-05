@@ -46,3 +46,18 @@ test('timed select binds to the object available under that name at the event so
   expect(objects.find(object => object.path === '/obj/renamed').parameters.tx).toBe(4);
   expect(objects.find(object => object.path === '/obj/early').parameters.tx).toBe(0);
 });
+
+test.each([
+  ['add camera', 'camera lookat 1 0 0'],
+  ['add light', 'light spot 1 0 0'],
+])('rejects a direction edit for %s when its matrix is sheared', (add, direction) => {
+  const matrix = 'matrix 1 0 0 0  1 1 0 0  0 0 1 0  0 0 0 1';
+  const source = { path: 'memory', text: [add, matrix].join('\n') };
+  const scene = value(compileScene(source));
+  expect(value(evaluateFrame(scene, 0)).objects.at(-1).localMatrix[4]).toBe(1);
+  expect(compileScene({ ...source, text: source.text + '\n' + direction })).toEqual({
+    diagnostics: [{
+      code: 'invalid-trs', message: 'Cannot rotate a matrix without TRS', source: { file: 'memory', line: 3 },
+    }],
+  });
+});

@@ -131,6 +131,7 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
     return args.map(s => readNumber(s, source));
   };
   const setRotation = (state: Authored, axes: ReturnType<typeof euler>) => {
+    if (state.matrix) fail('invalid-trs', 'Cannot rotate a matrix without TRS', source);
     const trs = decompose(matrix([0, 0, 0], axes, [1, 1, 1]), source);
     rotations.forEach((key, i) => { state.parameters[key] = trs.rotation[i]; });
   };
@@ -154,7 +155,6 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       if (!axis.some(Boolean)) fail('invalid-rotation', 'Rotation axis must be nonzero', source);
       const a = degrees * (Math.PI / 180);
       return state => {
-        if (state.matrix) fail('invalid-trs', 'Cannot rotate a matrix without TRS', source);
         const rot = (v: Vec3): Vec3 => {
           const c = Math.cos(a), s = Math.sin(a), p = cross(axis, v), k = dot(axis, v) * (1 - c);
           return [v[0] * c + p[0] * s + k * axis[0], v[1] * c + p[1] * s + k * axis[1], v[2] * c + p[2] * s + k * axis[2]];
