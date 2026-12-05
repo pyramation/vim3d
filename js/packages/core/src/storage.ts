@@ -604,7 +604,7 @@ function sortedGraph(graph: StorageSubgraph): StorageSubgraph {
     ...graph,
     nodes: sortedNodes(graph.nodes),
     edges: sorted(graph.edges, json),
-    definitions: sorted(graph.definitions, def => json([def.context, def.category, def.name]))?.map(def => ({
+    definitions: sorted(graph.definitions, def => json([def.context, def.category ?? '', def.name]))?.map(def => ({
       ...def,
       props: sorted(def.props, prop => prop.name),
       inputs: sorted(def.inputs, port => port.name),

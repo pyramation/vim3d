@@ -191,6 +191,27 @@ test('canonicalizes definition graphs recursively without sorting property value
   expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(original));
 });
 
+test.each(['root', 'nested'])('canonicalizes %s definitions with an omitted category', async scope => {
+  const definitions = [
+    { context: 'vim3d', category: 'scene', name: 'categorized' },
+    { context: 'vim3d', name: 'uncategorized' },
+  ];
+  const graph = (definitions: readonly object[]) => JSON.parse(JSON.stringify({
+    context: 'vim3d', nodes: [], edges: [],
+    definitions: scope === 'root' ? definitions : [{
+      context: 'vim3d', category: 'scene', name: 'outer', graph: { nodes: [], edges: [], definitions },
+    }],
+  }));
+  const original = graph(definitions);
+  const reordered = graph([...definitions].reverse());
+  const validate = new Ajv().addKeyword('x-spec-rules').compile(schema);
+  expect(validate(original)).toBe(true);
+  const serialized = serializeStorageGraph(original);
+  expect(serializeStorageGraph(reordered)).toBe(serialized);
+  expect(serialized).toContain('"context":"vim3d","name":"uncategorized"');
+  expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(original));
+});
+
 test('rejects an expression whose stored dependencies disagree with its reads', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name first', 'expr /ch/first "2"',
