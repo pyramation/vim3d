@@ -270,23 +270,31 @@ export class WebAudioChannelSource {
       throw new Error('Microphone capture (navigator.mediaDevices.getUserMedia) is not available');
     }
     const stream = await mediaDevices.getUserMedia({ audio: options.constraints ?? true });
-    const { context, owned } = createAudioContext(options.audioContext);
+    let owned: AudioContext | undefined;
+    let node: MediaStreamAudioSourceNode | undefined;
+    let analyser: AnalyserNode | undefined;
     try {
-      const analyser = configureAnalyser(context, options);
-      const node = context.createMediaStreamSource(stream);
+      const ctx = createAudioContext(options.audioContext);
+      owned = ctx.owned;
+      analyser = configureAnalyser(ctx.context, options);
+      node = ctx.context.createMediaStreamSource(stream);
       node.connect(analyser);
-      if (options.monitor ?? false) analyser.connect(context.destination);
-      return new WebAudioChannelSource(analyser, {
+      if (options.monitor ?? false) analyser.connect(ctx.context.destination);
+      const connectedNode = node;
+      const connectedAnalyser = analyser;
+      return new WebAudioChannelSource(connectedAnalyser, {
         ...options,
-        audioContext: context,
+        audioContext: ctx.context,
         ownedContext: owned,
         cleanup: () => {
-          try { node.disconnect(); } catch { /* ignore */ }
-          try { analyser.disconnect(); } catch { /* ignore */ }
+          try { connectedNode.disconnect(); } catch { /* ignore */ }
+          try { connectedAnalyser.disconnect(); } catch { /* ignore */ }
           for (const track of stream.getTracks()) track.stop();
         },
       });
     } catch (error) {
+      try { node?.disconnect(); } catch { /* ignore */ }
+      try { analyser?.disconnect(); } catch { /* ignore */ }
       for (const track of stream.getTracks()) track.stop();
       if (owned) void owned.close();
       throw error;
