@@ -65,12 +65,11 @@ export type Driver = ActiveRange & (
   | { kind: 'ref'; input: string; scale: number; offset: number }
   | { kind: 'register'; input: string; scale: number; offset: number; freq: number; shift: number }
 );
-export interface PathBinding extends ActiveRange {
+export type PathBinding = ActiveRange & {
   curve: SceneObject;
-  freq: number;
   shift: number;
   offset: Vec3;
-}
+} & ({ freq: number; position?: never } | { freq?: never; position: Expression });
 export interface AimBinding extends ActiveRange {
   target: SceneObject;
 }
@@ -117,8 +116,10 @@ export function defaults(kind: ObjectKind): Authored {
   return { parameters, up: worldUp, light: 'point', visible: true, enabled: true };
 }
 
+export const isNumberLiteral = (text: string) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text);
+
 export function readNumber(text: string, source: SourceLocation): number {
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
+  if (!isNumberLiteral(text)) {
     fail('invalid-number', 'Expected a finite number, got ' + JSON.stringify(text), source);
   }
   return finite(Number(text), 'Number', source);

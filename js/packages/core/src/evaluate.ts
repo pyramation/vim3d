@@ -179,8 +179,14 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       let worldPosition: Vec3;
       if (binding) {
         const vertices = binding.curve.geometry.vertices;
-        const index = wrap(Math.floor(finite(binding.freq * frame + binding.shift, 'Path vertex index', binding.source)), vertices.length);
-        worldPosition = add(point(worldMatrices.get(binding.curve), vertices[index]), binding.offset);
+        const sample = binding.position ? expr(binding.position, frame, binding.source) : binding.freq * frame;
+        const coordinate = finite(sample + binding.shift, 'Path vertex index', binding.source);
+        const left = Math.floor(coordinate);
+        const index = wrap(left, vertices.length);
+        const weight = coordinate - left;
+        const vertex = !weight || vertices.length === 1 ? vertices[index]
+          : add(scale(vertices[index], 1 - weight), scale(vertices[(index + 1) % vertices.length], weight));
+        worldPosition = add(point(worldMatrices.get(binding.curve), vertex), binding.offset);
       } else {
         const parent = positioned.parent ? worldMatrices.get(positioned.parent) : identity;
         worldPosition = point(parent, vector(authored.parameters, translations));
