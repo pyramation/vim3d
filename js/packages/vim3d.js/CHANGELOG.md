@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/pyramation/vim3d/compare/vim3d.js@0.3.0...vim3d.js@0.3.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* Save procedural channels inline so reloading a saved scene does not crash ([#59](https://github.com/pyramation/vim3d/pull/59)).
+* Keep unquoted `name` and `s` operands such as `ch(1)` literal in the WASM scene reader ([#61](https://github.com/pyramation/vim3d/pull/61)).
+
+
+
+
+
 # 0.3.0 (2026-12-04)
 
 
