@@ -14,9 +14,7 @@ export interface Vim3DRenderTarget extends FrameRenderer {
   dispose(): void;
 }
 
-export interface Vim3DViewerProps {
-  source: string | SceneSource;
-  compileOptions?: CompileOptions;
+interface ViewerPresentationProps {
   autoPlay?: boolean;
   playing?: boolean;
   frame?: number;
@@ -36,6 +34,20 @@ export interface Vim3DViewerProps {
   onReady?: (player: Vim3DPlayer) => void;
 }
 
+export interface Vim3DViewerProps extends ViewerPresentationProps {
+  source: string | SceneSource;
+  compileOptions?: CompileOptions;
+  compiledScene?: never;
+}
+
+export interface Vim3DCompiledViewerProps extends ViewerPresentationProps {
+  source?: never;
+  compileOptions?: never;
+  compiledScene: CompiledScene;
+}
+
+type ViewerProps = Vim3DViewerProps | Vim3DCompiledViewerProps;
+
 export interface Vim3DViewerHandle {
   play(): void;
   pause(): void;
@@ -47,7 +59,7 @@ export interface Vim3DViewerHandle {
   getScene(): Scene | undefined;
 }
 
-function playback(props: Vim3DViewerProps, scene: CompiledScene) {
+function playback(props: ViewerProps, scene: CompiledScene) {
   return {
     fps: props.fps ?? scene.fps,
     loop: props.loop ?? false,
@@ -57,7 +69,7 @@ function playback(props: Vim3DViewerProps, scene: CompiledScene) {
   };
 }
 
-function attempt<T>(run: () => T, props: Vim3DViewerProps): T | undefined {
+function attempt<T>(run: () => T, props: ViewerProps): T | undefined {
   try {
     return run();
   } catch (error) {
@@ -66,12 +78,12 @@ function attempt<T>(run: () => T, props: Vim3DViewerProps): T | undefined {
   }
 }
 
-export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(function Vim3DViewer(props, ref) {
+export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function Vim3DViewer(props, ref) {
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
   const controller = useRef<{ player: Vim3DPlayer; sync(): void }>(null);
-  const { source, compileOptions, createRenderer, width = 640, height = 360, className, style } = props;
+  const { source, compileOptions, compiledScene, createRenderer, width = 640, height = 360, className, style } = props;
 
   useImperativeHandle(ref, () => {
     const call = <T>(run: (player: Vim3DPlayer) => T) => {
@@ -94,11 +106,11 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
   useEffect(() => {
     const output = canvas.current;
     output.style.visibility = 'hidden';
-    const result = attempt(() => compileScene(
+    const result = compiledScene ? { value: compiledScene } : attempt(() => compileScene(
       typeof source === 'string' ? { path: 'scene.vim3d', text: source } : source, compileOptions,
     ), current.current);
     if (!result) return;
-    current.current.onCompile?.(result);
+    if (!compiledScene) current.current.onCompile?.(result);
     if ('diagnostics' in result) {
       current.current.onDiagnostics?.(result.diagnostics);
       return;
@@ -197,7 +209,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, Vim3DViewerProps>(funct
       return;
     }
     return dispose;
-  }, [source, compileOptions, createRenderer]);
+  }, [source, compileOptions, compiledScene, createRenderer]);
 
   useEffect(() => {
     attempt(() => controller.current?.sync(), current.current);
