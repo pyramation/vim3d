@@ -1,5 +1,7 @@
 # The Vim3D scene format, versions 1 and 2
 
+For the new language and evaluator, see the [Vim3D 2.0 Specification](SPEC-2.md).
+
 This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
 is the gentler introduction; this is what to check a scene against. The exact
