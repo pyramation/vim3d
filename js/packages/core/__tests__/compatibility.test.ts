@@ -5,6 +5,23 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
+test.each([
+  ['view camera', 'invalid-operands'],
+  ['view camera missing', 'missing-target'],
+  ['view camera null1', 'invalid-target'],
+  ['view bgcolor 1 0', 'invalid-operands'],
+  ['view bgcolor 1 0 bogus', 'invalid-number'],
+  ['view channel', 'invalid-operands'],
+  ['disp none extra', 'invalid-operands'],
+  ['display wireframe', 'invalid-operands'],
+  ['at 0 view camera Cam0', 'forbidden-event-command'],
+  ['at 0 display none', 'forbidden-event-command'],
+])('reports invalid scene view command %s', (command, code) => {
+  expect(compileScene({ path: 'memory', text: 'add null\n' + command })).toEqual({
+    diagnostics: [expect.objectContaining({ code, source: { file: 'memory', line: 2 } })],
+  });
+});
+
 test('ref reads its first object and drives its second object', () => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add null', 'position 3 0 0', 'add null', 'position 0 20 0',
