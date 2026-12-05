@@ -1,0 +1,16 @@
+{
+  "view": {
+    "camera": "/obj/Final view",
+    "backgroundColor": [0, 0.25, 0.5],
+    "display": "none"
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "objects": {
+        "/obj/Final view": { "kind": "camera" },
+        "/obj/geo1": { "parameters": { "tx": 1, "ty": 2, "tz": 3 } }
+      }
+    }
+  ]
+}
