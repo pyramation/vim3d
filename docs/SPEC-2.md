@@ -117,7 +117,10 @@ reading node. The boundary nodes declare each port's `portName` and
 `dataType`; here both have type `number`. A stored expression uses
 `$ch/music/bass` as its input address, which the loader resolves by following
 the root connection. The loader rejects expression reads and dependency
-links that disagree. `ref: true` is only for property-to-property references,
+links that disagree. Matching port types alone is not enough: the resolved
+source must also be valid for the destination or read, such as a `/geo`
+output for an object's geometry input or a ramp output for `chramp()`.
+`ref: true` is only for property-to-property references,
 not port connections. Dependencies between members of the same node stay
 on that node. Transform parenting is a separate relationship, not containment.
 

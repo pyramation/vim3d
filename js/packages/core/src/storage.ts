@@ -1,7 +1,9 @@
 import { channelOperators } from './ch-operators.js';
 import { validSegment } from './channels.js';
 import { finishScene } from './compile.js';
-import { Extensions, type ExtensionSource } from './contexts.js';
+import {
+  Extensions, type ExtensionSource, validateExpressionSource, validateGeometrySource, validateScalarConnectionSource,
+} from './contexts.js';
 import { bindExpression, type Expression, type ReferenceFunction } from './expression.js';
 import { comparePaths } from './graph.js';
 import {
@@ -387,22 +389,40 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     return path;
   }
   const reads = new Map<string, Set<string>>();
+  const scalarReads = new Set<string>();
+  const offTimeRefs: { path: string; source: SourceLocation }[] = [];
+  const rejectSource = (_code: string, message: string) => invalid(message);
   function recordRead(target: string, from: string): void {
     if (!reads.has(target)) reads.set(target, new Set());
     reads.get(target).add(from);
   }
-  function readAddress(owner: string, member: string, from: string, name?: ReferenceFunction): string {
+  function readAddress(owner: string, member: string, from: string, name: ReferenceFunction, source: SourceLocation): string {
     const address = resolve(owner, from);
-    if (name === 'chramp' && (scopeOf(address) !== 'ch' || !prop<ChannelData>(ownerOf(address), dataProp)?.ramp)) {
-      invalid('chramp requires a ch:ramp node: ' + address);
-    }
     const scope = scopeOf(owner);
-    const kind = scope !== 'ch' && scope !== 'obj' ? 'expression' : scopeOf(address) === 'audio' ? 'wire' : 'depend';
+    const target = scope === 'ch' || scope === 'obj' ? scope : 'extension';
+    const output = sourceAt(address);
+    const ramp = output.stage === 'ch' && !!prop<ChannelData>(ownerOf(address), dataProp)?.ramp;
+    validateExpressionSource(target, output, name, ramp, rejectSource);
+    if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: address, source });
+    const kind = target === 'extension' ? 'expression' : output.stage === 'audio' ? 'wire' : 'depend';
     recordRead(JSON.stringify([owner, kind, member]), from);
+    if (name === 'ch') scalarReads.add(JSON.stringify([owner, member, from]));
     return address;
   }
-  const ast = (owner: string, member: string, expression: Expression) =>
-    bindExpression(expression, (address, name) => readAddress(owner, member, address, name));
+  const ast = (owner: string, member: string, expression: Expression, source: SourceLocation) =>
+    bindExpression(expression, (address, name) => readAddress(owner, member, address, name, source));
+  function timedInput(owner: string, member: string, driver: Exclude<StoredDriver, { kind: 'expr' }>): string {
+    const address = resolve(owner, driver.input);
+    const from = sourceAt(address);
+    if (from.stage !== (driver.kind === 'register' ? 'ch' : 'obj') || from.type !== 'number') {
+      invalid('Invalid ' + driver.kind + ' source: ' + address);
+    }
+    if (driver.kind === 'register' && (driver.freq !== 1 || driver.shift !== 0 || /^(rx|ry|rz)$/.test(member))) {
+      offTimeRefs.push({ path: address, source: driver.source });
+    }
+    recordRead(JSON.stringify([owner, 'depend', member]), driver.input);
+    return address;
+  }
   function objectAt(path: string): SceneObject {
     const object = objects.get(path);
     if (!object) invalid('Missing object ' + path);
@@ -413,12 +433,18 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     if (stage === 'ch') return { address: path, path, port: 'value', type: 'number', stage };
     if (stage === 'obj') {
       if (member === 'worldMatrix' || member === 'localMatrix' || member === 'snapshot') {
-        return { address: path, path: worldStep(objectAt(owner)), port: member === 'worldMatrix' ? 'value' : member,
+        return { address: path, path: owner + '/@world', port: member === 'worldMatrix' ? 'value' : member,
           type: member === 'snapshot' ? 'object' : 'matrix4', stage };
       }
       return { address: path, path, port: 'value', type: 'number', stage };
     }
     return extensions.output(path, prop<ExtensionData>(owner, dataProp).source);
+  }
+  for (const path of nodes.keys()) {
+    if (scopeOf(path) === 'obj' || scopeOf(path) === 'ch') continue;
+    const data = prop<ExtensionData>(path, dataProp);
+    const node = extensions.add(path, data.type, data.source);
+    node.props = new Map(data.props);
   }
   for (const [path, { def }] of nodes) {
     const context = scopeOf(path);
@@ -431,8 +457,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
         const info = prop<Parameter>(path, param);
         parameters[param] = info.value;
         if (info.drivers.length) drivers.set(path + '/' + param, info.drivers.map(driver => driver.kind === 'expr'
-          ? loadSpan({ ...driver, expression: ast(path, param, driver.expression) })
-          : loadSpan({ ...driver, input: readAddress(path, param, driver.input) })));
+          ? loadSpan({ ...driver, expression: ast(path, param, driver.expression, driver.source) })
+          : loadSpan({ ...driver, input: timedInput(path, param, driver) })));
       }
       objects.set(path, {
         id: objects.size, name, kind: data.kind, source: data.source, authored: { ...data.authored, parameters },
@@ -447,15 +473,13 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       const ports = new Map<string, ChannelPort>();
       for (const { name: port } of def.outputs ?? []) {
         const descriptor = prop<ChannelPort>(path, port);
-        ports.set(port, { ...descriptor, ...(descriptor.expression && { expression: ast(path, port, descriptor.expression) }) });
+        ports.set(port, { ...descriptor, ...(descriptor.expression && {
+          expression: ast(path, port, descriptor.expression, descriptor.source),
+        }) });
       }
       channels.set(path, { ...config, name, id: channels.size, ports,
         ...(operator && { operator: { definition, props: Object.fromEntries(operator.props) } }),
       });
-    } else {
-      const data = prop<ExtensionData>(path, dataProp);
-      const node = extensions.add(path, data.type, data.source);
-      node.props = new Map(data.props);
     }
     for (const { port, from } of prop<StoredLink[]>(path, linksProp) ?? []) links.push({ to: path, port, from });
   }
@@ -464,13 +488,17 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     if (parent) object.parent = objectAt(parent);
     object.pathBindings = paths.map(span => loadSpan({ ...span, curve: objectAt(span.curve) }));
     object.aimBindings = aims.map(span => loadSpan({ ...span, target: objectAt(span.target) }));
-    if (geometrySource) recordRead(JSON.stringify([path, 'wire', memberOf(worldStep(object))]), geometrySource);
+    if (geometrySource) {
+      if (object.kind !== 'geo' || object.geometry) invalid('Invalid geometry destination: ' + path);
+      validateGeometrySource(path + '/geometry', sourceAt(object.geometrySource), rejectSource);
+      recordRead(JSON.stringify([path, 'wire', memberOf(worldStep(object))]), geometrySource);
+    }
   }
   for (const [path] of extensions.nodes) {
     for (const [input, expression, source] of prop<ExtensionData>(path, dataProp).expressions) {
       const references = new Map<string, ExtensionSource>();
       const decoded = bindExpression(expression, (value, name) => {
-        const address = readAddress(path, input, value, name);
+        const address = readAddress(path, input, value, name, source);
         references.set(address, sourceAt(address));
         return address;
       });
@@ -478,26 +506,38 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     }
   }
   const linkedReads = new Map<string, Set<string>>();
+  function matchRead(key: string, target: string, from: string): void {
+    if (!reads.get(key)?.has(from)) invalid('Stored links disagree with reads for ' + target);
+    if (!linkedReads.has(key)) linkedReads.set(key, new Set());
+    linkedReads.get(key).add(from);
+  }
   for (const { to, port, from } of links) {
     if (!nodes.has(to)) invalid('Missing edge destination ' + to);
     const [kind, member, input] = JSON.parse(port) as Link;
     const target = to + '/' + member;
     const address = resolve(to, from);
     const readKey = JSON.stringify([to, kind, member]);
-    const stage = scopeOf(address);
-    if (kind === 'depend' || kind === 'expression' || (kind === 'wire' && (stage === 'audio' || stage === 'geo'))) {
-      if (!reads.get(readKey)?.has(from)) invalid('Stored links disagree with reads for ' + target);
-      if (stage === 'geo' && kind === 'wire' && input !== 'geometry') invalid('Invalid geometry wire for ' + target);
-      if (!linkedReads.has(readKey)) linkedReads.set(readKey, new Set());
-      linkedReads.get(readKey).add(from);
-    } else if (kind === 'wire' && scopeOf(address) === 'ch' && !reads.get(JSON.stringify([to, 'depend', member]))?.has(from)) {
-      invalid('Stored links disagree with reads for ' + target);
-    }
+    if (kind === 'depend' || kind === 'expression') matchRead(readKey, target, from);
     if (kind === 'depend') {
       if (!inputs.has(target)) inputs.set(target, new Set());
       inputs.get(target).add(address);
-    } else if (kind === 'wire') contextWires.push({ to: target, input, from: sourceAt(address) });
-    else if (kind === 'connect') {
+    } else if (kind === 'wire') {
+      const output = sourceAt(address);
+      const object = objects.get(to);
+      const channel = channels.get(to);
+      if (object && target === worldStep(object)) {
+        if (input !== 'geometry') invalid('Invalid geometry wire for ' + target);
+        validateGeometrySource(to + '/geometry', output, rejectSource);
+      } else {
+        if (!(object && Object.hasOwn(object.authored.parameters, member)) && !channel?.ports.has(member)) {
+          invalid('Invalid scalar wire for ' + target);
+        }
+        validateScalarConnectionSource(target, !!channel?.operator, output, rejectSource);
+        if (!scalarReads.has(JSON.stringify([to, member, from]))) invalid('Stored links disagree with reads for ' + target);
+      }
+      if (output.stage !== 'ch') matchRead(readKey, target, from);
+      contextWires.push({ to: target, input, from: output });
+    } else if (kind === 'connect') {
       const source = prop<ExtensionData>(to, dataProp).source;
       const from = sourceAt(address);
       extensions.input(target, from.type, { kind: 'wire', from }, source);
@@ -517,7 +557,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   });
   return finishScene({ fps, frameCount, ranges }, {
     objects: [...objects.values()], channels: [...channels.values()], drivers, events: loadedEvents, extensions, inputs, contextWires,
-  });
+  }, offTimeRefs);
 }
 
 function json(value: unknown): string {

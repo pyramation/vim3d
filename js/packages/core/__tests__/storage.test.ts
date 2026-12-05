@@ -172,6 +172,49 @@ test('round-trips connected object geometry and rejects a missing local connecti
   });
 });
 
+test('rejects object-typed audio rewired to an object geometry input', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'add geo', 'node /geo/box geo:box', 'node /audio/mic audio:mic',
+    'node /geo/merge geo:merge', 'connect /audio/mic/signal /geo/merge/a',
+    'connect /geo/box/geometry /obj/geo1/geometry',
+  ].join('\n') }));
+  const stored = toStorageGraph(scene);
+  expect(value(fromStorageGraph(stored))).toEqual(scene);
+  const rewired = {
+    ...stored, edges: stored.edges.map(edge => edge.dst.node === 'obj'
+      ? { ...edge, src: { node: 'audio', port: 'mic/signal' } } : edge),
+  };
+  expect(fromStorageGraph(rewired)).toEqual({
+    diagnostics: [{ code: 'invalid-storage-graph', message: 'connect cannot drive this built-in input: /obj/geo1/geometry' }],
+  });
+});
+
+test('rejects numeric audio rewired to an off-time expression or timed register', () => {
+  const scene = value(compileScene({ path: 'storage.vim3d', text: [
+    'node /audio/mic audio:mic', 'add channel', 'name sample', 'expr /ch/sample "7"',
+    'node /geo/motion geo:transform', 'expr /geo/motion/tx "chf(\'/ch/sample\', 0)"',
+    'expr /geo/motion/ty "ch(\'/audio/mic/rms\')"', 'add null', 'register null1 tx sample',
+    'expr /geo/motion/tz "ch(\'/ch/live/value\')"',
+  ].join('\n') }, { liveChannels: { live: ['value'] } }));
+  const stored = toStorageGraph(scene);
+  expect(value(fromStorageGraph(stored))).toEqual(scene);
+  for (const [target, message] of [
+    ['geo', 'chf requires a channel: /audio/mic/rms'],
+    ['obj', 'Invalid register source: /audio/mic/rms'],
+  ]) {
+    const rewired = {
+      ...stored, edges: stored.edges.map(edge => edge.dst.node === target && edge.src.port === 'sample/value'
+        ? { ...edge, src: { node: 'audio', port: 'mic/rms' } } : edge),
+    };
+    expect(fromStorageGraph(rewired)).toEqual({ diagnostics: [{ code: 'invalid-storage-graph', message }] });
+  }
+  const liveRewire = {
+    ...stored, edges: stored.edges.map(edge => edge.dst.node === 'geo' && edge.src.port === 'sample/value'
+      ? { ...edge, src: { node: 'ch', port: 'live/value' } } : edge),
+  };
+  expect(fromStorageGraph(liveRewire)).toMatchObject({ diagnostics: [{ code: 'off-time-live-channel' }] });
+});
+
 test('loads subnets without optional child or edge arrays', () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: '' }));
   const stored = toStorageGraph(scene);

@@ -2,10 +2,13 @@ import { expand, type ExpandedLine } from '@vim3d/parser';
 
 import { boundaryMode, cyclic, loadTable, validSegment } from './channels.js';
 import { channelOperators } from './ch-operators.js';
-import { Extensions, jsonProp, type ExtensionNode, type ExtensionSource } from './contexts.js';
+import {
+  Extensions, jsonProp, type ExtensionNode, type ExtensionSource,
+  validateExpressionSource, validateGeometrySource, validateScalarConnectionSource,
+} from './contexts.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
-import { allowedSource, createContextRegistry, type ContextStage } from './registry.js';
+import { createContextRegistry } from './registry.js';
 import { rampStops } from './ramp.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
@@ -159,13 +162,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   const getObject = (name: string, source: SourceLocation) => lookup(name, 'obj', source) as SceneObject;
-  const channelOutput = (path: string, source: SourceLocation, ramp = false): string => {
+  const channelOutput = (path: string, source: SourceLocation): string => {
     const parts = path.split('/');
     if (parts[0] || parts[1] !== 'ch' || (parts.length !== 3 && parts.length !== 4)) {
       fail('invalid-path', 'Expected a channel output path: ' + path, source);
     }
     const node = lookup(parts[2], 'ch', source) as Channel;
-    if (ramp && !node.ramp) fail('invalid-ramp', 'chramp requires a ch:ramp node: ' + path, source);
     if (parts.length === 3 && (node.ports.size !== 1 || !node.ports.has('value'))) {
       fail('ambiguous-channel', 'Channel shorthand requires a sole value port: ' + path, source);
     }
@@ -347,26 +349,20 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     bindExpression(parseExpression(text, source), (ref, name) => {
       const address = normalizePath(ref, path.slice(0, path.lastIndexOf('/')), source);
       if (name === 'chramp' && !address.startsWith('/ch/')) fail('invalid-ramp', 'chramp requires a ch:ramp node: ' + address, source);
-      const targetStage: ContextStage = path.startsWith('/ch/') ? 'ch' : 'obj';
+      const targetStage = path.startsWith('/ch/') ? 'ch' : 'obj';
+      const reject = (code: string, message: string) => fail(code, message, source);
       if (!isBuiltInPath(address) && registry.get(address.split('/')[1])) {
         const from = extensionSource(address, source);
-        if (!allowedSource(targetStage, from.stage)) {
-          fail('extension-stage', 'Built-in nodes cannot read ' + address, source);
-        }
-        if (from.stage !== 'audio' || name !== 'ch') {
-          fail('off-time-extension-reference', 'Only ch() can read built-in audio scalars: ' + address, source);
-        }
-        if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
+        validateExpressionSource(targetStage, from, name, false, reject);
         if (!contextWires.some(wire => wire.to === path && wire.from.address === from.address)) {
           contextWires.push({ to: path, input: from.address, from });
         }
         return from.address;
       }
-      if (address.startsWith('/obj/')) {
-        if (path.startsWith('/ch/')) fail('channel-object-reference', 'Channel expressions cannot read object parameters: ' + address, source);
-        if (name !== 'ch') fail('off-time-object-reference', name + ' requires a channel: ' + address, source);
-      }
-      const input = address.startsWith('/ch/') ? channelOutput(address, source, name === 'chramp') : objectScalar(address, source);
+      const stage = address.startsWith('/ch/') ? 'ch' : 'obj';
+      const channel = stage === 'ch' && channelOutput(address, source);
+      validateExpressionSource(targetStage, { stage, address, type: 'number' }, name, !!chNames.get(address.split('/')[2])?.ramp, reject);
+      const input = channel || objectScalar(address, source);
       if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: input, source });
       depend(path, input);
       return input;
@@ -434,14 +430,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
       const from = extensionSource(extensionAddress(args[0], source), source);
+      const reject = (code: string, message: string) => fail(code, message, source);
       if (isBuiltInPath(to)) {
         if (from.stage === 'audio' || from.stage === 'ch') {
           if (from.type !== 'number') fail('extension-port-type', 'Expected a numeric output at ' + from.address, source);
           const path = to.startsWith('/ch/') ? channelInput(to, source) : objectScalar(to, source);
           const operator = expressionPorts.get(path)?.node.operator;
-          if (from.stage === 'ch' && to.startsWith('/ch/') && !operator) {
-            fail('extension-stage', 'Expected a channel operator input: ' + to, source);
-          }
+          validateScalarConnectionSource(to, !!operator, from, reject);
           driveScalar(path, { kind: 'reference', name: 'ch', path: from.address }, source);
           if (from.stage === 'ch') depend(path, from.path);
           contextWires.push({ to: path, input: operator ? 'value' : from.address, from });
@@ -453,7 +448,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         }
         const object = getObject(name, source);
         if (object.kind !== 'geo') fail('invalid-subject', 'A geometry connection requires a geometry object', source);
-        if (from.type !== 'object') fail('extension-port-type', 'Expected object geometry at ' + to, source);
+        validateGeometrySource(to, from, reject);
         if (object.geometry || object.geometrySource) fail('overlapping-drivers', 'Geometry already assigned: ' + to, source);
         object.geometrySource = from.address;
         contextWires.push({ to: worldStep(object), input, from });
@@ -468,12 +463,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         const owner = address.slice(0, address.lastIndexOf('/'));
         const expression = bindExpression(parseExpression(text, source), (ref, name) => {
           const address = normalizePath(ref, owner, source);
-          if (name === 'chramp') channelOutput(address, source, true);
+          if (name === 'chramp' && !address.startsWith('/ch/')) channelOutput(address, source);
           const from = extensionSource(address, source);
-          if (name !== 'ch' && !from.address.startsWith('/ch/')) {
-            fail('off-time-extension-reference', name + ' requires a channel: ' + from.address, source);
-          }
-          if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
+          validateExpressionSource('extension', { ...from, address: name === 'chramp' ? address : from.address },
+            name, !!chNames.get(address.split('/')[2])?.ramp,
+            (code, message) => fail(code, message, source));
           if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: from.address, source });
           references.set(from.address, from);
           return from.address;
