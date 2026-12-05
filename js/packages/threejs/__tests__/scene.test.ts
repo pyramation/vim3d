@@ -160,6 +160,19 @@ test('maps primitive geometry and updates material opacity without rebuilding a 
   expect(cube.material.transparent).toBe(false);
 });
 
+test('uses the single circleFace argument as the radius with default detail', () => {
+  const scene = value(compileScene({ path: 'memory', text: 'add circleFace 5' }));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+
+  const circle = adapter.getObject('/obj/geo1') as Mesh;
+  expect(circle).toBeInstanceOf(Mesh);
+  circle.geometry.computeBoundingBox();
+  expect(circle.geometry.boundingBox.min.toArray()).toEqual([-5, -5, 0]);
+  expect(circle.geometry.boundingBox.max.toArray()).toEqual([5, 5, 0]);
+  expect(circle.geometry.index.count).toBe(32 * 3);
+});
+
 test('removes absent objects and disposes their resources exactly once', () => {
   const adapter = new Vim3DThreeScene();
   const scene = value(compileScene({ path: 'memory', text: 'add cube\nadd light\nlight spot' }));

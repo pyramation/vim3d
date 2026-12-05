@@ -24,7 +24,7 @@ function ellipse(primitive: string, args: readonly number[]): BufferGeometry {
   const face = primitive.endsWith('Face');
   const circle = primitive.startsWith('circle');
   const defaultRadii = circle ? [10, 10] : face ? [20, 10] : [10, 15];
-  const countOnly = args.length === 1 && face;
+  const countOnly = args.length === 1 && primitive === 'ellipseFace';
   const x = countOnly ? defaultRadii[0] : args[0] ?? defaultRadii[0];
   const y = countOnly || !args.length ? defaultRadii[1]
     : primitive === 'circle' && args.length === 2 ? x : args[1] ?? x;
