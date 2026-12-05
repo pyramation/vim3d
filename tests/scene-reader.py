@@ -164,5 +164,11 @@ with TemporaryDirectory() as cwd:
     check(cwd, '--no-window', stderr=b'exported 3 frames\n')
     assert loads((directory / 'empty.json').read_bytes())['samples'] == reloaded['samples']
 
+with TemporaryDirectory() as cwd:
+    scene = Path(cwd) / 'scene.vim3d'
+    scene.write_bytes(b'add geo\nname target\nadd channel\nname wave\n'
+                      b'register target lookat wave\ndelete\nexport no-lookat.json 1 quit\n')
+    check(cwd, '--no-window', stdout=b'deleting channel wave\n', stderr=b'exported 1 frames\n')
+
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
 print('scene-reader: procedural channel save/reload and empty channel playback passed')

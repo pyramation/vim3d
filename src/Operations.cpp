@@ -803,6 +803,12 @@ void Operations::Delete(vector<String>args) {
         for(cursor = allOBJS.begin(); cursor != allOBJS.end(); cursor++) {
             //if (obj == *cursor) {
             if (selOBJ == *cursor) {
+                if (isChannel(selOBJ)) {
+                    Scene::animations.erase(
+                        remove_if(Scene::animations.begin(), Scene::animations.end(),
+                                  [](const animation_t &animation) { return animation.chan == CH(selOBJ); }),
+                        Scene::animations.end());
+                }
                 delete *cursor; // if any instances are referencing this, we should let them know
                 allOBJS.erase( cursor );
                 outbuf_ = String("Deleting object");
