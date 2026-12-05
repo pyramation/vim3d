@@ -173,12 +173,13 @@ with TemporaryDirectory() as cwd:
 with TemporaryDirectory() as cwd:
     directory = Path(cwd)
     scene = directory / 'scene.vim3d'
-    scene.write_bytes(b'add cube\nname box\nadd channel\nname wave\n'
-                      b'channel samples 0 7 0\nchannel samples 0 11 0 1 bogus 0\n'
-                      b'register box ty wave 1 1 0\nexport malformed.json 2 quit\n')
-    check(cwd, '--no-window', stderr=b'exported 2 frames\n')
-    samples = loads((directory / 'malformed.json').read_bytes())['samples']
-    assert [sample['matrices'][0][13] for sample in samples] == [7, 7]
+    for invalid in (b'bogus', b'""'):
+        scene.write_bytes(b'add cube\nname box\nadd channel\nname wave\n'
+                          b'channel samples 0 7 0\nchannel samples 0 11 0 1 ' + invalid + b' 0\n'
+                          b'register box ty wave 1 1 0\nexport malformed.json 2 quit\n')
+        check(cwd, '--no-window', stderr=b'exported 2 frames\n')
+        samples = loads((directory / 'malformed.json').read_bytes())['samples']
+        assert [sample['matrices'][0][13] for sample in samples] == [7, 7], invalid
 
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
 print('scene-reader: procedural channel save/reload and empty channel playback passed')

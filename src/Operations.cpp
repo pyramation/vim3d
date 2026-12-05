@@ -1047,9 +1047,10 @@ void Operations::ChannelOp(vector<String>args) {
             return;
         }
         for (unsigned int i = 1; i < args.size(); i++) {
+            const char *start = args[i].c_str();
             char *end = NULL;
-            strtod(args[i].c_str(), &end);
-            if (!end || *end != '\0') {
+            strtod(start, &end);
+            if (end == start || end != start + args[i].size()) {
                 outbuf_ = wrong_args(OP_CHANNEL);
                 return;
             }
