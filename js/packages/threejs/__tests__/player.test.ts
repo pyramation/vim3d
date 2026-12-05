@@ -1,0 +1,116 @@
+import { compileScene, type CompiledScene, type FrameSnapshot } from '@vim3d/core';
+import { Camera, PerspectiveCamera, Vector2 } from 'three';
+import { Vim3DPlayer, type FrameScheduler } from '../dist/index.js';
+
+function compiled(text: string, frameCount = 4): CompiledScene {
+  const result = compileScene({ path: 'memory', text }, { fps: 10, frameCount });
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+function manualClock() {
+  let handle = 0;
+  const pending = new Map<number, (time: number) => void>();
+  const scheduler: FrameScheduler = {
+    request: callback => {
+      pending.set(++handle, callback);
+      return handle;
+    },
+    cancel: id => { pending.delete(id); },
+  };
+  return {
+    scheduler, pending,
+    tick: (time: number) => {
+      const scheduled = [...pending.values()];
+      pending.clear();
+      for (const callback of scheduled) callback(time);
+    },
+  };
+}
+
+test('renders evaluated frames, adjusts viewport aspect, and preserves snapshot time', () => {
+  const snapshots: FrameSnapshot[] = [];
+  const renderer = { render: jest.fn(), getSize: (target: Vector2) => target.set(800, 400) };
+  const player = new Vim3DPlayer(compiled('add cube\nexpr /obj/geo1/tx "$F + $T"'), {
+    renderer, onFrame: frame => snapshots.push(frame), fps: 60,
+  });
+  expect(player.seek(2)).toEqual({ value: snapshots[0] });
+  expect(player.getFrame()).toBe(2);
+  expect(snapshots[0].time).toBe(0.2);
+  expect(snapshots[0].fps).toBe(10);
+  expect(Object.isFrozen(snapshots[0].objects)).toBe(true);
+  expect(player.adapter.getObject('/obj/geo1').matrix.elements[12]).toBeCloseTo(2.2);
+  expect(renderer.render).toHaveBeenCalledWith(player.adapter.scene, player.adapter.getCamera('/obj/Cam0'));
+  expect(player.adapter.getCamera('/obj/Cam0').aspect).toBe(2);
+  player.step(-1);
+  expect(player.getFrame()).toBe(1);
+  player.stop();
+  expect(player.getFrame()).toBe(0);
+  player.dispose();
+  expect(player.adapter.scene.children).toHaveLength(0);
+});
+
+test('play, pause, seek while playing, fps, looping, and reaching the clip end', () => {
+  const clock = manualClock();
+  const onFrame = jest.fn();
+  const render = jest.fn();
+  const player = new Vim3DPlayer(compiled(''), { scheduler: clock.scheduler, renderer: { render }, onFrame });
+  player.play();
+  player.play();
+  expect(clock.pending.size).toBe(1);
+  expect(render).toHaveBeenCalledTimes(1);
+  clock.tick(0);
+  clock.tick(110);
+  expect(player.getFrame()).toBe(1);
+  player.pause();
+  expect(clock.pending.size).toBe(0);
+  clock.tick(250);
+  expect(player.getFrame()).toBe(1);
+  player.seek(2);
+  player.setFps(20);
+  player.setLoop(true);
+  player.play();
+  clock.tick(300);
+  clock.tick(350);
+  expect(player.getFrame()).toBe(3);
+  clock.tick(400);
+  expect(player.getFrame()).toBe(0);
+  player.seek(2);
+  clock.tick(450);
+  clock.tick(500);
+  expect(player.getFrame()).toBe(3);
+  player.setLoop(false);
+  clock.tick(550);
+  expect(clock.pending.size).toBe(0);
+  expect(onFrame.mock.calls.map(([snapshot]) => snapshot.frame)).toEqual([0, 1, 2, 3, 0, 2, 3]);
+  expect(() => player.setFps(0)).toThrow(RangeError);
+  player.dispose();
+});
+
+test('reports core failures without drawing and leaves caller-owned objects alone on dispose', () => {
+  const clock = manualClock();
+  const render = jest.fn();
+  const dispose = jest.fn();
+  const onDiagnostics = jest.fn();
+  const renderer = { render, dispose };
+  const camera: Camera = new PerspectiveCamera();
+  const player = new Vim3DPlayer(compiled('add cube\nexpr /obj/geo1/tx "1 / (1 - $F)"'), {
+    scheduler: clock.scheduler, renderer, camera, onDiagnostics,
+  });
+  player.play();
+  expect(render).toHaveBeenCalledWith(player.adapter.scene, camera);
+  clock.tick(0);
+  clock.tick(100);
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(player.getFrame()).toBe(0);
+  expect(clock.pending.size).toBe(0);
+  expect(onDiagnostics).toHaveBeenCalledWith([expect.objectContaining({ code: 'non-finite' })]);
+  expect(player.seek(10)).toEqual({ diagnostics: [expect.objectContaining({ code: 'invalid-frame' })] });
+  player.play();
+  expect(clock.pending.size).toBe(1);
+  player.dispose();
+  player.dispose();
+  expect(clock.pending.size).toBe(0);
+  expect(dispose).not.toHaveBeenCalled();
+  expect(() => player.play()).toThrow('disposed');
+});
