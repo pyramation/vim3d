@@ -1,7 +1,9 @@
 import { expand, type ExpandedLine } from '@vim3d/parser';
 import { loadTable, validSegment } from './channels.js';
+import { Extensions, type ExtensionNode, type ExtensionSource } from './contexts.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
+import { allowedSource, createContextRegistry, type ContextStage } from './registry.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type Driver, type Event, type SceneObject } from './model.js';
@@ -14,10 +16,14 @@ const aliases: Record<string, string> = {
 };
 const primitives = new Set(['cube', 'grid', 'sphere', 'ellipse', 'ellipseFace', 'circle', 'circleFace', 'ring']);
 const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', channel: 'ch' };
-const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children']);
+const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children', 'connect', 'set']);
 
 type Node = SceneObject | Channel;
-const isChannel = (node: Node): node is Channel => 'ports' in node;
+type Selection = Node | ExtensionNode;
+const isChannel = (node: Selection): node is Channel => 'ports' in node;
+const isObject = (node: Selection): node is SceneObject => 'authored' in node;
+const isExtension = (node: Selection): node is ExtensionNode => 'definition' in node;
+const isBuiltInPath = (path: string) => /^\/(?:obj|ch)\//.test(path);
 const commandOf = (text: string) => Object.hasOwn(aliases, text) ? aliases[text] : text;
 const location = ({ file, line }: SourceLocation): SourceLocation => ({ file, line });
 const prop = (name: string, value: string | number | object): GraphProp =>
@@ -75,6 +81,7 @@ export function compileScene(source: SceneSource, options: CompileOptions = {}):
       },
       expandDirectives: true,
       reservedCommands: ['expr', 'parent'],
+      preserveText: true,
     });
     if (expanded.problems.length) return { diagnostics: expanded.problems.map(problem => ({
       code: 'expansion', message: problem.message, source: location(problem),
@@ -87,6 +94,8 @@ export function compileScene(source: SceneSource, options: CompileOptions = {}):
 }
 
 function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, options: CompileOptions): CompiledScene {
+  const registry = createContextRegistry(options.contexts);
+  const extensions = new Extensions(registry);
   const objects: SceneObject[] = [];
   const channels: Channel[] = [];
   const objNames = new Map<string, SceneObject>();
@@ -94,7 +103,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const counters = new Map<string, number>();
   const drivers = new Map<string, Driver[]>();
   const events: Event[] = [];
-  const pending: { command: string; args: string[]; source: SourceLocation; current: Node }[] = [];
+  const pending: { command: string; args: string[]; source: SourceLocation; current: Selection; text: string }[] = [];
   const timed: ({ frame: number; source: SourceLocation } & (
     { selection: SceneObject } | { command: string; args: string[]; objectCount: number }
   ))[] = [];
@@ -151,7 +160,30 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     return scalar(getObject(name, source), param, source);
   };
 
-  let current: Node = addObject('camera', root, 'Cam0');
+  const extensionAddress = (path: string, source: SourceLocation) => {
+    if (!path?.startsWith('/')) fail('invalid-path', 'Expected an absolute path: ' + path, source);
+    return normalizePath(path, '/', source);
+  };
+  const extensionSource = (address: string, source: SourceLocation): ExtensionSource => {
+    if (address.startsWith('/ch/')) {
+      const path = channelOutput(address, source);
+      return { address: path, path, type: 'number', port: 'value', stage: 'ch' };
+    }
+    if (address.startsWith('/obj/')) {
+      const [, , name, member, ...extra] = address.split('/');
+      if (!member || extra.length) fail('invalid-path', 'Expected an object output path: ' + address, source);
+      const object = getObject(name, source);
+      if (member === 'worldMatrix' || member === 'localMatrix' || member === 'snapshot') {
+        return { address, path: worldStep(object), port: member === 'worldMatrix' ? 'value' : member,
+          type: member === 'snapshot' ? 'object' : 'matrix4', stage: 'obj' };
+      }
+      const path = scalar(object, member, source);
+      return { address: path, path, type: 'number', port: 'value', stage: 'obj' };
+    }
+    return extensions.output(address, source);
+  };
+
+  let current: Selection = addObject('camera', root, 'Cam0');
   let viewCamera: SceneObject | undefined;
   let backgroundColor: Vec3 | undefined;
   let display: 'none' | undefined;
@@ -168,6 +200,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       curve.points.push([x, y, z]);
     } else if (curve && command !== 'end') {
       fail('invalid-curve', 'Expected a curve vertex or end', source);
+    } else if (command === 'node') {
+      checkArity(command, args, [2], source);
+      current = extensions.add(extensionAddress(args[0], source), args[1], source);
     } else if (command === 'begin') {
       checkArity(command, args, [0, 1], source);
       if (args.length && args[0] !== 'draw') fail('invalid-curve', 'Only authored curve vertices are supported', source);
@@ -200,11 +235,13 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       current = channel;
     } else if (command === 'select') {
       checkArity(command, args, [1], source);
-      current = lookup(args[0], 'either', source);
+      const address = args[0].startsWith('/') && !isBuiltInPath(args[0]) ? extensionAddress(args[0], source) : args[0];
+      current = extensions.nodes.get(address) ?? lookup(args[0], 'either', source);
     } else if (command === 'name') {
       checkArity(command, args, [1], source);
       const [name] = args;
       if (!validSegment(name)) fail('invalid-name', 'Invalid name: ' + name, source);
+      if (isExtension(current)) fail('invalid-subject', 'name requires an object or channel', source);
       if (isChannel(current)) rename(chNames, current, name, source);
       else rename(objNames, current, name, source);
     } else if (command === 'view') {
@@ -235,9 +272,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         timed.push({ frame, source, selection });
       } else timed.push({ frame, source, command: eventCommand, args: values, objectCount: nextId });
     } else if (deferred.has(command)) {
-      pending.push({ command, args, source, current });
+      pending.push({ command, args, source, current, text: line.text });
     } else if (editCommands.has(command)) {
-      if (isChannel(current)) fail('invalid-subject', command + ' requires an object', source);
+      if (!isObject(current)) fail('invalid-subject', command + ' requires an object', source);
       propertyEdit(command, args, current, source)(current.authored);
     } else fail('unsupported-command', 'Unsupported scene command: ' + word, source);
   }
@@ -256,6 +293,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
   }
   const inputs = new Map<string, Set<string>>();
+  const contextWires: { to: string; input: string; from: ExtensionSource }[] = [];
   const depend = (path: string, on: string) => {
     if (!inputs.has(path)) inputs.set(path, new Set());
     inputs.get(path).add(on);
@@ -263,6 +301,21 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const bind = (text: string, path: string, source: SourceLocation) =>
     bindExpression(parseExpression(text, source), (ref, name) => {
       const address = normalizePath(ref, path.slice(0, path.lastIndexOf('/')), source);
+      const targetStage: ContextStage = path.startsWith('/ch/') ? 'ch' : 'obj';
+      if (!isBuiltInPath(address) && registry.get(address.split('/')[1])) {
+        const from = extensionSource(address, source);
+        if (!allowedSource(targetStage, from.stage)) {
+          fail('extension-stage', 'Built-in nodes cannot read ' + address, source);
+        }
+        if (from.stage !== 'audio' || name !== 'ch') {
+          fail('off-time-extension-reference', 'Only ch() can read built-in audio scalars: ' + address, source);
+        }
+        if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
+        if (!contextWires.some(wire => wire.to === path && wire.from.address === from.address)) {
+          contextWires.push({ to: path, input: from.address, from });
+        }
+        return from.address;
+      }
       if (address.startsWith('/obj/')) {
         if (path.startsWith('/ch/')) fail('channel-object-reference', 'Channel expressions cannot read object parameters: ' + address, source);
         if (name !== 'ch') fail('off-time-object-reference', name + ' requires a channel: ' + address, source);
@@ -271,23 +324,70 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       depend(path, input);
       return input;
     });
+  const driveScalar = (path: string, expression: ReturnType<typeof parseExpression>, source: SourceLocation) => {
+    if (path.startsWith('/ch/')) {
+      const { port } = expressionPorts.get(path);
+      if (port.samples || port.expression) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
+      port.expression = expression;
+      port.source = source;
+    } else addDriver(path, { kind: 'expr', expression, ...range([], 0, source) });
+  };
 
-  for (const { command, args, source, current } of pending) {
+  for (const { command, args, source, current, text: lineText } of pending) {
     if (command === 'parent') continue;
     const numberAt = (i: number, fallback: number) => args[i] === undefined ? fallback : readNumber(args[i], source);
-    if (command === 'expr') {
+    if (command === 'set') {
+      const [target] = args;
+      if (!target) fail('invalid-operands', 'Expected set KEY VALUE', source);
+      if (!target.startsWith('/') && !isExtension(current)) fail('invalid-subject', 'set requires an extension node', source);
+      const address = target.startsWith('/') ? extensionAddress(target, source)
+        : (current as ExtensionNode).path + '/' + target;
+      extensions.property(address, args.slice(1), lineText, source);
+    } else if (command === 'connect') {
+      checkArity(command, args, [2], source);
+      const to = extensionAddress(args[1], source);
+      const from = extensionSource(extensionAddress(args[0], source), source);
+      if (isBuiltInPath(to)) {
+        if (from.stage === 'audio') {
+          if (from.type !== 'number') fail('extension-port-type', 'Expected an audio scalar at ' + from.address, source);
+          const path = to.startsWith('/ch/') ? channelOutput(to, source) : objectScalar(to, source);
+          driveScalar(path, { kind: 'reference', name: 'ch', path: from.address }, source);
+          contextWires.push({ to: path, input: from.address, from });
+          continue;
+        }
+        const [, context, name, input, extra] = to.split('/');
+        if (context !== 'obj' || input !== 'geometry' || extra !== undefined || from.stage !== 'geo') {
+          fail('extension-stage', 'connect cannot drive this built-in input: ' + to, source);
+        }
+        const object = getObject(name, source);
+        if (object.kind !== 'geo') fail('invalid-subject', 'A geometry connection requires a geometry object', source);
+        if (from.type !== 'object') fail('extension-port-type', 'Expected object geometry at ' + to, source);
+        if (object.geometry || object.geometrySource) fail('overlapping-drivers', 'Geometry already assigned: ' + to, source);
+        object.geometrySource = from.address;
+        contextWires.push({ to: worldStep(object), input, from });
+      } else extensions.input(to, from.type, { kind: 'wire', from }, source);
+    } else if (command === 'expr') {
       checkArity(command, args, [2], source);
       const [target, text] = args;
       if (!target.startsWith('/')) fail('invalid-path', 'Expression targets must be absolute', source);
       const address = normalizePath(target, '/', source);
+      if (!isBuiltInPath(address) && (registry.get(address.split('/')[1]) || options.contexts?.length)) {
+        const references = new Map<string, ExtensionSource>();
+        const owner = address.slice(0, address.lastIndexOf('/'));
+        const expression = bindExpression(parseExpression(text, source), (ref, name) => {
+          const from = extensionSource(normalizePath(ref, owner, source), source);
+          if (name !== 'ch' && !from.address.startsWith('/ch/')) {
+            fail('off-time-extension-reference', name + ' requires a channel: ' + from.address, source);
+          }
+          if (from.type !== 'number') fail('extension-port-type', 'Expected a number at ' + from.address, source);
+          references.set(from.address, from);
+          return from.address;
+        });
+        extensions.input(address, 'number', { kind: 'expr', expression, references: [...references.values()], source }, source);
+        continue;
+      }
       const path = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
-      const expression = bind(text, path, source);
-      if (path.startsWith('/ch/')) {
-        const { port } = expressionPorts.get(path);
-        if (port.samples || port.expression) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
-        port.expression = expression;
-        port.source = source;
-      } else addDriver(path, { kind: 'expr', expression, ...range([], 0, source) });
+      driveScalar(path, bind(text, path, source), source);
     } else if (command === 'register' || command === 'ref') {
       const register = command === 'register';
       const end = register ? 3 : 4;
@@ -316,7 +416,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     } else {
       checkArity(command, args, [2, 4], source);
       const target = getObject(args[1], source);
-      if (command === 'children' && (args[0] !== 'lookat' || isChannel(current))) {
+      if (command === 'children' && (args[0] !== 'lookat' || !isObject(current))) {
         fail('invalid-subject', 'Expected children lookat TARGET with an object current', source);
       }
       const activeRange = range(args, 2, source);
@@ -340,7 +440,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   for (const object of objects) validateState(object, object.authored, object.source);
   const state = new Map(objects.map(object => [object, copyState(object.authored)]));
   const lightChanges = new Map<SceneObject, Map<number, boolean>>();
-  let selected = current;
+  let selected: Selection = current;
   for (const event of timed.sort((a, b) => a.frame - b.frame)) {
     if ('selection' in event) {
       selected = event.selection;
@@ -349,7 +449,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     const { frame, args, source, objectCount } = event;
     const command = commandOf(event.command);
     if (!editCommands.has(command)) fail('forbidden-event-command', 'at cannot execute ' + event.command, source);
-    if (isChannel(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
+    if (!isObject(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
     const edit = propertyEdit(command, args, selected, source);
     edit(state.get(selected));
     validateState(selected, state.get(selected), source);
@@ -411,7 +511,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
 
   for (const [path, dependencies] of inputs) for (const input of dependencies) graph.depend(path, input);
+  extensions.addToGraph(graph);
+  for (const { to, input, from } of contextWires) graph.wire(to, input, from.path, from.port);
   const finished = graph.finish();
+  const audioChannels = new Set(contextWires.filter(({ to, from }) =>
+    to.startsWith('/ch/') && from.stage === 'audio').map(({ to }) => to));
+  for (const path of finished.order) {
+    if (path.startsWith('/ch/') && [...(inputs.get(path) ?? [])].some(input => audioChannels.has(input))) {
+      audioChannels.add(path);
+    }
+  }
   const scene: CompiledScene = freeze({ fps, ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
     graph: finished.graph,
     ...((viewCamera || backgroundColor || display) && { view: {
@@ -422,7 +531,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
-  plans.set(scene, { objects, channels, drivers, events, order: finished.order });
+  plans.set(scene, { objects, channels, drivers, events, order: finished.order, extensions, audioChannels });
   return scene;
 }
 

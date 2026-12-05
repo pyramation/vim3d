@@ -23,6 +23,9 @@ signals, math or filter results, or audio features.
 node current for `name`; its values are not object parameters. **`/sim`**
 is reserved for future dynamic, potentially stateful systems; it does not
 define a simulator or an implicit feedback mechanism.
+**`/audio`** supplies frame-local audio features. **`/geo`** builds
+procedural geometry that `/obj` geometry objects can instance. Hosts can
+register additional contexts for plugin nodes (§7).
 
 | Form | Meaning |
 | --- | --- |
@@ -73,7 +76,7 @@ The portable graph follows the JSON concepts in
 [`@fbp/types` and `@fbp/spec`](https://github.com/constructive-io/fbp).
 A node instance has a name and a task type, such as `parameter:scalar`.
 Its definition has `{context, category, name}`; a node type resolves to
-`category:name` in its context (`obj` or `ch`). Definitions declare named,
+`category:name` in its context. Definitions declare named,
 typed ports and props. Props hold configuration; edges carry computed data.
 An edge is `{src: {node, port}, dst: {node, port}}`; endpoints must belong
 to the same graph scope. The FBP edge field `channel`, if present, is a
@@ -202,7 +205,8 @@ object parameter at the current scene frame. It reads authored/evaluated
 local parameters, not values adjusted by world constraints. `chf(path,f)`
 reads a **channel** at the given signed, possibly fractional frame;
 `cht(path,t)` does the same at `t × fps`. They do not run scene events at
-the queried time. A channel may depend on other channels, never on objects;
+the queried time. A channel may depend on other channels and audio, never
+on objects;
 live sources have no off-time reads. Within a sampled channel expression,
 `$F`, `$T`, and implicit `ch()` use the queried sample time. In object
 expressions they use the current scene time.
@@ -263,6 +267,8 @@ point. The first evaluation applies frame 0 events before sampling.
 
 ### Phase 2: Channel context
 
+Evaluate frame-local audio nodes (§7) before channels.
+
 Resolve demanded channel samples in dependency order. A `.chan`
 file is a nonempty table of finite `x y` rows. Ignore `x` for sampling.
 Its cadence defaults to one row per scene frame, and its default sampling
@@ -283,6 +289,8 @@ the sampler is called on demand once that argument is known in phase 3.
 The channel subgraph still has no object inputs.
 
 ### Phase 3: Object parameters
+
+Evaluate procedural geometry nodes (§7) after channels and before objects.
 
 Start with the authored values from setup and phase 1. Resolve active scalar
 drivers in dependency order. A driver overrides the authored value for
@@ -386,7 +394,8 @@ expands to one constraint per direct transform child at compilation.
 
 Produce an immutable, renderer-independent snapshot. It contains frame
 and time, visible scene data, authored/evaluated scalar outputs, and final
-local and world transforms. Camera and light pose must reflect final
+local and world transforms. Run extension nodes at this point if contexts
+are registered (§7). Camera and light pose must reflect final
 constraints. An exporter or `@vim3d/threejs` must consume these results,
 not run a second animation or constraint pass.
 
@@ -404,8 +413,7 @@ permissions, and media container output are outside this contract.
 
 ## 6. Core contract and conformance
 
-These TypeScript shapes describe the API boundary; they are not an
-implementation or a published package API yet.
+These TypeScript shapes describe the API boundary.
 
 ```ts
 interface Diagnostic {
@@ -433,15 +441,17 @@ interface FrameSnapshot {
   readonly time: number;
   readonly objects: readonly ObjectSnapshot[];
   readonly channels: Readonly<Record<string, number>>;
+  readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
 }
 type Result<T> = { readonly value: T } |
   { readonly diagnostics: readonly Diagnostic[] };
 declare function compileScene(source: SceneSource, options?: CompileOptions): Result<CompiledScene>;
-declare function evaluateFrame(scene: CompiledScene, frame: number): Result<FrameSnapshot>;
+declare function evaluateFrame(scene: CompiledScene, frame: number, options?: EvaluateFrameOptions): Result<FrameSnapshot>;
 ```
 
 `GraphNode` and `GraphEdge` follow §2. `SceneSource` carries root path
-and text; compile options supply asset lookup, FPS and optional frame count.
+and text; compile options supply asset lookup, FPS, optional frame count,
+and optional extension context definitions.
 The compiled scene also owns its immutable assets, setup, and event plan.
 `ObjectSnapshot` carries canonical path, kind, optional parent path, final
 local and world matrices, scalar parameters, and the applicable geometry,
@@ -479,3 +489,111 @@ expr /obj/hero/ty "8 * ch('/ch/ramp')"
 
 At frames 0, 1, and 2, `/obj/hero` has local and world translations
 `(3,2,0)`, `(3,6,0)`, and `(3,2,0)` respectively.
+
+## 7. Context registry
+
+A host supplies plugin definitions through `CompileOptions.contexts`.
+Each definition has a distinct `name` matching `^[a-z][a-z0-9_-]*$` (without
+the slash), a `stage`, and a list of `nodeTypes`. The names `obj`, `ch`,
+and `sim`, as well as `audio` and `geo`, cannot be registered by plugins.
+`BUILTIN_CONTEXTS` lists the built-ins, including the reserved `sim` entry.
+`createContextRegistry(extensions?)` provides the combined definitions by
+name. There is no fixed limit on the number of contexts.
+
+The order is **audio → channels → geometry → objects → evaluate plugins →
+output plugins**. Dependencies cannot reach a later stage; cycles are
+invalid even within one stage.
+
+- **`evaluate`** nodes run after built-in channels, objects, and constraints.
+  They are pure per-frame computations. They can read built-in values and
+  other evaluate-stage outputs through declared inputs.
+- **`output`** nodes are sinks. They run after all evaluate-stage nodes
+  and receive the complete evaluated frame before any output nodes run.
+  No node can read an output-stage port. Output side effects and safety
+  gates belong to the plugin or host runner, not to scene text; scene
+  props and inputs cannot disable a host safety gate.
+
+Each node type has a unique `category:name` within its context. Its
+`inputs` and `outputs` declare named ports of type `number`, `vector3`,
+`matrix4`, `boolean`, `string`, or `object`. Vectors and matrices contain
+3 and 16 finite numbers respectively, with matrices in column-major order.
+Its `props` declare named `string`, `number`, `boolean`, or `object` values
+with optional `default` and `required` fields. Object values are JSON objects
+or arrays. The synchronous `evaluate(ctx)` callback receives frozen
+`path`, `frame`, `time`, `fps`, `props` and `inputs`, with `snapshot` on
+output nodes only. Undriven inputs and unset optional props are absent.
+Return a record of all declared outputs, or return nothing for a node
+with no outputs. All numbers in outputs must be finite.
+
+| Setup command | Meaning |
+| --- | --- |
+| `node /CTX/NAME TYPE` | Create a node in a registered context and make it current. |
+| `set KEY VALUE` or `set /CTX/NAME/KEY VALUE` | Set a declared prop. Strings follow the scene word rules; object values use a JSON literal. A later setting overrides an earlier one. |
+| `connect SOURCE /CTX/NAME/INPUT` | Wire a typed output to an extension input of the same type. |
+| `expr /CTX/NAME/INPUT "EXPRESSION"` | Drive a numeric extension input with the expression grammar in §3. |
+
+Use `select /CTX/NAME` to make an existing extension node current. Channel
+sources use `/ch/NAME/PORT` (or the sole-value shorthand). Object sources
+use `/obj/NAME/PARAM`, `/obj/NAME/localMatrix`, `/obj/NAME/worldMatrix`,
+or `/obj/NAME/snapshot`. Extension sources use `/CTX/NAME/PORT`.
+In an extension expression, `ch()` reads a numeric source at the current
+frame; `chf()` and `cht()` still read only built-in channels. Built-in
+expressions cannot read plugin outputs.
+
+Core validates registrations, names, types, stages, required props, and
+single drivers at compile time. The graph exposes each extension node
+with its context, type, declared ports and configured props, and an edge
+for each source read by an input, including reads in expressions. Cycles
+are diagnosed with an ordered dependency path. Within each stage, core
+runs nodes in topological order with the canonical tie-break from §4.
+
+When an audio or geometry node is authored or a plugin context is
+registered, `FrameSnapshot.contexts` maps context names
+(without slashes) to arrays of `ContextNodeSnapshot`, sorted by canonical
+path. Each entry contains `path`, `context`, `type`, `stage`, `props`,
+`inputs`, and `outputs`. The snapshot and nested values are immutable.
+Otherwise, `contexts` is omitted. Object and channel snapshots keep their
+existing fields.
+
+### Audio nodes
+
+| Type | Props (defaults) | Inputs | Outputs |
+| --- | --- | --- | --- |
+| `audio:file` | Required string `asset`, `gain` (1) | — | `signal` (object), `rms`, `peak` |
+| `audio:mic` | Optional string `device`, `gain` (1) | — | `signal` (object), `rms`, `peak` |
+| `audio:fft` | `fftSize` (2048), `smoothing` (0.8) | `signal` (object) | `bass`, `mid`, `high`, `centroid`, `flux`, `spectrum` (object) |
+| `audio:envelope` | `attack` (0.01), `release` (0.1) in seconds | `value` | `value` |
+
+Unmarked ports and props are numeric. Audio nodes can only read other
+audio nodes. The host owns device access, decoding, FFT, and stateful
+envelope analysis. `EvaluateFrameOptions.audio` supplies a map of
+`AudioFrameData` by audio node path (preferred) or name: optional `rms`,
+`peak`, `bass`, `mid`, `high`, `centroid`, `flux`, and `spectrum` (an
+array of numbers). File and mic nodes emit a signal record with gain-scaled
+RMS and peak. FFT outputs use supplied features or zero (empty array for
+spectrum); the envelope emits supplied RMS or passes through its input
+(zero if undriven). Core does not capture or analyze audio.
+
+`ch('/audio/NAME/PORT')` reads a numeric value at the current frame in a
+channel, object, or eligible registry-node expression. Off-frame sampling
+of a channel that depends on audio is not supported. Numeric audio
+ports can drive a channel or object parameter through `connect`. Audio
+and channel ports can also connect to geometry or plugin inputs of
+matching type.
+
+### Geometry nodes
+
+| Type | Props (defaults) | Inputs | Outputs |
+| --- | --- | --- | --- |
+| `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
+| `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
+| `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
+| `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+
+Geometry outputs are immutable descriptors: primitives carry `primitive`
+and `args`, transforms wrap a descriptor with `translate` and `scale`
+vectors, and merges group descriptors in input order. Use
+`connect /geo/NAME/geometry /obj/NAME/geometry` to instance a descriptor
+on an empty `add geo` object. The graph stays in `/geo` and is visible
+in `snapshot.contexts.geo`; the receiving object's snapshot carries the
+descriptor as `proceduralGeometry` and its own object transforms.

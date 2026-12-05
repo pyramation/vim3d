@@ -1,3 +1,5 @@
+import type { ContextStage } from './registry.js';
+
 export interface SourceLocation {
   readonly file: string;
   readonly line: number;
@@ -21,22 +23,25 @@ export interface CompileOptions {
   readonly readFile?: (path: string) => string | Uint8Array | null;
   readonly fps?: number;
   readonly frameCount?: number;
+  readonly contexts?: readonly ExtensionContextDefinition[];
 }
+
+export type GraphPortType = 'number' | 'vector3' | 'matrix4' | 'boolean' | 'string' | 'object';
 
 export interface GraphPort {
   readonly name: string;
-  readonly type: 'number' | 'vector3' | 'matrix4';
+  readonly type: GraphPortType;
 }
 
 export interface GraphProp {
   readonly name: string;
-  readonly type: 'string' | 'number' | 'object';
+  readonly type: 'string' | 'number' | 'boolean' | 'object';
   readonly value: unknown;
 }
 
 export interface GraphNode {
   readonly name: string;
-  readonly context: 'obj' | 'ch';
+  readonly context: string;
   readonly type: string;
   readonly inputs: readonly GraphPort[];
   readonly outputs: readonly GraphPort[];
@@ -109,6 +114,7 @@ export interface ObjectSnapshot {
   readonly parameters: Readonly<Record<string, number>>;
   readonly visible: boolean;
   readonly geometry?: GeometrySnapshot;
+  readonly proceduralGeometry?: ContextValue;
   readonly material?: MaterialSnapshot;
   readonly camera?: CameraSnapshot;
   readonly light?: LightSnapshot;
@@ -122,6 +128,68 @@ export interface FrameSnapshot {
   readonly channels: ChannelSnapshot;
   readonly cameras: readonly ObjectSnapshot[];
   readonly lights: readonly ObjectSnapshot[];
+  readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
+}
+
+export type ExtensionContextStage = 'evaluate' | 'output';
+export type ContextValue = string | number | boolean | null | readonly ContextValue[]
+  | { readonly [key: string]: ContextValue };
+export type ContextValues = Readonly<Record<string, ContextValue>>;
+
+export interface ExtensionPropDefinition {
+  readonly name: string;
+  readonly type: GraphProp['type'];
+  readonly required?: boolean;
+  readonly default?: ContextValue;
+}
+
+export interface ExtensionNodeEvalContext {
+  readonly path: string;
+  readonly frame: number;
+  readonly time: number;
+  readonly fps: number;
+  readonly props: ContextValues;
+  readonly inputs: ContextValues;
+  readonly snapshot?: FrameSnapshot;
+}
+
+export interface AudioFrameData {
+  readonly rms?: number;
+  readonly peak?: number;
+  readonly bass?: number;
+  readonly mid?: number;
+  readonly high?: number;
+  readonly centroid?: number;
+  readonly flux?: number;
+  readonly spectrum?: readonly number[];
+}
+
+export interface EvaluateFrameOptions {
+  readonly audio?: Readonly<Record<string, AudioFrameData>>;
+}
+
+export interface ExtensionNodeType {
+  readonly type: string;
+  readonly inputs: readonly GraphPort[];
+  readonly outputs: readonly GraphPort[];
+  readonly props: readonly ExtensionPropDefinition[];
+  readonly evaluate: (ctx: ExtensionNodeEvalContext) => ContextValues | void;
+}
+
+export interface ExtensionContextDefinition {
+  readonly name: string;
+  readonly stage: ExtensionContextStage;
+  readonly nodeTypes: readonly ExtensionNodeType[];
+}
+
+export interface ContextNodeSnapshot {
+  readonly path: string;
+  readonly context: string;
+  readonly type: string;
+  readonly stage: ContextStage;
+  readonly props: ContextValues;
+  readonly inputs: ContextValues;
+  readonly outputs: ContextValues;
 }
 
 export class EvaluationError extends Error {

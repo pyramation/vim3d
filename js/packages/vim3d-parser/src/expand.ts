@@ -8,6 +8,7 @@ export interface ParseOptions {
   readFile: (path: string) => ReturnType<ReadFile> | string;
   expandDirectives?: boolean;
   reservedCommands?: readonly string[];
+  preserveText?: boolean;
 }
 
 interface Location {
@@ -21,6 +22,7 @@ interface SourceLine extends Location {
 
 export interface ExpandedLine extends Location {
   words: string[];
+  text?: string;
 }
 
 export interface Problem extends Location {
@@ -106,7 +108,7 @@ function substitute(definition: Definition, args: string[]): SourceLine[] {
 }
 
 export function expand(path: string, {
-  readFile, expandDirectives = false, reservedCommands = [],
+  readFile, expandDirectives = false, reservedCommands = [], preserveText = false,
 }: ParseOptions): ExpansionResult {
   const lines: ExpandedLine[] = [];
   const problems: Problem[] = [];
@@ -210,7 +212,7 @@ export function expand(path: string, {
       } else if (newer) {
         report(line, newer + spec2Tail);
       } else if (tokens.length) {
-        lines.push({ file: line.file, line: line.line, words: tokens });
+        lines.push({ file: line.file, line: line.line, words: tokens, ...(preserveText && { text }) });
       }
     }
   }
