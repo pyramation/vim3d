@@ -2,12 +2,8 @@
 
 For the original C++ format, see the [Vim3D 1.0 Specification](SPEC.md).
 
-Vim3D 2.0 is the default for `@vim3d/core` and `@vim3d/threejs`. Start a
-scene with its commands. The renderer consumes frame snapshots from the evaluator.
-
-When tooling checks a scene for Vim3D 1.0 and finds a construct specific to
-2.0, such as `expr`, it must report an error at that line:
-“This command requires Vim3D 2.0. Use a Vim3D 2.0 evaluator.”
+This specification defines frame evaluation, contexts, expressions, and the
+node graph for `@vim3d/core` and `@vim3d/threejs`.
 
 ## 1. Contexts and names
 
@@ -216,9 +212,9 @@ snapshot or a committed checkpoint.
 ### Compilation
 
 Use the word and expansion rules in the [scene grammar](grammar.md).
-`include`, `repeat`, and `define` are available without a version line;
-their expansions run in the same scene scope. Expand and parse setup and
-timed commands, preserving source locations and token boundaries.
+`include`, `repeat`, and `define` expand in the same scene scope.
+Expand and parse setup and timed commands, preserving source locations and
+token boundaries.
 Build object/channel tables and lower `register`, `ref`,
 `path`, `lookat`, `children lookat`, and `expr` to typed dependencies.
 Resolve names, check operands and frame ranges, and reject a cycle with
@@ -349,7 +345,7 @@ writing the same component in overlapping ranges is a compile error.
   `y = z × x`, and `R_lookat = [x y z]` in world space. Point and
   directional lights are not valid look-at subjects.
 
-For a positive uniform-scale parent, the orientation conversion is
+For a positive uniform-scale parent, compute the local rotation as
 `R_local = inverse(R_parent) × R_lookat`. For a nonuniform or reflected
 parent, use its full invertible world linear transform `A`. Set
 `z_local = normalize(inverse(A) × z) × sign(Sz)`; project
@@ -384,7 +380,7 @@ not run a second animation or constraint pass.
 | Tier | Source and contract |
 | --- | --- |
 | **1 — deterministic tables** | `@vim3d/core` accepts `.chan` files and JSON multi-channel tracks. Example: `{"sampleRate":30,"boundary":"clamp","interpolation":"linear","channels":{"bass":[0,1],"onset":[0,0]}}`. Rate is finite and positive, channels are nonempty equal-length finite arrays, and omitted sampling options use phase-2 defaults. Authors can supply `loudness`, `bass`, `mid`, `treble`, `onset`, `travel`, or any valid port names. |
-| **2 — offline audio assets (reserved)** | `ch:audio_file` supplies decoded samples; `ch:fft` exposes spectra; `ch:band`, `ch:rms`, `ch:onset`, and `ch:lag` expose derived tracks. A later spec must fix decoded sample alignment, window size and shape, hop size, normalization, initial conditions, and algorithm versions before these produce portable results. |
+| **2 — offline audio assets (reserved)** | `ch:audio_file` supplies decoded samples; `ch:fft` exposes spectra; `ch:band`, `ch:rms`, `ch:onset`, and `ch:lag` expose derived tracks. A later spec must fix decoded sample alignment, window size and shape, hop size, normalization, initial conditions, and the exact algorithms before these produce portable results. |
 | **3 — live browser audio (reserved)** | A host may capture Web Audio `AudioContext`/`AnalyserNode` measurements and supply timestamped numeric values through the same `/ch` interface. Live evaluation is not seekable or reproducible unless the inputs are recorded; a conforming deterministic export must use recorded inputs or reject the live graph. |
 
 These tiers do not make video frames an audio playback clock. Input
