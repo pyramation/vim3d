@@ -4,7 +4,8 @@ This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
 is the gentler introduction; this is what to check a scene against. The exact
 syntax, for writing a reader in another language, is in [grammar.md](grammar.md),
-with a conformance suite of the native engine's output.
+with a conformance suite of the native engine's output. For the authoritative
+Vim3D 2.0 evaluation rules, see [evaluation.md](evaluation.md).
 
 The words **must**, **should** and **may** mean what they usually mean in a
 specification. A *core* command is one this document defines and promises to
@@ -66,11 +67,16 @@ their arguments are not checked.
 
 ### 1.2 Version 2: include, repeat and define
 
-A file whose first line (after blank lines and comments) is `vim3d 2` is
-version 2. Everything in version 1 holds, and three more things may be written.
+A file whose first line (after blank lines and comments) is `vim3d 2` uses
+version 2 expansion. It keeps the version 1 expansion rules and adds three
+directives.
 A file with no version line, or with `vim3d 1`, is version 1, and reads exactly
 as before: in it `include`, `repeat` and `define` are not commands (strict mode
 says so).
+
+The root file's header separately selects the
+[evaluation rules](evaluation.md#1-versions-and-authority); an included
+file uses its own version for expansion but does not select an evaluator.
 
 - **`include FILE`** runs the lines of FILE there, as if they were written in
   its place. FILE is read from the **including file's folder** (or as given,
@@ -128,7 +134,7 @@ end
   - `$i` inside a define is not the enclosing repeat's count: pass it in
     (`dropcube c$i …` on the repeated line).
 
-There is nothing else: no variables, no arithmetic. `$i` is a word put into
+Expansion has no variables or arithmetic. `$i` is a word put into
 the line (`ball$i`, `x$i.chan`), not a number to work with, so `m $i 0 0` moves
 by 0, 1, 2 units. Place repeated things with channels, curves (`copy … align`)
 or per-copy files, as above.
@@ -148,6 +154,10 @@ and line it was written on. Then the lines **run**, one by one, in order. A prob
 at the file and line it was written on, even inside a repeat or an include.
 
 ## 2. How a scene runs
+
+These are the native compatibility rules. The
+[Vim3D 2.0 frame pipeline](evaluation.md#5-evaluating-a-frame) gives the exact
+evaluation order and renderer-independent output for v2.
 
 1. Vim3D opens its window and makes the default camera, `Cam0`.
 2. The scene's commands run once, top to bottom, in order. Each acts on the
@@ -306,6 +316,9 @@ Between `begin draw` and `end`, each line is a point: `X Y Z`, or `X Z` (y
 
 ### 7.2 Time and channels
 
+For v2, see [/ch and node addressing](evaluation.md#2-contexts-and-names) and
+[audio and spectral channels](evaluation.md#6-audio-and-spectral-channels).
+
 A **channel** is a list of numbers, one a frame. It is a text file with two
 numbers a line, `x y`; only the `y` values are used, in the order they are
 written. It **must** have at least one line.
@@ -319,6 +332,9 @@ Frame numbers start at 0. At frame `t`, an animation reads row
 `(freq × t + shift) mod length`: a channel shorter than the scene **repeats**.
 
 ### 7.3 Animations
+
+For v2, see [expressions and channel references](evaluation.md#4-expressions)
+and [per-frame dependencies and transform math](evaluation.md#5-evaluating-a-frame).
 
 All of these are set up once and then act every frame, from frame `START` to
 frame `END` when those are given (from the start, for ever, when not).
@@ -348,6 +364,9 @@ second.
 **`lookat OBJECT TARGET`** turns OBJECT to face TARGET every frame.
 
 ### 7.4 At a frame
+
+For v2, [timed events](evaluation.md#phase-1-timed-events) retain the parsed
+command and run before any frame dependencies are evaluated.
 
 **`at FRAME COMMAND …`** runs COMMAND when the frame clock reaches FRAME, the
 same in `record`, in `export` and when the scene plays in the window. Commands
@@ -476,7 +495,10 @@ Engine's examples animate the mark to music.
 
 ## 13. Versions
 
-This document describes versions 1 and 2 of the format (§1.2), and strict mode (§1.1).
+This document describes native compatibility behavior, including version 2
+expansion (§1.2) and strict mode (§1.1). The
+[Vim3D 2.0 evaluation specification](evaluation.md) defines the v2 runtime,
+including [FBP-compatible graph storage](evaluation.md#3-storing-the-graph).
 
 An `end` with nothing open used to cook whatever was current as geometry, and
 crashed when that was a camera or a light. It now does nothing (strict mode
