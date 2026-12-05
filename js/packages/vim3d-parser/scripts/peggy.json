@@ -3,7 +3,7 @@
   "dts": true,
   "returnTypes": {
     "Scene": "string[]",
-    "Words": "string[]",
+    "Words": "{ text: string; quoted: boolean }[]",
     "Signature": "import('../../check.js').Item[][]"
   }
 }
