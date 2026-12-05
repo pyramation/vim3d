@@ -30,11 +30,14 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
-    "@types/three": "^0.185.4",
-    "@vim3d/core": "workspace:^",
-    "three": "^0.185.1"
+    "@vim3d/core": "workspace:^"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0 <1.0.0"
   },
   "devDependencies": {
-    "makage": "^0.8.0"
+    "@types/three": "^0.185.4",
+    "makage": "^0.8.0",
+    "three": "^0.185.1"
   }
 }
