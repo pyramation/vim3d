@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -18,6 +18,18 @@ function expected(scene: string) {
 
 test('checks a scene with an include', () => {
   expect(run('check', 'events')).toMatchObject({ status: 0, stdout: '', stderr: '' });
+});
+
+test('checks a root scene that starts with a UTF-8 BOM', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const path = join(directory, 'bom.vim3d');
+    writeFileSync(path, '\uFEFFadd null\n');
+    expect(spawnSync(process.execPath, [cli, 'check', path], { encoding: 'utf8' }))
+      .toMatchObject({ status: 0, stdout: '', stderr: '' });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test.each(['ambiguous', 'missing', 'constraint-cycle'])('prints check diagnostics for %s', scene => {

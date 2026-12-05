@@ -78,7 +78,8 @@ function run([command, ...args]: string[]): number {
 
   const path = resolve(positionals[0]);
   const base = dirname(path);
-  const scene = compileScene({ path, text: readFileSync(path, 'utf8') }, {
+  const text = new TextDecoder().decode(readFileSync(path));
+  const scene = compileScene({ path, text }, {
     fps: values.fps === undefined ? undefined : Number(values.fps),
     frameCount: values['frame-count'] === undefined ? undefined : frameNumber(values['frame-count']),
     readFile: file => readAsset(resolve(base, file)),
