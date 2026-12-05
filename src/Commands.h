@@ -58,7 +58,7 @@ namespace Commands {
     void markdown(FILE *out);
     /* the words of a line: spaces and tabs between them, a leading : and a trailing CR or LF ignored,
        "double quotes" around a word with spaces, # after a space (or first) starting a comment */
-    vector<String> words(const String &line);
+    vector<String> words(const String &line, vector<bool> *quoted = NULL);
 }
 
 #endif

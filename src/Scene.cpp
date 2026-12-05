@@ -1164,7 +1164,7 @@ String spec2Word(const String &word) {
 }
 
 /* what in a line is Spec 2, or nothing */
-String spec2(const vector<String> &w) {
+String spec2(const vector<String> &w, const vector<bool> &quoted) {
     unsigned int first = w.size() >= 3 && w[0] == "at" ? 2 : 0;
     if (first >= w.size()) return String();
     const Command *found = Commands::find(w[first]);
@@ -1181,6 +1181,7 @@ String spec2(const vector<String> &w) {
     static const char *files[] = {"file", "load", "texture", "record", "export", "save", "write", "normalmap", NULL};
     for (int f = 0; files[f]; f++) if (command == files[f]) return String();
     for (unsigned int k = first + 1; k < w.size(); k++) {
+        if (quoted[k]) continue;
         String word = spec2Word(w[k]);
         if (!word.empty()) return word;
     }
@@ -1211,7 +1212,8 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             String::size_type found;
             while ((found = line.text.find("$i")) != String::npos) line.text.replace(found, 2, index);
         }
-        vector<String> w = Commands::words(line.text);
+        vector<bool> quoted;
+        vector<String> w = Commands::words(line.text, &quoted);
         String first = w.empty() ? String() : w[0];
         if (version >= 2 && first == "include") {
             if (w.size() != 2) { problem(line, String("include <file>")); continue; }
@@ -1314,7 +1316,7 @@ void expand(const vector<SceneLine> &lines, unsigned int from, unsigned int to, 
             problem(line, String("the version line ('vim3d 2') comes first in a file"));
             continue;
         }
-        String newer = spec2(w);
+        String newer = spec2(w, quoted);
         if (!newer.empty()) {
             Check::spec2++;
             Check::file = line.file;

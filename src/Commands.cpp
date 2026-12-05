@@ -367,14 +367,16 @@ String check(const Command &command, const vector<String> &args, bool later) {
     return String(command.name) + ": " + why;
 }
 
-vector<String> words(const String &line) {
+vector<String> words(const String &line, vector<bool> *quoted) {
     vector<String> out;
+    if (quoted) quoted->clear();
     String::size_type i = 0, n = line.size();
     while (i < n && (line[i] == ' ' || line[i] == '\t' || line[i] == ':')) i++;
     while (i < n) {
         char c = line[i];
         if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { i++; continue; }
         if (c == '#') break;
+        if (quoted) quoted->push_back(c == '"');
         String word;
         if (c == '"') {
             i++;

@@ -1,3 +1,4 @@
+from json import loads
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -115,5 +116,14 @@ with TemporaryDirectory() as cwd:
         check(cwd, '--no-window', stderr=b'child.vim3d:2: ch() (a channel read)' + tail
               + b'child.vim3d: 1 problem\n', status=2)
         assert not (Path(cwd) / 'saved.vim3d').exists()
+
+    quoted = b'add cube\nname "ch(1)"\n'
+    scene.write_bytes(quoted)
+    check(cwd, '--expand', b'scene.vim3d:1\tadd\tcube\nscene.vim3d:2\tname\tch(1)\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+    scene.write_bytes(quoted + b'export quoted.json 1 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 1 frames\n')
+    nodes = loads((Path(cwd) / 'quoted.json').read_bytes())['nodes']
+    assert any(node['name'] == 'ch(1)' and node.get('mesh') for node in nodes), nodes
 
 print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')
