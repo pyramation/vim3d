@@ -101,4 +101,19 @@ with TemporaryDirectory() as cwd:
     finally:
         locked.chmod(0o755)
 
-print('scene-reader: long lines, bytes, repeat counts, define expansion and source locations passed')
+with TemporaryDirectory() as cwd:
+    scene = Path(cwd) / 'scene.vim3d'
+    scene.write_bytes(b'add cube\nname box\nexpr /obj/box/tx "$F"\nsave saved.vim3d\n')
+    tail = b' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core\n'
+    check(cwd, '--no-window', stderr=b'scene.vim3d:3: expr (an expression)' + tail
+          + b'scene.vim3d: 1 problem\n', status=2)
+    assert not (Path(cwd) / 'saved.vim3d').exists()
+
+    (Path(cwd) / 'child.vim3d').write_bytes(b'add cube\nm 1 ch("x") 0\n')
+    for strict in (b'', b'strict\n'):
+        scene.write_bytes(strict + b'add sphere\nload child.vim3d\nsave saved.vim3d\nquit\n')
+        check(cwd, '--no-window', stderr=b'child.vim3d:2: ch() (a channel read)' + tail
+              + b'child.vim3d: 1 problem\n', status=2)
+        assert not (Path(cwd) / 'saved.vim3d').exists()
+
+print('scene-reader: long lines, bytes, repeat counts, define expansion, Spec 2 stops and source locations passed')

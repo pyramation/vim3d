@@ -44,6 +44,38 @@ const openers = new Set(['repeat', 'define', 'begin']);
 const plainName = /^[a-zA-Z0-9_]+$/;
 const maxLong = (1n << 63n) - 1n;
 
+// Spec 2 (docs/SPEC-2.md) is read by @vim3d/core; a Spec 1 reader reports each of its lines and drops it.
+const spec2Tail = ' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core';
+const fileCommands = new Set(['file', 'load', 'texture', 'record', 'export', 'save', 'write', 'normalmap']);
+// Looked for in this order, as the native reader does.
+const channelReads = ['ch', 'chf', 'cht'].map((name) => [name, new RegExp(`(?:^|[^A-Za-z0-9_])${name}\\(`)] as const);
+const variables = ['NFRAMES', 'FPS', 'TAU', 'PI', 'F', 'T', 'E']
+  .map((name) => [name, new RegExp(`\\$${name}(?![A-Za-z0-9_])`)] as const);
+
+function spec2Word(word: string): string | null {
+  if (word === '/obj' || word === '/ch' || word.startsWith('/obj/') || word.startsWith('/ch/')) return `'${word}' (a node path)`;
+  for (const [name, pattern] of channelReads) if (pattern.test(word)) return `${name}() (a channel read)`;
+  for (const [name, pattern] of variables) if (pattern.test(word)) return `$${name} (an expression variable)`;
+  return null;
+}
+
+function spec2(tokens: string[]): string | null {
+  const first = tokens.length >= 3 && tokens[0] === 'at' ? 2 : 0;
+  if (first >= tokens.length) return null;
+  const command = findCommand(tokens[first])?.name ?? tokens[first];
+  const [kind, path] = tokens.slice(first + 1);
+  if (command === 'expr') return 'expr (an expression)';
+  if (command === 'parent') return 'parent';
+  if (command === 'add' && kind === 'null') return 'add null';
+  if (command === 'load' && kind === 'channel' && path?.endsWith('.json')) return `load channel ${path} (a JSON channel)`;
+  if (fileCommands.has(command)) return null;
+  for (const word of tokens.slice(first + 1)) {
+    const found = spec2Word(word);
+    if (found) return found;
+  }
+  return null;
+}
+
 function closing(lines: SourceLine[], at: number, end: number): number {
   let open = 1;
   for (let close = at + 1; close < end; close++) {
@@ -119,6 +151,7 @@ export function expand(path: string, {
       const text = index === undefined ? line.text : line.text.replaceAll('$i', String(index));
       const tokens = words(text);
       const [first, argument] = tokens;
+      const newer = expandDirectives ? null : spec2(tokens);
       if (version === 2 && first === 'include') {
         if (tokens.length !== 2) report(line, 'include <file>');
         else if (depth > 16) report(line, 'include: more than 16 deep; does a file include itself?');
@@ -176,6 +209,8 @@ export function expand(path: string, {
         report(line, `${first} is version 2: put 'vim3d 2' as the file's first line`);
       } else if (first === 'vim3d') {
         report(line, "the version line ('vim3d 2') comes first in a file");
+      } else if (newer) {
+        report(line, newer + spec2Tail);
       } else if (tokens.length) {
         lines.push({ file: line.file, line: line.line, words: tokens, ...(preserveText && { text }) });
       }

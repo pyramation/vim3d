@@ -68,6 +68,11 @@ export interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly view?: {
+    readonly camera?: string;
+    readonly backgroundColor?: Vec3;
+    readonly display?: 'none';
+  };
 }
 
 export type Vec3 = readonly [number, number, number];

@@ -40,6 +40,10 @@ importers:
         version: 6.0.3
 
   packages/cli:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
     devDependencies:
       makage:
         specifier: ^0.8.0
@@ -94,19 +98,19 @@ importers:
 
   packages/threejs:
     dependencies:
-      '@types/three':
-        specifier: ^0.185.4
-        version: 0.185.4
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
-      three:
-        specifier: ^0.185.1
-        version: 0.185.1
     devDependencies:
+      '@types/three':
+        specifier: ^0.185.4
+        version: 0.185.4
       makage:
         specifier: ^0.8.0
         version: 0.8.2
+      three:
+        specifier: ^0.185.1
+        version: 0.185.1
     publishDirectory: dist
 
   packages/vim3d:
