@@ -1,6 +1,7 @@
 import { findCommand } from './commands.js';
 import { parse } from './grammar/generated/parser.js';
 import { isInteger } from './numbers.js';
+import { operandKinds } from './signatures.js';
 import { byteString, tokenize, words } from './words.js';
 
 export type ReadFile = (path: string) => Uint8Array | null;
@@ -51,9 +52,13 @@ const fileCommands = new Set(['file', 'load', 'texture', 'record', 'export', 'sa
 const channelReads = ['ch', 'chf', 'cht'].map((name) => [name, new RegExp(`(?:^|[^A-Za-z0-9_])${name}\\(`)] as const);
 const variables = ['NFRAMES', 'FPS', 'TAU', 'PI', 'F', 'T', 'E']
   .map((name) => [name, new RegExp(`\\$${name}(?![A-Za-z0-9_])`)] as const);
+const literalKinds = new Set(['NEWNAME', 'PARAM', 'PATH', 'DIR', 'OUT', 'WORD']);
+const referenceKinds = new Set(['NAME', 'CHANNEL', 'CAMERA']);
 
-function spec2Word(word: string): string | null {
+function spec2Word(word: string, kind?: string): string | null {
+  if (kind && literalKinds.has(kind)) return null;
   if (word === '/obj' || word === '/ch' || word.startsWith('/obj/') || word.startsWith('/ch/')) return `'${word}' (a node path)`;
+  if (kind && referenceKinds.has(kind)) return null;
   for (const [name, pattern] of channelReads) if (pattern.test(word)) return `${name}() (a channel read)`;
   for (const [name, pattern] of variables) if (pattern.test(word)) return `$${name} (an expression variable)`;
   return null;
@@ -63,7 +68,8 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
   const first = tokens.length >= 3 && tokens[0].text === 'at' ? 2 : 0;
   if (first >= tokens.length) return null;
   const name = tokens[first].text;
-  const command = findCommand(name)?.name ?? name;
+  const spec = findCommand(name);
+  const command = spec?.name ?? name;
   const kind = tokens[first + 1]?.text;
   const path = tokens[first + 2]?.text;
   if (command === 'expr') return 'expr (an expression)';
@@ -71,9 +77,13 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
   if (command === 'add' && kind === 'null') return 'add null';
   if (command === 'load' && kind === 'channel' && path?.endsWith('.json')) return `load channel ${path} (a JSON channel)`;
   if (fileCommands.has(command)) return null;
-  for (const { text, quoted } of tokens.slice(first + 1)) {
+  const args = tokens.slice(first + 1);
+  let kinds: string[] | undefined;
+  for (const [index, { text, quoted }] of args.entries()) {
     if (quoted) continue;
-    const found = spec2Word(text);
+    if (!spec2Word(text)) continue;
+    kinds ??= operandKinds(spec, args.map(({ text }) => text));
+    const found = spec2Word(text, kinds[index]);
     if (found) return found;
   }
   if (command === 'path') {

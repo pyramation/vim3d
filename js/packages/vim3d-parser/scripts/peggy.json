@@ -4,6 +4,6 @@
   "returnTypes": {
     "Scene": "string[]",
     "Words": "{ text: string; quoted: boolean }[]",
-    "Signature": "import('../../check.js').Item[][]"
+    "Signature": "import('../../signatures.js').Item[][]"
   }
 }

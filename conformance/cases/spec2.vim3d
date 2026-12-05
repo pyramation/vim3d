@@ -10,7 +10,7 @@ at 2 expr /obj/box/ty "sin($T)"
 register box ty /ch/ramp
 s /obj/box
 load channel features.json
-lookat box ch('hero')
+m ch('hero') 0 0
 m $FPS 0 0
 include parts/spec2.vim3d
 add sphere

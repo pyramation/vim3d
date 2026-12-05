@@ -52,8 +52,10 @@ Setup starts with the default camera `Cam0` current. It does not consume a
 counter. Creating an object or channel makes it current. `s NAME` (or
 `select NAME`) selects an existing node; an unqualified name that matches
 both contexts is ambiguous and must be written as an absolute path.
-`name NAME` renames the current node. Dependency references bind to the
-final names at compilation.
+`name NAME` renames the current node. Operands to `name` and `s` are literal
+strings, never channel reads or expressions, whether quoted or unquoted.
+For example, `name ch(1)` names the current node `ch(1)`. Dependency
+references bind to the final names at compilation.
 
 ### Scene view
 

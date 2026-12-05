@@ -1163,9 +1163,13 @@ String spec2(const vector<String> &w, const vector<bool> &quoted) {
     /* file names are read as they are */
     static const char *files[] = {"file", "load", "texture", "record", "export", "save", "write", "normalmap", NULL};
     for (int f = 0; files[f]; f++) if (command == files[f]) return String();
+    vector<String> kinds;
     for (unsigned int k = first + 1; k < w.size(); k++) {
         if (quoted[k]) continue;
-        String word = Commands::spec2Operand(w[k]);
+        if (Commands::spec2Operand(w[k]).empty()) continue;
+        if (kinds.empty())
+            kinds = Commands::operandKinds(found, vector<String>(w.begin() + first + 1, w.end()));
+        String word = Commands::spec2Operand(w[k], kinds[k - first - 1]);
         if (!word.empty()) return word;
     }
     if (command == "path") {
