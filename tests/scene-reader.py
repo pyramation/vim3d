@@ -126,6 +126,20 @@ with TemporaryDirectory() as cwd:
     nodes = loads((Path(cwd) / 'quoted.json').read_bytes())['nodes']
     assert any(node['name'] == 'ch(1)' and node.get('mesh') for node in nodes), nodes
 
+    scene.write_bytes(b'add cube\nname ch(1)\nadd sphere\ns ch(1)\nselect ch(1)\n'
+                      b'add sphere\nat 0 s ch(1)\nat 0 name selected-cube\n')
+    check(cwd, '--check', b'scene.vim3d: fine\n')
+    scene.write_bytes(b'add cube\nname ch(1)\nadd sphere\ns ch(1)\nname selected-cube\n'
+                      b'export unquoted.json 1 quit\n')
+    check(cwd, '--no-window', stderr=b'exported 1 frames\n')
+    nodes = loads((Path(cwd) / 'unquoted.json').read_bytes())['nodes']
+    assert any(node['name'] == 'selected-cube' and node.get('mesh') for node in nodes), nodes
+    assert all(node['name'] != 'ch(1)' for node in nodes), nodes
+
+    scene.write_bytes(b'lookat ch(1) $F 0 $F\ns /obj/box\n')
+    check(cwd, '--expand', stderr=b'scene.vim3d:1: $F (an expression variable)' + tail
+          + b"scene.vim3d:2: '/obj/box' (a node path)" + tail, status=2)
+
     (Path(cwd) / 'ramp.chan').write_bytes(b'0 0\n1 1\n')
     scene.write_bytes(b'load channel ramp.chan\nname "/ch/ramp"\n'
                       b'add camera\nname "$F"\nadd light\nname "# key light"\n'

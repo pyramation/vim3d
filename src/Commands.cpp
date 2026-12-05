@@ -233,9 +233,7 @@ void failed(Failure &best, int at, const String &why) {
     if (at > best.at) { best.at = at; best.why = why; }
 }
 
-bool matches(const vector<Item> &items, unsigned int i, const vector<String> &args, unsigned int a, Failure &best);
-
-bool one(const Item &item, const vector<String> &args, unsigned int a, Failure &best) {
+bool one(const Item &item, const vector<String> &args, unsigned int a, Failure &best, bool shapeOnly) {
     if (a >= args.size()) {
         failed(best, a, "missing " + (item.kind == Item::TYPE ? item.text : item.kind == Item::WORD ? "'" + item.text + "'" : String("a word")));
         return false;
@@ -255,12 +253,14 @@ bool one(const Item &item, const vector<String> &args, unsigned int a, Failure &
         failed(best, a, "'" + w + "' is not one of " + list);
         return false;
     }
+    if (shapeOnly) return true;
     String why = wrongWord(item.text, w);
     if (why.size()) { failed(best, a, why); return false; }
     return true;
 }
 
-bool matches(const vector<Item> &items, unsigned int i, const vector<String> &args, unsigned int a, Failure &best) {
+bool matches(const vector<Item> &items, unsigned int i, const vector<String> &args, unsigned int a, Failure &best,
+             vector<String> *kinds = NULL) {
     if (i == items.size()) {
         if (a == args.size()) return true;
         failed(best, a, "'" + args[a] + "' is one word too many");
@@ -270,7 +270,7 @@ bool matches(const vector<Item> &items, unsigned int i, const vector<String> &ar
     if (item.kind == Item::OPTIONAL) {
         vector<Item> rest(item.group);
         rest.insert(rest.end(), items.begin() + i + 1, items.end());
-        return matches(rest, 0, args, a, best) || matches(items, i + 1, args, a, best);
+        return matches(rest, 0, args, a, best, kinds) || matches(items, i + 1, args, a, best, kinds);
     }
     if (item.kind == Item::TYPE && item.text == "TEXT") {
         if (!item.star && a >= args.size()) { failed(best, a, "missing the rest of the line"); return false; }
@@ -278,11 +278,17 @@ bool matches(const vector<Item> &items, unsigned int i, const vector<String> &ar
     }
     if (item.star) {
         for (unsigned int k = a;; k++) {
-            if (matches(items, i + 1, args, k, best)) return true;
-            if (!one(item, args, k, best)) return false;
+            if (matches(items, i + 1, args, k, best, kinds)) {
+                if (kinds && item.kind == Item::TYPE)
+                    for (unsigned int at = a; at < k; at++) (*kinds)[at] = item.text;
+                return true;
+            }
+            if (!one(item, args, k, best, kinds != NULL)) return false;
         }
     }
-    return one(item, args, a, best) && matches(items, i + 1, args, a + 1, best);
+    if (!one(item, args, a, best, kinds != NULL) || !matches(items, i + 1, args, a + 1, best, kinds)) return false;
+    if (kinds && item.kind == Item::TYPE) (*kinds)[a] = item.text;
+    return true;
 }
 
 /* what must be current, as words */
@@ -392,13 +398,29 @@ vector<String> words(const String &line, vector<bool> *quoted) {
     return out;
 }
 
+vector<String> operandKinds(const Command *command, const vector<String> &args) {
+    vector<String> kinds(args.size());
+    if (!command) return kinds;
+    vector<String> all = forms(command->signature);
+    Failure best = {-1, ""};
+    for (unsigned int f = 0; f < all.size(); f++) {
+        const String &form = all[f];
+        unsigned int at = form.compare(0, 8, "{camera}") == 0 ? 8 : 0;
+        if (matches(parse(form, at), 0, args, 0, best, &kinds)) break;
+    }
+    return kinds;
+}
+
 static bool nameChar(char c) {
     return isalnum((unsigned char) c) || c == '_';
 }
 
-String spec2Operand(const String &word) {
+String spec2Operand(const String &word, const String &kind) {
+    if (kind == "NEWNAME" || kind == "PARAM" || kind == "PATH" || kind == "DIR" || kind == "OUT" || kind == "WORD")
+        return String();
     if (word == "/obj" || word == "/ch" || word.compare(0, 5, "/obj/") == 0 || word.compare(0, 4, "/ch/") == 0)
         return String("'") + word + "' (a node path)";
+    if (kind == "NAME" || kind == "CHANNEL" || kind == "CAMERA") return String();
     static const char *reads[] = {"ch(", "chf(", "cht(", NULL};
     for (int r = 0; reads[r]; r++) {
         String read(reads[r]);

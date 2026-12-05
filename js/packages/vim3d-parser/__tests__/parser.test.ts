@@ -191,3 +191,23 @@ test('a Spec 1 read names Spec 2 lines and drops them; a Spec 2 read keeps them'
   expect(spec1.lines.map(({ words }) => words[0])).toStrictEqual(['add', 'm', 'file']);
   expect(expand('s', { ...source, expandDirectives: true }).problems).toStrictEqual([]);
 });
+
+test.each(['s', 'select'])('bare names stay literal in name and %s', (select) => {
+  const source = scene(`add cube\nname ch(1)\nadd sphere\n${select} ch(1)\nat 1 ${select} ch(1)\n`);
+  const result = expand('s', source);
+  expect(result.problems).toStrictEqual([]);
+  expect(result.lines.map(({ words }) => words)).toStrictEqual([
+    ['add', 'cube'], ['name', 'ch(1)'], ['add', 'sphere'], [select, 'ch(1)'], ['at', '1', select, 'ch(1)'],
+  ]);
+  expect(check('s', source)).toStrictEqual([]);
+});
+
+test('references are literal names, but node paths and value expressions still require Spec 2', () => {
+  const source = scene('lookat ch(1) $F\nlookat ch(1) $F 0 $F\ns /obj/box\n');
+  const result = expand('s', source);
+  expect(result.lines.map(({ words }) => words)).toStrictEqual([['lookat', 'ch(1)', '$F']]);
+  expect(result.problems.map(({ line, message }) => [line, message.split(' is Spec 2')[0]])).toStrictEqual([
+    [2, '$F (an expression variable)'],
+    [3, "'/obj/box' (a node path)"],
+  ]);
+});
