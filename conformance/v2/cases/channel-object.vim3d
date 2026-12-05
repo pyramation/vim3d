@@ -1,0 +1,3 @@
+add null
+add channel
+expr /ch/ch1/value "ch('/obj/null1/tx')"

@@ -1,0 +1,17 @@
+define make label
+add null
+name $label
+end
+include events.inc
+repeat 2
+make peer$i
+end
+make "two words"
+at 0 s "two words"
+at 0 position 3 0 0
+at 0 translate 2 0 0
+at 3 s peer0
+at 3 position 9 0 0
+at 2 translate 4 0 0
+expr /obj/peer0/tz "ch('../peer1/ty') + 2"
+ref peer1 ty peer0 tx

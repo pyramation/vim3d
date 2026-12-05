@@ -47,6 +47,10 @@ importers:
     publishDirectory: dist
 
   packages/core:
+    dependencies:
+      '@vim3d/parser':
+        specifier: workspace:^
+        version: link:../vim3d-parser/dist
     devDependencies:
       makage:
         specifier: ^0.8.0

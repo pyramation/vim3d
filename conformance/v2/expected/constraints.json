@@ -1,0 +1,11 @@
+{
+  "frames": [
+    {"frame": 0, "objects": {
+      "/obj/follower": {"parent": "/obj/rig", "parameters": {"tx": 0, "ty": 0, "sx": 1, "sy": 2, "sz": 1},
+        "localMatrix": [0,0,1,0, 2,0,0,0, 0,1,0,0, -4,2,0,1],
+        "worldMatrix": [0,0,4,0, 4,0,0,0, 0,3,0,0, 2,6,0,1]},
+      "/obj/camera": {"camera": {"position": [2,6,10], "direction": [0,0,-1]}}
+    }},
+    {"frame": 1, "objects": {"/obj/camera": {"camera": {"direction": [0.099503719,0,-0.99503719]}}}}
+  ]
+}

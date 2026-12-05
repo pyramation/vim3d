@@ -1,0 +1,8 @@
+{
+  "frames": [
+    {"frame": 1, "channels": {"/ch/music/bass": 0.5, "/ch/music/loudness": 0.625, "/ch/music/mid": 0.4,
+                             "/ch/music/treble": 0.4, "/ch/music/onset": 0.5, "/ch/music/travel": 3.5},
+     "objects": {"/obj/speaker": {"parameters": {"tx": 3, "ty": 4, "tz": 0.4, "diffr": 1}}}},
+    {"frame": 6, "objects": {"/obj/speaker": {"parameters": {"tx": 3, "ty": 8, "tz": 0.6, "diffr": 1}}}}
+  ]
+}

@@ -29,6 +29,9 @@
     "test": "jest",
     "test:watch": "jest --watch"
   },
+  "dependencies": {
+    "@vim3d/parser": "workspace:^"
+  },
   "devDependencies": {
     "makage": "^0.8.0"
   }

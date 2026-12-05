@@ -1,0 +1,4 @@
+add null
+add null
+parent null2 null1
+lookat null1 null2

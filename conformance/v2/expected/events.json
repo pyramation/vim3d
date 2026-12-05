@@ -1,0 +1,8 @@
+{
+  "frames": [
+    {"frame": 0, "objects": {"/obj/two words": {"parameters": {"tx": 5}}, "/obj/other": {"parameters": {"tx": 0}}}},
+    {"frame": 2, "objects": {"/obj/two words": {"parameters": {"tx": 9}}, "/obj/peer0": {"parameters": {"tz": 2}}}},
+    {"frame": 3, "objects": {"/obj/peer0": {"parameters": {"tx": 9, "tz": 11}}, "/obj/peer1": {"parameters": {"ty": 9}}}},
+    {"frame": 5, "objects": {"/obj/two words": {"parameters": {"tx": 9}}, "/obj/peer0": {"parameters": {"tx": 9, "tz": 11}}}}
+  ]
+}

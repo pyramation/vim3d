@@ -1,0 +1,158 @@
+import { sample } from './channels.js';
+import { evaluateExpression, type Expression } from './expression.js';
+import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
+  point, scale, sub, worldUp, wrap } from './math.js';
+import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
+  scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
+import { EvaluationError, fail, finite, freeze, type CompiledScene, type FrameSnapshot, type Matrix4,
+  type ObjectSnapshot, type Result, type SourceLocation, type Vec3 } from './types.js';
+
+export function evaluateFrame(scene: CompiledScene, frame: number): Result<FrameSnapshot> {
+  try {
+    if (!Number.isSafeInteger(frame) || frame < 0 || (scene.frameCount !== undefined && frame >= scene.frameCount)) {
+      fail('invalid-frame', 'Frame is outside the scene: ' + frame);
+    }
+    return { value: evaluate(scene, frame) };
+  } catch (error) {
+    if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
+    throw error;
+  }
+}
+
+function evaluate(scene: CompiledScene, frame: number): FrameSnapshot {
+  const plan = plans.get(scene);
+  if (!plan) fail('invalid-scene', 'Scene was not created by compileScene');
+  const { fps, frameCount } = scene;
+  const time = finite(frame / fps, 'Scene time');
+  const state = new Map(plan.objects.map(object => [object, copyState(object.authored)]));
+  for (const event of plan.events) {
+    if (event.frame > frame) break;
+    event.edit(state.get(event.object));
+  }
+
+  const parameters = new Map<string, { object: SceneObject; name: string }>();
+  const positions = new Map<string, SceneObject>();
+  const worlds = new Map<string, SceneObject>();
+  for (const object of plan.objects) {
+    const path = objectPath(object);
+    for (const name of Object.keys(object.authored.parameters)) parameters.set(path + '/' + name, { object, name });
+    positions.set(positionStep(object), object);
+    worlds.set(worldStep(object), object);
+  }
+  const outputs = new Map<string, { channel: Channel; port: ChannelPort; cache: Map<number, number> }>();
+  for (const channel of plan.channels) {
+    for (const [name, port] of channel.ports) {
+      outputs.set(channelPath(channel) + '/' + name, { channel, port, cache: new Map() });
+    }
+  }
+  const expr = (ast: Expression, q: number, source: SourceLocation) =>
+    evaluateExpression(ast, { frame: q, fps, frameCount, source, read });
+  function read(path: string, q: number): number {
+    if (path.startsWith('/obj/')) {
+      const { object, name } = parameters.get(path);
+      return state.get(object).parameters[name];
+    }
+    const { channel, port, cache } = outputs.get(path);
+    const value = cache.get(q);
+    if (value !== undefined) return value;
+    const result = channel.table ? sample(channel.table, port, q, fps) : expr(port.expression, q, port.source);
+    cache.set(q, result);
+    return result;
+  }
+
+  const channels: Record<string, number> = Object.create(null);
+  for (const path of plan.order) {
+    if (outputs.has(path)) channels[path] = read(path, frame);
+  }
+
+  for (const path of plan.order) {
+    const target = parameters.get(path);
+    if (!target) continue;
+    const { object, name } = target;
+    const values = state.get(object).parameters;
+    const binding = plan.drivers.get(path)?.find(range => active(frame, range));
+    let value = values[name];
+    if (binding?.kind === 'expr') value = expr(binding.expression, frame, binding.source);
+    else if (binding?.kind === 'ref') value = binding.scale * read(binding.input, frame) + binding.offset;
+    else if (binding?.kind === 'register') {
+      const at = (f: number) => read(binding.input, finite(binding.freq * f + binding.shift, 'Registration sample frame', binding.source));
+      if (name === 'rx' || name === 'ry' || name === 'rz') {
+        if (frame !== binding.start) value += binding.scale * (at(binding.start) - at(frame));
+      } else value = binding.scale * at(frame) + binding.offset;
+    }
+    finite(value, path, binding?.source ?? object.source);
+    values[name] = isColor(name) ? Math.min(1, Math.max(0, value)) : value;
+  }
+
+  const worldPositions = new Map<SceneObject, Vec3>();
+  const localMatrices = new Map<SceneObject, Matrix4>();
+  const worldMatrices = new Map<SceneObject, Matrix4>();
+  for (const path of plan.order) {
+    const positioned = positions.get(path);
+    if (positioned) {
+      const authored = state.get(positioned);
+      const binding = positioned.pathBindings.find(range => active(frame, range));
+      let worldPosition: Vec3;
+      if (binding) {
+        const vertices = binding.curve.geometry.vertices;
+        const index = wrap(Math.floor(finite(binding.freq * frame + binding.shift, 'Path vertex index', binding.source)), vertices.length);
+        worldPosition = add(point(worldMatrices.get(binding.curve), vertices[index]), binding.offset);
+      } else {
+        const parent = positioned.parent ? worldMatrices.get(positioned.parent) : identity;
+        worldPosition = point(parent, vector(authored.parameters, translations));
+      }
+      for (const coordinate of worldPosition) finite(coordinate, 'Final position', binding?.source ?? positioned.source);
+      worldPositions.set(positioned, worldPosition);
+    }
+    const object = worlds.get(path);
+    if (!object) continue;
+    const authored = state.get(object);
+    const parent = object.parent ? worldMatrices.get(object.parent) : identity;
+    const sizes = vector(authored.parameters, scales);
+    const binding = object.aimBindings.find(range => active(frame, range));
+    let axes = euler(vector(authored.parameters, rotations));
+    if (binding) {
+      if (object.kind === 'light' && authored.light !== 'spot') {
+        fail('invalid-lookat-subject', 'Only spotlights may use lookat', binding.source);
+      }
+      const up = object.kind === 'camera' ? authored.up : worldUp;
+      const forward = object.kind === 'camera' || object.kind === 'light' ? -1 : 1;
+      axes = aim(parent, worldPositions.get(object), worldPositions.get(binding.target), up, forward, sizes, binding.source) ?? axes;
+    }
+    const pathBinding = object.pathBindings.find(range => active(frame, range));
+    const localPosition = pathBinding
+      ? inverseDirection(parent, sub(worldPositions.get(object), column(parent, 3)), pathBinding.source)
+      : vector(authored.parameters, translations);
+    const local = authored.matrix ?? matrix(localPosition, axes, sizes);
+    const world = multiply(parent, local);
+    for (const component of [...local, ...world]) finite(component, 'Final matrix component', binding?.source ?? object.source);
+    localMatrices.set(object, local);
+    worldMatrices.set(object, world);
+  }
+
+  const objects = plan.objects.map(object => {
+    const authored = state.get(object);
+    const p = authored.parameters;
+    const localMatrix = localMatrices.get(object), worldMatrix = worldMatrices.get(object);
+    const snapshot: ObjectSnapshot = {
+      path: objectPath(object), kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),
+      localMatrix, worldMatrix, parameters: p, visible: authored.visible,
+      ...(object.geometry && { geometry: object.geometry }),
+      ...(Object.hasOwn(p, 'diffr') && { material: {
+        diffuse: [p.diffr, p.diffg, p.diffb, p.diffa], ambient: [p.ambr, p.ambg, p.ambb, p.amba],
+        specular: [p.specr, p.specg, p.specb, p.speca], ...(p.shine !== undefined && { shininess: p.shine }),
+      } }),
+      ...(object.kind === 'camera' && { camera: {
+        position: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
+        up: normalize(column(worldMatrix, 1)), fovy: p.fovy, znear: p.znear, zfar: p.zfar,
+      } }),
+      ...(object.kind === 'light' && { light: {
+        kind: authored.light, enabled: authored.enabled, position: column(worldMatrix, 3),
+        direction: normalize(scale(column(worldMatrix, 2), -1)),
+      } }),
+    };
+    return snapshot;
+  });
+  return freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
+    lights: objects.filter(o => o.kind === 'light') });
+}

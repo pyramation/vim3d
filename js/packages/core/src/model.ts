@@ -1,0 +1,225 @@
+import type { Expression } from './expression.js';
+import { aim, column, cross, decompose, dot, euler, identity, matrix, normalize, scale, worldUp } from './math.js';
+import { fail, finite, type CompiledScene, type GeometrySnapshot, type LightKind,
+  type Matrix4, type ObjectKind, type SourceLocation, type Vec3 } from './types.js';
+
+export interface Authored {
+  parameters: Record<string, number>;
+  matrix?: Matrix4;
+  up: Vec3;
+  focus?: Vec3;
+  light: LightKind;
+  visible: boolean;
+  enabled: boolean;
+}
+
+export interface SceneObject {
+  id: number;
+  name: string;
+  kind: ObjectKind;
+  source: SourceLocation;
+  parent?: SceneObject;
+  geometry?: GeometrySnapshot;
+  authored: Authored;
+  pathBindings: PathBinding[];
+  aimBindings: AimBinding[];
+}
+
+export interface Table {
+  asset: string;
+  sampleRate?: number;
+  interpolation: 'step' | 'linear';
+  boundary: 'wrap' | 'clamp';
+}
+
+export interface Channel {
+  id: number;
+  name: string;
+  source: SourceLocation;
+  table?: Table;
+  ports: Map<string, ChannelPort>;
+}
+
+export interface ChannelPort {
+  samples?: number[];
+  expression?: Expression;
+  source: SourceLocation;
+}
+
+export interface ActiveRange {
+  start: number;
+  end: number;
+  source: SourceLocation;
+}
+export type Driver = ActiveRange & (
+  | { kind: 'expr'; expression: Expression }
+  | { kind: 'ref'; input: string; scale: number; offset: number }
+  | { kind: 'register'; input: string; scale: number; offset: number; freq: number; shift: number }
+);
+export interface PathBinding extends ActiveRange {
+  curve: SceneObject;
+  freq: number;
+  shift: number;
+  offset: Vec3;
+}
+export interface AimBinding extends ActiveRange {
+  target: SceneObject;
+}
+
+export type PropertyEdit = (state: Authored) => void;
+export interface Event {
+  frame: number;
+  object: SceneObject;
+  edit: PropertyEdit;
+}
+export interface Plan {
+  objects: SceneObject[];
+  channels: Channel[];
+  drivers: Map<string, Driver[]>;
+  events: Event[];
+  order: string[];
+}
+export const plans = new WeakMap<CompiledScene, Plan>();
+export const objectPath = (object: SceneObject) => '/obj/' + object.name;
+export const channelPath = (channel: Channel) => '/ch/' + channel.name;
+export const positionStep = (object: SceneObject) => objectPath(object) + '/@position';
+export const worldStep = (object: SceneObject) => objectPath(object) + '/@world';
+export const translations = ['tx', 'ty', 'tz'] as const;
+export const rotations = ['rx', 'ry', 'rz'] as const;
+export const scales = ['sx', 'sy', 'sz'] as const;
+export const vector = (p: Record<string, number>, keys: readonly [string, string, string]): Vec3 =>
+  [p[keys[0]], p[keys[1]], p[keys[2]]];
+export const copyState = (state: Authored): Authored => ({ ...state, parameters: { ...state.parameters } });
+export const active = (f: number, range: ActiveRange) => f >= range.start && f <= range.end;
+export const isColor = (param: string) => /^(diff|amb|spec)[rgba]$/.test(param);
+
+export function defaults(kind: ObjectKind): Authored {
+  const parameters: Record<string, number> = {
+    tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+  };
+  if (kind === 'geo' || kind === 'curve' || kind === 'light') {
+    Object.assign(parameters, { diffr: 1, diffg: 1, diffb: 1, diffa: 1,
+      ambr: 0, ambg: 0, ambb: 0, amba: 1, specr: 0, specg: 0, specb: 0, speca: 1 });
+    if (kind !== 'light') parameters.shine = 0;
+  }
+  if (kind === 'camera') Object.assign(parameters, { fovy: 45, znear: 0.1, zfar: 1000 });
+  return { parameters, up: worldUp, light: 'point', visible: true, enabled: true };
+}
+
+export function readNumber(text: string, source: SourceLocation): number {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
+    fail('invalid-number', 'Expected a finite number, got ' + JSON.stringify(text), source);
+  }
+  return finite(Number(text), 'Number', source);
+}
+
+export function readFrame(text: string, source: SourceLocation): number {
+  const n = readNumber(text, source);
+  if (n < 0 || !Number.isSafeInteger(n) || !/^\+?\d+$/.test(text)) {
+    fail('invalid-frame', 'Expected a nonnegative integer frame, got ' + text, source);
+  }
+  return n;
+}
+
+export function checkArity(command: string, args: string[], counts: readonly number[], source: SourceLocation): void {
+  if (!counts.includes(args.length)) fail('invalid-operands', command + ': invalid argument count', source);
+}
+
+export function propertyEdit(command: string, args: string[], object: SceneObject, source: SourceLocation): PropertyEdit | undefined {
+  const numbers = (length: number) => {
+    checkArity(command, args, [length], source);
+    return args.map(s => readNumber(s, source));
+  };
+  const setRotation = (state: Authored, axes: ReturnType<typeof euler>) => {
+    const trs = decompose(matrix([0, 0, 0], axes, [1, 1, 1]), source);
+    rotations.forEach((key, i) => { state.parameters[key] = trs.rotation[i]; });
+  };
+  switch (command) {
+    case 'position': case 'translate': case 'scale': {
+      const values = numbers(3);
+      return state => {
+        const keys = command === 'scale' ? scales : translations;
+        if (state.matrix && command === 'scale') fail('invalid-trs', 'Cannot scale a matrix without TRS', source);
+        keys.forEach((key, i) => {
+          const original = state.parameters[key];
+          state.parameters[key] = finite(command === 'translate' ? original + values[i]
+            : command === 'scale' ? original * values[i] : values[i], key, source);
+        });
+        if (state.matrix) state.matrix = [...state.matrix.slice(0, 12), ...vector(state.parameters, translations), 1];
+      };
+    }
+    case 'rotate': {
+      const [degrees, x, y, z] = numbers(4);
+      const axis = normalize([x, y, z]);
+      if (!axis.some(Boolean)) fail('invalid-rotation', 'Rotation axis must be nonzero', source);
+      const a = degrees * (Math.PI / 180);
+      return state => {
+        if (state.matrix) fail('invalid-trs', 'Cannot rotate a matrix without TRS', source);
+        const rot = (v: Vec3): Vec3 => {
+          const c = Math.cos(a), s = Math.sin(a), p = cross(axis, v), k = dot(axis, v) * (1 - c);
+          return [v[0] * c + p[0] * s + k * axis[0], v[1] * c + p[1] * s + k * axis[1], v[2] * c + p[2] * s + k * axis[2]];
+        };
+        const [a1, a2, a3] = euler(vector(state.parameters, rotations));
+        setRotation(state, [rot(a1), rot(a2), rot(a3)]);
+      };
+    }
+    case 'matrix': {
+      const m = numbers(16);
+      if (m[3] !== 0 || m[7] !== 0 || m[11] !== 0 || m[15] !== 1) fail('invalid-matrix', 'Expected an affine matrix', source);
+      const trs = decompose(m, source);
+      return state => {
+        state.matrix = trs ? undefined : m;
+        translations.forEach((key, i) => { state.parameters[key] = m[12 + i]; });
+        rotations.forEach((key, i) => { state.parameters[key] = trs?.rotation[i] ?? 0; });
+        scales.forEach((key, i) => { state.parameters[key] = trs?.scale[i] ?? Math.hypot(...column(m, i)); });
+      };
+    }
+    case 'diffuse': case 'ambient': case 'specular': case 'shininess':
+    case 'fovy': case 'znear': case 'zfar': {
+      const prefix = command === 'diffuse' ? 'diff' : command === 'ambient' ? 'amb' : command === 'specular' ? 'spec' : undefined;
+      const keys = prefix ? [...'rgba'].map(c => prefix + c) : [command === 'shininess' ? 'shine' : command];
+      const values = numbers(keys.length);
+      if (!Object.hasOwn(object.authored.parameters, keys[0])) fail('unsupported-parameter', 'Unsupported property: ' + command, source);
+      return state => { keys.forEach((key, i) => { state.parameters[key] = values[i]; }); };
+    }
+    case 'up': case 'camera': {
+      if (object.kind !== 'camera') fail('invalid-subject', command + ' requires a camera', source);
+      if (command === 'camera') {
+        if (args[0] !== 'lookat') fail('invalid-operands', 'Expected camera lookat X Y Z', source);
+        args = args.slice(1);
+      }
+      const [x, y, z] = numbers(3);
+      const value: Vec3 = [x, y, z];
+      return state => {
+        if (command === 'up') state.up = value;
+        if (command === 'camera') state.focus = value;
+        if (state.focus) {
+          const axes = aim(identity, vector(state.parameters, translations), state.focus, state.up, -1, [1, 1, 1], source);
+          if (axes) setRotation(state, axes);
+        }
+      };
+    }
+    case 'light': {
+      if (object.kind !== 'light') fail('invalid-subject', 'light requires a light', source);
+      const [mode] = args;
+      checkArity(command, args, mode === 'spot' ? [1, 4] : [1], source);
+      const direction = args.slice(1).map(s => readNumber(s, source));
+      if (!['point', 'dir', 'directional', 'spot', 'on', 'off'].includes(mode)) {
+        fail('invalid-operands', 'Unsupported light mode: ' + mode, source);
+      }
+      return state => {
+        if (mode === 'on' || mode === 'off') state.enabled = mode === 'on';
+        else state.light = mode === 'dir' ? 'directional' : mode as LightKind;
+        if (direction.length) {
+          const axes = aim(identity, [0, 0, 0], [direction[0], direction[1], direction[2]], worldUp, -1, [1, 1, 1], source);
+          if (axes) setRotation(state, axes);
+        }
+      };
+    }
+  }
+}
+
+export const editCommands = new Set([
+  'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
+  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light',
+]);

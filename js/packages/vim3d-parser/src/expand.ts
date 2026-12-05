@@ -5,7 +5,9 @@ import { byteString, words } from './words.js';
 
 export type ReadFile = (path: string) => Uint8Array | null;
 export interface ParseOptions {
-  readFile: ReadFile;
+  readFile: (path: string) => ReturnType<ReadFile> | string;
+  expandDirectives?: boolean;
+  reservedCommands?: readonly string[];
 }
 
 interface Location {
@@ -71,7 +73,9 @@ function substitute(definition: Definition, args: string[]): SourceLine[] {
   });
 }
 
-export function expand(path: string, { readFile }: ParseOptions): ExpansionResult {
+export function expand(path: string, {
+  readFile, expandDirectives = false, reservedCommands = [],
+}: ParseOptions): ExpansionResult {
   const lines: ExpandedLine[] = [];
   const problems: Problem[] = [];
   const defines = new Map<string, Definition>();
@@ -88,10 +92,11 @@ export function expand(path: string, { readFile }: ParseOptions): ExpansionResul
       else report({ file, line: 0 }, 'no such scene');
       return;
     }
-    const source = parse(byteString(bytes)).map((text, i) => ({ file, line: i + 1, text }));
-    let version = 1;
+    const source = parse(typeof bytes === 'string' ? bytes : byteString(bytes)).map((text, i) => ({ file, line: i + 1, text }));
+    let version = expandDirectives ? 2 : 1;
     let start = 0;
     for (const line of source) {
+      if (expandDirectives) break;
       const tokens = words(line.text);
       if (!tokens.length) continue;
       if (tokens[0] === 'vim3d') {
@@ -136,7 +141,7 @@ export function expand(path: string, { readFile }: ParseOptions): ExpansionResul
         const close = closing(source, at, end);
         if (close === end) report(line, 'define with no end');
         if (tokens.length < 2) report(line, 'define <name> [<param> ...], then lines, then end');
-        else if (findCommand(argument) || directives.has(argument) || argument === 'vim3d') {
+        else if (findCommand(argument) || reservedCommands.includes(argument) || directives.has(argument) || argument === 'vim3d') {
           report(line, `define: '${argument}' is a command already`);
         } else if (defines.has(argument)) report(line, `define: '${argument}' is defined already`);
         else if (!plainName.test(argument)) report(line, `define: '${argument}' is not a plain name (letters, digits, _)`);
@@ -168,7 +173,7 @@ export function expand(path: string, { readFile }: ParseOptions): ExpansionResul
         }
       } else if (directives.has(first)) {
         report(line, `${first} is version 2: put 'vim3d 2' as the file's first line`);
-      } else if (first === 'vim3d') {
+      } else if (first === 'vim3d' && !expandDirectives) {
         report(line, "the version line ('vim3d 2') comes first in a file");
       } else if (tokens.length) {
         lines.push({ file: line.file, line: line.line, words: tokens });

@@ -1,0 +1,11 @@
+load channel ramp.chan
+name ramp
+add channel
+name wave
+expr /ch/wave/value "$F + ch('../ramp')"
+add sphere 4
+name hero
+expr /obj/hero/tx "-2^2 + 2^3^2 + chf('/ch/wave', -0.25) + cht('/ch/ramp', 1/$FPS)"
+expr /obj/hero/ty "8 * ch('/ch/ramp')"
+expr /obj/hero/tz "cos($T * $TAU) + $NFRAMES"
+register hero ry ramp 1 2 99 0 1 2

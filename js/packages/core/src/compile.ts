@@ -1,0 +1,396 @@
+import { expand, type ExpandedLine } from '@vim3d/parser';
+import { loadTable, validSegment } from './channels.js';
+import { bindExpression, parseExpression } from './expression.js';
+import { comparePaths, GraphBuilder } from './graph.js';
+import { channelPath, checkArity, copyState, defaults, editCommands, objectPath,
+  plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
+  worldStep, type ActiveRange, type Channel, type ChannelPort, type Driver, type Event, type SceneObject } from './model.js';
+import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp,
+  type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
+
+const aliases: Record<string, string> = {
+  s: 'select', m: 'translate', mv: 'translate', cam: 'camera', l: 'light',
+  zNear: 'znear', zFar: 'zfar', reg: 'register', reference: 'ref',
+};
+const primitives = new Set(['cube', 'grid', 'sphere', 'ellipse', 'ellipseFace', 'circle', 'circleFace', 'ring']);
+const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', channel: 'ch' };
+const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children']);
+
+type Node = SceneObject | Channel;
+const isChannel = (node: Node): node is Channel => 'ports' in node;
+const commandOf = (text: string) => Object.hasOwn(aliases, text) ? aliases[text] : text;
+const location = ({ file, line }: SourceLocation): SourceLocation => ({ file, line });
+const prop = (name: string, value: string | number | object): GraphProp =>
+  ({ name, type: typeof value as GraphProp['type'], value });
+
+function range(args: string[], at: number, source: SourceLocation): ActiveRange {
+  const start = args[at] === undefined ? 0 : readFrame(args[at], source);
+  const end = args[at + 1] === undefined ? Infinity : readFrame(args[at + 1], source);
+  if (start > end) fail('invalid-range', 'Range ends before it starts', source);
+  return { start, end, source };
+}
+
+function addBinding<T extends ActiveRange>(bindings: T[], binding: T, target: string): void {
+  if (bindings.some(b => b.start <= binding.end && binding.start <= b.end)) {
+    fail('overlapping-drivers', 'Overlapping drivers for ' + target, binding.source);
+  }
+  bindings.push(binding);
+}
+
+function coversTimeline(bindings: ActiveRange[]): boolean {
+  let next = 0;
+  for (const binding of [...bindings].sort((a, b) => a.start - b.start)) {
+    if (binding.start > next) return false;
+    if (binding.end === Infinity) return true;
+    next = binding.end + 1;
+  }
+  return false;
+}
+
+function normalizePath(text: string, owner: string, source: SourceLocation): string {
+  const parts = text.startsWith('/') ? [] : owner.slice(1).split('/');
+  for (const segment of (text.startsWith('/') ? text.slice(1) : text).split('/')) {
+    if (segment === '.') continue;
+    if (segment === '..' && parts.length) parts.pop();
+    else if (validSegment(segment)) parts.push(segment);
+    else fail('invalid-path', 'Invalid path: ' + text, source);
+  }
+  return '/' + parts.join('/');
+}
+
+export function compileScene(source: SceneSource, options: CompileOptions = {}): Result<CompiledScene> {
+  try {
+    const fps = options.fps ?? 30;
+    const { frameCount } = options;
+    if (!Number.isFinite(fps) || fps <= 0) fail('invalid-fps', 'FPS must be finite and positive');
+    if (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0)) {
+      fail('invalid-frame-count', 'Frame count must be a nonnegative safe integer');
+    }
+    const expanded = expand(source.path, {
+      readFile: file => file === source.path ? source.text : options.readFile?.(file) ?? null,
+      expandDirectives: true,
+      reservedCommands: ['expr', 'parent'],
+    });
+    if (expanded.problems.length) return { diagnostics: expanded.problems.map(problem => ({
+      code: 'expansion', message: problem.message, source: location(problem),
+    })) };
+    return { value: compile(expanded.lines, location({ file: source.path, line: 0 }), fps, options) };
+  } catch (error) {
+    if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
+    throw error;
+  }
+}
+
+function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, options: CompileOptions): CompiledScene {
+  const objects: SceneObject[] = [];
+  const channels: Channel[] = [];
+  const objNames = new Map<string, SceneObject>();
+  const chNames = new Map<string, Channel>();
+  const counters = new Map<string, number>();
+  const drivers = new Map<string, Driver[]>();
+  const events: Event[] = [];
+  const pending: { command: string; args: string[]; source: SourceLocation; current: Node }[] = [];
+  const timed: { frame: number; args: string[]; source: SourceLocation; objectCount: number }[] = [];
+  let nextId = 0;
+
+  function nextName(type: keyof typeof prefixes, names: ReadonlyMap<string, Node>): string {
+    let n = counters.get(type) ?? 0;
+    let name: string;
+    do name = prefixes[type] + ++n; while (names.has(name));
+    counters.set(type, n);
+    return name;
+  }
+
+  function addObject(kind: ObjectKind, source: SourceLocation, name = nextName(kind, objNames)): SceneObject {
+    const object: SceneObject = { id: nextId++, name, kind, source,
+      authored: defaults(kind), pathBindings: [], aimBindings: [] };
+    objects.push(object);
+    objNames.set(name, object);
+    return object;
+  }
+
+  function lookup(name: string, context: 'obj' | 'ch' | 'either', source: SourceLocation): Node {
+    const object = context === 'ch' || name.startsWith('/ch/') ? undefined : objNames.get(name.replace(/^\/obj\//, ''));
+    const channel = context === 'obj' || name.startsWith('/obj/') ? undefined : chNames.get(name.replace(/^\/ch\//, ''));
+    if (object && channel) fail('ambiguous-name', 'Ambiguous name: ' + name, source);
+    const node = object ?? channel;
+    if (!node) fail('missing-target', 'Unknown ' + (context === 'either' ? 'node' : context === 'obj' ? 'object' : 'channel') + ': ' + name, source);
+    return node;
+  }
+
+  const getObject = (name: string, source: SourceLocation) => lookup(name, 'obj', source) as SceneObject;
+  const channelOutput = (path: string, source: SourceLocation): string => {
+    const parts = path.split('/');
+    if (parts[0] || parts[1] !== 'ch' || (parts.length !== 3 && parts.length !== 4)) {
+      fail('invalid-path', 'Expected a channel output path: ' + path, source);
+    }
+    const node = lookup(parts[2], 'ch', source) as Channel;
+    if (parts.length === 3 && (node.ports.size !== 1 || !node.ports.has('value'))) {
+      fail('ambiguous-channel', 'Channel shorthand requires a sole value port: ' + path, source);
+    }
+    const name = parts[3] ?? 'value';
+    if (!node.ports.has(name)) fail('missing-target', 'Unknown channel port: ' + path, source);
+    return channelPath(node) + '/' + name;
+  };
+  const scalar = (node: SceneObject, param: string, source: SourceLocation): string => {
+    if (!Object.hasOwn(node.authored.parameters, param)) {
+      fail('unsupported-parameter', 'Unsupported parameter: ' + objectPath(node) + '/' + param, source);
+    }
+    return objectPath(node) + '/' + param;
+  };
+  const objectScalar = (path: string, source: SourceLocation): string => {
+    const [, context, name, param, extra] = path.split('/');
+    if (context !== 'obj' || !name || !param || extra !== undefined) fail('invalid-path', 'Expected an object parameter path: ' + path, source);
+    return scalar(getObject(name, source), param, source);
+  };
+
+  let current: Node = addObject('camera', root, 'Cam0');
+  let curve: { object: SceneObject; points: Vec3[] } | undefined;
+  for (const line of lines) {
+    const [word, ...args] = line.words;
+    const command = commandOf(word);
+    const source = location(line);
+    const numbers = (args: string[]) => args.map(value => readNumber(value, source));
+    if (curve && (word === 'point' || word === 'vertex' || word === 'v' || /^[+\-.\d]/.test(word))) {
+      const values = /^[+\-.\d]/.test(word) ? line.words : args;
+      checkArity('curve vertex', values, [3], source);
+      const [x, y, z] = numbers(values);
+      curve.points.push([x, y, z]);
+    } else if (curve && command !== 'end') {
+      fail('invalid-curve', 'Expected a curve vertex or end', source);
+    } else if (command === 'begin') {
+      checkArity(command, args, [0, 1], source);
+      if (args.length && args[0] !== 'draw') fail('invalid-curve', 'Only authored curve vertices are supported', source);
+      current = addObject('curve', source);
+      curve = { object: current, points: [] };
+    } else if (command === 'end') {
+      checkArity(command, args, [0], source);
+      if (!curve) fail('invalid-curve', 'end without begin', source);
+      curve.object.geometry = { primitive: 'curve', args: [], vertices: curve.points };
+      curve = undefined;
+    } else if (command === 'add' && args[0] !== 'channel') {
+      const [type, ...params] = args;
+      const kind = type === 'cam' ? 'camera' : primitives.has(type) ? 'geo' : type as ObjectKind;
+      if (!['geo', 'null', 'curve', 'light', 'camera'].includes(kind)) fail('invalid-object-kind', 'Unknown object type: ' + type, source);
+      const limits = { cube: [0], grid: [0, 1, 2, 3, 4, 5], sphere: [0, 1, 2, 3] }[type];
+      if (limits || !primitives.has(type)) checkArity(command, params, limits ?? [0], source);
+      const values = numbers(params);
+      current = addObject(kind, source);
+      if (primitives.has(type)) current.geometry = { primitive: type, args: values };
+      else if (kind === 'curve') current.geometry = { primitive: 'curve', args: [], vertices: [] };
+    } else if (command === 'load' || command === 'add') {
+      checkArity(command, args, command === 'load' ? [2] : [1], source);
+      if (args[0] !== 'channel') fail('invalid-operands', 'Expected load channel FILE', source);
+      const asset = args[1];
+      const data = command === 'load' ? loadTable(asset, options.readFile?.(asset) ?? null, source)
+        : { ports: new Map([['value', { source }]]) };
+      const channel: Channel = { id: nextId++, name: nextName('channel', chNames), source, ...data };
+      channels.push(channel);
+      chNames.set(channel.name, channel);
+      current = channel;
+    } else if (command === 'select') {
+      checkArity(command, args, [1], source);
+      current = lookup(args[0], 'either', source);
+    } else if (command === 'name') {
+      checkArity(command, args, [1], source);
+      const [name] = args;
+      if (!validSegment(name)) fail('invalid-name', 'Invalid name: ' + name, source);
+      if (isChannel(current)) rename(chNames, current, name, source);
+      else rename(objNames, current, name, source);
+    } else if (command === 'at') {
+      if (args.length < 2) fail('invalid-operands', 'Expected at FRAME COMMAND', source);
+      timed.push({ frame: readFrame(args[0], source), args: args.slice(1), source, objectCount: nextId });
+    } else if (deferred.has(command)) {
+      pending.push({ command, args, source, current });
+    } else if (editCommands.has(command)) {
+      if (isChannel(current)) fail('invalid-subject', command + ' requires an object', source);
+      propertyEdit(command, args, current, source)(current.authored);
+    } else fail('unsupported-command', 'Unsupported scene command: ' + word, source);
+  }
+  if (curve) fail('invalid-curve', 'Curve is missing end', curve.object.source);
+
+  for (const { command, args, source } of pending) {
+    if (command !== 'parent') continue;
+    checkArity(command, args, [2], source);
+    const child = getObject(args[0], source);
+    child.parent = args[1] === '/obj' ? undefined : getObject(args[1], source);
+  }
+
+  const graph = new GraphBuilder();
+  const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
+  for (const channel of channels) {
+    for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
+  }
+  const inputs = new Map<string, Set<string>>();
+  const depend = (path: string, on: string) => {
+    if (!inputs.has(path)) inputs.set(path, new Set());
+    inputs.get(path).add(on);
+  };
+  const bind = (text: string, path: string, source: SourceLocation) =>
+    bindExpression(parseExpression(text, source), (ref, name) => {
+      const address = normalizePath(ref, path.slice(0, path.lastIndexOf('/')), source);
+      if (address.startsWith('/obj/')) {
+        if (path.startsWith('/ch/')) fail('channel-object-reference', 'Channel expressions cannot read object parameters: ' + address, source);
+        if (name !== 'ch') fail('off-time-object-reference', name + ' requires a channel: ' + address, source);
+      }
+      const input = address.startsWith('/ch/') ? channelOutput(address, source) : objectScalar(address, source);
+      depend(path, input);
+      return input;
+    });
+
+  for (const { command, args, source, current } of pending) {
+    if (command === 'parent') continue;
+    const numberAt = (i: number, fallback: number) => args[i] === undefined ? fallback : readNumber(args[i], source);
+    if (command === 'expr') {
+      checkArity(command, args, [2], source);
+      const [target, text] = args;
+      const path = target.startsWith('/ch/') ? channelOutput(target, source) : objectScalar(target, source);
+      if (!target.startsWith('/')) fail('invalid-path', 'Expression targets must be absolute', source);
+      const expression = bind(text, path, source);
+      if (path.startsWith('/ch/')) {
+        const { port } = expressionPorts.get(path);
+        if (port.samples || port.expression) fail('overlapping-drivers', 'Channel already has a driver: ' + path, source);
+        port.expression = expression;
+        port.source = source;
+      } else addDriver(path, { kind: 'expr', expression, ...range([], 0, source) });
+    } else if (command === 'register' || command === 'ref') {
+      const register = command === 'register';
+      const end = register ? 3 : 4;
+      checkArity(command, args, [end, end + 1, end + 2, end + 3, end + 4, end + 6], source);
+      const path = scalar(getObject(args[0], source), args[1], source);
+      if (register && !/^(?:[tr][xyz]|(?:diff|spec|amb)[rgba]|shine)$/.test(args[1])) {
+        fail('unsupported-parameter', 'register cannot write ' + path, source);
+      }
+      const input = register ? channelOutput(args[2].startsWith('/') ? args[2] : '/ch/' + args[2], source)
+        : scalar(getObject(args[2], source), args[3], source);
+      const common = { input, scale: numberAt(end + 1, 1), offset: numberAt(end + 2, 0), ...range(args, end + 4, source) };
+      const freq = numberAt(end, 1);
+      const shift = numberAt(end + 3, 0);
+      addDriver(path, register ? { kind: 'register', freq, shift, ...common } : { kind: 'ref', ...common });
+      depend(path, input);
+    } else if (command === 'path') {
+      checkArity(command, args, [2, 5, 6, 7, 9], source);
+      const object = getObject(args[0], source);
+      const target = getObject(args[1], source);
+      if (!target.geometry?.vertices?.length) fail('invalid-path-curve', 'Path requires a nonempty curve', source);
+      addBinding(object.pathBindings, {
+        curve: target, offset: [numberAt(2, 0), numberAt(3, 0), numberAt(4, 0)],
+        freq: numberAt(5, 1), shift: numberAt(6, 0), ...range(args, 7, source),
+      }, positionStep(object));
+    } else {
+      checkArity(command, args, [2, 4], source);
+      const target = getObject(args[1], source);
+      if (command === 'children' && (args[0] !== 'lookat' || isChannel(current))) {
+        fail('invalid-subject', 'Expected children lookat TARGET with an object current', source);
+      }
+      const activeRange = range(args, 2, source);
+      const subjects = command === 'children' ? objects.filter(object => object.parent === current) : [getObject(args[0], source)];
+      for (const object of subjects) addBinding(object.aimBindings, { target, ...activeRange }, worldStep(object));
+    }
+  }
+
+  function addDriver(path: string, driver: Driver): void {
+    const bindings = drivers.get(path) ?? [];
+    addBinding(bindings, driver, path);
+    drivers.set(path, bindings);
+  }
+
+  function validateState(object: SceneObject, state: SceneObject['authored'], source: SourceLocation): void {
+    if (state.matrix && (object.aimBindings.length || object.pathBindings.length ||
+        [...translations, ...rotations, ...scales].some(p => drivers.has(objectPath(object) + '/' + p)))) {
+      fail('invalid-trs', 'Drivers and constraints require a non-sheared, nonsingular TRS matrix', source);
+    }
+  }
+  for (const object of objects) validateState(object, object.authored, object.source);
+  const state = new Map(objects.map(object => [object, copyState(object.authored)]));
+  const lightChanges = new Map<SceneObject, Map<number, boolean>>();
+  let selected = current;
+  for (const { frame, args, source, objectCount } of timed.sort((a, b) => a.frame - b.frame)) {
+    const [word, ...values] = args;
+    const command = commandOf(word);
+    if (command === 'select') {
+      checkArity(command, values, [1], source);
+      selected = lookup(values[0], 'either', source);
+      if (isChannel(selected) || selected.id >= objectCount) {
+        fail('event-missing-target', 'Object is not available at the event source: ' + values[0], source);
+      }
+      continue;
+    }
+    if (!editCommands.has(command)) fail('forbidden-event-command', 'at cannot execute ' + word, source);
+    if (isChannel(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
+    const edit = propertyEdit(command, values, selected, source);
+    edit(state.get(selected));
+    validateState(selected, state.get(selected), source);
+    events.push({ frame, object: selected, edit });
+    if (selected.kind === 'light' && command === 'light') {
+      if (!lightChanges.has(selected)) lightChanges.set(selected, new Map());
+      lightChanges.get(selected).set(frame, state.get(selected).light === 'spot');
+    }
+  }
+  for (const object of objects) {
+    if (object.kind !== 'light' || !object.aimBindings.length) continue;
+    const changes = lightChanges.get(object) ?? new Map<number, boolean>();
+    for (const binding of object.aimBindings) {
+      let spot = object.authored.light === 'spot';
+      for (const [frame, isSpot] of changes) {
+        if (frame > binding.start) break;
+        spot = isSpot;
+      }
+      if (!spot || [...changes].some(([frame, isSpot]) => frame > binding.start && frame <= binding.end && !isSpot)) {
+        fail('invalid-lookat-subject', 'Only spotlights may use lookat', binding.source);
+      }
+    }
+  }
+
+  for (const [path, { node, name, port }] of expressionPorts) {
+    if (!port.samples && !port.expression) fail('missing-channel-driver', 'Missing driver for ' + path, port.source);
+    graph.add(path, node.table ? 'source:table' : 'source:expression', 'number',
+      [prop('target', path), prop('port', name), ...(node.table ? [prop('asset', node.table.asset),
+        prop('sampling', node.table)] : [prop('ast', port.expression)])], port.source);
+  }
+  for (const object of objects) {
+    const path = objectPath(object);
+    const pos = positionStep(object), world = worldStep(object);
+    for (const param of Object.keys(object.authored.parameters)) {
+      const target = path + '/' + param;
+      const bindings = drivers.get(target) ?? [];
+      graph.add(target, 'parameter:scalar', 'number', [prop('target', target),
+        ...bindings.map(binding => binding.kind === 'expr' ? prop('ast', binding.expression)
+          : prop('binding', { ...binding, end: Number.isFinite(binding.end) ? binding.end : null }))],
+      bindings[0]?.source ?? object.source);
+    }
+    graph.add(pos, 'transform:position', 'vector3', [prop('target', path),
+      ...object.pathBindings.map(binding => prop('path', { curve: objectPath(binding.curve),
+        freq: binding.freq, shift: binding.shift, offset: binding.offset, start: binding.start,
+        end: Number.isFinite(binding.end) ? binding.end : null }))], object.pathBindings[0]?.source ?? object.source);
+    graph.add(world, 'transform:world', 'matrix4', [prop('target', path),
+      ...(object.parent ? [prop('parent', objectPath(object.parent))] : []),
+      ...object.aimBindings.map(binding => prop('lookat', { target: objectPath(binding.target), start: binding.start,
+        end: Number.isFinite(binding.end) ? binding.end : null }))], object.aimBindings[0]?.source ?? object.source);
+    translations.forEach(param => depend(pos, path + '/' + param));
+    [...rotations, ...scales].forEach(param => depend(world, path + '/' + param));
+    depend(world, pos);
+    if (object.parent) {
+      depend(world, worldStep(object.parent));
+      if (!coversTimeline(object.pathBindings)) depend(pos, worldStep(object.parent));
+    }
+    for (const binding of object.pathBindings) depend(pos, worldStep(binding.curve));
+    for (const binding of object.aimBindings) depend(world, positionStep(binding.target));
+  }
+
+  for (const [path, dependencies] of inputs) for (const input of dependencies) graph.depend(path, input);
+  const finished = graph.finish();
+  const scene: CompiledScene = freeze({ fps, ...(options.frameCount !== undefined && { frameCount: options.frameCount }),
+    graph: finished.graph });
+  objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
+  channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
+  plans.set(scene, { objects, channels, drivers, events, order: finished.order });
+  return scene;
+}
+
+function rename<T extends Node>(names: Map<string, T>, node: T, name: string, source: SourceLocation): void {
+  if (names.has(name) && names.get(name) !== node) fail('duplicate-name', 'Name is already used: ' + name, source);
+  names.delete(node.name);
+  node.name = name;
+  names.set(name, node);
+}
