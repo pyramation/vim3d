@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.2.1](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.2.0...@vim3d/parser@0.2.1) (2026-12-05)
+
+
+### Features
+
+* Support Spec 2 expansion options, string inputs, headerless includes, and Spec 1 stop-on-Spec-2 diagnostics ([#40](https://github.com/pyramation/vim3d/issues/40), [#44](https://github.com/pyramation/vim3d/issues/44), [#48](https://github.com/pyramation/vim3d/issues/48))
+
+
+
+
+
 # [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.1.1...@vim3d/parser@0.2.0) (2026-12-04)
 
 **Note:** Version bump only for package @vim3d/parser

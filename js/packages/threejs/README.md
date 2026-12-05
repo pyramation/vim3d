@@ -31,6 +31,15 @@ enabled. Loops require a configured frame count. `setFps` changes playback
 speed only, not the scene's evaluation clock. Use `onFrame` and
 `onDiagnostics` to observe playback.
 
+For live Web Audio channels, create a `WebAudioChannelSource` from an audio
+file (`fromFile`, `fromAudioBuffer`, `fromMediaElement`) or microphone
+(`fromMicrophone`, `fromMediaStream`), declare its `ports` in
+`compileScene(..., { liveChannels: { music: audio.ports } })`, and pass
+`liveChannels: { music: audio }` to `Vim3DPlayer` (or `setLiveChannel`).
+It feeds `loudness`, `bass`, `mid`, `treble`, `onset`, and `travel` (plus
+optional custom frequency bands) into `/ch/<name>/*`, and can record them
+to a Spec 2 Tier-1 JSON channel table with `toChannelTable()`.
+
 If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
 render its `scene` yourself. Cameras use the snapshot's evaluated position,
 direction, and up to form a rigid view without rig scale or shear.

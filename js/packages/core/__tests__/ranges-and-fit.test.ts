@@ -133,6 +133,15 @@ test('samples distinct ramp positions without conflating them in the frame cache
   }
 });
 
+test('bounds a live channel before using it as the ramp position', () => {
+  const scene = value(compileScene({ path: 'memory', text: [...ramp,
+    'range /ch/live 0 0.25', 'add null', 'expr /obj/null1/tx "chramp(\'/ch/shape\', ch(\'/ch/live\'))"',
+  ].join('\n') }, { liveChannels: { live: ['value'] } }));
+  const snapshot = value(evaluateFrame(scene, 0, { liveChannels: { live: { value: 0.75 } } }));
+  expect(snapshot.channels['/ch/live/value']).toBe(0.25);
+  expect(snapshot.objects.find(o => o.path === '/obj/null1').parameters.tx).toBe(4);
+});
+
 test('validates ramp paths and stops and includes ramp position dependencies in cycle checks', () => {
   expect(compile(...ramp, 'add channel', 'expr /ch/ch1 "chramp(\'/ch/shape\', ch(\'/ch/ch1\'))"'))
     .toMatchObject({ diagnostics: [{ code: 'dependency-cycle' }] });

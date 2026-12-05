@@ -1,5 +1,7 @@
-import { evaluateFrame, type CompiledScene, type Diagnostic, type FrameSnapshot, type Result } from '@vim3d/core';
-import { Vector2, WebGLRenderer, type Camera } from 'three';
+import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
+  type LiveChannelInput, type Result } from '@vim3d/core';
+import { type Camera,Vector2, WebGLRenderer } from 'three';
+
 import { Vim3DThreeScene } from './scene.js';
 
 export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize'>>;
@@ -9,6 +11,11 @@ export interface FrameScheduler {
   cancel(handle: number): void;
 }
 
+export interface LiveChannelProvider {
+  readonly ports?: readonly string[];
+  sample(frame: number, time: number): LiveChannelInput;
+}
+
 export interface PlayerOptions {
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas;
   readonly renderer?: FrameRenderer;
@@ -16,6 +23,7 @@ export interface PlayerOptions {
   readonly scheduler?: FrameScheduler;
   readonly fps?: number;
   readonly loop?: boolean;
+  readonly liveChannels?: Readonly<Record<string, LiveChannelProvider>>;
   readonly onFrame?: (snapshot: FrameSnapshot) => void;
   readonly onDiagnostics?: (diagnostics: readonly Diagnostic[]) => void;
 }
@@ -35,6 +43,7 @@ export class Vim3DPlayer {
   private readonly ownedRenderer?: WebGLRenderer;
   private readonly scheduler: FrameScheduler;
   private readonly rendererSize = new Vector2();
+  private readonly liveChannels = new Map<string, LiveChannelProvider>();
   private fps: number;
   private loop: boolean;
   private frame = 0;
@@ -55,6 +64,15 @@ export class Vim3DPlayer {
       this.ownedRenderer = new WebGLRenderer({ canvas: options.canvas, antialias: true });
     }
     this.renderer = options.renderer ?? this.ownedRenderer;
+    for (const [name, provider] of Object.entries(options.liveChannels ?? {})) {
+      this.liveChannels.set(name, provider);
+    }
+  }
+
+  setLiveChannel(name: string, provider: LiveChannelProvider | undefined): void {
+    this.assertActive();
+    if (provider) this.liveChannels.set(name, provider);
+    else this.liveChannels.delete(name);
   }
 
   getFrame(): number {
@@ -138,7 +156,18 @@ export class Vim3DPlayer {
   }
 
   private draw(frame: number): Result<FrameSnapshot> {
-    const result = evaluateFrame(this.scene, frame);
+    let evaluateOptions: { liveChannels: Record<string, LiveChannelInput> } | undefined;
+    const validFrame = Number.isSafeInteger(frame) && frame >= 0
+      && (this.scene.frameCount === undefined || frame < this.scene.frameCount);
+    if (validFrame && this.liveChannels.size) {
+      const time = frame / this.scene.fps;
+      const sampled: Record<string, LiveChannelInput> = {};
+      for (const [name, provider] of this.liveChannels) {
+        sampled[name] = provider.sample(frame, time);
+      }
+      evaluateOptions = { liveChannels: sampled };
+    }
+    const result = evaluateFrame(this.scene, frame, evaluateOptions);
     if ('diagnostics' in result) {
       this.options.onDiagnostics?.(result.diagnostics);
       return result;

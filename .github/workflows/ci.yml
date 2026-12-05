@@ -81,3 +81,62 @@ jobs:
             pnpm --filter "$p" --fail-if-no-match pack --pack-destination "$RUNNER_TEMP/packs"
           done
           for f in "$RUNNER_TEMP"/packs/*.tgz; do tar -tzvf "$f"; done
+      - name: Smoke-test installed @vim3d packages
+        run: |
+          SMOKE="$RUNNER_TEMP/smoke"
+          rm -rf "$SMOKE" && mkdir -p "$SMOKE"
+          PACKS="$RUNNER_TEMP/packs" SMOKE="$SMOKE" node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const files = fs.readdirSync(process.env.PACKS);
+            const tgz = prefix => "file:" + path.join(process.env.PACKS, files.find(f => f.startsWith(prefix) && f.endsWith(".tgz")));
+            fs.writeFileSync(path.join(process.env.SMOKE, "package.json"), JSON.stringify({
+              name: "vim3d-smoke",
+              private: true,
+              dependencies: {
+                "@vim3d/parser": tgz("vim3d-parser-"),
+                "@vim3d/core": tgz("vim3d-core-"),
+                "@vim3d/threejs": tgz("vim3d-threejs-"),
+                "@vim3d/react": tgz("vim3d-react-"),
+                "react": "^19.0.0",
+                "three": "0.170.0"
+              }
+            }, null, 2));
+          '
+          npm --prefix "$SMOKE" install --no-audit --no-fund
+          SMOKE="$SMOKE" node -e '
+            const assert = require("node:assert/strict");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const smoke = process.env.SMOKE;
+            const parserManifest = JSON.parse(fs.readFileSync(path.join(smoke, "node_modules/@vim3d/parser/package.json"), "utf8"));
+            const coreManifest = JSON.parse(fs.readFileSync(path.join(smoke, "node_modules/@vim3d/core/package.json"), "utf8"));
+            assert.equal(coreManifest.dependencies?.["@vim3d/parser"], "^" + parserManifest.version, "@vim3d/core must pin compatible @vim3d/parser");
+            for (const pkg of ["@vim3d/threejs", "@vim3d/react"]) {
+              const manifest = JSON.parse(fs.readFileSync(path.join(smoke, "node_modules", pkg, "package.json"), "utf8"));
+              assert.equal(manifest.dependencies?.three, undefined, `${pkg} should not list three in dependencies`);
+              assert.equal(manifest.dependencies?.["@types/three"], undefined, `${pkg} should not list @types/three in dependencies`);
+              assert.ok(manifest.peerDependencies?.three, `${pkg} should list three in peerDependencies`);
+            }
+            const core = require(path.join(smoke, "node_modules/@vim3d/core"));
+            const threejs = require(path.join(smoke, "node_modules/@vim3d/threejs"));
+            const THREE = require(path.join(smoke, "node_modules/three"));
+            const compiled = core.compileScene(
+              { path: "scene.vim3d", text: "add cube\nposition 1 2 3\ninclude part.vim3d\n" },
+              { readFile: file => file === "part.vim3d" ? "add sphere\n" : undefined }
+            );
+            assert.ok("value" in compiled, `compileScene failed: ${JSON.stringify(compiled)}`);
+            const frame = core.evaluateFrame(compiled.value, 0);
+            assert.ok("value" in frame, `evaluateFrame failed: ${JSON.stringify(frame)}`);
+            const geo1 = frame.value.objects.find(o => o.path === "/obj/geo1");
+            const geo2 = frame.value.objects.find(o => o.path === "/obj/geo2");
+            assert.equal(geo1?.geometry?.primitive, "cube", "expected cube /obj/geo1 in snapshot");
+            assert.deepEqual(geo1.worldMatrix.slice(12, 15), [1, 2, 3], "expected cube translation [1, 2, 3]");
+            assert.equal(geo2?.geometry?.primitive, "sphere", "expected included sphere /obj/geo2 in snapshot");
+            const adapter = new threejs.Vim3DThreeScene();
+            adapter.applyFrameSnapshot(frame.value);
+            assert.ok(adapter.getObject("/obj/geo1") instanceof THREE.Mesh, "expected Mesh for /obj/geo1");
+            assert.ok(adapter.getObject("/obj/geo2") instanceof THREE.Mesh, "expected Mesh for /obj/geo2");
+            adapter.dispose();
+            console.log("Installed package smoke test passed on three@" + THREE.REVISION);
+          '
