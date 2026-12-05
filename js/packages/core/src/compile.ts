@@ -654,7 +654,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   }
   for (const [path, { node }] of expressionPorts) {
     if (!livePorts.has(path) && !audioChannels.has(path)) continue;
-    if (node.extend || node.operator?.definition.usesHistory?.(node.operator.props)) {
+    if (node.extend || node.operator?.definition.usesHistory?.(node.operator.props, fps)) {
       fail('off-time-channel-operator', 'Channel requires unavailable off-frame input: ' + path, node.source);
     }
   }

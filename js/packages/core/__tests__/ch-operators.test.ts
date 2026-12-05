@@ -160,6 +160,24 @@ test.each(['clamp', 'error'])('applies the %s output range after blending raw cy
   expect(frameValue(scene, 1, 'seam')).toBeCloseTo(1.5, 12);
 });
 
+test('passes a wrapped fractional frame directly to a positive-width zero-radius filter input', () => {
+  const scene = value(compile([
+    'node /ch/op ch:filter', 'set width 0.1', 'set extend cycle', input('$F * $F'),
+    'add channel', 'name seam', 'expr /ch/seam "chf(\'/ch/op\', -0.5)"',
+  ], { fps: 10, frameCount: 4 }));
+  expect(frameValue(scene, 0, 'seam')).toBe(12.25);
+});
+
+test('passes off-domain frames directly to an unextended zero-radius filter input', () => {
+  const scene = value(compile([
+    'node /ch/op ch:filter', 'set width 0', input('$F'),
+    'add channel', 'name preroll', 'expr /ch/preroll "chf(\'/ch/op\', -2)"',
+    'add channel', 'name postroll', 'expr /ch/postroll "chf(\'/ch/op\', 5)"',
+  ], { fps: 10, frameCount: 4 }));
+  expect(frameValue(scene, 0, 'preroll')).toBe(-2);
+  expect(frameValue(scene, 0, 'postroll')).toBe(5);
+});
+
 test('centers an unextended filter window on the requested pre-roll and post-roll frames', () => {
   const scene = value(compile([
     'node /ch/op ch:filter', 'set type box', 'set width 0.2', input('$F'),

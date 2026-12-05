@@ -12,7 +12,7 @@ interface Sampling {
 type Props = Readonly<Record<string, string | number>>;
 
 export interface ChannelOperatorDefinition extends ExtensionNodeType {
-  readonly usesHistory?: (props: Props) => boolean;
+  readonly usesHistory?: (props: Props, fps: number) => boolean;
   readonly validate: (props: Props, invalid: (message: string) => never) => void;
   readonly sample: (props: Props, frame: number, fps: number, source: SourceLocation, sampling: Sampling) => number;
 }
@@ -70,6 +70,7 @@ function springStep(stiffness: number, damping: number, mass: number, dt: number
 }
 
 const clampFrame = (frame: number, end: number) => Math.max(0, Math.min(end, frame));
+const filterRadius = (props: Props, fps: number) => Math.floor(Number(props.width) * fps / 2);
 
 export const channelOperators: readonly ChannelOperatorDefinition[] = [
   operator({
@@ -133,15 +134,15 @@ export const channelOperators: readonly ChannelOperatorDefinition[] = [
   operator({
     type: 'ch:filter',
     props: [numberProp('width', 0.2), stringProp('type', 'gaussian')],
-    usesHistory: props => props.width !== 0,
+    usesHistory: (props, fps) => filterRadius(props, fps) !== 0,
     validate(props, invalid) {
       if (Number(props.width) < 0 || (props.type !== 'box' && props.type !== 'gaussian')) {
         invalid('Expected a nonnegative width and type box or gaussian');
       }
     },
     sample(props, frame, fps, source, { end, read }) {
-      const radius = Math.floor(Number(props.width) * fps / 2);
-      if (!radius) return read(clampFrame(frame, end));
+      const radius = filterRadius(props, fps);
+      if (radius === 0) return read(frame);
       if (!Number.isSafeInteger(radius)) fail('invalid-channel-operator', 'Filter window is too wide', source);
       return interpolateFrames(frame, i => {
         if (!Number.isSafeInteger(i - radius) || !Number.isSafeInteger(i + radius)) {

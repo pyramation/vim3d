@@ -129,7 +129,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       const { definition, props } = channel.operator;
       const sampler = operators.get(path);
       const sampleOperator = (at: number) => finite(definition.sample(props, at, fps, port.source, sampler), path, port.source);
-      if (channel.extend && cyclic(channel.extend) && !Number.isInteger(q) && definition.usesHistory?.(props)) {
+      if (channel.extend && cyclic(channel.extend) && !Number.isInteger(q) && definition.usesHistory?.(props, fps)) {
         const left = Math.floor(q), t = q - left;
         result = finite((1 - t) * sampleOperator(left) + t * sampleOperator(wrap(left + 1, frameCount)), path, port.source);
       } else result = sampleOperator(q);
