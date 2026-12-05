@@ -1,5 +1,5 @@
 import {
-  BUILTIN_CONTEXTS, compileScene, createContextRegistry, evaluateFrame,
+  BUILTIN_CONTEXTS, compileScene, createContextRegistry, evaluateFrame, toStorageGraph,
   type CompileOptions, type ExtensionContextDefinition, type ExtensionNodeType, type Result,
 } from '../dist/index.js';
 
@@ -83,6 +83,8 @@ test('live audio flows through channels and objects into rig nodes and guarded o
     { src: { node: graphName('/ch/feature/value'), port: 'value' }, dst: { node: graphName('/rig/result'), port: 'level' } },
     { src: { node: graphName('/rig/source'), port: 'value' }, dst: { node: graphName('/rig/result'), port: 'level' } },
   ]);
+  expect(toStorageGraph(scene.graph).definitions.find(def => def.context === 'rig' && def.name === 'fixture:lamp')
+    ?.inputs).toContainEqual({ name: 'level', type: 'number', multi: true });
   const spectrum = [1, 2];
   for (const [frame, rms, level, sent] of [[0, 0.25, 1.5, true], [1, 0.75, 3.5, false]] as const) {
     const snapshot = value(evaluateFrame(scene, frame, { audio: { mic: { rms: 0 }, '/audio/mic': { rms }, fft: { bass: 0.25, spectrum } } }));

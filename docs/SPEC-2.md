@@ -72,47 +72,65 @@ interactive view and display modes are outside this contract.
 
 ## 2. Storing the graph
 
-The portable graph follows the JSON concepts in
-[`@fbp/types` and `@fbp/spec`](https://github.com/constructive-io/fbp).
-A node instance has a name and a task type, such as `parameter:scalar`.
-Its definition has `{context, category, name}`; a node type resolves to
-`category:name` in its context. Definitions declare named,
-typed ports and props. Props hold configuration; edges carry computed data.
-An edge is `{src: {node, port}, dst: {node, port}}`; endpoints must belong
-to the same graph scope. The FBP edge field `channel`, if present, is a
-routing namespace and does not store samples.
+For persistence or interchange, use the
+[`@fbp/spec` storage schema](https://github.com/constructive-io/fbp/tree/main/packages/spec#storage-schema).
+In TypeScript, `toStorageGraph(compiled.graph)` returns the storage data
+to pass to `JSON.stringify`. `CompiledScene.graph` remains the typed
+execution view for existing callers. Stored graph JSON represents the
+dependency graph, not a saved `CompiledScene`: it doesn't contain the
+runtime plan, and `evaluateFrame` still takes the result of `compileScene`.
 
-The example below shows a scalar expression lowered to an explicit edge,
-in the typed execution graph form. The minimal `@fbp/spec` storage form
-derives port declarations from definitions and omits types on instance props.
-The two nodes are in one evaluation scope even though their contexts differ.
-The AST prop is data; it does not contain executable host code.
+A stored graph has `nodes` and `edges`, with optional inline `definitions`.
+Vim3D emits one definition per context and node type. The instance references
+it by `(context, type)`, matching the definition's `(context, name)`;
+`category` is a palette label, not part of the identity. An instance has
+no `inputs` or `outputs` arrays. The definition declares the ports and
+prop types used across its instances; an instance's props contain names
+and values, not types. The graph's interface is not stored as port arrays.
+An edge has `src` and `dst` port references, each with `node` and `port`.
+Endpoints must belong to the same graph scope. The optional FBP edge field
+`channel` is a routing namespace, not a sample store.
+
+This excerpt shows two nodes in one graph scope even though their contexts
+differ. Vim3D's flat projection uses the execution node IDs, which escape
+`%` as `%25` and `/` as `%2F` in the original scene paths. The AST prop is
+data, not executable host code.
 
 ```json
 {
   "name": "scene",
   "nodes": [
-    {"name": "music", "context": "ch", "type": "source:table", "props": [
-      {"name": "asset", "type": "string", "value": "music.json"}
+    {"name": "%2Fch%2Framp%2Fvalue", "context": "ch", "type": "source:expression", "props": [
+      {"name": "target", "value": "/ch/ramp/value"},
+      {"name": "port", "value": "value"},
+      {"name": "ast", "value": {"kind": "number", "value": 2}}
     ]},
-    {"name": "hero_ty", "context": "obj", "type": "parameter:scalar", "props": [
-      {"name": "target", "type": "string", "value": "/obj/hero/ty"},
-      {"name": "ast", "type": "object", "value": {
-        "op": "*", "left": {"number": 8}, "right": {"input": "bass"}
-      }}
+    {"name": "%2Fobj%2Fhero%2Fty", "context": "obj", "type": "parameter:scalar", "props": [
+      {"name": "target", "value": "/obj/hero/ty"},
+      {"name": "ast", "value": {"kind": "reference", "name": "ch", "path": "/ch/ramp/value"}}
     ]}
   ],
   "edges": [
-    {"src": {"node": "music", "port": "bass"}, "dst": {"node": "hero_ty", "port": "bass"}}
+    {"src": {"node": "%2Fch%2Framp%2Fvalue", "port": "value"},
+     "dst": {"node": "%2Fobj%2Fhero%2Fty", "port": "%2Fch%2Framp%2Fvalue"}}
+  ],
+  "definitions": [
+    {"context": "ch", "name": "source:expression", "category": "source",
+     "inputs": [], "outputs": [{"name": "value", "type": "number"}],
+     "props": [{"name": "target", "type": "string"}, {"name": "port", "type": "string"}, {"name": "ast", "type": "object"}]},
+    {"context": "obj", "name": "parameter:scalar", "category": "parameter",
+     "inputs": [{"name": "%2Fch%2Framp%2Fvalue", "type": "number"}],
+     "outputs": [{"name": "value", "type": "number"}],
+     "props": [{"name": "target", "type": "string"}, {"name": "ast", "type": "object"}]}
   ]
 }
 ```
 
-Reusable rigs and channel networks may be stored as FBP subnets with
-`graphInput`, `graphOutput`, and `graphProp` boundary nodes. Derive runtime
-ports from those boundaries when adapting to `@fbp/types` or presenting
-the graph in `@fbp/graph-editor`. This is an interchange and editor model,
-not additional scene text syntax. Transform parenting is a separate
+The interchange schema also supports subnets with child `nodes` and
+scope-local `edges`. For the root graph and any subnet, derive the interface
+from `graphInput`, `graphOutput`, and `graphProp` boundary nodes. Vim3D
+currently emits a flat graph; subnets are not additional scene text syntax.
+Transform parenting is a separate
 `parent` reference on a scene object, **not** subnet containment. Constraints
 and expressions can read across transform parents without crossing an FBP
 scope. Connections across actual subnet boundaries must use its ports.
