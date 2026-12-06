@@ -20,7 +20,11 @@ retouches saturated pixels in that area at runtime; occluded textures and
 unmapped foreground details cannot be recovered from the photo.
 
 The four captures show the photo projection with simulated beams hidden, the
-same view with beams, an elevated terrain view, and a side-elevation chart.
+same view with beams, an oblique terrain view, and a side-elevation chart.
+The terrain view exaggerates the beam width and brightness for visibility
+without changing the simulated path or the photo-pose captures. Use
+`--beam-target-label "Summit name"` to mark the target in that view and
+`--wide-landmark lat,lon,label` to identify another place in the frame.
 Approximate input coordinates, DEM resolution, missing obstacles, and the
 centerline approximation make this an illustration, not a field measurement
 or a plan for operating lasers.

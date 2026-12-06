@@ -10,5 +10,5 @@ export interface RenderData extends PresentationOptions {
   background?: Vec3;
   size?: readonly [width: number, height: number];
   photo?: PhotoSearch;
-  beam?: BeamPlan & { mask?: readonly number[] };
+  beam?: BeamPlan & { mask?: readonly number[]; targetLabel?: string; landmark?: { position: Vec3; label: string } };
 }

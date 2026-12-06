@@ -10,6 +10,7 @@ import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
 import { beamCommands, type BeamPlan, loadPhotoTerrain, planBeam } from './photo-terrain.js';
 import { renderPngs } from './render.js';
+import type { RenderData } from './render-data.js';
 
 export async function runPhoto(args: string[], usage: string, report: (diagnostics: readonly Diagnostic[]) => number): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -29,6 +30,8 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
       terrain: { type: 'string' },
       'beam-origin': { type: 'string' },
       'beam-target': { type: 'string' },
+      'beam-target-label': { type: 'string' },
+      'wide-landmark': { type: 'string' },
       'beam-mask': { type: 'string' },
     },
   });
@@ -68,7 +71,8 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     return values;
   };
   const start = values['beam-origin'], end = values['beam-target'];
-  if ((start || end || values['beam-mask']) && (!start || !end || !values.terrain)) {
+  if ((start || end || values['beam-mask'] || values['beam-target-label'] !== undefined || values['wide-landmark'] !== undefined) &&
+    (!start || !end || !values.terrain)) {
     throw new Error('Beam simulation requires --terrain, --beam-origin lat,lon,height, and --beam-target lat,lon');
   }
   const mask = values['beam-mask']?.split(',').map(value => value.trim() ? Number(value) : NaN);
@@ -88,6 +92,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     return result;
   } } : undefined;
   let beam: BeamPlan | undefined;
+  let landmark: NonNullable<RenderData['beam']>['landmark'];
   if (terrain && from && to) {
     const [x, , z] = geodeticToScene(mapOrigin, from[0], from[1]);
     const sourcePosition: Vec3 = [x, terrain.height(x, z) + from[2], z];
@@ -96,6 +101,14 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     const obstacles = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context,
       options.tileBudget, options.heightField);
     beam = planBeam(sourcePosition, destination, terrain.height, obstacles);
+    if (values['wide-landmark'] !== undefined) {
+      const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
+      const label = labelParts.join(',').trim();
+      if (!label) throw new Error('--wide-landmark needs lat,lon,label');
+      const location = coordinates([lat, lon].join(','), 2, '--wide-landmark');
+      const [x, , z] = geodeticToScene(mapOrigin, location[0], location[1]);
+      landmark = { position: [x, terrain.height(x, z), z], label };
+    }
   }
   const { text, buildings, sceneText, origin, movedCoverageLimited } =
     await buildPhotoScene(pose, source, context, { ...options, terrain, sceneExtras: beam ? beamCommands(beam) : undefined });
@@ -108,7 +121,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   let fit: PhotoFit | undefined;
   const diagnostics = await renderPngs(
     { count: beam ? 4 : 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search,
-      beam: beam && { ...beam, mask } },
+      beam: beam && { ...beam, mask, targetLabel: values['beam-target-label']?.trim(), landmark } },
     () => evaluateFrame(scene.value, 0, { deterministic: true }), resolve('.'), output, values.browser, 1,
     { path: image, onFit: solution => { fit = solution; } },
   );

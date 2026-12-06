@@ -30,7 +30,7 @@ const usage = `Usage:
       [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
       [--layers <layer,...>] [--height-field <property>] [--browser <executable>]
       [--terrain <Terrarium XYZ URL>] [--beam-origin <lat,lon,height>] [--beam-target <lat,lon>]
-      [--beam-mask <normalized x,y pairs>]`;
+      [--beam-mask <normalized x,y pairs>] [--beam-target-label <label>] [--wide-landmark <lat,lon,label>]`;
 
 function readAsset(path: string): Buffer | null {
   try {

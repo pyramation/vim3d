@@ -1,6 +1,7 @@
-import { type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { Mesh, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
 import { retouchPhoto } from '../src/photo-retouch.js';
+import { wideBeamView } from '../src/photo-wide.js';
 import type { RenderData } from '../src/render-data.js';
 
 type Beam = NonNullable<RenderData['beam']>;
@@ -69,6 +70,41 @@ function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   context.fillText('Illustrative simulation, not surveyed or cleared for operation.', left + 324, height - 24);
 }
 
+function labelWideView(frame: HTMLCanvasElement, camera: PerspectiveCamera, beam: Beam): HTMLCanvasElement {
+  if (!beam.targetLabel && !beam.landmark) return frame;
+  const annotated = document.createElement('canvas');
+  annotated.width = frame.width;
+  annotated.height = frame.height;
+  const context = annotated.getContext('2d')!;
+  context.drawImage(frame, 0, 0);
+  if (beam.targetLabel) drawMarker(context, new Vector3(...beam.target).project(camera), beam.targetLabel);
+  if (beam.landmark) drawMarker(context, new Vector3(...beam.landmark.position).project(camera), beam.landmark.label);
+  return annotated;
+}
+
+function drawMarker(context: CanvasRenderingContext2D, point: Vector3, label: string) {
+  if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1) return;
+  const frame = context.canvas;
+  const x = (point.x + 1) * frame.width / 2, y = (1 - point.y) * frame.height / 2;
+  context.font = 'bold 22px sans-serif';
+  const width = Math.min(context.measureText(label).width + 20, frame.width - 16);
+  const left = Math.min(Math.max(8, x - width / 2), frame.width - width - 8);
+  const top = Math.max(8, y - 70);
+  context.strokeStyle = context.fillStyle = '#f3f7ff';
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(x, y);
+  context.lineTo(x, top + 34);
+  context.stroke();
+  context.beginPath();
+  context.arc(x, y, 4, 0, 2 * Math.PI);
+  context.fill();
+  context.fillStyle = '#111b2c';
+  context.fillRect(left, top, width, 34);
+  context.fillStyle = '#f3f7ff';
+  context.fillText(label, left + 10, top + 25, width - 20);
+}
+
 export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, beam: Beam, unproject: () => void,
   capture: (canvas: HTMLCanvasElement, index: number) => Promise<void>) {
   const lights = scene.children.filter(object => object.name.startsWith('/obj/simulatedBeam'));
@@ -79,16 +115,33 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   renderer.render(scene, camera);
   await capture(renderer.domElement, 1);
   unproject();
-  const midpoint = new Vector3(...beam.origin).lerp(new Vector3(...beam.target), 0.5);
   const wide = camera.clone();
   const distance = beam.profile[beam.profile.length - 1].distance;
-  wide.position.copy(midpoint).add(new Vector3(distance * 0.78, distance * 0.6, -distance * 0.24));
+  const { position, focus } = wideBeamView(beam.origin, beam.target);
+  wide.position.set(...position);
   wide.fov = 62;
   wide.far = distance * 4;
   wide.updateProjectionMatrix();
-  wide.lookAt(midpoint);
-  renderer.render(scene, wide);
-  await capture(renderer.domElement, 2);
+  wide.lookAt(...focus);
+  const restore = lights.flatMap(light => {
+    if (!(light instanceof Mesh) || !(light.material instanceof ShaderMaterial)) return [];
+    const { startRadius, endRadius, intensity } = light.material.uniforms;
+    if (!startRadius || !endRadius || !intensity) return [];
+    const original = [startRadius.value, endRadius.value, intensity.value];
+    startRadius.value = Math.max(startRadius.value, distance * 0.0011);
+    endRadius.value = Math.max(endRadius.value, distance * 0.0018);
+    intensity.value = Math.max(intensity.value, 0.34);
+    return [() => { [startRadius.value, endRadius.value, intensity.value] = original; }];
+  });
+  const size = renderer.getSize(new Vector2());
+  try {
+    renderer.setSize(size.x * 1.5, size.y * 1.5);
+    renderer.render(scene, wide);
+    await capture(labelWideView(renderer.domElement, wide, beam), 2);
+  } finally {
+    restore.forEach(reset => reset());
+    renderer.setSize(size.x, size.y);
+  }
   const chart = document.createElement('canvas');
   chart.width = 960;
   chart.height = 600;

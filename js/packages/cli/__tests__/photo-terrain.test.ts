@@ -2,6 +2,16 @@ import { PNG } from 'pngjs';
 
 import { retouchPhoto } from '../dist/photo-retouch.js';
 import { loadPhotoTerrain, planBeam, terrariumHeight } from '../dist/photo-terrain.js';
+import { wideBeamView } from '../dist/photo-wide.js';
+
+test('frames either corridor bearing from the side, lower and nearer to the source than the target', () => {
+  for (const [dx, dz] of [[1000, 0], [0, -1000]]) {
+    const { position: [x, y, z], focus } = wideBeamView([0, 5, 0], [dx, 80, dz]);
+    expect(Math.hypot(x, z)).toBeLessThan(Math.hypot(x - dx, z - dz));
+    expect(Math.abs(x * dz - z * dx) / 1000).toBeGreaterThan(y);
+    expect(focus[1]).toBeGreaterThan(80);
+  }
+});
 
 test('decodes Terrarium elevations and reads only unique tiles in the local grid', async () => {
   expect(terrariumHeight(128, 12, 128)).toBe(12.5);
