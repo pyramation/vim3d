@@ -1,5 +1,5 @@
 import {
-  type BufferGeometry, type Camera, Frustum, Group, type Material, Matrix4,
+  type BufferGeometry, type Camera, EventDispatcher, Frustum, Group, type Material, Matrix4,
   type Object3D, type Scene, type Texture, Vector2, Vector3,
 } from 'three';
 
@@ -20,7 +20,7 @@ export interface ThreeTilePlayer {
 }
 
 export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> {
-  /** Return a fresh group with stable resource references; the attachment owns its geometry and materials. */
+  /** Return a fresh group with stable resource references; the attachment owns its geometry, materials and textures. */
   readonly createGroup: (entry: LoadedTile<T>, origin: TileOrigin) => Group;
   readonly maxScreenSpaceError?: number;
   readonly getViewportHeight?: () => number;
@@ -39,7 +39,9 @@ type TileObject = Object3D & {
   isBatchedMesh?: boolean;
   isInstancedMesh?: boolean;
   morphTexture?: Texture | null;
-  dispose?(): void;
+  _matricesTexture?: Texture | null;
+  _indirectTexture?: Texture | null;
+  _colorsTexture?: Texture | null;
 };
 
 type TileResource = BufferGeometry | Material | Texture;
@@ -47,7 +49,12 @@ type TileResource = BufferGeometry | Material | Texture;
 function visitResources(object: TileObject, visit: (resource: TileResource) => void): void {
   // Sprites share a Three.js-owned quad.
   if (object.geometry && !object.isSprite) visit(object.geometry);
-  if (object.morphTexture) visit(object.morphTexture);
+  if (object.isInstancedMesh && object.morphTexture) visit(object.morphTexture);
+  if (object.isBatchedMesh) {
+    for (const texture of [object._matricesTexture, object._indirectTexture, object._colorsTexture]) {
+      if (texture) visit(texture);
+    }
+  }
   const visitTextures = (value: unknown): void => {
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -69,79 +76,32 @@ function visitResources(object: TileObject, visit: (resource: TileResource) => v
   }
 }
 
-type TileDisposer = { resources: Set<TileResource>; dispose(): void };
-
 class TileResources {
   private readonly references = new Map<TileResource, number>();
-  private readonly pending = new Set<TileDisposer>();
-  private readonly unused = new Set<TileResource>();
 
   track(group: Group) {
     const resources = new Set<TileResource>();
-    const disposers: { object: TileObject; disposer: TileDisposer }[] = [];
+    const instances: TileObject[] = [];
     group.traverse(node => {
       const object = node as TileObject;
-      const owned = new Set<TileResource>();
-      visitResources(object, resource => {
-        resources.add(resource);
-        // Three.js batches and instances don't dispose their external materials.
-        if (object.isBatchedMesh ? resource === object.geometry
-          : object.isInstancedMesh ? resource === object.morphTexture : true) owned.add(resource);
-      });
-      if (typeof object.dispose === 'function') {
-        disposers.push({ object, disposer: { resources: owned, dispose: object.dispose.bind(object) } });
-      }
+      visitResources(object, resource => resources.add(resource));
+      if (object.isInstancedMesh) instances.push(object);
     });
     for (const resource of resources) {
       this.references.set(resource, (this.references.get(resource) ?? 0) + 1);
-      this.unused.delete(resource);
     }
     return () => {
+      // The renderer frees per-instance attributes in response to this event.
+      for (const instance of instances) EventDispatcher.prototype.dispatchEvent.call(instance, { type: 'dispose' });
       for (const resource of resources) {
         const count = this.references.get(resource)!;
         if (count > 1) this.references.set(resource, count - 1);
         else {
           this.references.delete(resource);
-          if (!('isTexture' in resource)) this.unused.add(resource);
+          resource.dispose();
         }
       }
-      for (const { object, disposer } of disposers) {
-        if ([...disposer.resources].some(resource => this.references.has(resource))) object.removeFromParent();
-        this.pending.add(disposer);
-      }
-      this.flush();
     };
-  }
-
-  private flush(): void {
-    const ready: TileDisposer[] = [];
-    const held = new Set<TileResource>();
-    for (const disposer of this.pending) {
-      if ([...disposer.resources].some(resource => this.references.has(resource))) {
-        for (const resource of disposer.resources) held.add(resource);
-      } else {
-        ready.push(disposer);
-      }
-    }
-    for (const disposer of ready) {
-      this.pending.delete(disposer);
-      const listeners = [...disposer.resources].map(resource => {
-        const onDispose = () => { this.unused.delete(resource); };
-        resource.addEventListener('dispose', onDispose);
-        return () => resource.removeEventListener('dispose', onDispose);
-      });
-      try {
-        disposer.dispose();
-      } finally {
-        for (const remove of listeners) remove();
-      }
-    }
-    for (const resource of this.unused) {
-      if (!held.has(resource)) {
-        this.unused.delete(resource);
-        resource.dispose();
-      }
-    }
   }
 }
 

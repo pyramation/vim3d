@@ -168,7 +168,7 @@ test('disposing the exposed loader detaches the render hook and scene group once
   expect(mock.disposal.get('root')).toHaveBeenCalledTimes(2);
 });
 
-test('eviction disposes sprite materials and instance resources without disposing shared sprite geometry or host textures', async () => {
+test('eviction disposes sprite materials, textures and instance resources without disposing shared sprite geometry', async () => {
   const camera = new PerspectiveCamera(60, 1, 0.1, 300);
   camera.position.z = 100;
   const mock = mockScene(camera);
@@ -204,12 +204,12 @@ test('eviction disposes sprite materials and instance resources without disposin
   mock.player.redraw();
   await mock.finish();
   await mock.deliver('west', 'east');
-  expect(batchDispose).toHaveBeenCalledTimes(1);
+  expect(batchDispose).not.toHaveBeenCalled();
   for (const key of ['spriteMaterial', 'instanceObject', 'instanceGeometry', 'instanceMaterial', 'batchGeometry', 'batchMaterial'] as const) {
     expect(dispose[key]).toHaveBeenCalledTimes(1);
   }
   expect(dispose.spriteGeometry).not.toHaveBeenCalled();
-  expect(dispose.texture).not.toHaveBeenCalled();
+  expect(dispose.texture).toHaveBeenCalledTimes(1);
   sprite.geometry.removeEventListener('dispose', dispose.spriteGeometry);
   attachment.dispose();
 });
@@ -262,17 +262,15 @@ test('eviction preserves resources shared with a detached cached group until its
   await mock.deliver('east');
   expect(mock.rendered()).toEqual(['east']);
   expect(disposeUnique).toHaveBeenCalledTimes(1);
-  for (const dispose of [label.dispose, disposeLabelMaterial, disposeLabelGeometry]) {
-    expect(dispose).not.toHaveBeenCalled();
-  }
+  expect(label.dispose).not.toHaveBeenCalled();
+  expect(disposeLabelMaterial).toHaveBeenCalledTimes(1);
+  expect(disposeLabelGeometry).toHaveBeenCalledTimes(1);
   const shared = [disposeGeometry, disposeTexture, disposeMaterial];
   for (const dispose of shared) {
     expect(dispose).not.toHaveBeenCalled();
   }
   attachment.dispose();
-  for (const dispose of [label.dispose, disposeLabelMaterial, disposeLabelGeometry]) {
-    expect(dispose).toHaveBeenCalledTimes(1);
-  }
+  expect(label.dispose).not.toHaveBeenCalled();
   for (const dispose of shared) {
     expect(dispose).toHaveBeenCalledTimes(1);
   }
@@ -284,7 +282,9 @@ test('eviction immediately releases a batch that shares only its material', asyn
   const mock = mockScene(camera);
   const material = new MeshBasicMaterial();
   const batch = new BatchedMesh(1, 10, 10, material);
-  const disposeBatch = jest.spyOn(batch, 'dispose');
+  const disposeBatch = jest.spyOn(batch, 'dispose').mockImplementation(() => material.dispose());
+  const batchTexture = (batch as unknown as { _matricesTexture: Texture })._matricesTexture;
+  const disposeBatchTexture = jest.spyOn(batchTexture, 'dispose');
   const disposeGeometry = jest.spyOn(batch.geometry, 'dispose');
   const disposeMaterial = jest.spyOn(material, 'dispose');
   const attachment = await attachThreeTiles(mock.player, url, {
@@ -296,7 +296,8 @@ test('eviction immediately releases a batch that shares only its material', asyn
   mock.player.redraw();
   await mock.finish();
   await mock.deliver('west', 'east');
-  expect(disposeBatch).toHaveBeenCalledTimes(1);
+  expect(disposeBatch).not.toHaveBeenCalled();
+  expect(disposeBatchTexture).toHaveBeenCalledTimes(1);
   expect(disposeGeometry).toHaveBeenCalledTimes(1);
   expect(disposeMaterial).not.toHaveBeenCalled();
   attachment.dispose();
@@ -326,4 +327,31 @@ test('eviction does not invoke a bound texture disposer while another tile still
   expect(release).not.toHaveBeenCalled();
   attachment.dispose();
   expect(release).toHaveBeenCalledTimes(1);
+});
+
+test('never calls a group disposer that can release resources of live groups', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const texture = new Texture();
+  const disposeTexture = jest.spyOn(texture, 'dispose');
+  const instance = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial({ map: texture }), 1);
+  const disposeInstance = jest.fn(() => texture.dispose());
+  Object.assign(instance, { dispose: disposeInstance });
+  const root = Object.assign(new Group().add(instance), { dispose: jest.fn(() => texture.dispose()) });
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, cacheSize: 2,
+    createGroup: ({ tile }) => tile.id === 'root' ? root
+      : new Group().add(new Mesh(new BoxGeometry(), new MeshBasicMaterial({ map: texture }))),
+  });
+  await mock.deliver('root');
+  camera.position.z = 2;
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('west', 'east');
+  expect(root.dispose).not.toHaveBeenCalled();
+  expect(disposeInstance).not.toHaveBeenCalled();
+  expect(disposeTexture).not.toHaveBeenCalled();
+  attachment.dispose();
+  expect(disposeTexture).toHaveBeenCalledTimes(1);
 });
