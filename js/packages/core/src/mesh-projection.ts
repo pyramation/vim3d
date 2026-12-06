@@ -6,7 +6,46 @@ import { fail, type ContextValues, type Vec3 } from './types.js';
 
 type Frame = ReturnType<typeof projectionFrame>;
 type Triangle = { a: Vec3; b: Vec3; c: Vec3; det: number };
+type DepthSpan = { lo: number; hi: number; start: number; end: number };
 const epsilon = 16 * Number.EPSILON;
+
+const along = (span: DepthSpan, t: number) => (1 - t) * span.start + t * span.end;
+
+function nearestSpans(spans: readonly DepthSpan[]): readonly DepthSpan[] {
+  if (spans.length < 2) return spans;
+  const mid = Math.floor(spans.length / 2);
+  const left = nearestSpans(spans.slice(0, mid)), right = nearestSpans(spans.slice(mid));
+  const cuts = orderedParameters([...left, ...right].flatMap(({ lo, hi }) => [lo, hi]));
+  const result: DepthSpan[] = [];
+  let l = 0, r = 0;
+  const append = (span: DepthSpan, lo: number, hi: number) => {
+    const last = result.at(-1);
+    if (last && last.hi === lo && last.start === span.start && last.end === span.end) last.hi = hi;
+    else result.push({ ...span, lo, hi });
+  };
+  for (let i = 1; i < cuts.length; i++) {
+    const [lo, hi] = [cuts[i - 1], cuts[i]];
+    while (l < left.length && left[l].hi <= lo) l++;
+    while (r < right.length && right[r].hi <= lo) r++;
+    const a = left[l]?.lo <= lo ? left[l] : undefined;
+    const b = right[r]?.lo <= lo ? right[r] : undefined;
+    if (!a || !b) {
+      if (a || b) append((a ?? b)!, lo, hi);
+      continue;
+    }
+    const d0 = along(a, lo) - along(b, lo), d1 = along(a, hi) - along(b, hi);
+    if ((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0)) {
+      const cut = lo + (hi - lo) * (d0 / (d0 - d1));
+      if (lo < cut && cut < hi) {
+        append(d0 < 0 ? a : b, lo, cut);
+        append(d0 < 0 ? b : a, cut, hi);
+        continue;
+      }
+    }
+    append((d0 || d1) <= 0 ? a : b, lo, hi);
+  }
+  return result;
+}
 
 function weights({ a, b, c, det }: Triangle, x: number, z: number): Vec3 {
   const u = ((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / det;
@@ -94,10 +133,12 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
         }
       }
       const breaks = [0, 1];
+      const spans: DepthSpan[] = [];
       for (const triangle of visited) {
         const startWeights = weights(triangle, a[0], a[2]), endWeights = weights(triangle, b[0], b[2]);
-        const start = frame.explicit ? [...startWeights, depth(triangle, startWeights)] : startWeights;
-        const end = frame.explicit ? [...endWeights, depth(triangle, endWeights)] : endWeights;
+        const startDepth = depth(triangle, startWeights), endDepth = depth(triangle, endWeights);
+        const start = frame.explicit ? [...startWeights, startDepth] : startWeights;
+        const end = frame.explicit ? [...endWeights, endDepth] : endWeights;
         let lo = 0, hi = 1;
         for (let i = 0; i < start.length; i++) {
           const p = start[i], q = end[i];
@@ -106,7 +147,9 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
           else if (q < 0) hi = Math.min(hi, p / (p - q));
         }
         if (lo <= hi) breaks.push(lo, hi);
+        if (lo < hi) spans.push({ lo, hi, start: startDepth, end: endDepth });
       }
+      for (const { lo, hi } of nearestSpans(spans)) breaks.push(lo, hi);
       return orderedParameters(breaks);
     },
   };

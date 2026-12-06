@@ -60,3 +60,10 @@ test('inserts a mesh crease into a path and rejects gaps even with no spacing se
     'set positions [0,0,-1,0,0,1,0.5,0,0,2,0,-1,2,0,1,1.5,0,0]'], drawing);
   expect(evaluateFrame(gap, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
 });
+
+test('inserts the nearest-face switch inside overlapping projected triangles', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [0,0,0,4,4,0,0,0,4,0,4,0,4,0,0,0,4,4]'],
+  { kind: 'curve', vertices: [[0, 0], [4, 0]] });
+  expect(feature(scene)).toMatchObject({ vertices: [[0, 4, 0], [2, 2, 0], [4, 4, 0]] });
+});
