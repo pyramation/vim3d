@@ -54,4 +54,15 @@ describe('toRenderScene', () => {
     expect(dim.fill).toEqual({ c0: [0, 0, 0], c1: [0, 0, 0] });
     expect(dim.background.zenith).toEqual(bright.background.zenith);
   });
+
+  it('exports beams and world haze', () => {
+    const haze = 'world haze density 0.02\nworld haze height 30\n';
+    const beams = `add beam\nname laser\nposition 1 2 3\nbeam aim 0 1 0\nbeam length 200\nbeam spread 0.05\nbeam light on\ndiffuse 0 1 0 1\nadd beam\nname dark\nbeam off\n`;
+    const scene = render(`${camera}${haze}${beams}`);
+    expect(scene.haze).toEqual({ density: 0.02, color: [1, 1, 1], anisotropy: 0.7, height: 30 });
+    expect(scene.beams).toHaveLength(1);
+    expect(scene.beams[0]).toMatchObject({ origin: [1, 2, 3], length: 200, spread: 0.05, color: [0, 1, 0], light: true });
+    expect(scene.beams[0]!.direction[1]).toBeCloseTo(1);
+    expect(render(camera).haze).toBeUndefined();
+  });
 });
