@@ -24,7 +24,6 @@ export interface QueryTile extends FeatureCollection {
 export interface QueryLoaderOptions extends LoaderOptions<QueryTile> {
   readonly maxVisibleTiles?: number;
   readonly maxFeaturesPerTile?: number;
-  readonly maxPagesPerTile?: number;
 }
 
 const radians = Math.PI / 180;
@@ -63,7 +62,6 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   const maxZoom = boundedInteger(config.maxZoom ?? 16, 'maxZoom', minZoom, 24);
   const maxTiles = boundedInteger(options.maxVisibleTiles ?? 64, 'maxVisibleTiles', 1);
   const maxFeatures = boundedInteger(options.maxFeaturesPerTile ?? 10_000, 'maxFeaturesPerTile', 1);
-  const maxPages = boundedInteger(options.maxPagesPerTile ?? 32, 'maxPagesPerTile', 1);
   const { origin } = config;
   const [minElevation, maxElevation] = config.elevationBounds ?? [origin.elevation - 100, origin.elevation + 1000];
   const sourceId = config.url;
@@ -133,18 +131,21 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
     async read({ bbox, zoom = minZoom }, { signal, fetch }) {
       const features: Feature[] = [];
       const seen = new Set<string | number>();
-      let pages = 0, count = 0;
+      let count = 0;
       for await (const page of reader.query(bbox, { signal, zoom, fetch })) {
         signal.throwIfAborted();
-        if (++pages > maxPages || (count += page.length) > maxFeatures) throw new RangeError('Tile query exceeded its budget');
         for (const feature of page) {
+          count++;
           const id = feature.id ?? (config.idField ? feature.properties?.[config.idField] : undefined);
           if (typeof id === 'string' || typeof id === 'number') {
-            if (seen.has(id)) continue;
-            seen.add(id);
-            features.push(feature.id === undefined ? { ...feature, id } : feature);
+            if (!seen.has(id)) {
+              seen.add(id);
+              features.push(feature.id === undefined ? { ...feature, id } : feature);
+            }
           } else features.push(feature);
+          if (count === maxFeatures) break;
         }
+        if (count === maxFeatures) break;
       }
       return { type: 'FeatureCollection', features, bbox, zoom, sourceId, attribution };
     },

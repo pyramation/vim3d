@@ -82,7 +82,7 @@ test('queries only cells visible at detail zoom with bounded bboxes, stable IDs 
   loader.dispose();
 });
 
-test('aborts paging on obsolete views and rejects over-budget tiles', async () => {
+test('aborts paging on obsolete views', async () => {
   const signals: AbortSignal[] = [];
   let finish: () => void;
   const query: TileSourceReader['query'] = async function* (_, { signal }) {
@@ -92,7 +92,7 @@ test('aborts paging on obsolete views and rejects over-budget tiles', async () =
     yield [];
   };
   const onError = jest.fn();
-  const loader = openQueryTiles(config, { query }, { maxConcurrent: 1, maxPagesPerTile: 1, onError });
+  const loader = openQueryTiles(config, { query }, { maxConcurrent: 1, onError });
   loader.updateView(view);
   await settle();
   expect(signals).toHaveLength(1);
@@ -105,7 +105,30 @@ test('aborts paging on obsolete views and rejects over-budget tiles', async () =
   await settle();
   finish();
   await settle();
-  expect(onError).toHaveBeenCalledWith(expect.any(RangeError), expect.anything());
+  expect(onError).not.toHaveBeenCalled();
+  expect(loader.visible).toHaveLength(1);
+  loader.dispose();
+});
+
+test('truncates by feature count rather than the number of batches', async () => {
+  const closed = jest.fn();
+  const query: TileSourceReader['query'] = async function* () {
+    const feature = (id: number) => ({ type: 'Feature' as const, id, geometry: null, properties: {} });
+    try {
+      for (let id = 0; id < 35; id++) yield [feature(id)];
+      yield [feature(35), feature(36), feature(37)];
+      throw new Error('should have stopped reading');
+    } finally {
+      closed();
+    }
+  };
+  const onError = jest.fn();
+  const loader = openQueryTiles(config, { query }, { maxFeaturesPerTile: 37, onError });
+  loader.updateView(view);
+  await settle();
+  expect(onError).not.toHaveBeenCalled();
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(loader.visible[0].data.features.map(feature => feature.id)).toEqual(Array.from({ length: 37 }, (_, id) => id));
   loader.dispose();
 });
 
