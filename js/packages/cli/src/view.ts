@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { type FSWatcher,readFileSync, watch } from 'node:fs';
+import { type FSWatcher, readFileSync, realpathSync, watch } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -102,7 +102,10 @@ export function view(options: ViewOptions): Promise<number> {
     clearTimeout(timer);
     timer = setTimeout(() => { for (const client of clients) client.write('data: change\n\n'); }, 50);
   };
-  const watchFiles = (next: Set<string>) => {
+  const watchFiles = (read: Set<string>) => {
+    const next = new Set([...read].flatMap(file => {
+      try { return [file, realpathSync(file)]; } catch { return [file]; }
+    }));
     files = next;
     const directories = new Set([...next].map(file => dirname(file)));
     for (const [directory, watcher] of watchers) {
@@ -127,13 +130,13 @@ export function view(options: ViewOptions): Promise<number> {
     return scene;
   };
 
+  if (texPath !== undefined) readFileSync(texPath);
   const first = load();
   const closeWatchers = () => { for (const watcher of watchers.values()) watcher.close(); };
   if ('diagnostics' in first) {
     closeWatchers();
     return Promise.resolve(options.report(first.diagnostics));
   }
-  if (texPath !== undefined) readFileSync(texPath);
 
   const mode = options.blocks ? 'blocks' : 'threejs';
   const json = (response: ServerResponse, value: unknown) => send(response, 200, 'application/json', JSON.stringify(value));

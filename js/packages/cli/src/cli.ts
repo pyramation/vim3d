@@ -107,7 +107,9 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   if (command === 'view') {
     if (values.tex !== undefined && !values.blocks) throw new Error('--tex requires --blocks');
-    if (values.port !== undefined && !/^\d+$/.test(values.port)) throw new Error(`Invalid port: ${values.port}`);
+    if (values.port !== undefined && !(/^\d+$/.test(values.port) && Number(values.port) <= 65535)) {
+      throw new Error(`Invalid port: ${values.port}`);
+    }
     return view({
       scene: path, blocks: values.blocks, tex: values.tex, host: values.host, open: !values['no-open'],
       port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, readFile, report,

@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -163,6 +163,33 @@ test('reports scene diagnostics instead of serving', () => {
   const result = spawnSync(process.execPath, [cli, 'view', path, '--no-open'], { encoding: 'utf8', timeout: 10_000 });
   expect(result).toMatchObject({ status: 1, stdout: '' });
   expect(result.stderr).toContain('broken.vim3d:2:');
+});
+
+test.each([
+  ['a missing TeX caption', ['--blocks', '--tex', 'missing.tex'], 'missing.tex'],
+  ['an out-of-range port', ['--port', '70000'], 'Invalid port: 70000'],
+])('exits on %s instead of hanging', (_name, args, message) => {
+  const result = spawnSync(process.execPath, [cli, 'view', join(directory, 'orbit.vim3d'), '--no-open', ...args], {
+    cwd: directory, encoding: 'utf8', timeout: 10_000,
+  });
+  expect(result.signal).toBeNull();
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain(message);
+});
+
+test('reloads when the target of a symlinked scene changes', async () => {
+  const target = join(directory, 'real');
+  mkdirSync(target);
+  copyFileSync(join(directory, 'orbit.vim3d'), join(target, 'orbit.vim3d'));
+  rmSync(join(directory, 'orbit.vim3d'));
+  symlinkSync(join(target, 'orbit.vim3d'), join(directory, 'orbit.vim3d'));
+  const url = await serve();
+  const events = collect((await fetch(url + 'events')).body!.getReader());
+  expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+
+  writeFileSync(join(target, 'orbit.vim3d'), readFileSync(join(target, 'orbit.vim3d'), 'utf8').replaceAll('moving-cube', 'linked-cube'));
+  expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+  expect(await stop()).toBe(0);
 });
 
 test('rejects --tex without --blocks', () => {
