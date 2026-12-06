@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/core",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A shared scene model for Vim3D.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/core",
