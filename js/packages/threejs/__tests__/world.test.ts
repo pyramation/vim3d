@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { DataTexture, Group, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
+import { BufferGeometry, DataTexture, Group, LineSegments, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
 
 import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
@@ -144,6 +144,36 @@ test('procedural extrude and mesh descriptors render and are reused while unchan
   expect(building.castShadow && building.receiveShadow).toBe(true);
   value(player.seek(1));
   expect((root.children[0].children[0] as Mesh)).toBe(building);
+  player.dispose();
+});
+
+test('geo:stack renders wall materials, slab lines, setback ledges and only one cap', () => {
+  const player = new Vim3DPlayer(compiled('add geo', 'name tower', 'texture builtin:brick',
+    'node /geo/tower geo:stack', 'set footprint [[0,0],[8,0],[8,4],[0,4]]', 'set base 2',
+    'set storeys [{"height":3},{"height":4,"inset":1,"material":"builtin:stone"},{"height":2}]',
+    'set roof builtin:concrete', 'connect /geo/tower/geometry /obj/tower/geometry'), { renderer: { render: jest.fn() } });
+  value(player.seek(0));
+  const root = player.adapter.getObject('/obj/tower') as Group;
+  const stack = root.children[0];
+  const mesh = stack.children[0] as Mesh<BufferGeometry, MeshPhongMaterial[]>;
+  const slabs = stack.children[1] as LineSegments;
+  expect(slabs).toBeInstanceOf(LineSegments);
+  const linePositions = slabs.geometry.getAttribute('position');
+  expect(linePositions.count).toBe(16);
+  expect(Array.from({ length: 16 }, (_, i) => linePositions.getY(i))).toEqual([...Array(8).fill(5), ...Array(8).fill(9)]);
+  expect(mesh.geometry.groups.map(({ count, materialIndex }) => [count, materialIndex])).toEqual([
+    [48, 0], [24, 1], [24, 0], [6, 2],
+  ]);
+  const positions = mesh.geometry.getAttribute('position'), normals = mesh.geometry.getAttribute('normal');
+  expect([positions.getY(0), positions.getY(24), positions.getY(96)]).toEqual([2, 5, 11]);
+  expect([normals.getZ(0), normals.getY(24), normals.getY(96)]).toEqual([-1, 1, 1]);
+  const uvs = mesh.geometry.getAttribute('uv');
+  expect([uvs.getY(0), uvs.getY(48)]).toEqual([0.5, 1.25]);
+  for (const [i, asset] of ['brick', 'stone', 'concrete'].entries()) {
+    expect(mesh.material[i].map.source).toBe(player.adapter.textures.get('builtin:' + asset, [1, 1]).source);
+  }
+  value(player.seek(1));
+  expect(root.children[0]).toBe(stack);
   player.dispose();
 });
 

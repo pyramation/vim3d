@@ -7,6 +7,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { placeDrawing } from './projection-map.js';
+import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
@@ -152,6 +153,13 @@ const geo: BuiltinNodeType[] = [
       if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
       return { geometry: { primitive: 'extrude', footprint, height, base, ...(roof !== undefined && { roof }) } };
     },
+  },
+  {
+    type: 'geo:stack', inputs: [...ports('number', 'base'), ...ports('object', 'footprint')], outputs: ports('object', 'geometry'),
+    props: [{ name: 'footprint', type: 'object' }, { name: 'storeys', type: 'object', required: true },
+      ...numeric({ base: 0 }), { name: 'roof', type: 'string' }],
+    evaluate: ({ path, props, inputs }) => ({ geometry: stackGeometry(inputs.footprint ?? props.footprint, props.storeys,
+      finite((inputs.base ?? props.base) as number, path + '/base'), props.roof, path) }),
   },
   {
     type: 'geo:lsystem', inputs: [], outputs: ports('object', 'geometry', 'polylines', 'polygons', 'footprint'),
