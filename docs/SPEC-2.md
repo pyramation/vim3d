@@ -113,6 +113,8 @@ visibility and this environment contribution. Explicit lights and the
 automatic sun remain independent of environment lighting. Three.js
 prefilters the underlying sky gradient for image-based lighting; Cycles
 uses it as a sampled world shader.
+Cycles traces the sky's occlusion directly in this mode, so `ao radius`
+and `ao strength` do not affect its contribution.
 
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
