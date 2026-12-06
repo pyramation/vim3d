@@ -60,6 +60,7 @@ export class Vim3DPlayer {
   private startTime?: number;
   private startFrame = 0;
   private viewCamera?: PerspectiveCamera | OrthographicCamera;
+  private sceneAO?: FrameSnapshot['ambientOcclusion'];
 
   constructor(private readonly scene: CompiledScene, private readonly options: PlayerOptions) {
     this.fps = options.fps ?? scene.fps;
@@ -204,7 +205,7 @@ export class Vim3DPlayer {
         }
       }
     }
-    this.presentation.render(camera);
+    this.presentation.render(camera, this.sceneAO);
   }
 
   private assertActive(): void {
@@ -237,6 +238,7 @@ export class Vim3DPlayer {
     }
     const snapshot = result.value;
     this.adapter.applyFrameSnapshot(snapshot);
+    this.sceneAO = snapshot.ambientOcclusion;
     const camera = this.getRenderCamera();
     if (!camera) {
       const choice = this.options.camera;

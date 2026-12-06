@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
 import {
-  DirectionalLight, Group, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight, SpotLight, Vector3,
+  AmbientLight, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
+  SpotLight, Vector3,
 } from 'three';
 import { Vim3DThreeScene } from '../dist/index.js';
 
@@ -170,6 +171,45 @@ test('maps primitive geometry and updates material opacity without rebuilding a 
   expect(adapter.getObject('/obj/geo1')).toBe(cube);
   expect(cube.material.opacity).toBe(1);
   expect(cube.material.transparent).toBe(false);
+});
+
+test('maps shared light kinds, emitter controls, shadows and material emission', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'emission 2 1 0.5 1',
+    'add light', 'light point', 'light range 12', 'light shadow on', 'light softness 0.15',
+    'add light', 'light spot 0 -1 0', 'light intensity 20', 'light cone 30', 'light penumbra 0.4',
+    'add light', 'light dir', 'light shadow on', 'light softness 0.53',
+    'add light', 'light ambient', 'light intensity 0.2',
+    'add light', 'light hemisphere', 'position 4 0 0', 'light ground 0.2 0.3 0.4',
+    'add light', 'light area 2 4', 'light intensity 8', 'light shadow on',
+  ].join('\n') }));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, 512);
+  adapter.applyFrameSnapshot(snapshot);
+  const light = (index: number) => adapter.getObject('/obj/light' + index);
+  expect(light(1)).toMatchObject({ distance: 12, castShadow: true, shadow: { mapSize: { x: 512 } } });
+  expect((light(1) as PointLight).shadow.radius).toBeGreaterThan(0);
+  expect(light(2)).toMatchObject({ angle: Math.PI / 6, penumbra: 0.4, intensity: 20, castShadow: false });
+  expect((light(3) as DirectionalLight).shadow.radius).toBeGreaterThan(0);
+  expect(light(4)).toBeInstanceOf(AmbientLight);
+  expect(light(4)).toMatchObject({ intensity: 0.2 });
+  expect(light(5)).toBeInstanceOf(HemisphereLight);
+  expect((light(5) as HemisphereLight).groundColor.toArray()).toEqual([0.2, 0.3, 0.4]);
+  expect(new Vector3().setFromMatrixPosition(light(5).matrixWorld).toArray()).toEqual([0, 1, 0]);
+  const emitters = light(6).children.filter((child): child is SpotLight => child instanceof SpotLight);
+  expect(emitters.map(({ intensity }) => intensity)).toEqual([16, 16, 16, 16]);
+  expect(emitters[0].position.toArray()).toEqual([-0.5, 1, 0]);
+  expect(emitters[0].target.position.toArray()).toEqual([-0.5, 1, -1]);
+  expect(emitters.every(({ castShadow }) => castShadow)).toBe(true);
+  expect((adapter.getObject('/obj/geo1') as Mesh<never, MeshPhongMaterial>).material.emissive.toArray()).toEqual([2, 1, 0.5]);
+  adapter.configureAuthoredShadows(false);
+  adapter.applyFrameSnapshot(snapshot);
+  expect(light(1).castShadow).toBe(false);
+  expect(light(3).castShadow).toBe(false);
+  expect(emitters.every(({ castShadow }) => !castShadow)).toBe(true);
+  adapter.dispose();
+  expect(adapter.scene.children).toHaveLength(0);
 });
 
 test('uses the single circleFace argument as the radius with default detail', () => {
