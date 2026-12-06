@@ -1,0 +1,31 @@
+view bgcolor 0.12 0.16 0.22
+display none
+
+s Cam0
+position 5 24 11
+camera lookat 5 0 1
+fovy 40
+
+node /geo/center geo:offset
+set curve {"kind":"curve","vertices":[[0,0,1],[4,0,1],[7,0,4],[11,0,4]]}
+add geo
+name center
+diffuse 0.94 0.94 0.94 1
+connect /geo/center/geometry /obj/center/geometry
+
+node /geo/left geo:offset
+set distance 1
+connect /geo/center/curve /geo/left/curve
+add geo
+name left
+diffuse 0.36 0.77 1 1
+connect /geo/left/geometry /obj/left/geometry
+
+node /geo/right geo:offset
+set distance -1
+set miterLimit 1
+connect /geo/center/curve /geo/right/curve
+add geo
+name right
+diffuse 1 0.68 0.37 1
+connect /geo/right/geometry /obj/right/geometry
