@@ -163,55 +163,14 @@ function insideRing(x: number, z: number, ring: readonly Vec3[]): boolean {
   return inside;
 }
 
-export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3, reader: TileSourceReader,
-  context: SourceReadOptions, terrainHeight: (x: number, z: number) => number | null, budget: number | undefined, heightField?: string) {
+export function photoBeamQuery(origin: GeoOrigin, from: Vec3, to: Vec3, budget: number | undefined): SourceQuery {
   const padding = 0.004 * Math.hypot(to[0] - from[0], to[2] - from[2]) + 20;
   const points = [from, to].flatMap(([x, , z]) => [-padding, padding].flatMap(dx => [-padding, padding].map(dz =>
     sceneToGeodetic(origin, [x + dx, 0, z + dz]))));
   const west = Math.min(...points.map(p => p.lon)), east = Math.max(...points.map(p => p.lon));
   if (east - west > 180) throw new Error('Beam corridor must not cross the antimeridian');
   const bbox: SourceBBox = [west, Math.min(...points.map(p => p.lat)), east, Math.max(...points.map(p => p.lat))];
-  const zoom = budget === undefined ? 15 : photoTileZoom(bbox, 15, budget);
-  const candidates: { rings: Vec3[][]; bounds: SourceBBox; object: BeamFootprint; properties: Properties }[] = [];
-  for await (const features of reader.query(bbox, { ...context, zoom })) {
-    for (const { id, geometry, properties } of features) {
-      if (properties?.is_underground === true) continue;
-      const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
-      for (const polygon of polygons) {
-        if (!polygon[0] || !overlaps(polygon[0], bbox)) continue;
-        const rings = polygon.map(ring => ring.map(([lon, lat]) => geodeticToScene(origin, lat, lon)));
-        let elevation = Infinity;
-        const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-        for (const ring of rings) for (const [x, , z] of ring) {
-          const height = terrainHeight(x, z);
-          if (height !== null) elevation = Math.min(elevation, height);
-          bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], z);
-          bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], z);
-        }
-        const base = elevation + (metres(properties?.min_height) ?? 0);
-        const top = elevation + topHeight(properties, heightField);
-        if (top > base) {
-          candidates.push({ rings, bounds, properties,
-            object: { objectId: String(id ?? properties?.id ?? 'footprint-' + candidates.length),
-              minY: base, maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) } });
-        }
-      }
-    }
-  }
-  const parts = new Set(candidates.map(({ properties }) => properties?.building_id));
-  const roofs = candidates.filter(({ properties }) =>
-    !(properties?.has_parts === true && typeof properties.id === 'string' && parts.has(properties.id)));
-  return {
-    roofAt: (x: number, z: number, ground: number) => {
-      let highest = ground;
-      for (const { rings: [outer, ...holes], object: { maxY: top }, bounds: [minX, minZ, maxX, maxZ] } of roofs) {
-        if (top > highest && x >= minX && x <= maxX && z >= minZ && z <= maxZ && insideRing(x, z, outer) &&
-          !holes.some(hole => insideRing(x, z, hole))) highest = top;
-      }
-      return highest;
-    },
-    objects: roofs.map(({ object }) => object),
-  };
+  return { bbox, zoom: budget === undefined ? 15 : photoTileZoom(bbox, 15, budget) };
 }
 
 export async function buildPhotoScene(
@@ -219,6 +178,7 @@ export async function buildPhotoScene(
     heightField?: string;
     terrain?: { grid: HeightGrid; height: (x: number, z: number) => number | null };
     sceneExtras?: readonly string[];
+    beamQuery?: SourceQuery;
   } = {},
 ) {
   const view = photoView(pose, options);
@@ -270,17 +230,22 @@ export async function buildPhotoScene(
     return candidates;
   };
   let movedCoverageLimited = false;
-  const candidates = await readCandidates(view.queries).catch(error => {
+  const withBeam = (queries: SourceQuery[]) => options.beamQuery ? [...queries, options.beamQuery] : queries;
+  const candidates = await readCandidates(withBeam(view.queries)).catch(error => {
     if (!options.search || options.tileBudget === undefined || !(error instanceof PMTilesTileBudgetError)) throw error;
     movedCoverageLimited = true;
-    return readCandidates(photoView(pose, options, false).queries);
+    return readCandidates(withBeam(photoView(pose, options, false).queries));
   });
   const parents = new Set(candidates.map(feature => feature.properties?.building_id));
+  const obstacles: BeamFootprint[] = [];
+  const roofs: { rings: Vec3[][]; bounds: SourceBBox; top: number }[] = [];
   let buildings = 0;
   for (const feature of candidates) {
     const { properties } = feature;
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
-    for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
+    for (const polygon of feature.geometry.coordinates) {
+      const [{ geometry: roof } = {}] = toSceneFills({ type: 'Polygon', coordinates: polygon }, view.origin);
+      if (!roof) continue;
       let elevation = 0;
       if (options.terrain) {
         elevation = Infinity;
@@ -291,7 +256,19 @@ export async function buildPhotoScene(
         if (elevation === Infinity) continue;
       }
       const mesh = extrude(roof, properties, elevation, options.heightField);
-      if (!mesh || (!options.search && !visible(mesh, view.distances))) continue;
+      if (!mesh || (!options.beamQuery && !options.search && !visible(mesh, view.distances))) continue;
+      if (options.beamQuery) {
+        const rings = polygon.map(ring => ring.map(([lon, lat, alt]) => geodeticToScene(view.origin, lat, lon, alt)));
+        const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, , z] of rings[0]) {
+          bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], z);
+          bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], z);
+        }
+        const top = mesh.positions[1];
+        roofs.push({ rings, bounds, top });
+        obstacles.push({ objectId: String(feature.id ?? properties?.id ?? 'building' + (buildings + 1)),
+          minY: mesh.positions[roof.positions.length + 1], maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) });
+      }
       const name = 'building' + ++buildings;
       lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
         `node /geo/${name} geo:mesh`, 'set positions ' + JSON.stringify(mesh.positions.map(v => Number(v.toFixed(3)))),
@@ -307,6 +284,14 @@ export async function buildPhotoScene(
       `znear ${near}`, `zfar ${n(view.range)}`, 'view camera photoEye', ...lines,
     ].join('\n') + '\n';
   };
+  const roofAt = (x: number, z: number, ground: number) => {
+    let highest = ground;
+    for (const { rings: [outer, ...holes], top, bounds: [left, near, right, far] } of roofs) {
+      if (top > highest && x >= left && x <= right && z >= near && z <= far && insideRing(x, z, outer) &&
+        !holes.some(hole => insideRing(x, z, hole))) highest = top;
+    }
+    return highest;
+  };
   return { text: sceneText({ heading: options.heading ?? pose.heading!, pitch: options.pitch ?? 0, east: 0, north: 0 }),
-    sceneText, buildings, origin: view.origin, movedCoverageLimited };
+    sceneText, buildings, origin: view.origin, movedCoverageLimited, obstacles, roofAt };
 }

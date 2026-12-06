@@ -5,7 +5,7 @@ import { compileScene, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
 import type { Feature, Polygon, Position } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceQuery } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoBeamObstacles, photoTileZoom, photoView } from '../dist/photo.js';
+import { buildPhotoScene, photoBeamQuery, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
 import { fitPhotoSkyline, movedPhotoCamera, photoSkyline, skylineRenderer } from '../dist/photo-fit.js';
 
@@ -143,8 +143,10 @@ test('queries only the camera bbox at the requested zoom and drops off-frustum b
   expect(Math.max(...positions.filter((_, i) => i % 3 === 1))).toBe(12);
 });
 
-test('checks mapped building parts instead of their enclosing parent', async () => {
-  const origin = { lat: 37.79, lon: -122.39, elevation: 0 };
+test('renders and inspects the same parts when the corridor is the only query that finds a part', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const options = { heading: 0, range: 200, zoom: 14 };
+  const { origin } = photoView(pose, options);
   const box = (side: number) => [[-side, -side], [side, -side], [side, side], [-side, side], [-side, -side]].map(([x, z]) => {
     const { lon, lat } = sceneToGeodetic(origin, [x, 0, z]);
     return [lon, lat] as Position;
@@ -155,10 +157,12 @@ test('checks mapped building parts instead of their enclosing parent', async () 
     { type: 'Feature', id: 'part', geometry: { type: 'Polygon', coordinates: [box(4)] },
       properties: { building_id: 'parent', height: 12 } },
   ];
-  const result = await photoBeamObstacles(origin, [0, 5, 0], [100, 0, 0], {
-    async *query() { yield features; },
-  }, {}, () => 0, undefined);
-  expect(result.objects.map(o => o.objectId)).toEqual(['part']);
+  const beamQuery = photoBeamQuery(origin, [0, 5, 0], [100, 0, 0], undefined);
+  const result = await buildPhotoScene(pose, {
+    async *query(_, { zoom } = {}) { yield zoom === beamQuery.zoom ? features : features.slice(0, 1); },
+  }, {}, { ...options, beamQuery });
+  expect(result.buildings).toBe(1);
+  expect(result.obstacles.map(o => o.objectId)).toEqual(['part']);
   expect(result.roofAt(0, 0, 0)).toBe(12);
   expect(result.roofAt(8, 0, 0)).toBe(0);
 });

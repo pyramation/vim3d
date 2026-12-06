@@ -6,7 +6,7 @@ import { aimForClearance, compileScene, type Diagnostic, evaluateFrame, geodetic
   type InspectBeamResult, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoBeamObstacles, photoCamera, photoView } from './photo.js';
+import { buildPhotoScene, photoBeamQuery, photoCamera, photoView } from './photo.js';
 import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
 import { beamCommands, type BeamPlan, loadPhotoTerrain, photoBeamRays } from './photo-terrain.js';
@@ -107,25 +107,11 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     const sourcePosition: Vec3 = [x, height(x, z) + from[2], z];
     const [endX, , endZ] = geodeticToScene(mapOrigin, to[0], to[1]);
     const destination: Vec3 = [endX, height(endX, endZ), endZ];
-    const { roofAt, objects } = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context, terrain.height,
-      options.tileBudget, options.heightField);
-    const aim = aimForClearance({ origin: sourcePosition, target: destination, height: terrain.height, targetClearanceM: targetGap,
-      obstacle: roofAt });
+    const aim = aimForClearance({ origin: sourcePosition, target: destination, height: terrain.height, targetClearanceM: targetGap });
     if (aim.missingDataRanges.length) console.warn('Centerline DEM has missing coverage; this corridor cannot be classified as clear.');
     beam = { origin: sourcePosition, target: destination, bearing: aim.bearingDeg, angle: aim.elevationDeg,
-      targetGap: aim.achievedClearanceM, profile: aim.profile.map(({ distanceM, groundM }) => {
-        const t = distanceM / Math.hypot(endX - x, endZ - z);
-        return { distance: distanceM, terrain: groundM, obstacle: roofAt(x + t * (endX - x), z + t * (endZ - z), groundM) };
-      }) };
-    inspections = photoBeamRays(beam).map(ray => inspectBeam({ ...ray, origin: sourcePosition, height: terrain.height,
-      objects, includeSamples: true }));
-    for (const inspection of inspections) {
-      markers.push(...inspection.intersections.map(({ point }) => ({ point, hit: true })));
-      const near = inspection.samples?.reduce<NonNullable<InspectBeamResult['samples']>[number] | undefined>((closest, sample) =>
-        sample.distanceM > 0 && sample.clearanceM > 0 && sample.clearanceM < (closest?.clearanceM ?? 10) ? sample : closest, undefined);
-      nearMisses.push(near);
-      if (near) markers.push({ point: near.point, hit: false });
-    }
+      targetGap: aim.achievedClearanceM,
+      profile: aim.profile.map(({ distanceM, groundM }) => ({ distance: distanceM, terrain: groundM, obstacle: groundM })) };
     if (values['wide-landmark'] !== undefined) {
       const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
       const label = labelParts.join(',').trim();
@@ -135,8 +121,27 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
       landmark = { position: [x, height(x, z), z], label };
     }
   }
-  const { text, buildings, sceneText, origin, movedCoverageLimited } =
-    await buildPhotoScene(pose, source, context, { ...options, terrain, sceneExtras: beam ? beamCommands(beam) : undefined });
+  const { text, buildings, sceneText, origin, movedCoverageLimited, obstacles, roofAt } =
+    await buildPhotoScene(pose, source, context, { ...options, terrain, sceneExtras: beam && beamCommands(beam),
+      beamQuery: beam && photoBeamQuery(mapOrigin, beam.origin, beam.target, options.tileBudget) });
+  if (beam && terrain) {
+    const [x, , z] = beam.origin;
+    const dx = beam.target[0] - x, dz = beam.target[2] - z;
+    const length = Math.hypot(dx, dz);
+    for (const point of beam.profile) {
+      const t = point.distance / length;
+      point.obstacle = roofAt(x + t * dx, z + t * dz, point.terrain);
+    }
+    inspections = photoBeamRays(beam).map(ray => inspectBeam({ ...ray, origin: beam!.origin, height: terrain.height,
+      objects: obstacles, includeSamples: true }));
+    for (const inspection of inspections) {
+      markers.push(...inspection.intersections.map(({ point }) => ({ point, hit: true })));
+      const near = inspection.samples?.reduce<NonNullable<InspectBeamResult['samples']>[number] | undefined>((closest, sample) =>
+        sample.distanceM > 0 && sample.clearanceM > 0 && sample.clearanceM < (closest?.clearanceM ?? 10) ? sample : closest, undefined);
+      nearMisses.push(near);
+      if (near) markers.push({ point: near.point, hit: false });
+    }
+  }
   if (movedCoverageLimited) console.warn('PMTiles tile budget limits coverage to the photo view; the moved view may omit buildings.');
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });
