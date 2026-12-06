@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.4.0...@vim3d/parser@0.5.0) (2026-12-06)
+
+
+### Features
+
+* **parser:** report gable, hip and baywindow as Spec 2 commands when reading Spec 1 ([#86](https://github.com/pyramation/vim3d/issues/86)) ([f8711b3](https://github.com/pyramation/vim3d/commit/f8711b3f61dcd7d4dc56163a619ae596b14f35ab))
+
+
+
+
+
 # [0.4.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.1.1...@vim3d/parser@0.4.0) (2026-12-06)
 
 

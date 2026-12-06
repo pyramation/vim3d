@@ -1,6 +1,6 @@
 {
   "name": "vim3d.js",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Vim3D in the browser: the vi-style 3D modeler and scene viewer built with Emscripten, mounted on a canvas",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vim3d.js",

@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.4.2](https://github.com/pyramation/vim3d/compare/vim3d.js@0.4.1...vim3d.js@0.4.2) (2026-12-06)
+
+### Bug Fixes
+
+* **spec1:** reject gable, hip and baywindow scene commands instead of silently ignoring them ([#86](https://github.com/pyramation/vim3d/issues/86)) ([f8711b3](https://github.com/pyramation/vim3d/commit/f8711b3f61dcd7d4dc56163a619ae596b14f35ab))
+
+
+
+
+
 ## [0.4.1](https://github.com/pyramation/vim3d/compare/vim3d.js@0.3.0...vim3d.js@0.4.1) (2026-12-06)
 
 **Note:** Version bump only for package vim3d.js
