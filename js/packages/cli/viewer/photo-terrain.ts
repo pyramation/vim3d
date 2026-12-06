@@ -119,15 +119,15 @@ function beamEndpoints(light: Object3D): { center: Vector3; radius: number }[] {
 export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, beam: Beam, unproject: () => void,
   capture: (canvas: HTMLCanvasElement, index: number) => Promise<void>) {
   const lights = scene.children.filter(object => object.name.startsWith('/obj/simulatedBeam'));
-  for (const light of lights) light.visible = false;
-  renderer.render(scene, camera);
-  await capture(renderer.domElement, 0);
-  for (const light of lights) light.visible = true;
   const beamCamera = camera.clone();
   beamCamera.far = beamPhotoFar(camera.far, lights.flatMap(beamEndpoints).map(({ center, radius }) => ({
     depth: -center.applyMatrix4(camera.matrixWorldInverse).z, radius,
   })));
   beamCamera.updateProjectionMatrix();
+  for (const light of lights) light.visible = false;
+  renderer.render(scene, beamCamera);
+  await capture(renderer.domElement, 0);
+  for (const light of lights) light.visible = true;
   renderer.render(scene, beamCamera);
   await capture(renderer.domElement, 1);
   unproject();
