@@ -209,7 +209,9 @@ function prepareAttachment<T>(
             if (visible.has(entry)) root.add(group);
           };
           const fail = (error: unknown) => {
-            if (!disposed && groups.get(entry) === pending) onError?.(error, entry.tile);
+            if (disposed || groups.get(entry) !== pending) return;
+            groups.delete(entry);
+            onError?.(error, entry.tile);
           };
           try {
             const result = options.createGroup(entry, loader.manifest.origin);

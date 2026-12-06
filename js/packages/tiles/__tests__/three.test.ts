@@ -268,6 +268,32 @@ test('orthographic zoom and pan cull tiles, keep cached groups reusable, and abo
   expect(mock.player.adapter.scene.children).toEqual([]);
 });
 
+test.each(['throw', 'reject'])('rebuilds a cached tile on revisit after createGroup %ss', async failure => {
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 300);
+  camera.zoom = 0.2;
+  camera.updateProjectionMatrix();
+  const mock = mockScene(camera);
+  const error = new Error('Builder failed');
+  const onError = jest.fn();
+  const createGroup = jest.fn<Group | Promise<Group>, [LoadedTile<string>]>(mock.createGroup).mockImplementationOnce(() => {
+    if (failure === 'throw') throw error;
+    return Promise.reject(error);
+  });
+  const attachment = await attachThreeTiles(mock.player, url, { decode, fetch: mock.fetch, createGroup, onError });
+  await mock.deliver('root');
+  expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ id: 'root' }));
+  expect(mock.rendered()).toEqual([]);
+  camera.position.x = 100;
+  mock.player.redraw();
+  camera.position.x = 0;
+  mock.player.redraw();
+  await mock.finish();
+  expect(mock.requests).toEqual(['root']);
+  expect(createGroup).toHaveBeenCalledTimes(2);
+  expect(mock.rendered()).toEqual(['root']);
+  attachment.dispose();
+});
+
 test('disposing the exposed loader detaches the render hook and scene group once', async () => {
   const camera = new PerspectiveCamera(60, 1, 0.1, 300);
   camera.position.z = 100;
