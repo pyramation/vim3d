@@ -121,6 +121,15 @@ test('geo:extrude and geo:mesh emit validated descriptors', () => {
   expect(code(evaluateFrame(flat, 0))).toBe('invalid-geometry');
 });
 
+test('geo:extrude needs a footprint prop or connection at compile time', () => {
+  expect(compile('node /geo/building geo:extrude')).toMatchObject({
+    diagnostics: [{
+      code: 'missing-extension-prop', message: 'Missing required prop or input: /geo/building/footprint',
+      source: { file: 'world.vim3d', line: 1 },
+    }],
+  });
+});
+
 test('the world example in docs compiles and evaluates', () => {
   const text = readFileSync(join(__dirname, '../../../../docs/examples/world-city.vim3d'), 'utf8');
   const scene = value(compileScene({ path: 'world-city.vim3d', text }));
