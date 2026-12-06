@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.7.0...@vim3d/core@0.8.0) (2026-12-06)
+
+
+### Features
+
+* **spec2:** gable, hip and baywindow architectural primitives ([#86](https://github.com/pyramation/vim3d/issues/86)) ([f8711b3](https://github.com/pyramation/vim3d/commit/f8711b3f61dcd7d4dc56163a619ae596b14f35ab))
+
+
+
+
+
 # [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.6.0...@vim3d/core@0.7.0) (2026-12-06)
 
 
