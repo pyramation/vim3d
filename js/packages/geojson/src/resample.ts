@@ -25,8 +25,11 @@ interface Simplifier {
 }
 
 function area(ring: Position[]): number {
+  const [x0, y0] = ring[0];
   let sum = 0;
-  for (let i = 1; i < ring.length; i++) sum += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
+  for (let i = 2; i < ring.length - 1; i++) {
+    sum += (ring[i - 1][0] - x0) * (ring[i][1] - y0) - (ring[i][0] - x0) * (ring[i - 1][1] - y0);
+  }
   return sum;
 }
 

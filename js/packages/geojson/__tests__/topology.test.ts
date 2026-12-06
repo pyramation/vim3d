@@ -118,6 +118,14 @@ test('drops rings that collapse to collinear junctions', () => {
   expect(out.features.map(f => f.geometry!.type)).toEqual(['LineString', 'LineString', 'LineString']);
 });
 
+test('keeps tiny rings far from the origin', () => {
+  const [x, y] = [-122.4194155, 37.7749295];
+  const d = 1e-7;
+  const ring: Position[] = [[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]];
+  const out = resampleGeoJSON({ type: 'Polygon', coordinates: [ring] }, { topology: true });
+  expect(out).toEqual({ type: 'Polygon', coordinates: [ring] });
+});
+
 describe('borders', () => {
   test('returns a shared border once', () => {
     const lines = borders(pair()).coordinates;
