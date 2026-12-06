@@ -2,6 +2,7 @@ import type { Vec3 } from '@vim3d/core';
 import type { PresentationOptions } from '@vim3d/threejs';
 
 import type { PhotoSearch } from './photo-fit.js';
+import type { BeamPlan } from './photo-terrain.js';
 
 export interface RenderData extends PresentationOptions {
   camera: string;
@@ -9,4 +10,5 @@ export interface RenderData extends PresentationOptions {
   background?: Vec3;
   size?: readonly [width: number, height: number];
   photo?: PhotoSearch;
+  beam?: BeamPlan & { mask?: readonly number[] };
 }

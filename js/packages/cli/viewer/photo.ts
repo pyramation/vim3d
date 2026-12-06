@@ -4,6 +4,8 @@ import {
 } from 'three';
 
 import { cameraBasis, fitPhotoSkyline, movedPhotoCamera, type PhotoSearch, photoSkyline, skylineRenderer } from '../src/photo-fit.js';
+import type { RenderData } from '../src/render-data.js';
+import { captureTerrainBeam, cleanedProjection } from './photo-terrain.js';
 
 function landmarks(scene: Scene) {
   const geometry: { positions: number[]; indices: number[] }[] = [];
@@ -26,21 +28,23 @@ function landmarks(scene: Scene) {
   return geometry;
 }
 
-function projectPhoto(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, image: HTMLImageElement) {
+function projectPhoto(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, image: HTMLImageElement | HTMLCanvasElement) {
   const { width, height } = renderer.domElement;
   const depth = new WebGLRenderTarget(width, height, {
     depthTexture: new DepthTexture(width, height), minFilter: NearestFilter, magFilter: NearestFilter,
   });
   const depthMaterial = new MeshDepthMaterial({ side: DoubleSide });
   const sky = scene.getObjectByName('@world/sky');
-  const skyVisible = sky?.visible;
-  if (sky) sky.visible = false;
+  const excluded = scene.children.filter(object => object.name.startsWith('/obj/simulatedBeam'));
+  if (sky) excluded.push(sky);
+  const visibility = excluded.map(object => object.visible);
+  excluded.forEach(object => { object.visible = false; });
   scene.overrideMaterial = depthMaterial;
   renderer.setRenderTarget(depth);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   scene.overrideMaterial = null;
-  if (sky) sky.visible = skyVisible === true;
+  excluded.forEach((object, index) => { object.visible = visibility[index]; });
   depthMaterial.dispose();
 
   const matrix = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -111,7 +115,10 @@ function projectPhoto(renderer: WebGLRenderer, scene: Scene, camera: Perspective
     } else return;
     restore.push(() => { object.material = original; });
   });
+  let disposed = false;
   return () => {
+    if (disposed) return;
+    disposed = true;
     restore.forEach(cleanup => cleanup());
     projected.forEach(material => material.dispose());
     texture.dispose();
@@ -121,7 +128,7 @@ function projectPhoto(renderer: WebGLRenderer, scene: Scene, camera: Perspective
 
 export async function capturePhoto(
   renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, search: PhotoSearch,
-  capture: (canvas: HTMLCanvasElement, index: number) => Promise<void>,
+  capture: (canvas: HTMLCanvasElement, index: number) => Promise<void>, beam?: RenderData['beam'],
 ): Promise<void> {
   const image = new Image();
   image.src = './photo';
@@ -147,8 +154,12 @@ export async function capturePhoto(
   camera.position.z = -fit.north;
   camera.lookAt(camera.position.clone().add(new Vector3(...forward)));
   camera.updateMatrixWorld();
-  const dispose = projectPhoto(renderer, scene, camera, image);
+  const dispose = projectPhoto(renderer, scene, camera, beam?.mask ? cleanedProjection(image, beam.mask) : image);
   try {
+    if (beam) {
+      await captureTerrainBeam(renderer, scene, camera, beam, dispose, capture);
+      return;
+    }
     renderer.render(scene, camera);
     await capture(renderer.domElement, 0);
     const { position, target } = movedPhotoCamera(fit, camera.position.y);

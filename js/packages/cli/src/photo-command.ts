@@ -2,12 +2,13 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { compileScene, type Diagnostic, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
+import { compileScene, type Diagnostic, evaluateFrame, geodeticToScene, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoCamera } from './photo.js';
+import { buildPhotoScene, photoBeamObstacles, photoCamera, photoView } from './photo.js';
 import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
+import { beamCommands, type BeamPlan, loadPhotoTerrain, planBeam } from './photo-terrain.js';
 import { renderPngs } from './render.js';
 
 export async function runPhoto(args: string[], usage: string, report: (diagnostics: readonly Diagnostic[]) => number): Promise<number> {
@@ -25,6 +26,10 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
       layers: { type: 'string' },
       'height-field': { type: 'string' },
       browser: { type: 'string' },
+      terrain: { type: 'string' },
+      'beam-origin': { type: 'string' },
+      'beam-target': { type: 'string' },
+      'beam-mask': { type: 'string' },
     },
   });
   if (values.help) {
@@ -56,9 +61,44 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     heading: search.heading, pitch: search.pitch, range: numeric(values.range), search,
     zoom: numeric(values.zoom), heightField: values['height-field'], tileBudget: fgb ? undefined : tileBudget,
   };
+  const coordinates = (input: string, length: number, name: string) => {
+    const values = input.split(',').map(value => value.trim() ? Number(value) : NaN);
+    if (values.length !== length || !values.every(Number.isFinite) || Math.abs(values[0]) > 85 || Math.abs(values[1]) > 180 ||
+      (length === 3 && (values[2] < 0 || values[2] > 100))) throw new Error('Invalid ' + name);
+    return values;
+  };
+  const start = values['beam-origin'], end = values['beam-target'];
+  if ((start || end || values['beam-mask']) && (!start || !end || !values.terrain)) {
+    throw new Error('Beam simulation requires --terrain, --beam-origin lat,lon,height, and --beam-target lat,lon');
+  }
+  const mask = values['beam-mask']?.split(',').map(value => value.trim() ? Number(value) : NaN);
+  if (mask && (mask.length < 6 || mask.length % 2 || mask.some(v => !Number.isFinite(v) || v < 0 || v > 1))) {
+    throw new Error('--beam-mask needs at least three normalized x,y pairs');
+  }
   const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget, keepTileFragments: true });
+  const context = { signal: AbortSignal.timeout(45_000) };
+  const mapOrigin = photoView(pose, options).origin;
+  const from = start ? coordinates(start, 3, '--beam-origin') : undefined;
+  const to = end ? coordinates(end, 2, '--beam-target') : undefined;
+  const dem = values.terrain && await loadPhotoTerrain(values.terrain, mapOrigin,
+    from && to ? [[from[0], from[1]], [to[0], to[1]]] : [], context.signal);
+  const terrain = dem ? { grid: dem.grid, height: (x: number, z: number) => {
+    const result = dem.field.sampleHeight(x, z);
+    if (result === null) throw new Error('Point is outside terrain coverage');
+    return result;
+  } } : undefined;
+  let beam: BeamPlan | undefined;
+  if (terrain && from && to) {
+    const [x, , z] = geodeticToScene(mapOrigin, from[0], from[1]);
+    const sourcePosition: Vec3 = [x, terrain.height(x, z) + from[2], z];
+    const [endX, , endZ] = geodeticToScene(mapOrigin, to[0], to[1]);
+    const destination: Vec3 = [endX, terrain.height(endX, endZ), endZ];
+    const obstacles = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context,
+      options.tileBudget, options.heightField);
+    beam = planBeam(sourcePosition, destination, terrain.height, obstacles);
+  }
   const { text, buildings, sceneText, origin, movedCoverageLimited } =
-    await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
+    await buildPhotoScene(pose, source, context, { ...options, terrain, sceneExtras: beam ? beamCommands(beam) : undefined });
   if (movedCoverageLimited) console.warn('PMTiles tile budget limits coverage to the photo view; the moved view may omit buildings.');
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });
@@ -67,7 +107,8 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const size = [Math.max(1, Math.round(pose.width * scale)), Math.max(1, Math.round(pose.height * scale))] as const;
   let fit: PhotoFit | undefined;
   const diagnostics = await renderPngs(
-    { count: 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search },
+    { count: beam ? 4 : 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search,
+      beam: beam && { ...beam, mask } },
     () => evaluateFrame(scene.value, 0, { deterministic: true }), resolve('.'), output, values.browser, 1,
     { path: image, onFit: solution => { fit = solution; } },
   );
@@ -79,5 +120,8 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     + `GPS ${refined.lat.toFixed(7)}, ${refined.lon.toFixed(7)} (shift ${Math.hypot(fit.east, fit.north).toFixed(1)} m), `
     + `silhouette score ${fit.score.toFixed(3)}`);
   console.log('Rendered ' + buildings + ' building meshes: ' + path);
+  if (dem) console.log(`Terrain: ${dem.tileCount} Terrarium tiles, vertical reference ${dem.datum.toFixed(1)} m at photo location`);
+  if (beam) console.log(`Simulation: bearing ${beam.bearing.toFixed(2)}°, sampled clearance angle ${beam.clearance.toFixed(2)}°, ` +
+    `rendered beam angle ${beam.angle.toFixed(2)}° (not a field measurement or operating recommendation)`);
   return 0;
 }

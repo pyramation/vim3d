@@ -1,0 +1,36 @@
+import { PNG } from 'pngjs';
+
+import { retouchPhoto } from '../dist/photo-retouch.js';
+import { loadPhotoTerrain, planBeam, terrariumHeight } from '../dist/photo-terrain.js';
+
+test('decodes Terrarium elevations and reads only unique tiles in the local grid', async () => {
+  expect(terrariumHeight(128, 12, 128)).toBe(12.5);
+  expect(terrariumHeight(127, 255, 128)).toBe(-0.5);
+  const image = new PNG({ width: 256, height: 256 });
+  for (let offset = 0; offset < image.data.length; offset += 4) image.data.set([128, 12, 128, 255], offset);
+  const bytes = PNG.sync.write(image);
+  const fetchTile = jest.fn(async () => new Response(new Uint8Array(bytes)));
+  const terrain = await loadPhotoTerrain('https://example.com/terrarium/{z}/{x}/{y}.png',
+    { lat: 37.7947, lon: -122.3946, elevation: 0 }, [], new AbortController().signal, fetchTile);
+  expect(terrain.datum).toBe(12.5);
+  expect(terrain.field.sampleHeight(0, 0)).toBe(0);
+  expect(fetchTile).toHaveBeenCalledTimes(terrain.tileCount);
+  expect(terrain.tileCount).toBeLessThan(8);
+  expect(fetchTile).toHaveBeenCalledWith(expect.stringMatching(/\/12\/\d+\/\d+\.png$/), expect.anything());
+});
+
+test('retouches saturated pixels inside the selected polygon and leaves the rest untouched', () => {
+  const sky = [60, 85, 120, 255], streak = [255, 0, 255, 255];
+  const source = new Uint8ClampedArray([...sky, ...sky, ...streak, ...streak, ...sky, ...sky]);
+  const cleaned = retouchPhoto(source, 2, 3, [0, 0.33, 0.5, 0.33, 0.5, 0.67, 0, 0.67]);
+  expect([...cleaned]).toEqual([...sky, ...sky, ...sky, ...streak, ...sky, ...sky]);
+});
+
+test('an intervening roof can set the angle even when the terrain target is higher', () => {
+  const plan = planBeam([0, 2, 0], [1000, 50, 0], x => x / 20, (x, _, ground) =>
+    x === 100 ? ground + 20 : ground);
+  expect(plan.bearing).toBe(90);
+  expect(plan.clearance).toBeCloseTo(Math.atan2(23, 100) * 180 / Math.PI);
+  expect(plan.angle - plan.clearance).toBeCloseTo(0.5);
+  expect(plan.profile.find(p => p.distance === 100)).toEqual({ distance: 100, terrain: 5, obstacle: 25 });
+});

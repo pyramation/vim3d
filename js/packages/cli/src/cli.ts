@@ -28,7 +28,9 @@ const usage = `Usage:
       [--builders <module.mjs>] [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
   vim3d-cli photo <image> --source <buildings.pmtiles|buildings.fgb URL> --out <dir>
       [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
-      [--layers <layer,...>] [--height-field <property>] [--browser <executable>]`;
+      [--layers <layer,...>] [--height-field <property>] [--browser <executable>]
+      [--terrain <Terrarium XYZ URL>] [--beam-origin <lat,lon,height>] [--beam-target <lat,lon>]
+      [--beam-mask <normalized x,y pairs>]`;
 
 function readAsset(path: string): Buffer | null {
   try {

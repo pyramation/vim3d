@@ -15,7 +15,7 @@ async function capture(canvas: HTMLCanvasElement, index: number): Promise<void> 
 
 export async function capturePngs(): Promise<void> {
   try {
-    const { count, camera: path, background, size: [width, height] = [960, 540], photo, ...quality }: RenderData =
+    const { count, camera: path, background, size: [width, height] = [960, 540], photo, beam, ...quality }: RenderData =
       await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
@@ -42,7 +42,7 @@ export async function capturePngs(): Promise<void> {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         if (photo) {
-          await capturePhoto(renderer, adapter.scene, camera, photo, capture);
+          await capturePhoto(renderer, adapter.scene, camera, photo, capture, beam);
           break;
         }
         presentation.render(camera, frame.ambientOcclusion);

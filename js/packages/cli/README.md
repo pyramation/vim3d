@@ -2,6 +2,31 @@
 
 ## Photo-to-scene prototype
 
+### Terrain and simulated beams
+
+Add `--terrain 'https://example.com/terrarium/{z}/{x}/{y}.png'` to stream
+Terrarium XYZ tiles for the view. The command samples only intersecting tiles
+at zoom 12 (at most 24), builds a Spec 2 heightfield, and raises building
+footprints to match. DEM heights are relative to the DEM sample at the EXIF
+location, not converted from a vertical datum to WGS84 ellipsoid heights.
+
+With `--beam-origin lat,lon,height` (height in metres above the DEM) and
+`--beam-target lat,lon`, the photo command stages a simulation. It samples
+the terrain and source building footprints along the centerline every 10 m,
+then renders a Spec 2 beam fan above that sampled profile. Use
+`--beam-mask x1,y1,x2,y2,x3,y3,...` to select baked-in light in the photo
+with a polygon in normalized displayed image coordinates. The renderer
+retouches saturated pixels in that area at runtime; occluded textures and
+unmapped foreground details cannot be recovered from the photo.
+
+The four captures show the photo projection with simulated beams hidden, the
+same view with beams, an elevated terrain view, and a side-elevation chart.
+Approximate input coordinates, DEM resolution, missing obstacles, and the
+centerline approximation make this an illustration, not a field measurement
+or a plan for operating lasers.
+
+### Basic photo reconstruction
+
 Recreate the view from a geotagged photo as a ground plane and extruded
 building footprints. Supply an HTTP(S) building source that supports byte
 ranges and run with Chrome installed:

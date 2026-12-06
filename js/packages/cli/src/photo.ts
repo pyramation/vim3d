@@ -1,4 +1,4 @@
-import { type GeoOrigin, sceneToGeodetic, type Vec3 } from '@vim3d/core';
+import { geodeticToScene, type GeoOrigin, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 import polygonClipping, { type MultiPolygon as ClipMultiPolygon } from 'polygon-clipping';
@@ -93,9 +93,13 @@ function metres(value: unknown): number | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
-function extrude(roof: MeshGeometry, properties: Properties, heightField?: string): MeshGeometry | undefined {
-  const base = metres(properties?.min_height) ?? 0;
-  const top = metres(properties?.[heightField ?? 'height']) ?? (metres(properties?.num_floors) ?? 3) * 3;
+function topHeight(properties: Properties, heightField?: string): number {
+  return metres(properties?.[heightField ?? 'height']) ?? (metres(properties?.num_floors) ?? 3) * 3;
+}
+
+function extrude(roof: MeshGeometry, properties: Properties, elevation: number, heightField?: string): MeshGeometry | undefined {
+  const base = elevation + (metres(properties?.min_height) ?? 0);
+  const top = elevation + topHeight(properties, heightField);
   if (top <= base) return;
   const count = roof.positions.length / 3;
   const level = (height: number) => roof.positions.map((value, i) => i % 3 === 1 ? height : value);
@@ -150,8 +154,45 @@ function mergeFootprints(fragments: readonly MultiPolygon['coordinates'][]): Mul
   return polygonClipping.union(footprints[0], ...footprints.slice(1));
 }
 
+function insideRing(x: number, z: number, ring: readonly Vec3[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, , az] = ring[i], [bx, , bz] = ring[j];
+    if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) inside = !inside;
+  }
+  return inside;
+}
+
+export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3, reader: TileSourceReader,
+  context: SourceReadOptions, budget: number | undefined, heightField?: string) {
+  const points = [from, to].flatMap(([x, , z]) => [-40, 40].flatMap(dx => [-40, 40].map(dz =>
+    sceneToGeodetic(origin, [x + dx, 0, z + dz]))));
+  const west = Math.min(...points.map(p => p.lon)), east = Math.max(...points.map(p => p.lon));
+  if (east - west > 180) throw new Error('Beam corridor must not cross the antimeridian');
+  const bbox: SourceBBox = [west, Math.min(...points.map(p => p.lat)), east, Math.max(...points.map(p => p.lat))];
+  const zoom = budget === undefined ? 15 : photoTileZoom(bbox, 15, budget);
+  const roofs: { rings: Vec3[][]; top: number }[] = [];
+  for await (const features of reader.query(bbox, { ...context, zoom })) {
+    for (const { geometry, properties } of features) {
+      if (properties?.is_underground === true) continue;
+      const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+      for (const polygon of polygons) {
+        if (!polygon[0] || !overlaps(polygon[0], bbox)) continue;
+        roofs.push({ rings: polygon.map(ring => ring.map(([lon, lat]) => geodeticToScene(origin, lat, lon))),
+          top: topHeight(properties, heightField) });
+      }
+    }
+  }
+  return (x: number, z: number, ground: number) => ground + roofs.reduce((top, { rings: [outer, ...holes], top: height }) =>
+    height > top && insideRing(x, z, outer) && !holes.some(hole => insideRing(x, z, hole)) ? height : top, 0);
+}
+
 export async function buildPhotoScene(
-  pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & { heightField?: string } = {},
+  pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & {
+    heightField?: string;
+    terrain?: { grid: HeightGrid; height: (x: number, z: number) => number };
+    sceneExtras?: readonly string[];
+  } = {},
 ) {
   const view = photoView(pose, options);
   const { lat, lon, elevation } = view.origin;
@@ -161,9 +202,12 @@ export async function buildPhotoScene(
   const lines = [
     'add light', 'light directional', 'rotate -40 1 0 0', 'rotate 24 0 1 0', 'diffuse 1 0.92 0.8 1',
     'add geo', 'name ground', 'diffuse 0.37 0.41 0.46 1',
-    'node /geo/ground geo:extrude',
-    `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
-    'set height 0.1', 'set base -0.1', 'connect /geo/ground/geometry /obj/ground/geometry',
+    ...(options.terrain
+      ? ['node /geo/ground geo:heightfield', 'set grid ' + JSON.stringify(options.terrain.grid)]
+      : ['node /geo/ground geo:extrude',
+        `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
+        'set height 0.1', 'set base -0.1']),
+    'connect /geo/ground/geometry /obj/ground/geometry', ...options.sceneExtras ?? [],
   ];
   const readCandidates = async (queries: SourceQuery[]) => {
     const seen = new Set<string>();
@@ -210,7 +254,11 @@ export async function buildPhotoScene(
     const { properties } = feature;
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
     for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
-      const mesh = extrude(roof, properties, options.heightField);
+      const elevations = [];
+      if (options.terrain) for (let i = 0; i < roof.positions.length; i += 3) {
+        elevations.push(options.terrain.height(roof.positions[i], roof.positions[i + 2]));
+      }
+      const mesh = extrude(roof, properties, elevations.length ? Math.min(...elevations) : 0, options.heightField);
       if (!mesh || (!options.search && !visible(mesh, view.distances))) continue;
       const name = 'building' + ++buildings;
       lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
