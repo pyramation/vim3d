@@ -115,6 +115,8 @@ test('geo:extrude and geo:mesh emit validated descriptors', () => {
   expect(mesh.outputs.geometry).toEqual({ primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] });
   const bad = value(compile('node /geo/m geo:mesh', 'set positions [0,0,0,1,0,0,0,1,0]', 'set indices [0,1,3]'));
   expect(code(evaluateFrame(bad, 0))).toBe('invalid-geometry');
+  const flat = value(compile('node /geo/b geo:extrude', 'set footprint [[0,0],[1,0],[2,0]]'));
+  expect(code(evaluateFrame(flat, 0))).toBe('invalid-geometry');
 });
 
 test('the world example in docs compiles and evaluates', () => {

@@ -80,6 +80,12 @@ const geo: BuiltinNodeType[] = [
           && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)))) {
         fail('invalid-geometry', path + ': footprint must be at least three [x, z] points');
       }
+      const points = footprint as [number, number][];
+      const area = points.reduce((sum, [x, z], i) => {
+        const [nx, nz] = points[(i + 1) % points.length];
+        return sum + x * nz - nx * z;
+      }, 0);
+      if (!(Math.abs(area) > 1e-9)) fail('invalid-geometry', path + ': footprint must enclose an area');
       const height = finite(props.height as number, path + '/height');
       const base = finite(props.base as number, path + '/base');
       if (!(height > 0)) fail('invalid-geometry', path + ': height must be positive');
