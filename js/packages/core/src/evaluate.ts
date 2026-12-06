@@ -244,10 +244,11 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     const path = objectPath(object);
     const localMatrix = localMatrices.get(object), worldMatrix = worldMatrices.get(object);
     const driven = (param: string) => (plan.drivers.get(path + '/' + param) ?? []).some(driver => active(frame, driver));
-    const hasRoughness = Boolean(authored.pbr?.roughness || driven('roughness'));
-    const hasMetalness = Boolean(authored.pbr?.metalness || driven('metalness'));
-    const hasTransmission = Boolean(authored.pbr?.transmission || driven('transmission'));
-    const hasIor = Boolean(authored.pbr?.ior || driven('ior') || hasTransmission);
+    const ranged = (param: string) => Boolean(scene.ranges?.[path + '/' + param]);
+    const hasRoughness = Boolean(authored.pbr?.roughness || driven('roughness') || ranged('roughness'));
+    const hasMetalness = Boolean(authored.pbr?.metalness || driven('metalness') || ranged('metalness'));
+    const hasTransmission = Boolean(authored.pbr?.transmission || driven('transmission') || ranged('transmission'));
+    const hasIor = Boolean(authored.pbr?.ior || driven('ior') || ranged('ior') || hasTransmission);
     const repeat = authored.textureRepeat ?? [1, 1] as const;
     const snapshot: ObjectSnapshot = {
       path, kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),

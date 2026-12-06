@@ -129,6 +129,22 @@ describe('PBR material fields and texture bindings', () => {
     expect(f1.roughnessMap).toBeUndefined();
   });
 
+  it('rejects PBR commands on curves and emits PBR fields when bounded by range', () => {
+    expect(compileScene({ path: 'memory', text: 'begin\n0 0 0\n1 0 0\nend\nroughness 0.5' })).toMatchObject({
+      diagnostics: [expect.objectContaining({ code: 'invalid-subject' })],
+    });
+    const ranged = value(compileScene({
+      path: 'memory',
+      text: [
+        'add cube',
+        'name box',
+        'range /obj/box/roughness 0 0.4',
+      ].join('\n'),
+    }));
+    const mat = value(evaluateFrame(ranged, 0)).objects.find(o => o.path === '/obj/box')!.material!;
+    expect(mat.roughness).toBeCloseTo(0.4);
+  });
+
   it('round-trips PBR fields and texture maps through storage graphs', () => {
     const original = value(compileScene({
       path: 'memory',
