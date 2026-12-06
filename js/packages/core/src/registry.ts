@@ -1,4 +1,5 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
+import { randomAttributes, setAttributes } from './attributes.js';
 import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
@@ -420,6 +421,17 @@ const geo: BuiltinNodeType[] = [
       const { points, seed, ...amounts } = { ...props, ...inputs };
       return jitterPoints(points, seed, amounts as Record<keyof typeof jitterDefaults, number>, path);
     },
+  },
+  {
+    type: 'geo:attribute-random', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
+      { name: 'attributes', type: 'object', required: true }],
+    evaluate: randomAttributes,
+  },
+  {
+    type: 'geo:attribute-set', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'points', type: 'object' }, { name: 'attributes', type: 'object', required: true }],
+    evaluate: setAttributes,
   },
   {
     type: 'geo:point-filter', inputs: ports('object', 'points', 'obstacle'), outputs: ports('object', 'points'),
