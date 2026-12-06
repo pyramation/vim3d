@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.8.0...@vim3d/cli@0.9.0) (2026-12-06)
+
+
+### Features
+
+* **cli:** render frame sequences with per-frame `$F` ([#91](https://github.com/pyramation/vim3d/issues/91)) ([613e55a](https://github.com/pyramation/vim3d/commit/613e55a8b72b666e1db333f7743c0ca6bdf1ad9c))
+
+
+
+
+
 # [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.7.1...@vim3d/cli@0.8.0) (2026-12-06)
 
 
