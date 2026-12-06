@@ -1,0 +1,16 @@
+vim3d 2
+position 3 4 11
+camera lookat 0 0 0
+add cube
+name moving-cube
+scale 0.2 0.2 0.2
+diffuse 0.16 0.48 0.94 1
+ambient 0.03 0.07 0.18 1
+expr /obj/moving-cube/tx "($F - 5) / 2"
+add cube
+name origin
+scale 0.06 0.06 0.06
+ambient 0.6 0.7 0.9 1
+add light
+position -3 6 5
+light dir

@@ -1,7 +1,7 @@
 {
   "name": "@vim3d/cli",
   "version": "0.3.0",
-  "description": "Command-line tools for Vim3D.",
+  "description": "Command-line tools for Vim3D: check, evaluate and view scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/cli",
   "license": "BSD-3-Clause",
@@ -26,16 +26,28 @@
   "scripts": {
     "clean": "makage clean",
     "prepack": "npm run build",
-    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
-    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && tsc -p viewer && node scripts/bundle-viewer.js",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json && tsc -p viewer && node scripts/bundle-viewer.js",
     "lint": "eslint . --fix",
     "test": "jest",
     "test:watch": "jest --watch"
   },
   "dependencies": {
-    "@vim3d/core": "workspace:^"
+    "@vim3d/core": "workspace:^",
+    "blocks-schema": "^0.5.7"
   },
   "devDependencies": {
-    "makage": "^0.8.0"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.185.4",
+    "@vim3d/react": "workspace:^",
+    "@vim3d/threejs": "workspace:^",
+    "blocks-renderer": "^0.5.0",
+    "esbuild": "^0.25.0",
+    "latex2react": "^4.5.0",
+    "makage": "^0.8.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.185.1"
   }
 }

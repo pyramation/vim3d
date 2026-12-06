@@ -1,0 +1,205 @@
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+
+const cli = resolve(__dirname, '../dist/cli.js');
+const fixtures = resolve(__dirname, '../__fixtures__');
+
+let directory: string;
+let child: ChildProcess | undefined;
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'vim3d-view-'));
+  copyFileSync(join(fixtures, 'orbit.vim3d'), join(directory, 'orbit.vim3d'));
+  copyFileSync(join(fixtures, 'orbit.tex'), join(directory, 'orbit.tex'));
+});
+
+afterEach(() => {
+  child?.kill('SIGKILL');
+  child = undefined;
+  rmSync(directory, { recursive: true, force: true });
+});
+
+function serve(...args: string[]): Promise<string> {
+  child = spawn(process.execPath, [cli, 'view', join(directory, 'orbit.vim3d'), '--port', '0', '--no-open', ...args]);
+  return new Promise((done, fail) => {
+    let output = '';
+    child!.stdout!.on('data', chunk => {
+      output += chunk;
+      const url = /http:\/\/\S+\//.exec(output);
+      if (url) done(url[0]);
+    });
+    child!.stderr!.on('data', chunk => { output += chunk; });
+    child!.on('exit', code => fail(new Error(`exited ${code}: ${output}`)));
+  });
+}
+
+function stop(): Promise<number | null> {
+  return new Promise(done => {
+    child!.once('exit', code => done(code));
+    child!.kill('SIGTERM');
+  });
+}
+
+test('serves the scene in the Three.js viewer by default', async () => {
+  const url = await serve();
+  expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+
+  const html = await (await fetch(url)).text();
+  expect(html).toContain('<script src="/threejs.js">');
+  const script = await fetch(url + 'threejs.js');
+  expect(script.headers.get('content-type')).toContain('javascript');
+  expect((await script.text()).length).toBeGreaterThan(10_000);
+  expect((await fetch(url + 'blocks.js')).status).toBe(404);
+
+  const scene = await (await fetch(url + 'scene.json')).json();
+  expect(scene).toMatchObject({ name: 'orbit.vim3d', fps: 30 });
+  expect(JSON.stringify(scene.graph)).toContain('moving-cube');
+
+  expect(await stop()).toBe(0);
+});
+
+test('serves a Blocks page that composes the LaTeX2JS and Vim3D registries', async () => {
+  const url = await serve('--blocks', '--tex', join(directory, 'orbit.tex'));
+
+  expect(await (await fetch(url)).text()).toContain('<script src="/blocks.js">');
+  const bundle = await (await fetch(url + 'blocks.js')).text();
+  expect(bundle).toContain('latex2js:Tex');
+  expect(bundle).toContain('vim3d:Scene');
+
+  const { document } = await (await fetch(url + 'document.json')).json();
+  const [caption, scene] = document.page.children;
+  expect(caption).toMatchObject({ type: 'latex2js:Tex', props: { content: readFileSync(join(directory, 'orbit.tex'), 'utf8') } });
+  expect(scene.type).toBe('vim3d:Scene');
+  expect(scene.props.scene).toEqual((await (await fetch(url + 'scene.json')).json()).graph);
+
+  expect(await stop()).toBe(0);
+});
+
+test('tells the page to reload when the scene changes', async () => {
+  const url = await serve();
+  const events = await fetch(url + 'events');
+  const reader = events.body!.getReader();
+  const decoder = new TextDecoder();
+  expect(decoder.decode((await reader.read()).value)).toContain('connected');
+
+  writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8').replaceAll('moving-cube', 'renamed-cube'));
+  expect(decoder.decode((await reader.read()).value)).toContain('data: change');
+  expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('renamed-cube');
+
+  await reader.cancel();
+  expect(await stop()).toBe(0);
+});
+
+function collect(reader: ReadableStreamDefaultReader<Uint8Array>): () => string {
+  let text = '';
+  const decoder = new TextDecoder();
+  void (async () => {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) text += decoder.decode(chunk.value);
+  })().catch(() => undefined);
+  return () => text;
+}
+
+const until = async (condition: () => boolean, ms: number) => {
+  for (const end = Date.now() + ms; !condition() && Date.now() < end;) await new Promise(done => setTimeout(done, 25));
+  return condition();
+};
+
+test('reloads for nested includes but not for unrelated files', async () => {
+  mkdirSync(join(directory, 'parts'));
+  writeFileSync(join(directory, 'parts', 'marker.inc'), 'add cube\nname marker\n');
+  writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8') + 'include parts/marker.inc\n');
+  const url = await serve();
+  expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('marker');
+  const reader = (await fetch(url + 'events')).body!.getReader();
+  const events = collect(reader);
+  expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+
+  writeFileSync(join(directory, 'notes.txt'), 'unrelated');
+  expect(await until(() => events().includes('change'), 500)).toBe(false);
+
+  writeFileSync(join(directory, 'parts', 'marker.inc'), 'add cube\nname nested-marker\n');
+  expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+  expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('nested-marker');
+
+  await reader.cancel();
+  expect(await stop()).toBe(0);
+});
+
+test('sends the authored camera and background to the viewer', async () => {
+  writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
+    + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');
+  const url = await serve();
+  expect((await (await fetch(url + 'scene.json')).json()).view)
+    .toEqual({ camera: '/obj/closeup', backgroundColor: [0.1, 0.2, 0.3] });
+  expect(await stop()).toBe(0);
+});
+
+test('refuses other hostnames and survives malformed requests', async () => {
+  const url = new URL(await serve());
+  const status = (host: string) => new Promise<number | undefined>((done, fail) => {
+    request({ host: url.hostname, port: url.port, path: '/scene.json', headers: { host } }, response => {
+      response.resume();
+      done(response.statusCode);
+    }).on('error', fail).end();
+  });
+  expect(await status('attacker.example:' + url.port)).toBe(403);
+  expect(await status('localhost:' + url.port)).toBe(200);
+
+  await new Promise<void>(done => {
+    const socket = connect(Number(url.port), url.hostname, () => socket.end('GET http://[ HTTP/1.1\r\nHost: localhost\r\n\r\n'));
+    socket.on('data', () => undefined).on('close', () => done());
+  });
+  expect((await fetch(url + 'scene.json')).status).toBe(200);
+  expect(await stop()).toBe(0);
+});
+
+test('reports scene diagnostics instead of serving', () => {
+  const path = join(directory, 'broken.vim3d');
+  writeFileSync(path, 'vim3d 2\nfrobnicate\n');
+  const result = spawnSync(process.execPath, [cli, 'view', path, '--no-open'], { encoding: 'utf8', timeout: 10_000 });
+  expect(result).toMatchObject({ status: 1, stdout: '' });
+  expect(result.stderr).toContain('broken.vim3d:2:');
+});
+
+test.each([
+  ['a missing TeX caption', ['--blocks', '--tex', 'missing.tex'], 'missing.tex'],
+  ['an out-of-range port', ['--port', '70000'], 'Invalid port: 70000'],
+])('exits on %s instead of hanging', (_name, args, message) => {
+  const result = spawnSync(process.execPath, [cli, 'view', join(directory, 'orbit.vim3d'), '--no-open', ...args], {
+    cwd: directory, encoding: 'utf8', timeout: 10_000,
+  });
+  expect(result.signal).toBeNull();
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain(message);
+});
+
+test('reloads when the target of a symlinked scene changes', async () => {
+  const target = join(directory, 'real');
+  mkdirSync(target);
+  copyFileSync(join(directory, 'orbit.vim3d'), join(target, 'orbit.vim3d'));
+  rmSync(join(directory, 'orbit.vim3d'));
+  symlinkSync(join(target, 'orbit.vim3d'), join(directory, 'orbit.vim3d'));
+  const url = await serve();
+  const events = collect((await fetch(url + 'events')).body!.getReader());
+  expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+
+  writeFileSync(join(target, 'orbit.vim3d'), readFileSync(join(target, 'orbit.vim3d'), 'utf8').replaceAll('moving-cube', 'linked-cube'));
+  expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+  expect(await stop()).toBe(0);
+});
+
+test('rejects --tex without --blocks', () => {
+  const result = spawnSync(process.execPath, [cli, 'view', join(directory, 'orbit.vim3d'), '--tex', 'orbit.tex'], { encoding: 'utf8' });
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('--tex requires --blocks');
+});
+
+test.each(['blocks-schema', 'blocks-renderer'])('%s stays free of Vim3D and LaTeX2JS', name => {
+  const manifest = JSON.parse(readFileSync(join(dirname(require.resolve(`${name}/package.json`)), 'package.json'), 'utf8'));
+  const dependencies = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
+  expect(dependencies.filter(dependency => /vim3d|latex2/.test(dependency))).toEqual([]);
+});
