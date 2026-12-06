@@ -5,7 +5,7 @@ import { sourceMode, TileLoader, type LoaderOptions } from './loader.js';
 import type { TileBounds, TileNode, TileOrigin } from './manifest.js';
 import type { TileSourceConfig } from './source-config.js';
 import type { SourceBBox, TileSourceReader } from './source.js';
-import { intersects, screenSpaceError, type TilePlan, type TileView } from './view.js';
+import { intersects, screenSpaceError, type TileView } from './view.js';
 
 export type QueryTileSourceConfig = TileSourceConfig & {
   readonly bounds: SourceBBox;
@@ -84,45 +84,51 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   const baseZoom = Math.max(0, Math.min(maxZoom - 1, Math.floor(Math.log2(360 / Math.max(east - west, north - south)))));
   const root = cell(config.bounds, 'r', baseZoom);
 
-  function plan(view: TileView): TilePlan | undefined {
+  function plan(view: TileView): readonly Cell[] {
     const bounds = root.bounds;
     const coversExtent = view.frustum.every(([a, b, c, d]) =>
       a * bounds[a < 0 ? 3 : 0] + b * bounds[b < 0 ? 4 : 1] + c * bounds[c < 0 ? 5 : 2] + d >= 0);
-    if (coversExtent || screenSpaceError(root, view.projection) <= view.maxScreenSpaceError) return undefined;
-    for (let zoomLimit = maxZoom; zoomLimit >= Math.max(minZoom, baseZoom + 1); zoomLimit--) {
-      const selected: TilePlan[] = [];
+    if (coversExtent || screenSpaceError(root, view.projection) <= view.maxScreenSpaceError) return [];
+    const firstQueryZoom = Math.max(minZoom, baseZoom + 1);
+    for (let zoomLimit = maxZoom; zoomLimit >= firstQueryZoom; zoomLimit--) {
+      const selected: Cell[] = [];
       let visited = 0;
       let overBudget = false;
-      function visit(tile: Cell): void {
-        if (overBudget || !intersects(tile.bounds, view.frustum)) return;
+      let belowDetail = false;
+      function visit(tile: Cell): boolean {
+        if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
         if (++visited > maxTiles * (zoomLimit - baseZoom + 1) * 4) {
           overBudget = true;
-          return;
+          return false;
         }
-        const refine = screenSpaceError(tile, view.projection) > view.maxScreenSpaceError;
-        if (tile.zoom < minZoom && !refine) return;
-        if (tile !== root && tile.zoom >= minZoom && (!refine || tile.zoom === zoomLimit)) {
+        const error = screenSpaceError(tile, view.projection);
+        const refine = error > view.maxScreenSpaceError;
+        if (tile.zoom === firstQueryZoom && error < view.maxScreenSpaceError) belowDetail = true;
+        if (tile.zoom < minZoom && !refine) return false;
+        if (tile.zoom >= firstQueryZoom && (!refine || tile.zoom === zoomLimit)) {
           if (selected.length === maxTiles) overBudget = true;
-          else selected.push({ tile, depth: tile.zoom, children: [] });
-          return;
+          else selected.push(tile);
+          return true;
         }
         const [w, s, e, n] = tile.bbox;
         const x = (w + e) / 2, y = (s + n) / 2;
-        if (x === w || x === e || y === s || y === n) return;
+        if (x === w || x === e || y === s || y === n) return false;
         const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
-        for (const [i, box] of boxes.entries()) visit(cell(box, tile.id + i, tile.zoom + 1));
+        let fullCoverage = true;
+        for (const [i, box] of boxes.entries()) {
+          if (!visit(cell(box, tile.id + i, tile.zoom + 1))) fullCoverage = false;
+        }
+        return fullCoverage;
       }
-      visit(root);
-      if (!overBudget) return selected.length ? { tile: root, depth: 0, children: selected } : undefined;
+      const fullCoverage = visit(root);
+      if (!overBudget) return fullCoverage && belowDetail ? [] : selected;
     }
+    return [];
   }
 
   return new TileLoader<QueryTile>(sourceMode, undefined, {
     ...options, origin, root,
-    plan: view => plan(view)?.children.map(({ tile }) => {
-      const { bbox, zoom } = tile as Cell;
-      return { tile, query: { bbox, zoom } };
-    }) ?? [],
+    plan: view => plan(view).map(tile => ({ tile, query: { bbox: tile.bbox, zoom: tile.zoom } })),
     selectVisible: visible => visible,
     async read({ bbox, zoom = minZoom }, { signal, fetch }) {
       const features: Feature[] = [];

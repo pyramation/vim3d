@@ -12,6 +12,22 @@ const view: TileView = {
 };
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
+test('does not query the full extent below the first query level detail threshold', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({ ...config, minZoom: 8 }, { query });
+  const overview: TileView = {
+    frustum: [[1, 0, 0, 90_000], [-1, 0, 0, 90_000], [0, 0, 1, 120_000], [0, 0, -1, 120_000]],
+    projection: { type: 'orthographic', pixelsPerMetre: 0.0006 }, maxScreenSpaceError: 16,
+  };
+  loader.updateView(overview);
+  await settle();
+  expect(query).not.toHaveBeenCalled();
+  loader.updateView({ ...overview, projection: { type: 'orthographic', pixelsPerMetre: 0.001 } });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  loader.dispose();
+});
+
 test('queries only cells visible at detail zoom with bounded bboxes, stable IDs and attribution', async () => {
   const feature = { type: 'Feature' as const, geometry: null, properties: { id: 'acme/1' } };
   const query = jest.fn(async function* () { yield [feature]; yield [feature]; });
