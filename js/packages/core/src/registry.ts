@@ -3,6 +3,7 @@ import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { resampleCurve } from './resample.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -199,6 +200,14 @@ const geo: BuiltinNodeType[] = [
         : { ...displaceMeshWithNoise(geometry as unknown as NoiseMesh, options) };
       return { value: sampleNoise2D(x as number, z as number, options), geometry: displaced };
     },
+  },
+  {
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+        props.count as number | undefined, path),
+    }),
   },
 ];
 

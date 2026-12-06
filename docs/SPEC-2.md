@@ -843,6 +843,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
+| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -948,6 +949,38 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Curve resampling
+
+`geo:resample` samples a polyline at equal intervals of 3D arc length.
+Supply the curve by prop or input as `{ kind: 'curve', vertices }` or
+`{ primitive: 'curve', vertices }`, so either `geo:drape` curve output
+can drive it. The curve needs at least two finite XYZ vertices and
+nonzero total length. Consecutive duplicate vertices are skipped.
+
+Set exactly one of `count` (a positive integer number of intervals) or
+`length` (a positive maximum interval length in metres). The length mode
+uses at least one interval, rounding the total length divided by `length`
+up, then spaces the samples evenly rather than leaving a short last
+interval. Both curve endpoints are included, so `count` intervals yield
+`count + 1` samples. A curve closed by repeating its first vertex
+therefore includes that position twice.
+
+The immutable output is `{ primitive: 'points', vertices, tangents, sides }`.
+The two vector arrays align with the vertices. The unit tangent follows
+the sampled segment in the direction of the curve; at a bend it uses the
+outgoing segment, except at the last point, which uses the incoming one.
+The unit side is horizontal and points to the right (tangent × scene +Y,
+normalized); a vertical segment uses +X. To render the sampled points:
+
+```vim3d
+node /geo/sample geo:resample
+set curve {"kind":"curve","vertices":[[0,0,0],[2,0,0],[2,0,6]]}
+set count 4
+add geo
+name markers
+connect /geo/sample/geometry /obj/markers/geometry
+```
 
 #### Procedural noise
 

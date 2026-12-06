@@ -143,6 +143,21 @@ test('renders indexed terrain with normals, a draped line and a draped marker', 
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
+test('renders the sampled positions from geo:resample as points', () => {
+  const scene = compiled([
+    'node /geo/sample geo:resample',
+    'set curve {"kind":"curve","vertices":[[0,0,0],[2,0,0],[2,0,6]]}',
+    'set count 4',
+    'add geo', 'name markers', 'connect /geo/sample/geometry /obj/markers/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const [markers] = adapter.getObject('/obj/markers').children as Points[];
+  expect(markers).toBeInstanceOf(Points);
+  expect(Array.from(markers.geometry.getAttribute('position').array)).toEqual([0, 0, 0, 2, 0, 0, 2, 0, 2, 2, 0, 4, 2, 0, 6]);
+  adapter.dispose();
+});
+
 test('terrain bounds ignore NoData sentinel heights and other unreferenced vertices', () => {
   const scene = compiled([
     'node /geo/hill geo:heightfield',
