@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.1.0...@vim3d/react@0.6.0) (2026-12-06)
+
+
+### Features
+
+* **react:** add camera and background props to vim3d:Scene; pass them from vim3d-cli view --blocks ([#74](https://github.com/pyramation/vim3d/issues/74)) ([0a1d3a5](https://github.com/pyramation/vim3d/commit/0a1d3a58711d8514f24ab42bdbfdd1b41838ab33))
+* **react:** export vim3d:Scene block definitions and registry layer ([#66](https://github.com/pyramation/vim3d/issues/66)) ([b33a76d](https://github.com/pyramation/vim3d/commit/b33a76de404d6e687b3287d9356a5c5c98c12059))
+* **react:** rebuild @vim3d/react viewer over @vim3d/core and @vim3d/threejs ([#43](https://github.com/pyramation/vim3d/issues/43)) ([93ca429](https://github.com/pyramation/vim3d/commit/93ca429dc6800a76a6e34a164a0058ea2a1e9a0c))
+* **threejs:** camera navigation controls; on by default in @vim3d/react and vim3d-cli view ([#77](https://github.com/pyramation/vim3d/issues/77)) ([f0bcd86](https://github.com/pyramation/vim3d/commit/f0bcd868b084c133c8703076fd344bdbf7bdfa79))
+
+
+
+
+
 # [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.4.0...@vim3d/react@0.5.0) (2026-12-06)
 
 

@@ -3,6 +3,32 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.1.0...@vim3d/core@0.6.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **core:** canonically sort nested storage graphs before hashing ([#62](https://github.com/pyramation/vim3d/issues/62)) ([4d15e38](https://github.com/pyramation/vim3d/commit/4d15e389926c3b45c5f8917e53d766b79d432d5d))
+* **core:** read legacy Vim3D storage node types ([#68](https://github.com/pyramation/vim3d/issues/68)) ([6691def](https://github.com/pyramation/vim3d/commit/6691defbb482fe5a86651e02cdd9a38870b430e3))
+* explain why timed edits do not take hold ([#56](https://github.com/pyramation/vim3d/issues/56)) ([403e378](https://github.com/pyramation/vim3d/commit/403e3787d496db67ee016cefafbe9d3af096abe5))
+
+
+### Features
+
+* **core,threejs:** add live Web Audio channel source ([#47](https://github.com/pyramation/vim3d/issues/47)) ([8423a47](https://github.com/pyramation/vim3d/commit/8423a4796c9d3ce68cf6598389d438552d5c5e0f))
+* **core:** add /ch limit, lag, spring, filter nodes and cycle/hold extend modes ([#52](https://github.com/pyramation/vim3d/issues/52)) ([c514a92](https://github.com/pyramation/vim3d/commit/c514a924d13b777ab981975ca0ed788bf9d162ab))
+* **core:** add declared safe param ranges, fit/math/chramp expressions, and fix test scene clipping ([#51](https://github.com/pyramation/vim3d/issues/51)) ([d8cce35](https://github.com/pyramation/vim3d/commit/d8cce353a5d52045460f2f09b4bb9dc76fd39cb2))
+* **core:** implement @vim3d/core Spec 2 evaluator and conformance/v2 fixtures ([#40](https://github.com/pyramation/vim3d/issues/40)) ([ff2ab00](https://github.com/pyramation/vim3d/commit/ff2ab00d08349fe9158385ca9f472d7bd51a5f59))
+* **core:** save and load scenes in the @fbp/spec storage schema ([#54](https://github.com/pyramation/vim3d/issues/54)) ([30a2c8d](https://github.com/pyramation/vim3d/commit/30a2c8d456745ff4d3040abecbfbc16e612af8c1))
+* **core:** specify and implement unified context registry, /audio, /geo, and plugin extension contexts ([#48](https://github.com/pyramation/vim3d/issues/48)) ([1abc97d](https://github.com/pyramation/vim3d/commit/1abc97d6c2bb45d7ae1b01c9270e189e79047e2b))
+* **react:** export vim3d:Scene block definitions and registry layer ([#66](https://github.com/pyramation/vim3d/issues/66)) ([b33a76d](https://github.com/pyramation/vim3d/commit/b33a76de404d6e687b3287d9356a5c5c98c12059))
+* **threejs:** normal maps, wall-aligned UVs, roof textures and sun shadows ([#75](https://github.com/pyramation/vim3d/issues/75)) ([6af74a8](https://github.com/pyramation/vim3d/commit/6af74a85607a41648480d3fa4d788b086f414ca8))
+* world model (lat/lon origin, sun, sky, night/day), textures and extrude/mesh geometry ([#72](https://github.com/pyramation/vim3d/issues/72)) ([72c6730](https://github.com/pyramation/vim3d/commit/72c67302a66195a1614a3ddfc1484191187c8b77))
+
+
+
+
+
 # [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.3.0...@vim3d/core@0.5.0) (2026-12-06)
 
 

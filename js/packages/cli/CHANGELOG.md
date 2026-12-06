@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.1.0...@vim3d/cli@0.7.0) (2026-12-06)
+
+
+### Features
+
+* **cli:** add vim3d-cli view with Three.js and Blocks renderers ([#71](https://github.com/pyramation/vim3d/issues/71)) ([44601be](https://github.com/pyramation/vim3d/commit/44601be4f931fc9b474db253512c0a153d811ee5))
+* **cli:** check and eval Spec 2 scenes via @vim3d/core ([#42](https://github.com/pyramation/vim3d/issues/42)) ([79fc346](https://github.com/pyramation/vim3d/commit/79fc3467f8246c4903fe51aeca509d405777c7bb))
+* **react:** add camera and background props to vim3d:Scene; pass them from vim3d-cli view --blocks ([#74](https://github.com/pyramation/vim3d/issues/74)) ([0a1d3a5](https://github.com/pyramation/vim3d/commit/0a1d3a58711d8514f24ab42bdbfdd1b41838ab33))
+* **threejs:** camera navigation controls; on by default in @vim3d/react and vim3d-cli view ([#77](https://github.com/pyramation/vim3d/issues/77)) ([f0bcd86](https://github.com/pyramation/vim3d/commit/f0bcd868b084c133c8703076fd344bdbf7bdfa79))
+
+
+
+
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.5.0...@vim3d/cli@0.6.0) (2026-12-06)
 
 

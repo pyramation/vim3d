@@ -1,6 +1,6 @@
 {
   "name": "vim3d",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Vim3D, the vi-style 3D modeler and scene viewer; in JavaScript this is vim3d.js",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d",

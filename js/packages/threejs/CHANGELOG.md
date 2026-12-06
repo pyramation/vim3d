@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.1.0...@vim3d/threejs@0.7.0) (2026-12-06)
+
+
+### Features
+
+* **core,threejs:** add live Web Audio channel source ([#47](https://github.com/pyramation/vim3d/issues/47)) ([8423a47](https://github.com/pyramation/vim3d/commit/8423a4796c9d3ce68cf6598389d438552d5c5e0f))
+* **threejs:** camera navigation controls; on by default in @vim3d/react and vim3d-cli view ([#77](https://github.com/pyramation/vim3d/issues/77)) ([f0bcd86](https://github.com/pyramation/vim3d/commit/f0bcd868b084c133c8703076fd344bdbf7bdfa79))
+* **threejs:** implement @vim3d/threejs snapshot renderer and playback ([#41](https://github.com/pyramation/vim3d/issues/41)) ([24f00d3](https://github.com/pyramation/vim3d/commit/24f00d3ff33cd44e6d2cc65787024fc4469f9bda))
+* **threejs:** normal maps, wall-aligned UVs, roof textures and sun shadows ([#75](https://github.com/pyramation/vim3d/issues/75)) ([6af74a8](https://github.com/pyramation/vim3d/commit/6af74a85607a41648480d3fa4d788b086f414ca8))
+* world model (lat/lon origin, sun, sky, night/day), textures and extrude/mesh geometry ([#72](https://github.com/pyramation/vim3d/issues/72)) ([72c6730](https://github.com/pyramation/vim3d/commit/72c67302a66195a1614a3ddfc1484191187c8b77))
+
+
+
+
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.5.0...@vim3d/threejs@0.6.0) (2026-12-06)
 
 
