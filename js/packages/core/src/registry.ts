@@ -192,6 +192,31 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
+    type: 'geo:footprint', inputs: [], outputs: ports('object', 'geometry', 'footprint'),
+    props: [{ name: 'plan', type: 'string', default: 'rect' }, ...numeric({ width: 1, depth: 1 }),
+      { name: 'wingWidth', type: 'number' }, { name: 'wingDepth', type: 'number' }],
+    evaluate: ({ path, props }) => {
+      const { plan, width, depth } = props;
+      if (plan !== 'rect' && plan !== 'L') fail('invalid-geometry', path + ': plan must be rect or L');
+      const dimension = (name: string, value: unknown, max?: number): number => {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || (max !== undefined && value >= max)) {
+          fail('invalid-geometry', path + ': ' + name + ' must be positive and finite' +
+            (max === undefined ? '' : ' and smaller than the overall dimension'));
+        }
+        return value;
+      };
+      const w = dimension('width', width), d = dimension('depth', depth);
+      const footprint = [[0, 0], [w, 0]];
+      if (plan === 'L') {
+        const x = dimension('wingWidth', props.wingWidth ?? w / 2, w);
+        const z = dimension('wingDepth', props.wingDepth ?? d / 2, d);
+        footprint.push([w, z], [x, z], [x, d]);
+      } else footprint.push([w, d]);
+      footprint.push([0, d]);
+      return { footprint, geometry: { primitive: 'curve', vertices: [...footprint, footprint[0]].map(([x, z]) => [x, 0, z]) } };
+    },
+  },
+  {
     type: 'geo:extrude', inputs: [...ports('number', 'base'), ...ports('object', 'footprint')], outputs: ports('object', 'geometry'),
     props: [{ name: 'footprint', type: 'object' }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
     evaluate: ({ path, props, inputs }) => {
@@ -382,12 +407,10 @@ const geo: BuiltinNodeType[] = [
     evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
   },
   {
-    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry', 'points'),
     props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
-    evaluate: ({ path, props, inputs }) => ({
-      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
-        props.count as number | undefined, path),
-    }),
+    evaluate: ({ path, props, inputs }) => resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+      props.count as number | undefined, path),
   },
   {
     type: 'geo:jitter', inputs: [...ports('object', 'points'), ...ports('number', ...Object.keys(jitterDefaults))],
