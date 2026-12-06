@@ -1,4 +1,5 @@
-import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import { isAbsolute, resolve } from 'node:path';
+import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
 import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
@@ -43,18 +44,35 @@ export interface RenderCamera {
   readonly znear: number;
   readonly zfar: number;
 }
+export interface RenderTexture {
+  readonly asset: string;
+  readonly repeat: readonly [number, number];
+}
+export interface ExportRenderSceneOptions {
+  /** Base directory for resolving relative external texture asset paths. */
+  readonly baseDir?: string;
+}
 interface RenderMaterial {
   readonly color: Vec3;
   readonly opacity: number;
   readonly specular: Vec3;
   readonly shininess: number;
   readonly emission?: Vec3;
+  readonly roughness?: number;
+  readonly metalness?: number;
+  readonly transmission?: number;
+  readonly ior?: number;
+  readonly texture?: RenderTexture;
+  readonly normalMap?: RenderTexture;
+  readonly roughnessMap?: RenderTexture;
 }
 export interface RenderMesh extends RenderMaterial {
   readonly name: string;
   /** World-space xyz triples. */
   readonly positions: readonly number[];
   readonly normals?: readonly number[];
+  /** Vertex UV pairs `[u0, v0, u1, v1, ...]`. */
+  readonly uvs?: readonly number[];
   readonly indices: readonly number[];
 }
 export interface RenderCurve extends RenderMaterial {
@@ -133,27 +151,49 @@ function visible(object: Object3D): boolean {
   return true;
 }
 
-function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false): RenderMaterial {
-  const material = (Array.isArray(input) ? input[0] : input) as (Material & { color?: Color }) | undefined;
+function resolveAsset(asset: string, baseDir?: string): string {
+  if (!baseDir || asset.startsWith('builtin:') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(asset) || isAbsolute(asset)) {
+    return asset;
+  }
+  return resolve(baseDir, asset);
+}
+
+function resolveTexture(texture: TextureSnapshot | undefined, baseDir?: string): RenderTexture | undefined {
+  return texture ? { asset: resolveAsset(texture.asset, baseDir), repeat: [texture.repeat[0], texture.repeat[1]] } : undefined;
+}
+
+function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false, baseDir?: string): RenderMaterial {
+  const material = (Array.isArray(input) ? input[0] : input) as (Material & { color?: Color; userData?: { vim3dTexture?: TextureSnapshot } }) | undefined;
   const sample = snapshot.material;
   const color = material?.color && !(line && sample) ? rgb(material.color)
     : sample ? [sample.diffuse[0], sample.diffuse[1], sample.diffuse[2]] as Vec3 : [1, 1, 1] as Vec3;
   const emission = sample?.emission;
+  const texture = !line ? resolveTexture(material?.userData?.vim3dTexture ?? sample?.texture, baseDir) : undefined;
+  const normalMap = !line ? resolveTexture(sample?.normalMap, baseDir) : undefined;
+  const roughnessMap = !line ? resolveTexture(sample?.roughnessMap, baseDir) : undefined;
   return {
     color, opacity: material?.opacity ?? 1,
     specular: sample ? [sample.specular[0], sample.specular[1], sample.specular[2]] : zero,
     shininess: sample?.shininess ?? 0,
     ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
+    ...(sample?.roughness !== undefined && { roughness: sample.roughness }),
+    ...(sample?.metalness !== undefined && { metalness: sample.metalness }),
+    ...(sample?.transmission !== undefined && { transmission: sample.transmission }),
+    ...(sample?.ior !== undefined && { ior: sample.ior }),
+    ...(texture && { texture }),
+    ...(normalMap && { normalMap }),
+    ...(roughnessMap && { roughnessMap }),
   };
 }
 
-function meshData(mesh: Mesh, snapshot: ObjectSnapshot): RenderMesh | undefined {
+function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): RenderMesh[] {
   const geometry = mesh.geometry as BufferGeometry;
   const position = geometry.getAttribute('position');
-  if (!position || position.count < 3) return undefined;
+  if (!position || position.count < 3) return [];
   mesh.updateWorldMatrix(true, false);
-  const positions: number[] = [], normals: number[] = [];
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
   const normal = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
   const v = new Vector3();
   const nm = new Vector3();
   const normalTransform = mesh.matrixWorld.clone().invert().transpose();
@@ -164,15 +204,41 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot): RenderMesh | undefined 
       nm.fromBufferAttribute(normal, i).transformDirection(normalTransform);
       normals.push(nm.x, nm.y, nm.z);
     }
+    if (uv) uvs.push(uv.getX(i), uv.getY(i));
   }
   const index = geometry.getIndex();
   const indices = index ? Array.from(index.array as ArrayLike<number>) : Array.from({ length: position.count }, (_, i) => i);
   if (mesh.matrixWorld.determinant() < 0) {
     for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
   }
-  return {
-    name: mesh.name || snapshot.path, positions, ...(normal && { normals }), indices, ...materialData(mesh.material, snapshot),
-  };
+  const baseName = mesh.name || snapshot.path;
+  if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
+    const grouped = new Map<number, number[]>();
+    for (const group of geometry.groups) {
+      const matIndex = group.materialIndex ?? 0;
+      const slice = grouped.get(matIndex) ?? [];
+      const end = Math.min(indices.length, group.start + group.count);
+      for (let i = group.start; i < end; i++) slice.push(indices[i]!);
+      grouped.set(matIndex, slice);
+    }
+    if (grouped.size > 1) {
+      const out: RenderMesh[] = [];
+      for (const [matIndex, groupIndices] of grouped) {
+        if (groupIndices.length < 3) continue;
+        const mat = mesh.material[matIndex] ?? mesh.material[0];
+        out.push({
+          name: matIndex === 0 ? baseName : `${baseName}#${matIndex}`,
+          positions, ...(normal && { normals }), ...(uv && { uvs }), indices: groupIndices,
+          ...materialData(mat, snapshot, false, baseDir),
+        });
+      }
+      return out;
+    }
+  }
+  return [{
+    name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+    ...materialData(mesh.material, snapshot, false, baseDir),
+  }];
 }
 
 function curveData(line: Line, snapshot: ObjectSnapshot): RenderCurve | undefined {
@@ -214,7 +280,7 @@ function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera |
 }
 
 /** Evaluated frame to a `RenderScene`: geometry tessellated exactly as the Three.js viewer does, lights resolved per SPEC-2. */
-export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): RenderScene {
+export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, options: ExportRenderSceneOptions = {}): RenderScene {
   const three = new Vim3DThreeScene();
   try {
     three.applyFrameSnapshot(snapshot);
@@ -229,8 +295,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): Re
         if (seen.has(node) || !visible(node)) return;
         seen.add(node);
         if ((node as Mesh).isMesh) {
-          const data = meshData(node as Mesh, object);
-          if (data) meshes.push(data);
+          meshes.push(...meshData(node as Mesh, object, options.baseDir));
         } else if ((node as Line).isLine) {
           const data = curveData(node as Line, object);
           if (data) curves.push(data);

@@ -17,8 +17,13 @@ export interface Authored {
   shadow: boolean;
   castsLight: boolean;
   texture?: string;
+  normalMap?: string;
+  roughnessMap?: string;
   textureRepeat?: readonly [number, number];
+  pbr?: Partial<Record<PbrParameter, boolean>>;
 }
+
+export type PbrParameter = 'roughness' | 'metalness' | 'transmission' | 'ior';
 
 export interface SceneObject {
   id: number;
@@ -114,7 +119,9 @@ export const rotations = ['rx', 'ry', 'rz'] as const;
 export const scales = ['sx', 'sy', 'sz'] as const;
 export const vector = (p: Record<string, number>, keys: readonly [string, string, string]): Vec3 =>
   [p[keys[0]], p[keys[1]], p[keys[2]]];
-export const copyState = (state: Authored): Authored => ({ ...state, parameters: { ...state.parameters } });
+export const copyState = (state: Authored): Authored => ({
+  ...state, parameters: { ...state.parameters }, ...(state.pbr && { pbr: { ...state.pbr } }),
+});
 export const active = (f: number, range: ActiveRange) => f >= range.start && f <= range.end;
 export const isColor = (param: string) => /^(diff|amb|spec)[rgba]$|^ground[rgb]$/.test(param);
 
@@ -125,7 +132,12 @@ export function defaults(kind: ObjectKind): Authored {
   if (kind === 'geo' || kind === 'curve' || kind === 'light' || kind === 'beam') {
     Object.assign(parameters, { diffr: 1, diffg: 1, diffb: 1, diffa: 1,
       ambr: 0, ambg: 0, ambb: 0, amba: 1, specr: 0, specg: 0, specb: 0, speca: 1 });
-    if (kind === 'geo' || kind === 'curve') Object.assign(parameters, { shine: 0, emisr: 0, emisg: 0, emisb: 0, emisa: 1 });
+    if (kind === 'geo' || kind === 'curve') {
+      Object.assign(parameters, {
+        shine: 0, emisr: 0, emisg: 0, emisb: 0, emisa: 1,
+        roughness: 1, metalness: 0, transmission: 0, ior: 1.5,
+      });
+    }
   }
   if (kind === 'light') Object.assign(parameters, lightDefaults);
   if (kind === 'beam') Object.assign(parameters, beamDefaults);
@@ -144,6 +156,13 @@ const lightModes = ['point', 'dir', 'directional', 'spot', 'area', 'ambient', 'h
 export const beamDefaults = { length: 100, width: 0.1, spread: 0.1, intensity: 1, haze: 0.5 };
 const beamLimits: Record<string, (v: number) => boolean> = {
   length: v => v > 0, width: v => v >= 0, spread: v => v >= 0 && v < 90, intensity: v => v >= 0, haze: v => v >= 0 && v <= 1,
+};
+
+const pbrLimits: Record<PbrParameter, (v: number) => boolean> = {
+  roughness: v => v >= 0 && v <= 1,
+  metalness: v => v >= 0 && v <= 1,
+  transmission: v => v >= 0 && v <= 1,
+  ior: v => v >= 1,
 };
 
 export const isNumberLiteral = (text: string) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text);
@@ -221,6 +240,15 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       const values = numbers(4);
       return state => { [...'rgba'].forEach((c, i) => { state.parameters['emis' + c] = values[i]; }); };
     }
+    case 'roughness': case 'metalness': case 'transmission': case 'ior': {
+      if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', command + ' requires a geometry object', source);
+      const [value] = numbers(1);
+      if (!pbrLimits[command](value)) fail('invalid-operands', command + ' out of range: ' + args[0], source);
+      return state => {
+        state.parameters[command] = value;
+        state.pbr = { ...state.pbr, [command]: true };
+      };
+    }
     case 'diffuse': case 'ambient': case 'specular': case 'shininess':
     case 'fovy': case 'znear': case 'zfar': {
       const prefix = command === 'diffuse' ? 'diff' : command === 'ambient' ? 'amb' : command === 'specular' ? 'spec' : undefined;
@@ -254,9 +282,16 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
         if (!(u > 0 && v > 0)) fail('invalid-operands', 'texture repeat must be positive', source);
         return state => { state.textureRepeat = [u, v]; };
       }
+      if (args[0] === 'normal' || args[0] === 'roughness') {
+        checkArity(command, args, [2], source);
+        const asset = args[1];
+        if (!asset) fail('invalid-operands', 'Expected texture ' + args[0] + ' ASSET or none', source);
+        const field = args[0] === 'normal' ? 'normalMap' : 'roughnessMap';
+        return state => { state[field] = asset === 'none' ? undefined : asset; };
+      }
       checkArity(command, args, [1], source);
       const [asset] = args;
-      if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V or texture none', source);
+      if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V, texture normal|roughness ASSET or texture none', source);
       return state => { state.texture = asset === 'none' ? undefined : asset; };
     }
     case 'beam': {
@@ -329,5 +364,6 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
-  'shininess', 'emission', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
+  'shininess', 'emission', 'roughness', 'metalness', 'transmission', 'ior',
+  'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
 ]);

@@ -579,7 +579,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       checkArity(command, args, [end, end + 1, end + 2, end + 3, end + 4, end + 6], source);
       const targetIndex = register ? 0 : 2;
       const path = scalar(getObject(args[targetIndex], source), args[targetIndex + 1], source);
-      if (register && !/^(?:[tr][xyz]|(?:diff|spec|amb)[rgba]|shine)$/.test(args[1])) {
+      if (register && !/^(?:[tr][xyz]|(?:diff|spec|amb)[rgba]|shine|roughness|metalness|transmission|ior)$/.test(args[1])) {
         fail('unsupported-parameter', 'register cannot write ' + path, source);
       }
       const input = register ? channelOutput(args[2].startsWith('/') ? args[2] : '/ch/' + args[2], source)

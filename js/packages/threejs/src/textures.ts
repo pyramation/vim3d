@@ -119,27 +119,36 @@ export class TextureCache {
 
   /** The color texture for `asset`, repeated `u` by `v` times per UV unit. */
   get(asset: string, repeat: readonly [number, number]): Texture | undefined {
-    return this.variant(asset, repeat, false);
+    return this.variant(asset, repeat, 'color');
   }
 
-  /** The normal map for a `builtin:` asset (external assets have none). */
+  /** The normal map for a `builtin:` asset (external assets have none unless explicitly authored). */
   getNormalMap(asset: string, repeat: readonly [number, number]): Texture | undefined {
-    return builtin(asset) ? this.variant(asset, repeat, true) : undefined;
+    return builtin(asset) ? this.variant(asset, repeat, 'normal') : undefined;
   }
 
-  private variant(asset: string, [u, v]: readonly [number, number], normal: boolean): Texture | undefined {
-    const key = (normal ? 'n' : 'c') + asset + '\u0000' + u + '\u0000' + v;
+  /** A linear (non-color) data map for an external normal or roughness texture (or a builtin normal map). */
+  getDataMap(asset: string, repeat: readonly [number, number], builtinNormal = false): Texture | undefined {
+    if (asset.startsWith('builtin:')) {
+      return builtinNormal && builtin(asset) ? this.variant(asset, repeat, 'normal') : undefined;
+    }
+    return this.variant(asset, repeat, 'data');
+  }
+
+  private variant(asset: string, [u, v]: readonly [number, number], kind: 'color' | 'normal' | 'data'): Texture | undefined {
+    const key = kind + '\u0000' + asset + '\u0000' + u + '\u0000' + v;
     const cached = this.variants.get(key);
     if (cached) return cached;
-    const sourceKey = (normal ? 'n' : 'c') + asset;
+    const sourceKey = (kind === 'normal' ? 'n' : 'c') + asset;
     if (!this.sources.has(sourceKey)) {
       const name = asset.startsWith('builtin:') ? asset.slice('builtin:'.length) : undefined;
       this.sources.set(sourceKey, name !== undefined ? builtin(asset)
-        ? (normal ? createBuiltinNormalMap : createBuiltinTexture)(name as BuiltinTexture) : undefined : this.load(asset));
+        ? (kind === 'normal' ? createBuiltinNormalMap : createBuiltinTexture)(name as BuiltinTexture) : undefined : this.load(asset));
     }
     const source = this.sources.get(sourceKey);
     if (!source) return;
     const texture = source.clone();
+    if (kind !== 'color') texture.colorSpace = NoColorSpace;
     texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.repeat.set(u, v);
     texture.needsUpdate = true;

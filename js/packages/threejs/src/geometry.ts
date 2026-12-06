@@ -1,8 +1,10 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial, Object3D,
-  PlaneGeometry, Points, PointsMaterial,
+  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial,
+  MeshPhysicalMaterial, Object3D, PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
+
+type SurfaceMaterial = MeshPhongMaterial | MeshPhysicalMaterial;
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
 import { subtractMeshes } from './difference.js';
 import { type OpeningLayout, planOpenings } from './openings.js';
@@ -145,7 +147,7 @@ interface StackFloor {
   material?: string;
 }
 
-function createStack(storeys: StackFloor[], roof: string | undefined, material: MeshPhongMaterial,
+function createStack(storeys: StackFloor[], roof: string | undefined, material: SurfaceMaterial,
   texture: RoofMaterial, line: LineBasicMaterial, closeBottom: boolean): Group {
   const positions: number[] = [], uvs: number[] = [], lines: number[] = [];
   const groups: { start: number; count: number; materialIndex: number }[] = [];
@@ -244,14 +246,14 @@ export function disposeProceduralGeometry(root: Object3D): void {
 }
 
 /** Roof material for an extrusion: `asset` is its `roof` texture, or undefined for an untextured roof. */
-export type RoofMaterial = (asset: string | undefined) => MeshPhongMaterial;
+export type RoofMaterial = (asset: string | undefined) => SurfaceMaterial;
 
 function shadowed<T extends Mesh>(mesh: T): T {
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 
-export function updateProceduralGeometry(root: Group, descriptor: unknown, material: MeshPhongMaterial,
+export function updateProceduralGeometry(root: Group, descriptor: unknown, material: SurfaceMaterial,
   roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial }): void {
   const ancestors = new Set<object>();
 

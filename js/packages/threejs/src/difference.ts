@@ -1,9 +1,9 @@
-import { Box3, BufferGeometry, Float32BufferAttribute, Mesh, MeshPhongMaterial } from 'three';
+import { Box3, BufferGeometry, Float32BufferAttribute, type Material, Mesh } from 'three';
 import { ADDITION, Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 
 const attributes = ['position', 'normal', 'uv'] as const;
 
-function combine(brushes: readonly Brush[], material: MeshPhongMaterial): Brush {
+function combine(brushes: readonly Brush[], material: Material): Brush {
   const geometry = new BufferGeometry();
   const indices: number[] = [];
   const data = { position: [], normal: [], uv: [] } as Record<typeof attributes[number], number[]>;
@@ -57,7 +57,7 @@ function overlappingGroups(boxes: readonly Box3[]): number[][] {
   return [...groups.values()];
 }
 
-export function subtractMeshes(base: Mesh, cutters: readonly Mesh[], material: MeshPhongMaterial): BufferGeometry {
+export function subtractMeshes(base: Mesh, cutters: readonly Mesh[], material: Material): BufferGeometry {
   const asBrush = (mesh: Mesh) => {
     const brush = new Brush(mesh.geometry, material);
     brush.matrixWorld.copy(mesh.matrixWorld);
