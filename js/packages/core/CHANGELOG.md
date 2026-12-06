@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.3.0...@vim3d/core@0.5.0) (2026-12-06)
+
+
+### Features
+
+* **threejs:** normal maps, wall-aligned UVs, roof textures and sun shadows ([#75](https://github.com/pyramation/vim3d/issues/75)) ([6af74a8](https://github.com/pyramation/vim3d/commit/6af74a85607a41648480d3fa4d788b086f414ca8))
+* world model (lat/lon origin, sun, sky, night/day), textures and extrude/mesh geometry ([#72](https://github.com/pyramation/vim3d/issues/72)) ([72c6730](https://github.com/pyramation/vim3d/commit/72c67302a66195a1614a3ddfc1484191187c8b77))
+
+
+
+
+
 # [0.4.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.3.0...@vim3d/core@0.4.0) (2026-12-06)
 
 
