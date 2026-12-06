@@ -1,12 +1,14 @@
 import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
 import { type ViewState,Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
+import { TileBuilders } from '@vim3d/tiles/builders.js';
+import { attachTileBuilders } from '@vim3d/tiles/three.js';
 import { Color, WebGLRenderer } from 'three';
 
 import { capturePngs } from './render';
 import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
 type View = { camera?: string; backgroundColor?: [number, number, number] };
-type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph } | { diagnostics: { message: string }[] };
+type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph; builders?: string } | { diagnostics: { message: string }[] };
 
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
@@ -17,13 +19,27 @@ addStyle(`
 const root = document.getElementById('root')!;
 let dispose: (() => void) | undefined;
 let savedView: ViewState | undefined;
+let loading: AbortController | undefined;
 
 async function load(): Promise<void> {
-  const payload: Payload = await (await fetch('/scene.json')).json();
+  loading?.abort();
+  const controller = loading = new AbortController();
+  const { signal } = controller;
   dispose?.();
   dispose = undefined;
+  try {
+    const payload: Payload = await (await fetch('/scene.json', { signal })).json();
+    if (!signal.aborted) await present(payload, signal);
+  } catch (error) {
+    if (!signal.aborted) showDiagnostics(root, [{ message: String(error) }]);
+  }
+}
+
+async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   if ('diagnostics' in payload) return showDiagnostics(root, payload.diagnostics);
-  const result = fromStorageGraph(payload.graph);
+  const builders = new TileBuilders(payload.builders ? (await import(payload.builders)).default : []);
+  if (signal.aborted) return;
+  const result = fromStorageGraph(payload.graph, { contexts: builders.contexts() });
   if ('diagnostics' in result) return showDiagnostics(root, result.diagnostics);
 
   const canvas = document.createElement('canvas');
@@ -81,6 +97,16 @@ async function load(): Promise<void> {
     player.dispose();
     renderer.dispose();
   };
+  try {
+    attachTileBuilders(player, result.value, builders, { signal, onError: error => {
+      overlay.textContent = String(error);
+      overlay.hidden = false;
+    } });
+  } catch (error) {
+    dispose();
+    dispose = undefined;
+    throw error;
+  }
 }
 
 if (location.pathname.endsWith('/render')) {

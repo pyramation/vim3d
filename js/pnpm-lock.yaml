@@ -64,6 +64,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/tiles':
+        specifier: workspace:^
+        version: link:../tiles/dist
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist

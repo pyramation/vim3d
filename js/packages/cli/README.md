@@ -84,3 +84,20 @@ reloads. `--no-controls` turns it off.
 Pass `--port PORT` (`0` picks a free port), `--host HOST`, `--no-open` to
 skip opening a browser, and `--fps`/`--frame-count` as for `eval`. Press
 Ctrl+C to stop the server.
+
+### Streamed geometry in the Three.js viewer
+
+```sh
+vim3d-cli view scene.vim3d --builders ./builders.mjs
+```
+
+The trusted host module must be a self-contained ES module (bundle any
+dependencies) that can load in both Node and the browser. Its default export
+is an array of `{ type, props?, build }` registrations. For example, register
+`type: 'geo:buildings'` with `props: [{ name: 'height', type: 'number' }]`
+and a `build(tile, { origin, props })` function returning an
+`Object3D` or a promise for one. In your scene, wire a `source:tiles`
+node's `source` output to the builder's `source` input. The CLI uses the
+registrations to compile the scene and the viewer uses the same registrations
+to load its graph and build visible tiles. Reloading the scene aborts old
+requests; restart the CLI after editing the builder module itself.

@@ -62,6 +62,24 @@ test('serves the scene in the Three.js viewer by default', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('compiles a streamed scene with host builder definitions and serves the browser module', async () => {
+  const plugin = join(directory, 'builders.mjs');
+  const module = "export default [{ type: 'geo:buildings', props: [{ name: 'height', type: 'number' }], build() {} }];";
+  writeFileSync(plugin, module);
+  writeFileSync(join(directory, 'orbit.vim3d'), [
+    'node /geo/parcels source:tiles',
+    'set config {"kind":"ogc-features","url":"https://example.com/acme/items","bounds":[-76,39,-74,41],"origin":{"lat":40,"lon":-75,"elevation":0}}',
+    'node /geo/buildings geo:buildings', 'set height 10',
+    'connect /geo/parcels/source /geo/buildings/source',
+  ].join('\n'));
+  const url = await serve('--builders', plugin);
+  const scene = await (await fetch(url + 'scene.json')).json();
+  expect(scene).toMatchObject({ builders: '/tile-builders.mjs', graph: { context: 'vim3d' } });
+  expect(JSON.stringify(scene.graph)).toContain('source:tiles');
+  expect(await (await fetch(url + 'tile-builders.mjs')).text()).toBe(module);
+  expect(await stop()).toBe(0);
+});
+
 test('serves a Blocks page that composes the LaTeX2JS and Vim3D registries', async () => {
   const url = await serve('--blocks', '--tex', join(directory, 'orbit.tex'));
 

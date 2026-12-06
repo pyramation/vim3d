@@ -1,9 +1,11 @@
+import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
 import {
   BatchedMesh, BoxGeometry, type Camera, Group, InstancedMesh, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, Sprite, SpriteMaterial, Texture, Vector2,
 } from 'three';
 
-import { attachThreeTiles, type ThreeTilePlayer } from '../dist/three.js';
+import { TileBuilders } from '../dist/builders.js';
+import { attachThreeQueryTiles, attachThreeTiles, attachTileBuilders, type ThreeTilePlayer } from '../dist/three.js';
 import type { LoadedTile } from '../dist/index.js';
 
 const url = 'https://example.com/acme/tileset.json';
@@ -61,6 +63,94 @@ function mockScene(camera: Camera) {
 }
 
 const decode = (response: Response) => response.text();
+
+test('round-trips streamed builders and mounts fixture features without changing static dataset evaluation', async () => {
+  const source = 'https://example.com/acme/items';
+  const origin = { lat: 40, lon: -75, elevation: 0 };
+  const config = { kind: 'ogc-features', url: source, bounds: [-76, 39, -74, 41], origin, minZoom: 7, maxZoom: 8 };
+  const build = jest.fn(async () => new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
+  const builders = new TileBuilders();
+  builders.register('geo:buildings', build);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [], outputs: [{ name: 'count', type: 'number' }],
+      props: [{ name: 'dataset', type: 'object' }, { name: 'height', type: 'number', default: 5 }],
+      evaluate: ({ props }) => ({ count: props.dataset ? 1 : 0 }),
+    }],
+  }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/source source:tiles', 'set config ' + JSON.stringify(config),
+    'node /geo/streamed geo:buildings', 'set height 12',
+    'node /geo/static geo:buildings', 'set dataset {"features":[]}',
+    'connect /geo/source/source /geo/streamed/source',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  const frame = evaluateFrame(restored.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/static', outputs: { count: 1 },
+  }));
+
+  const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
+  camera.position.set(-55_000, 10_000, -30_000);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(-55_000, 0, -30_000);
+  const { player, rendered, finish } = mockScene(camera);
+  const feature = { type: 'Feature', id: 'acme/1', properties: {}, geometry: { type: 'Point', coordinates: [-75.5, 40.3] } };
+  const fetch = jest.fn(async (_input: RequestInfo | URL) => Response.json({ type: 'FeatureCollection', features: [feature] }));
+  const dispose = attachTileBuilders(player, restored.value, builders, { fetch });
+  await finish();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get('bbox')).toBe('-76,40,-75,41');
+  expect(build).toHaveBeenCalledTimes(1);
+  expect(build).toHaveBeenCalledWith({ id: 'r2', source, features: [feature] }, { origin, props: { height: 12 } });
+  expect(rendered()).toEqual(['r2']);
+  expect(player.adapter.scene.getObjectByName('r2')?.children[0]).toBeInstanceOf(Mesh);
+  dispose();
+  expect(rendered()).toBeUndefined();
+});
+
+test('aborts query requests and releases an asynchronous group that resolves after disposal', async () => {
+  const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
+  camera.position.set(-55_000, 10_000, -30_000);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(-55_000, 0, -30_000);
+  const { player, rendered, finish } = mockScene(camera);
+  const controller = new AbortController();
+  const requests: AbortSignal[] = [];
+  let complete: (group: Group) => void;
+  attachThreeQueryTiles(player, {
+    kind: 'ogc-features', url: 'https://example.com/acme/items', bounds: [-76, 39, -74, 41],
+    origin: { lat: 40, lon: -75, elevation: 0 }, minZoom: 7, maxZoom: 8,
+  }, {
+    async *query(_, { signal }) {
+      requests.push(signal);
+      if (requests.length === 1) yield [];
+      else await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    },
+  }, {
+    signal: controller.signal,
+    createGroup: () => new Promise(resolve => { complete = resolve; }),
+  });
+  await finish();
+  camera.position.x = 55_000;
+  player.redraw();
+  await finish();
+  expect(requests).toHaveLength(2);
+  controller.abort();
+  expect(requests[1].aborted).toBe(true);
+  const geometry = new BoxGeometry();
+  const freed = jest.fn();
+  geometry.addEventListener('dispose', freed);
+  const group = new Group();
+  group.add(new Mesh(geometry));
+  complete(group);
+  await finish();
+  expect(freed).toHaveBeenCalledTimes(1);
+  expect(rendered()).toBeUndefined();
+});
 
 test('accepts perspective and orthographic cameras from another Three.js module instance', async () => {
   let other: typeof import('three');

@@ -120,6 +120,28 @@ budget, the loader tries coarser cells within the configured zoom range.
 
 ## Three.js player
 
+For a scene with `source:tiles`, register tile builders with
+`new TileBuilders()` from `@vim3d/tiles/builders.js` and call
+`builders.register('geo:buildings', build, props)`. Pass
+`{ contexts: builders.contexts(existingContexts) }` to both `compileScene`
+and `fromStorageGraph`. Built-in geo registration supplies `source:tiles`;
+the registry adds the builder's object input `source` without replacing an
+existing static evaluator or its other inputs. If you reuse a static node
+definition, its evaluator still runs; it should accept a streamed node
+with no static dataset. Wire the two ports in the scene:
+
+```
+connect /geo/parcels/source /geo/buildings/source
+```
+
+After the player starts, call `attachTileBuilders(player, scene, builders)`
+from the Three.js entry. It resolves the reader for each wired source and
+passes `build({ id, source, features }, { origin, props })` the tile ID,
+source URL, tile features and builder node props. Return a fresh Three.js
+object or a promise for one. The adapter owns the returned render resources.
+It exposes a detach function and also detaches when the player is disposed
+or the optional `signal` aborts.
+
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:
 `@vim3d/tiles/esm/three.js`). This optional entry uses the player's render
 camera and viewport, including camera-only redraws. Install `three` when
