@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.13.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.12.0...@vim3d/threejs@0.13.0) (2026-12-06)
+
+
+### Features
+
+* Add opt-in ambient occlusion for ambient fill lighting and configurable shadow map size ([#109](https://github.com/pyramation/vim3d/pull/109)).
+* Expose the render camera and redraw hooks for the Three.js tile streaming adapter ([#119](https://github.com/pyramation/vim3d/pull/119)).
+
+
+
+
+
 # [0.12.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.11.0...@vim3d/threejs@0.12.0) (2026-12-06)
 
 
