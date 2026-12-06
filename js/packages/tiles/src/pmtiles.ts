@@ -2,7 +2,7 @@ import type { Feature } from '@vim3d/geojson';
 import { bytesToHeader, EtagMismatch, PMTiles, type Source, TileType } from 'pmtiles';
 
 import {
-  positiveInteger, readRange, type SourceBBox, type SourceOptions, sourceReader, sourceURL, type TileSourceReader, withId,
+  featureKey, positiveInteger, readRange, type SourceBBox, type SourceOptions, sourceReader, sourceURL, type TileSourceReader, withId,
 } from './source.js';
 
 export interface PMTilesOptions extends SourceOptions {
@@ -77,10 +77,10 @@ export function pmTiles(input: string | URL, options: PMTilesOptions = {}): Tile
           if (layers && !layers.includes(name)) continue;
           for (let i = 0; i < layer.length; i++) {
             const feature = withId(layer.feature(i).toGeoJSON(x, y, zoom) as Feature, options.idField);
-            const id = JSON.stringify([name, feature.id]);
-            if (seen.has(id)) continue;
-            seen.add(id);
-            feature.id = id;
+            feature.id = JSON.stringify([name, feature.id]);
+            const key = featureKey(feature);
+            if (seen.has(key)) continue;
+            seen.add(key);
             features.push(feature);
           }
         }

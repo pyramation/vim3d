@@ -68,13 +68,22 @@ function isFeatureId(value: unknown): value is string | number {
     || (typeof value === 'number' && Number.isFinite(value));
 }
 
+const propertyIds = new WeakSet<Feature>();
+
 export function withId(feature: Feature, field?: string): Feature & { id: string | number } {
   const preferred = field === undefined ? undefined : feature.properties?.[field];
-  const id = isFeatureId(preferred) ? preferred : feature.id;
+  const usesProperty = isFeatureId(preferred);
+  const id = usesProperty ? preferred : feature.id;
   if (!isFeatureId(id)) {
     throw new Error('Feature has no stable ID; configure idField or use a source with feature IDs');
   }
-  return { ...feature, id };
+  const identified = { ...feature, id };
+  if (usesProperty) propertyIds.add(identified);
+  return identified;
+}
+
+export function featureKey(feature: Feature): string {
+  return JSON.stringify([propertyIds.has(feature) ? 'property' : 'feature', feature.id]);
 }
 
 export function sourceReader(

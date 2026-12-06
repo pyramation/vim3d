@@ -312,6 +312,22 @@ test('source loader dedupes stable IDs across visible tiles while preserving cac
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+test('source loader keeps configured and fallback IDs distinct without changing visible IDs', async () => {
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(Response.json({
+    type: 'FeatureCollection',
+    features: [
+      feature('5'),
+      { ...feature('numeric-fallback'), id: 5, properties: { key: '' } },
+      { ...feature('string-fallback'), id: '5', properties: { key: '' } },
+      { ...feature('duplicate-fallback'), id: '5', properties: {} },
+    ],
+  }));
+  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idField: 'key' }), origin, { fetch });
+  loader.updateSourceView([view]);
+  await tick();
+  expect(loader.visible[0].data.features.map(({ id }) => id)).toEqual(['5', 5, '5']);
+});
+
 test('readers yield a page before requesting the next and honor abort between batches', async () => {
   const controller = new AbortController();
   const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(page(['a'], '?cursor=next'));
