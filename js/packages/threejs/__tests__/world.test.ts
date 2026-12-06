@@ -24,8 +24,8 @@ test('sky, sun and ambient follow day and night', () => {
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T01:00:00-07:00'), 'world sky off'), 0)));
   expect(adapter.world.sky.visible).toBe(false);
   expect(adapter.world.sky.material.uniforms.daylight.value).toBe(0);
-  expect(adapter.world.sun.intensity).toBeLessThan(noon / 10);
-  expect(adapter.world.ambient.intensity).toBeLessThan(0.3);
+  expect(adapter.world.sun.intensity).toBeLessThan(noon / 3);
+  expect(adapter.world.ambient.intensity).toBeLessThan(0.7);
 
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled('world origin 37.779488 -122.417547 16'), 0)));
   expect(adapter.world.group.visible).toBe(true);
@@ -129,6 +129,12 @@ test('procedural extrude and mesh descriptors render and are reused while unchan
   expect(triangle.geometry.getAttribute('position').count).toBe(3);
   expect(walls.map.source).toBe(player.adapter.textures.get('builtin:brick', [1, 1]).source);
   expect(roof.map.source).toBe(player.adapter.textures.get('builtin:concrete', [1, 1]).source);
+  const plain = new Vim3DPlayer(compiled('add geo', 'name slab', 'texture builtin:asphalt', 'node /geo/s geo:extrude',
+    'set footprint [[0,0],[10,0],[10,-8]]', 'connect /geo/s/geometry /obj/slab/geometry'), { renderer: { render: jest.fn() } });
+  value(plain.seek(0));
+  const slab = (plain.adapter.getObject('/obj/slab') as Group).children[0] as Mesh<never, MeshPhongMaterial[]>;
+  expect(slab.material[1].map.source).toBe(slab.material[0].map.source);
+  plain.dispose();
   expect(building.castShadow && building.receiveShadow).toBe(true);
   value(player.seek(1));
   expect((root.children[0].children[0] as Mesh)).toBe(building);

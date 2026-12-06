@@ -89,8 +89,7 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?:
 }
 
 function roofSample(sample: MaterialSnapshot | undefined, asset: string): MaterialSnapshot | undefined {
-  const { texture: _texture, ...rest } = sample ?? {};
-  return sample && { ...rest, ...(asset && { texture: { asset, repeat: [1, 1] } }) } as MaterialSnapshot;
+  return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
 }
 
 function disposeEntry({ object, proceduralMaterial, roofMaterials }: Entry): void {
