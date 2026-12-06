@@ -133,10 +133,10 @@ export function defaults(kind: ObjectKind): Authored {
     Object.assign(parameters, { diffr: 1, diffg: 1, diffb: 1, diffa: 1,
       ambr: 0, ambg: 0, ambb: 0, amba: 1, specr: 0, specg: 0, specb: 0, speca: 1 });
     if (kind === 'geo' || kind === 'curve') {
-      Object.assign(parameters, {
-        shine: 0, emisr: 0, emisg: 0, emisb: 0, emisa: 1,
-        roughness: 1, metalness: 0, transmission: 0, ior: 1.5,
-      });
+      Object.assign(parameters, { shine: 0, emisr: 0, emisg: 0, emisb: 0, emisa: 1 });
+    }
+    if (kind === 'geo') {
+      Object.assign(parameters, { roughness: 1, metalness: 0, transmission: 0, ior: 1.5 });
     }
   }
   if (kind === 'light') Object.assign(parameters, lightDefaults);
@@ -241,7 +241,7 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       return state => { [...'rgba'].forEach((c, i) => { state.parameters['emis' + c] = values[i]; }); };
     }
     case 'roughness': case 'metalness': case 'transmission': case 'ior': {
-      if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', command + ' requires a geometry object', source);
+      if (object.kind !== 'geo') fail('invalid-subject', command + ' requires a geometry object', source);
       const [value] = numbers(1);
       if (!pbrLimits[command](value)) fail('invalid-operands', command + ' out of range: ' + args[0], source);
       return state => {

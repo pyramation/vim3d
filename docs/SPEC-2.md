@@ -174,7 +174,7 @@ indirect light.
 
 #### PBR materials
 
-Geometry and curve objects also accept physically based material edit commands
+Geometry objects also accept physically based material edit commands
 (all work in timed events and expose matching scalar ports):
 
 | Command | Meaning |
