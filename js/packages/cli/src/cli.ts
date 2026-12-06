@@ -7,9 +7,12 @@ import { parseArgs } from 'node:util';
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
 
 import { renderPngs } from './render.js';
+import { tileGeoJSON } from './tile.js';
 import { view } from './view.js';
 
 const usage = `Usage:
+  vim3d-cli tile <input.geojson> --out <new-dir> --origin <lat,lon,elevation>
+      [--max-features <count>] [--max-positions <count>] [--max-depth <n>]
   vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
   vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
       [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
@@ -76,6 +79,37 @@ async function writeRange(scene: CompiledScene, first: FrameSnapshot, end: numbe
 async function run([command, ...args]: string[]): Promise<number> {
   if ((command === '--help' || command === '-h') && !args.length) {
     console.log(usage);
+    return 0;
+  }
+  if (command === 'tile') {
+    const tileArgs: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '--') {
+        tileArgs.push(...args.slice(i));
+        break;
+      }
+      if (arg === '--origin' && /^-\d|^-\.\d/.test(args[i + 1] ?? '')) tileArgs.push(`--origin=${args[++i]}`);
+      else tileArgs.push(arg);
+    }
+    const { values, positionals } = parseArgs({ args: tileArgs, allowPositionals: true, options: {
+      help: { type: 'boolean', short: 'h' }, out: { type: 'string' }, origin: { type: 'string' },
+      'max-features': { type: 'string' }, 'max-positions': { type: 'string' }, 'max-depth': { type: 'string' },
+    } });
+    if (values.help) {
+      console.log(usage);
+      return 0;
+    }
+    if (positionals.length !== 1 || !values.out || !values.origin) throw new Error(usage);
+    const parts = values.origin.split(',');
+    const [lat, lon, elevation] = parts.map(Number);
+    if (parts.length !== 3 || parts.some(part => !part.trim() || !Number.isFinite(Number(part))) ||
+        Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Invalid --origin: expected lat,lon,elevation');
+    const maxFeatures = frameNumber(values['max-features'] ?? '500');
+    const maxPositions = frameNumber(values['max-positions'] ?? '50000');
+    const maxDepth = frameNumber(values['max-depth'] ?? '16');
+    if (!maxFeatures || !maxPositions || maxDepth > 24) throw new Error('Expected positive tile limits and --max-depth in [0, 24]');
+    tileGeoJSON(resolve(positionals[0]), resolve(values.out), { lat, lon, elevation }, { maxFeatures, maxPositions, maxDepth });
     return 0;
   }
   if (command !== 'check' && command !== 'eval' && command !== 'view' && command !== 'render') throw new Error(usage);

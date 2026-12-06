@@ -64,6 +64,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/geojson':
+        specifier: workspace:^
+        version: link:../geojson/dist
       blocks-schema:
         specifier: ^0.5.7
         version: 0.5.7
