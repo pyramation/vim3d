@@ -10,6 +10,10 @@ Light units follow SPEC-2 Lighting; three.js and Cycles both reflect albedo * E 
 Environment fill (ambient, hemisphere, sky) is not world light: each material adds
 albedo * fill(n) / pi as emission, times 1 - strength * (1 - AO(radius)) when AO is on,
 so it is occluded only as the spec says and direct lights trace shadows and bounces.
+Haze is a Principled Volume box around the scene: density * exp(-height / falloff)
+per metre. Beams are camera-only additive shafts; in haze each also casts a narrow
+spot that only the volume sees (so the air glows around it), and `light` beams let
+that spot light and shadow surfaces too, at `beamPower` W/sr per unit intensity.
 """
 import json
 import math
@@ -36,6 +40,77 @@ def basis(direction, up=(0.0, 1.0, 0.0)):
 
 def place(obj, position, direction, up=(0.0, 1.0, 0.0)):
     obj.matrix_world = Matrix.Translation(axis(position)) @ basis(direction, up)
+
+
+def vim3d_axis(v):
+    return [v[0], v[2], -v[1]]
+
+
+def closed(obj):
+    """True when obj's mesh is watertight once coincident vertices are welded: every edge joins two faces."""
+    mesh = obj.data
+    if not mesh.polygons:
+        return False
+    key = [tuple(round(c, 5) for c in v.co) for v in mesh.vertices]
+    uses = {}
+    for poly in mesh.polygons:
+        ring = [key[i] for i in poly.vertices]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            edge = (a, b) if a < b else (b, a)
+            uses[edge] = uses.get(edge, 0) + 1
+    return all(n == 2 for n in uses.values())
+
+
+def inside(obj, p):
+    """True when world point p is behind the closest surface of obj's closed mesh."""
+    local = obj.matrix_world.inverted() @ p
+    box = [Vector(c) for c in obj.bound_box]
+    if any(local[i] < min(c[i] for c in box) or local[i] > max(c[i] for c in box) for i in range(3)):
+        return False
+    ok, loc, normal, _ = obj.closest_point_on_mesh(local)
+    return ok and normal.dot(loc - local) > 0
+
+
+def exit_distance(obj, p, d, reach):
+    inverse = obj.matrix_world.inverted()
+    local, direction = inverse @ p, (inverse.to_3x3() @ d).normalized()
+    hit, loc, normal, _ = obj.ray_cast(local, direction, distance=reach)
+    if not hit or normal.dot(direction) <= 0:
+        return None
+    return (obj.matrix_world @ loc - p).length
+
+
+def emerge(data, solids, reach=5.0):
+    """Move a beam's origin out of the closed solids enclosing it (fixture heads, rigs)."""
+    o, d = axis(data["origin"]), axis(data["direction"]).normalized()
+    exits = [exit_distance(obj, o, d, reach) for obj in solids if inside(obj, o)]
+    exits = [e for e in exits if e is not None]
+    if not exits:
+        return data
+    t = max(exits) + 1e-3
+    if t >= data["length"]:
+        return data
+    width = data["width"] + 2 * t * math.tan(math.radians(data["spread"]))
+    return dict(data, origin=vim3d_axis(o + d * t), length=data["length"] - t, width=width)
+
+
+def lens(data, settings):
+    """The fixture's exit aperture, glowing in the beam colour."""
+    radius = max(data["width"] / 2, settings.get("lensRadius", 0.05))
+    bpy.ops.mesh.primitive_circle_add(vertices=24, radius=radius, fill_type="NGON")
+    obj = bpy.context.active_object
+    obj.name = data["name"] + ".lens"
+    mat = bpy.data.materials.new(obj.name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    nodes.remove(nodes["Principled BSDF"])
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*data["color"], 1.0)
+    emission.inputs["Strength"].default_value = data["intensity"] * settings.get("lensGlow", 20.0)
+    mat.node_tree.links.new(emission.outputs[0], nodes["Material Output"].inputs["Surface"])
+    obj.data.materials.append(mat)
+    place(obj, data["origin"], data["direction"])
+    ray_visibility(obj, surfaces=False, volume=False)
 
 
 def mean(c):
@@ -150,6 +225,181 @@ def light(data):
     place(obj, data["position"], data["direction"], data.get("up", (0.0, 1.0, 0.0)))
 
 
+def ray_visibility(obj, surfaces, volume=True, camera=True, shadow=None):
+    obj.visible_camera = camera
+    obj.visible_diffuse = obj.visible_glossy = obj.visible_transmission = surfaces
+    obj.visible_volume_scatter = volume
+    obj.visible_shadow = surfaces if shadow is None else shadow
+
+
+def beam(data, haze, settings):
+    segments = 16
+    start = data["width"] / 2
+    end = start + data["length"] * math.tan(math.radians(data["spread"]))
+    verts, faces = [], []
+    for i in range(segments):
+        a = 2 * math.pi * i / segments
+        verts.append((start * math.cos(a), start * math.sin(a), 0.0))
+        verts.append((end * math.cos(a), end * math.sin(a), -data["length"]))
+    for i in range(segments):
+        j = (i + 1) % segments
+        faces.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
+    me = bpy.data.meshes.new(data["name"])
+    me.from_pydata(verts, [], faces)
+    mat = bpy.data.materials.new(data["name"])
+    mat.use_nodes = True
+    mat.blend_method = "BLEND"
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    out = nodes["Material Output"]
+    nodes.remove(nodes["Principled BSDF"])
+    coords = nodes.new("ShaderNodeTexCoord")
+    split = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(coords.outputs["Object"], split.inputs[0])
+    t = nodes.new("ShaderNodeMath")
+    t.operation = "DIVIDE"
+    t.inputs[1].default_value = -data["length"]
+    links.new(split.outputs["Z"], t.inputs[0])
+    fade = nodes.new("ShaderNodeMath")
+    if haze:
+        # Visibility follows the medium: how dense the haze is where the beam passes.
+        position = nodes.new("ShaderNodeNewGeometry")
+        height = nodes.new("ShaderNodeSeparateXYZ")
+        links.new(position.outputs["Position"], height.inputs[0])
+        fade = density_node(nodes, links, height.outputs["Z"], 1.0, haze["height"])
+    else:
+        fade.operation = "MULTIPLY_ADD"
+        fade.use_clamp = True
+        fade.inputs[1].default_value = -data["haze"]
+        fade.inputs[2].default_value = 1.0
+        links.new(t.outputs[0], fade.inputs[0])
+    strength = nodes.new("ShaderNodeMath")
+    strength.operation = "MULTIPLY"
+    strength.inputs[1].default_value = data["intensity"] * settings.get("beamGlow", 1.0)
+    links.new(fade.outputs[0], strength.inputs[0])
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*data["color"], 1.0)
+    links.new(strength.outputs[0], emission.inputs["Strength"])
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    total = nodes.new("ShaderNodeAddShader")
+    links.new(clear.outputs[0], total.inputs[0])
+    links.new(emission.outputs[0], total.inputs[1])
+    links.new(total.outputs[0], out.inputs["Surface"])
+    me.materials.append(mat)
+    obj = bpy.data.objects.new(data["name"], me)
+    bpy.context.scene.collection.objects.link(obj)
+    place(obj, data["origin"], data["direction"])
+    ray_visibility(obj, surfaces=False, volume=False)
+    if not (haze or data["light"]):
+        return
+    lamp = bpy.data.lights.new(data["name"] + ".light", "SPOT")
+    lamp.color = data["color"]
+    lamp.energy = 4 * math.pi * data["intensity"] * settings.get("beamPower", 1000.0)
+    lamp.spot_size = max(math.radians(1.0), math.radians(2 * data["spread"]))
+    lamp.spot_blend = 0.2
+    lamp.shadow_soft_size = start
+    # Rays at the cone edge travel length / cos(half-angle) to the shaft's end cap.
+    cutoff(lamp, data["length"] / math.cos(lamp.spot_size / 2))
+    spot = bpy.data.objects.new(lamp.name, lamp)
+    bpy.context.scene.collection.objects.link(spot)
+    place(spot, data["origin"], data["direction"])
+    # A light whose shadow visibility is off is never sampled, so keep it on.
+    ray_visibility(spot, surfaces=data["light"], volume=bool(haze), camera=False, shadow=True)
+
+
+def cutoff(lamp, length):
+    """Light only within `length` metres of the fixture, so the shaft and spill end with the beam."""
+    lamp.use_nodes = True
+    nodes, links = lamp.node_tree.nodes, lamp.node_tree.links
+    path = nodes.new("ShaderNodeLightPath")
+    within = nodes.new("ShaderNodeMath")
+    within.operation = "LESS_THAN"
+    within.inputs[1].default_value = length
+    links.new(path.outputs["Ray Length"], within.inputs[0])
+    links.new(within.outputs[0], nodes["Emission"].inputs["Strength"])
+
+
+def density_node(nodes, links, z, density, falloff):
+    """density * exp(-max(z, 0) / falloff), or density when falloff is 0."""
+    if falloff <= 0:
+        value = nodes.new("ShaderNodeValue")
+        value.outputs[0].default_value = density
+        return value
+    above = nodes.new("ShaderNodeMath")
+    above.operation = "MAXIMUM"
+    above.inputs[1].default_value = 0.0
+    links.new(z, above.inputs[0])
+    scaled = nodes.new("ShaderNodeMath")
+    scaled.operation = "MULTIPLY"
+    scaled.inputs[1].default_value = -1.0 / falloff
+    links.new(above.outputs[0], scaled.inputs[0])
+    exp = nodes.new("ShaderNodeMath")
+    exp.operation = "EXPONENT"
+    links.new(scaled.outputs[0], exp.inputs[0])
+    out = nodes.new("ShaderNodeMath")
+    out.operation = "MULTIPLY"
+    out.inputs[1].default_value = density
+    links.new(exp.outputs[0], out.inputs[0])
+    return out
+
+
+def haze_volume(haze, lo, hi):
+    me = bpy.data.meshes.new("haze")
+    corners = [(x, y, z) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    me.from_pydata(corners, [], faces)
+    mat = bpy.data.materials.new("haze")
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.remove(nodes["Principled BSDF"])
+    volume = nodes.new("ShaderNodeVolumePrincipled")
+    volume.inputs["Color"].default_value = (*haze["color"], 1.0)
+    volume.inputs["Anisotropy"].default_value = haze["anisotropy"]
+    position = nodes.new("ShaderNodeNewGeometry")
+    height = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(position.outputs["Position"], height.inputs[0])
+    density = density_node(nodes, links, height.outputs["Z"], haze["density"], haze["height"])
+    links.new(density.outputs[0], volume.inputs["Density"])
+    links.new(volume.outputs[0], nodes["Material Output"].inputs["Volume"])
+    mat.cycles.homogeneous_volume = haze["height"] <= 0
+    me.materials.append(mat)
+    obj = bpy.data.objects.new("haze", me)
+    bpy.context.scene.collection.objects.link(obj)
+
+
+def bounds(data, reach):
+    """Blender-space box around the camera's surroundings, at most `reach` metres from it."""
+    eye = axis(data["camera"]["position"])
+    points = [eye]
+    for m in data["meshes"]:
+        p = m["positions"]
+        points += [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+    for b in data.get("beams", []):
+        points.append(axis(b["origin"]))
+        points.append(axis([o + d * b["length"] for o, d in zip(b["origin"], b["direction"])]))
+    lo = Vector([max(min(p[i] for p in points), eye[i] - reach) - 1 for i in range(3)])
+    hi = Vector([min(max(p[i] for p in points), eye[i] + reach) + 1 for i in range(3)])
+    return lo, hi
+
+
+def bloom(scene, amount):
+    if not hasattr(scene, "node_tree"):
+        print("vim3d: bloom needs the Blender 4.x compositor; skipped")
+        return
+    scene.use_nodes = True
+    tree = scene.node_tree
+    tree.nodes.clear()
+    layers = tree.nodes.new("CompositorNodeRLayers")
+    glare = tree.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "FOG_GLOW"
+    glare.quality = "HIGH"
+    glare.size = 8
+    glare.threshold = 0.5
+    glare.mix = max(-1.0, min(1.0, amount * 2 - 1))
+    composite = tree.nodes.new("CompositorNodeComposite")
+    tree.links.new(layers.outputs["Image"], glare.inputs["Image"])
+    tree.links.new(glare.outputs["Image"], composite.inputs["Image"])
+
+
 def camera(data, width, height):
     cam = bpy.data.cameras.new("camera")
     cam.sensor_fit = "VERTICAL"
@@ -189,6 +439,24 @@ def world(background):
     w.cycles.sampling_method = "NONE"
 
 
+def use_gpu(scene):
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"):
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:
+            continue
+        prefs.get_devices()
+        gpus = [d for d in prefs.devices if d.type == kind]
+        if gpus:
+            for d in prefs.devices:
+                d.use = d.type == kind
+            scene.cycles.device = "GPU"
+            print(f"vim3d-blender: rendering on {kind}: {', '.join(d.name for d in gpus)}")
+            return
+    print("vim3d-blender: no GPU found, rendering on CPU")
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     scene_file, output = args[0], args[1]
@@ -199,6 +467,8 @@ def main():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
+    if settings.get("device") == "GPU":
+        use_gpu(scene)
     scene.cycles.samples = settings.get("samples", 128)
     scene.cycles.use_denoising = settings.get("denoise", True)
     scene.render.resolution_x = settings.get("width", 1280)
@@ -215,10 +485,22 @@ def main():
         mesh(m, data["fill"], ao)
     for l in data["lights"]:
         light(l)
-    if data.get("camera"):
-        camera(data["camera"], scene.render.resolution_x, scene.render.resolution_y)
-    else:
+    if not data.get("camera"):
         raise SystemExit("vim3d-blender: the scene has no camera")
+    camera(data["camera"], scene.render.resolution_x, scene.render.resolution_y)
+    haze = data.get("haze")
+    solids = [obj for obj in scene.objects if obj.type == "MESH" and closed(obj)]
+    beams = [emerge(b, solids) for b in data.get("beams", [])]
+    for b in beams:
+        beam(b, haze, settings)
+        if settings.get("lensGlow", 20.0) > 0:
+            lens(b, settings)
+    if haze:
+        haze_volume(haze, *bounds(data, settings.get("hazeReach", 3000.0)))
+        scene.cycles.volume_step_rate = settings.get("volumeStepRate", 1.0)
+        scene.cycles.volume_max_steps = settings.get("volumeMaxSteps", 1024)
+    if settings.get("bloom", 0) > 0:
+        bloom(scene, settings["bloom"])
     bpy.ops.render.render(write_still=True)
 
 
