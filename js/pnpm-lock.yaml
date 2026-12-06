@@ -103,6 +103,13 @@ importers:
         version: 0.8.2
     publishDirectory: dist
 
+  packages/geojson:
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
   packages/react:
     dependencies:
       '@vim3d/core':
