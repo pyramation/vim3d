@@ -15,6 +15,11 @@ export interface TileBuilderRegistration {
   readonly props?: readonly ExtensionPropDefinition[];
 }
 
+function extraProps(props: readonly ExtensionPropDefinition[], existing: readonly ExtensionPropDefinition[]) {
+  return props.filter(prop => !existing.some(base => base.name === prop.name))
+    .map(prop => prop.required ? { ...prop, required: false } : prop);
+}
+
 export class TileBuilders {
   private readonly builders = new Map<string, TileBuilderRegistration>();
 
@@ -45,12 +50,12 @@ export class TileBuilders {
         augmentNodeTypes.set(type, {
           type,
           inputs: [...inputs, ...(![...builtin.inputs, ...inputs].some(input => input.name === source.name) ? [source] : [])],
-          props: [...extra?.props ?? [], ...props.filter(prop => !existingProps.some(existing => existing.name === prop.name))],
+          props: [...extra?.props ?? [], ...extraProps(props, existingProps)],
         });
         continue;
       }
       types.set(type, {
-        type, props: [...(node?.props ?? []), ...props.filter(prop => !node?.props.some(existing => existing.name === prop.name))],
+        type, props: node ? [...node.props, ...extraProps(props, node.props)] : props,
         inputs: [...(node?.inputs.filter(port => port.name !== source.name) ?? []), source],
         outputs: node?.outputs ?? [],
         evaluate: node?.evaluate ?? (() => ({})),
@@ -72,6 +77,11 @@ export class TileBuilders {
       if (!registration) throw new Error('No tile builder registered for ' + builder.type);
       const config = source.props.find(prop => prop.name === 'config')?.value;
       const props = Object.fromEntries(builder.props.map(({ name, value }) => [name, value])) as ContextValues;
+      for (const prop of registration.props ?? []) {
+        if (prop.required && !Object.hasOwn(props, prop.name)) {
+          throw new Error('Missing required tile builder prop: ' + builder.type + '/' + prop.name);
+        }
+      }
       return [{ config, props, build: registration.build }];
     });
   }

@@ -179,6 +179,32 @@ test('augments a built-in geo type for streaming without replacing its static ge
   }));
 });
 
+test('requires tile-only props on wired custom builders but not on their static instances', () => {
+  const builders = new TileBuilders();
+  builders.register('geo:buildings', jest.fn(), [{ name: 'facade', type: 'string', required: true }]);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [], outputs: [{ name: 'count', type: 'number' }],
+      props: [{ name: 'dataset', type: 'object' }], evaluate: () => ({ count: 1 }),
+    }],
+  }]);
+  const staticText = 'node /geo/static geo:buildings\nset dataset {}';
+  const streamedText = [
+    staticText, 'node /geo/tiles source:tiles', 'set config {}', 'node /geo/streamed geo:buildings',
+    'connect /geo/tiles/source /geo/streamed/source',
+  ].join('\n');
+  const compile = (text: string) => {
+    const scene = compileScene({ path: 'acme.vim3d', text }, { contexts });
+    if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+    return scene.value;
+  };
+  expect(builders.bindings(compile(staticText))).toEqual([]);
+  expect(() => builders.bindings(compile(streamedText))).toThrow('Missing required tile builder prop: geo:buildings/facade');
+  expect(builders.bindings(compile(streamedText + '\nset facade "brick"'))).toEqual([
+    expect.objectContaining({ props: { facade: 'brick' } }),
+  ]);
+});
+
 test('accepts perspective and orthographic cameras from another Three.js module instance', async () => {
   let other: typeof import('three');
   jest.isolateModules(() => { other = jest.requireActual('three'); });
