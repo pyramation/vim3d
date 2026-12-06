@@ -272,7 +272,10 @@ test.each([
   { mapSize: 256, cone: 60, range: 5, supportsBlur: false },
   { mapSize: 512, cone: 30, range: 12, supportsBlur: true },
   { mapSize: 2048, cone: 30, range: 12, supportsBlur: true },
-])('spot softness 0.12 does not self-shadow a grazing floor at $mapSize px', ({ mapSize, cone, range, supportsBlur }) => {
+  { mapSize: 2048, cone: 60, range: 5, supportsBlur: true },
+])('spot softness 0.12 does not self-shadow a grazing floor at $mapSize px with a $cone° cone', (
+  { mapSize, cone, range, supportsBlur },
+) => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
     'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone ' + cone, 'light range ' + range,

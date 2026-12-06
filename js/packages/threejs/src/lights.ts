@@ -125,8 +125,9 @@ function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds:
       const biasMapSize = softness === 0 ? Math.max(referenceMapSize, shadow.mapSize.x) : referenceMapSize;
       shadow.normalBias = Math.min(2 * far * frustumWidthPerMetre / biasMapSize, 0.01 * far);
       shadow.bias = -1e-7;
-      const bilinearMargin = 2 * referenceTexel;
-      const maxSoftness = Math.max(areaSample ? referenceTexel : 0, shadow.normalBias - bilinearMargin);
+      const referenceBlur = Math.max(referenceTexel, shadow.normalBias - 2 * referenceTexel);
+      const bilinearMargin = 2 * texel;
+      const maxSoftness = areaSample ? referenceBlur : Math.max(0, Math.min(referenceBlur, shadow.normalBias - bilinearMargin));
       shadow.radius = Math.min(softness, maxSoftness) / texel;
     } else {
       shadow.radius = softness * shadow.mapSize.x / distance;
