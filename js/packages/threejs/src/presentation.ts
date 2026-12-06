@@ -1,4 +1,4 @@
-import { type Camera, Color, Mesh, MeshPhongMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
+import { type Camera, Color, DoubleSide, Mesh, MeshPhongMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
   type Texture, Vector4, WebGLRenderer } from 'three';
 
 import { GTAOPass } from './gtao.js';
@@ -80,6 +80,7 @@ export class Vim3DPresentation {
     if (this.pass?.camera !== camera) {
       this.disposePass();
       this.pass = new GTAOPass(scene, camera, width, height);
+      this.pass.normalMaterial.side = DoubleSide;
       this.pass.output = GTAOPass.OUTPUT.Off;
       this.pass.updatePdMaterial({ samples: 64, rings: 6, radius: 10, radiusExponent: 1 });
       this.radius = this.samples = undefined;

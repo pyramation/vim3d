@@ -1,4 +1,5 @@
-import { Color, Mesh, MeshPhongMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera, Vector4, WebGLRenderer } from 'three';
+import { Color, DoubleSide, Mesh, MeshPhongMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
+  PlaneGeometry, Vector4, WebGLRenderer } from 'three';
 import { GTAOPass } from '../dist/gtao.js';
 import { Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
 
@@ -20,6 +21,25 @@ function renderer() {
 }
 
 afterEach(() => jest.restoreAllMocks());
+
+test('includes a visible backface of a double-sided plane in the GTAO normal pass', () => {
+  const adapter = new Vim3DThreeScene();
+  const output = Object.assign(renderer(), { clear: jest.fn(), setClearAlpha: jest.fn() });
+  const camera = new PerspectiveCamera();
+  camera.position.z = -2;
+  camera.lookAt(0, 0, 0);
+  const plane = new Mesh(new PlaneGeometry(), new MeshPhongMaterial({ side: DoubleSide }));
+  adapter.scene.add(plane);
+  const normalPassSides: number[] = [];
+  output.render.mockImplementation(scene => {
+    if (scene === adapter.scene && scene.overrideMaterial) normalPassSides.push(scene.overrideMaterial.side);
+  });
+  const presenter = new Vim3DPresentation(adapter, output, { ambientOcclusion: true });
+  presenter.render(camera);
+  expect(normalPassSides).toEqual([DoubleSide]);
+  presenter.dispose();
+  adapter.dispose();
+});
 
 test('defaults to a direct render and lets a host turn scene AO off', () => {
   const aoRender = jest.spyOn(GTAOPass.prototype, 'render');
