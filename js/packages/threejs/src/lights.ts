@@ -116,12 +116,11 @@ function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds:
     shadow.camera.near = Math.min(0.05, shadow.camera.far / 10);
     if (light instanceof SpotLight) {
       light.shadow.focus = Math.min(1, 89.9 / MathUtils.radToDeg(light.angle));
-      const texel = 2 * distance * Math.tan(Math.min(light.angle, MathUtils.degToRad(89.9))) / shadow.mapSize.x;
-      shadow.radius = softness / texel;
-      shadow.normalBias = Math.min(texel + softness, 0.05 * distance);
-      const { near, far } = shadow.camera;
-      const depth = MathUtils.clamp(distance, near, far);
-      shadow.bias = -(near * far / (far - near)) * Math.min(0.1 * texel, 0.005 * depth) / (depth * depth);
+      const texelPerMetre = 2 * Math.tan(light.angle * light.shadow.focus) / shadow.mapSize.x;
+      shadow.radius = softness / (distance * texelPerMetre);
+      const { far } = shadow.camera;
+      shadow.normalBias = Math.min(2.5 * far * texelPerMetre, 0.01 * far);
+      shadow.bias = -1e-7;
     } else {
       shadow.radius = softness * shadow.mapSize.x / distance;
     }

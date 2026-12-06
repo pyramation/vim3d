@@ -216,18 +216,28 @@ test('maps shared light kinds, emitter controls, shadows and material emission',
   expect(adapter.scene.children).toHaveLength(0);
 });
 
-test('spot shadow bias preserves occlusion between surfaces 8 cm apart at 4 m', () => {
+test.each([
+  { softness: 0.12, distance: 4, cone: 30, range: 12, mapSize: 512, anchor: [] },
+  { softness: 0, distance: 40, cone: 10, range: 48, mapSize: 1024,
+    anchor: ['add cube', 'position 0 0 39.25', 'scale 0.002 0.002 0.002'] },
+])('spot shadow bias preserves an 8 cm gap at $distance m with softness $softness', (
+  { softness, distance, cone, range, mapSize, anchor },
+) => {
   const scene = value(compileScene({ path: 'memory', text: [
-    'add cube', 'position -0.5 -0.5 -4.08', 'scale 0.1 0.1 0.008',
-    'add light', 'light spot', 'light range 12', 'light shadow on',
+    'add cube', 'position -0.01 -0.01 ' + (-distance - 0.1), 'scale 0.002 0.002 0.002',
+    'add cube', 'position -0.01 -0.01 ' + (-distance - 0.02), 'scale 0.002 0.002 0.002',
+    ...anchor,
+    'add light', 'light spot', 'light cone ' + cone, 'light range ' + range,
+    'light softness ' + softness, 'light shadow on',
   ].join('\n') }));
   const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, mapSize);
   adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
   const { shadow } = adapter.getObject('/obj/light1') as SpotLight;
-  expect(shadow.camera.far).toBe(12);
+  expect(shadow.camera.far).toBe(range);
   const depthAt = (distance: number) =>
     new Vector3(0, 0, -distance).applyMatrix4(shadow.camera.projectionMatrix).z * 0.5 + 0.5;
-  expect(depthAt(4.08 - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(4));
+  expect(depthAt(distance + 0.08 - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(distance));
   adapter.dispose();
 });
 
