@@ -5,18 +5,24 @@ neighborhood boundaries stay light enough to render. The data is never bundled
 or committed: the host fetches it at load time and decides whether to keep it.
 
 ```ts
+import * as THREE from 'three';
 import { loadGeoJSON, toSceneCurves } from '@vim3d/geojson';
-import { createGeometry } from '@vim3d/threejs';
 
 const neighborhoods = await loadGeoJSON('https://example.com/neighborhoods.geojson', {
   maxPositions: 5000,
 });
 
 const origin = { lat: 37.7749, lon: -122.4194, elevation: 0 };
-for (const curve of toSceneCurves(neighborhoods, origin)) {
-  const line = createGeometry(curve.geometry); // a three.js line in Vim3D world space
+const material = new THREE.LineBasicMaterial();
+for (const curve of neighborhoods ? toSceneCurves(neighborhoods, origin) : []) {
+  const points = curve.geometry.vertices!.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  scene.add(curve.closed ? new THREE.LineLoop(geometry, material) : new THREE.Line(geometry, material));
 }
 ```
+
+In a browser the URL must send CORS headers for your origin, or be proxied
+through it.
 
 A public neighborhoods file of about 1.7 MB (41 polygons, 42,667 positions)
 comes out of `maxPositions: 5000` with all 41 polygons kept.
