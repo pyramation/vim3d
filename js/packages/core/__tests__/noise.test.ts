@@ -85,6 +85,17 @@ test('a standalone geo:noise samples driven coordinates and can drive another ge
   expect(snapshot.contexts.geo.find(node => node.path === '/geo/move').inputs.ty).toBe(sampled);
 });
 
+test('ranges clamp undriven geo:noise settings without overriding drivers', () => {
+  const [noise] = graph([
+    'node /geo/noise geo:noise', 'set x 0.31', 'set z 0.72', 'set amplitude 5', 'set frequency 5',
+    'range /geo/noise/amplitude 0 2', 'range /geo/noise/persistence 0 0.25',
+    'range /geo/noise/frequency 0.1 1 error', 'expr /geo/noise/frequency "0.5"',
+  ]).contexts.geo;
+  expect(noise.props).toMatchObject({ amplitude: 5, persistence: 0.5, frequency: 5 });
+  expect(noise.inputs).toEqual({ amplitude: 2, persistence: 0.25, frequency: 0.5 });
+  expect(noise.outputs.value).toBe(sampleNoise2D(0.31, 0.72, { amplitude: 2, frequency: 0.5 }));
+});
+
 test('geo:noise displaces a connected mesh and instances the result on a geometry object', () => {
   const snapshot = graph([
     'add geo', 'node /geo/mesh geo:mesh',
