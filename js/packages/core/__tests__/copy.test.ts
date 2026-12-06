@@ -145,9 +145,10 @@ test('registered geometry nodes receive per-point stamps and share normalized st
 });
 
 test('copy graph plans are isolated by registry even for the same wired graph object', () => {
+  const sharedGraph = Object.freeze({ ...customGraph });
   const graphNode: ExtensionNodeType = {
     type: 'custom:graph', inputs: [], props: [], outputs: [{ name: 'graph', type: 'object' }],
-    evaluate: () => ({ graph: customGraph }),
+    evaluate: () => ({ graph: sharedGraph }),
   };
   const scene = (primitive: string) => compileCustom(geoExtensions(
     graphNode, customShell(() => ({ geometry: { primitive: 'box', args: [1, 1, 1] } })),
@@ -159,6 +160,59 @@ test('copy graph plans are isolated by registry even for the same wired graph ob
   expect(wireValue(first)).toBe(wireValue(second));
   expect(copies(geometry(first))[0].geometry).toMatchObject({ primitive: 'box' });
   expect(copies(geometry(second))[0].geometry).toMatchObject({ primitive: 'sphere' });
+});
+
+test('reports host geometry callback errors both standalone and inside a copy graph', () => {
+  const throws = customShell(() => { throw new Error('geometry callback failed'); });
+  const contexts = geoExtensions(throws, customBuilding(() => undefined));
+  const standalone = value(compileScene({
+    path: 'host.vim3d', text: 'node /geo/shell custom:shell\nset width 3',
+  }, { contexts }));
+  const copied = compileCustom(contexts, node, set('graph', customGraph));
+  expect(evaluateFrame(standalone, 0)).toMatchObject({
+    diagnostics: [{ code: 'plugin-error', message: '/geo/shell: geometry callback failed' }],
+  });
+  expect(evaluateFrame(copied, 0)).toMatchObject({
+    diagnostics: [{ code: 'plugin-error', message: '/geo/copy: geometry callback failed' }],
+  });
+});
+
+test('caches copied geometry without freezing the host result', () => {
+  const returned = { geometry: { primitive: 'box', args: [3, 1, 1] } };
+  const evaluate = jest.fn(() => returned);
+  const scene = value(compileScene({
+    path: 'host.vim3d', text: 'node /geo/shell custom:shell\nset width 3',
+  }, { contexts: geoExtensions(customShell(evaluate)) }));
+  const first = value(evaluateFrame(scene, 0)).contexts.geo[0].outputs;
+  expect(first).toEqual(returned);
+  expect(Object.isFrozen(first.geometry)).toBe(true);
+  expect(Object.isFrozen(returned)).toBe(false);
+  expect(Object.isFrozen(returned.geometry)).toBe(false);
+  returned.geometry.args[0] = 9;
+  const second = value(evaluateFrame(scene, 1)).contexts.geo[0].outputs;
+  expect(evaluate).toHaveBeenCalledTimes(1);
+  expect(second).toBe(first);
+  expect(second.geometry).toEqual({ primitive: 'box', args: [3, 1, 1] });
+});
+
+test('rejects cyclic host geometry through the output diagnostic', () => {
+  const cyclic: Record<string, ContextValue> = {};
+  cyclic.self = cyclic;
+  const scene = value(compileScene({
+    path: 'host.vim3d', text: 'node /geo/shell custom:shell\nset width 3',
+  }, { contexts: geoExtensions(customShell(() => ({ geometry: cyclic }))) }));
+  expect(evaluateFrame(scene, 0)).toMatchObject({
+    diagnostics: [{ code: 'invalid-extension-output', message: 'Expected object output at /geo/shell/geometry' }],
+  });
+});
+
+test('allows host nodes with no outputs to return void inside a copy graph', () => {
+  const evaluate = jest.fn(() => undefined);
+  const context = geoExtensions({ type: 'custom:check', inputs: [], outputs: [], props: [], evaluate });
+  const template = { ...graph, nodes: [...graph.nodes, { name: 'check', type: 'custom:check' }] };
+  const output = geometry(evaluateFrame(compileCustom(context, node, set('graph', template)), 0));
+  expect(copies(output)).toHaveLength(points.length);
+  expect(evaluate).toHaveBeenCalledTimes(1);
 });
 
 test.each([

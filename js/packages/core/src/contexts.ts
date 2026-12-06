@@ -147,7 +147,7 @@ export interface ExtensionNode {
   drivers: Map<string, InputDriver>;
 }
 
-const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; result: ContextValues }>();
+const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; outputs: ContextValues }>();
 
 export class Extensions {
   private readonly types = new Map<string, Map<string, NodeDefinition>>();
@@ -356,6 +356,16 @@ export function createContextEvaluation(
         }
       }
       const props = freeze(Object.fromEntries(node.props));
+      const publish = (outputs: ContextValues) => {
+        for (const [key, value] of Object.entries(outputs)) values.set(path + '/' + key, value);
+        snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
+      };
+      const cached = stage === 'geo' ? geoResults.get(node) : undefined;
+      if (cached && Object.keys(inputs).length === Object.keys(cached.inputs).length &&
+          Object.entries(inputs).every(([key, value]) => Object.is(value, cached.inputs[key]))) {
+        publish(cached.outputs);
+        continue;
+      }
       const evaluate = definition.evaluate;
       const audio = options.audio;
       const name = path.slice('/audio/'.length);
@@ -366,21 +376,9 @@ export function createContextEvaluation(
         ...(stage === 'geo' && { resolveGeoNode: extensions.resolveGeoNode }) });
       let result: ContextValues | void;
       try {
-        if (stage === 'geo') {
-          const cached = geoResults.get(node);
-          const entries = Object.entries(inputs);
-          if (cached && entries.length === Object.keys(cached.inputs).length &&
-              entries.every(([key, value]) => Object.is(value, cached.inputs[key]))) {
-            result = cached.result;
-          } else {
-            result = evaluate(ctx);
-            if (result) geoResults.set(node, { inputs, result: freeze(result) });
-          }
-        } else {
-          result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
-        }
+        result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
       } catch (error) {
-        if (error instanceof EvaluationError || (stage !== 'evaluate' && stage !== 'output')) throw error;
+        if (error instanceof EvaluationError || (stage !== 'geo' && stage !== 'evaluate' && stage !== 'output')) throw error;
         const message = error instanceof Error ? error.message : String(error);
         fail('plugin-error', `${path}: ${message}`, source);
       }
@@ -399,10 +397,10 @@ export function createContextEvaluation(
         if (!matches(value, type)) invalid();
         const output = typeof value === 'number' ? applyRange(ranges, address, value)
           : copyValue(value, invalid, stage === 'geo');
-        values.set(address, output);
         return [name, output];
       }));
-      snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
+      publish(outputs);
+      if (stage === 'geo') geoResults.set(node, { inputs, outputs });
     }
   }
   return {

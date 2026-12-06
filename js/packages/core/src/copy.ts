@@ -210,14 +210,15 @@ export function evaluateCopy(context: ExtensionNodeEvalContext, resolve: Resolve
       ...context, path: path + '/' + name, props: step.props,
       inputs: freeze(Object.fromEntries([...step.wires].map(([port, source]) => [port, read(source)]))),
     });
-    if (!isRecord(result)) return invalid(name + ': expected an output record');
-    for (const port of Object.keys(result)) {
+    const returned = result === undefined ? {} : result;
+    if (!isRecord(returned)) return invalid(name + ': expected an output record');
+    for (const port of Object.keys(returned)) {
       if (!step.outputs.has(port)) return invalid(name + ': undeclared ' + port + ' output');
     }
     for (const [port, type] of step.outputs) {
-      if (!Object.hasOwn(result, port) || !matches(result[port], type)) return invalid(name + ': invalid ' + port + ' output');
+      if (!Object.hasOwn(returned, port) || !matches(returned[port], type)) return invalid(name + ': invalid ' + port + ' output');
     }
-    values.set(name, copyValue(result, () => invalid(name + ': outputs must contain only finite JSON values'), true) as ContextValues);
+    values.set(name, copyValue(returned, () => invalid(name + ': outputs must contain only finite JSON values'), true) as ContextValues);
   };
   let plan: Plan | undefined;
   if (graph !== undefined) {
