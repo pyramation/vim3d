@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.13.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.12.0...@vim3d/core@0.13.0) (2026-12-06)
+
+### Features
+
+* Export `aimForClearance` and `inspectBeam` for renderer-independent target-clearance aiming and terrain/object intersection queries with missing coverage reporting ([#126](https://github.com/pyramation/vim3d/pull/126)).
+
 # [0.12.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.11.0...@vim3d/core@0.12.0) (2026-12-06)
 
 
