@@ -220,7 +220,9 @@ test('F frames line-only scenes, moves the near plane in for small ones, and get
   expect(distance).toBeLessThan(45);
   expect(controls.camera.near).toBeLessThan(distance / 2);
   const saved = controls.getView()!;
-  const next = new Vim3DViewControls(new Vim3DPlayer(lines, { renderer, camera: '/obj/far' }), canvas);
+  const replacement = new Vim3DPlayer(lines, { renderer, camera: '/obj/far' });
+  replacement.renderFrame(0);
+  const next = new Vim3DViewControls(replacement, canvas);
   next.setView(saved);
   expect([next.camera.near, next.camera.far]).toEqual([saved.near, saved.far]);
 });
