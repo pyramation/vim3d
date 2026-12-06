@@ -17,6 +17,7 @@ const usage = `Usage: vim3d-blender <scene.vim3d> -o <out.png> [options]
   --gpu            render on the GPU
   --beam-power N   beam spot W/sr per unit intensity (default 1000)
   --beam-glow N    beam shaft radiance per unit intensity (default 1)
+  --lens-glow N    beam lens emission per unit intensity (default 20, 0 = off)
   --bloom N        fog-glow bloom, 0 to 1 (default 0)
   --blender PATH   Blender executable (default $BLENDER or blender)
   --scene FILE     also write the exported render scene JSON`;
@@ -26,7 +27,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv, allowPositionals: true, options: {
       out: { type: 'string', short: 'o' }, frame: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' },
       samples: { type: 'string' }, 'no-denoise': { type: 'boolean' }, blender: { type: 'string' }, scene: { type: 'string' },
-      gpu: { type: 'boolean' }, 'beam-power': { type: 'string' }, 'beam-glow': { type: 'string' }, bloom: { type: 'string' },
+      gpu: { type: 'boolean' }, 'beam-power': { type: 'string' }, 'beam-glow': { type: 'string' }, 'lens-glow': { type: 'string' }, bloom: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -62,7 +63,7 @@ async function main(argv: string[]): Promise<number> {
     width: integer(values.width, 1280, 'width'), height: integer(values.height, 720, 'height'),
     samples: integer(values.samples, 128, 'samples'), denoise: !values['no-denoise'],
     device: values.gpu ? 'GPU' : 'CPU', beamPower: number(values['beam-power'], 1000, 'beam-power'),
-    beamGlow: number(values['beam-glow'], 1, 'beam-glow'), bloom: Math.min(1, number(values.bloom, 0, 'bloom')),
+    beamGlow: number(values['beam-glow'], 1, 'beam-glow'), lensGlow: number(values['lens-glow'], 20, 'lens-glow'), bloom: Math.min(1, number(values.bloom, 0, 'bloom')),
     ...(values.blender && { blender: values.blender }), ...(values.scene && { sceneFile: values.scene }),
   });
   return 0;

@@ -13,7 +13,8 @@ vim3d-blender scene.vim3d -o frame.png --frame 0 --samples 128
 Options: `--width`, `--height`, `--samples`, `--no-denoise`, `--gpu`, `--blender PATH`
 (default `$BLENDER` or `blender` on `PATH`), `--scene FILE` to keep the exported
 JSON, and for beams `--beam-power N` (spot W/sr per unit `beam intensity`, default
-1000), `--beam-glow N` (shaft radiance per unit intensity, default 1) and
+1000), `--beam-glow N` (shaft radiance per unit intensity, default 1),
+`--lens-glow N` (lens emission per unit intensity, default 20, 0 = off) and
 `--bloom 0..1` (fog-glow around bright pixels). Blender 4.2 LTS or newer.
 
 ```ts
@@ -32,4 +33,5 @@ traced shadows and bounce light.
 falling off with height). Beams are additive shafts the camera sees; in haze each
 also casts a narrow spot light that only the haze sees, so the air glows along it,
 and `beam light on` lets that spot light and shadow the surfaces it hits. Without
-haze, shafts fade by their own `beam haze`. Textures and curves are not rendered yet.
+haze, shafts fade by their own `beam haze`. A beam that starts inside a solid (a
+fixture head) starts where it leaves it, and its lens there glows in the beam colour. Textures and curves are not rendered yet.

@@ -20,6 +20,8 @@ export interface BlenderRenderOptions {
   readonly beamPower?: number;
   /** Shaft radiance per unit `beam intensity` (default 1). */
   readonly beamGlow?: number;
+  /** Emission strength of each beam's lens per unit intensity (default 20, 0 = no lens). */
+  readonly lensGlow?: number;
   /** Fog-glow bloom around bright beams and lights, 0 (off, default) to 1. */
   readonly bloom?: number;
   /** Keep the exported scene JSON here instead of a temp file. */
@@ -39,7 +41,7 @@ export async function renderWithBlender(scene: RenderScene, output: string, opti
   const out = resolve(output);
   const settings = JSON.stringify({
     width: options.width ?? 1280, height: options.height ?? 720, samples: options.samples ?? 128, denoise: options.denoise ?? true,
-    device: options.device ?? 'CPU', beamPower: options.beamPower ?? 1000, beamGlow: options.beamGlow ?? 1, bloom: options.bloom ?? 0,
+    device: options.device ?? 'CPU', beamPower: options.beamPower ?? 1000, beamGlow: options.beamGlow ?? 1, lensGlow: options.lensGlow ?? 20, bloom: options.bloom ?? 0,
   });
   const blender = options.blender ?? process.env.BLENDER ?? 'blender';
   try {

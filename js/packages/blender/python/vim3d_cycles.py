@@ -42,6 +42,45 @@ def place(obj, position, direction, up=(0.0, 1.0, 0.0)):
     obj.matrix_world = Matrix.Translation(axis(position)) @ basis(direction, up)
 
 
+def vim3d_axis(v):
+    return [v[0], v[2], -v[1]]
+
+
+def emerge(data, reach=5.0):
+    """Move a beam's origin to where it leaves the solid it starts in (a fixture head)."""
+    scene = bpy.context.scene
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    o, d = axis(data["origin"]), axis(data["direction"]).normalized()
+    t = 0.0
+    for _ in range(8):
+        hit, loc, normal, *_ = scene.ray_cast(depsgraph, o + d * (t + 1e-4), d, distance=reach)
+        if not hit or normal.dot(d) <= 0:
+            break
+        t = (loc - o).length + 1e-3
+    if t == 0.0:
+        return data
+    return dict(data, origin=vim3d_axis(o + d * t), length=max(data["length"] - t, 1e-3))
+
+
+def lens(data, settings):
+    """The fixture's exit aperture, glowing in the beam colour."""
+    radius = max(data["width"] / 2, settings.get("lensRadius", 0.05))
+    bpy.ops.mesh.primitive_circle_add(vertices=24, radius=radius, fill_type="NGON")
+    obj = bpy.context.active_object
+    obj.name = data["name"] + ".lens"
+    mat = bpy.data.materials.new(obj.name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    nodes.remove(nodes["Principled BSDF"])
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*data["color"], 1.0)
+    emission.inputs["Strength"].default_value = data["intensity"] * settings.get("lensGlow", 20.0)
+    mat.node_tree.links.new(emission.outputs[0], nodes["Material Output"].inputs["Surface"])
+    obj.data.materials.append(mat)
+    place(obj, data["origin"], data["direction"])
+    ray_visibility(obj, surfaces=False, volume=False)
+
+
 def mean(c):
     return (c[0] + c[1] + c[2]) / 3
 
@@ -418,8 +457,12 @@ def main():
         raise SystemExit("vim3d-blender: the scene has no camera")
     camera(data["camera"], scene.render.resolution_x, scene.render.resolution_y)
     haze = data.get("haze")
-    for b in data.get("beams", []):
+    bpy.context.view_layer.update()
+    beams = [emerge(b) for b in data.get("beams", [])]
+    for b in beams:
         beam(b, haze, settings)
+        if settings.get("lensGlow", 20.0) > 0:
+            lens(b, settings)
     if haze:
         haze_volume(haze, *bounds(data, settings.get("hazeReach", 3000.0)))
         scene.cycles.volume_step_rate = settings.get("volumeStepRate", 1.0)
