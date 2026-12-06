@@ -127,13 +127,13 @@ export function checkOrigin(origin: GeoOrigin, source?: SourceLocation): void {
 }
 
 export function worldSnapshot(world: WorldSettings, time: number): WorldSnapshot {
-  const { origin, datetime, timezone, timescale, sky, sun: sunLight } = world;
+  const { origin, datetime, timezone, timescale, sky, sun: sunLight, skyLightIntensity = 1, sunIntensity = 1 } = world;
   const epochMs = datetime === undefined ? undefined : parseDatetime(datetime) + time * 1000 * timescale;
   const sun = origin && epochMs !== undefined ? solarPosition(epochMs, origin.lat, origin.lon) : undefined;
   return {
     ...(origin && { origin }), ...(timezone && { timezone }),
     ...(epochMs !== undefined && { time: new Date(epochMs).toISOString(), epochMs }),
-    ...(sun && { sun }), daylight: sun ? daylight(sun.elevation) : 1, sky, sunLight,
+    ...(sun && { sun }), daylight: sun ? daylight(sun.elevation) : 1, sky, sunLight, skyLightIntensity, sunIntensity,
   };
 }
 
@@ -145,5 +145,9 @@ export function checkWorld(world: WorldSettings, source?: SourceLocation): void 
   }
   if (world.timezone !== undefined) checkTimezone(world.timezone, source);
   if (!Number.isFinite(world.timescale)) fail('non-finite', 'world timescale must be finite', source);
+  for (const key of ['skyLightIntensity', 'sunIntensity'] as const) {
+    const value = world[key];
+    if (value !== undefined && !(Number.isFinite(value) && value >= 0)) fail('invalid-operands', 'world ' + key + ' must be >= 0', source);
+  }
   if (typeof world.sky !== 'boolean' || typeof world.sun !== 'boolean') fail('invalid-operands', 'world sky and sun must be on or off', source);
 }

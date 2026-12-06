@@ -88,6 +88,7 @@ Setup accepts:
 | `world timezone TZ` (also `world tz`) | IANA zone name for host display; it does not change `datetime` |
 | `world timescale N` | world seconds per scene second (default 1; 60 runs a minute per second) |
 | `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
+| `world sky intensity N`, `world sun intensity N` | sky fill and sun (or moon) light multipliers, `N >= 0` (default 1); sky intensity 0 keeps the sky visible but lights nothing |
 
 The last setting of each kind wins. Like `view`, these are setup only and
 are not allowed in timed events. Unlike `view`, core preserves them as
@@ -110,7 +111,7 @@ refraction) and `direction`, a unit vector toward the sun in scene axes.
 Sun position follows the NOAA solar calculator (within 0.02° of NREL SPA
 for 1900–2100). `daylight` is `smoothstep` of elevation from −6° to +6°
 (0 at night, 1 in daylight, smooth through civil twilight), and 1 when
-there is no sun. `sky` and `sunLight` echo the settings; with no sun (no `datetime`) a renderer draws the sky in daylight and no sun light.
+there is no sun. `sky`, `sunLight`, `skyLightIntensity` and `sunIntensity` echo the settings (intensities default to 1); with no sun (no `datetime`) a renderer draws the sky in daylight and no sun light.
 [`docs/examples/world-city.vim3d`](examples/world-city.vim3d) is a textured city block whose afternoon runs into night (`world timescale 600`).
 `@vim3d/threejs` draws a sky dome (day gradient, twilight glow, sun disc,
 stars at night), a directional sun (moonlight at night) and hemisphere
@@ -118,6 +119,74 @@ ambient light from `world`. The sun casts soft shadows from every mesh onto
 every mesh, its shadow camera fitted to the scene each frame (the player's
 `shadows: false` option turns them off). Hosts read `geodeticToScene` and
 `sceneToGeodetic` from `@vim3d/core` to place generated geometry.
+
+### Lighting
+
+Lights are `add light` objects; their pose follows §4 and their colour is
+`diffuse` (linear RGB, alpha ignored). These edit commands set the current
+light and may appear in timed events:
+
+| Command | Meaning |
+| --- | --- |
+| `light point\|dir\|spot [DX DY DZ]\|area [W H]\|ambient\|hemisphere` | kind (default `point`); `spot` optionally aims along a direction, `area` optionally sets width and height in metres (default 1 1) |
+| `light on\|off` | enable or disable the light |
+| `light intensity N` | `N >= 0` (default 1), see units below |
+| `light range N` | point and spot: distance in metres beyond which a renderer may cut the light; 0 (default) is unlimited, falloff is inverse-square either way |
+| `light cone DEG` | spot half-angle, `0 < DEG <= 90` (default 60) |
+| `light penumbra N` | spot edge, 0 (default) hard to 1 fading from the axis to the edge |
+| `light ground R G B` | hemisphere ground colour (default 0 0 0); `diffuse` is the sky colour |
+| `light shadow on\|off` | whether the light casts shadows (default off) |
+| `light softness N` | shadow softness, `N >= 0` (default 0, sharp): emitter radius in metres for point and spot, angular diameter in degrees for directional (the sun is about 0.53); area lights soften by their size |
+
+Light scalar ports are `intensity`, `range`, `cone`, `penumbra`,
+`softness`, `width`, `height` and `groundr groundg groundb`, so `expr`,
+references and channels animate them. Kinds and their units:
+
+- `directional`: parallel light along −Z; intensity is irradiance on a
+  surface facing it (a white sun at 1 lights a white diffuse surface to
+  about 1/π of full white in Lambert terms; renderers map 1 to the same
+  look they give today's default light).
+- `point`, `spot`: emit from the light's origin (spot along −Z);
+  intensity is radiant intensity, falling off with inverse-square distance.
+- `area`: a one-sided W × H rectangle in the light's local XY plane,
+  emitting along −Z; intensity is radiance of the face. Spot and area
+  lights may be `lookat` subjects.
+- `ambient`: uniform light from every direction; intensity is irradiance.
+- `hemisphere`: sky colour from +Y blending to ground colour from −Y by
+  the normal's Y; intensity is irradiance.
+
+`ambient`, `hemisphere` and the world sky are environment fill. Every
+frame snapshot's `lights[].light` carries `kind`, `enabled`, `position`,
+`direction`, `color`, `intensity`, plus `groundColor` (hemisphere),
+`range` (point, spot), `coneAngle` and `penumbra` (spot), `size` (area) and
+`shadow: { enabled, softness }` (every kind but ambient and hemisphere).
+A scene that sets none of these looks as it does without them.
+
+`emission R G B A` sets a geometry or curve's emitted radiance (linear,
+unclamped, default 0 0 0 1; ports `emisr emisg emisb emisa`). The material
+snapshot carries `emission` only when any of R, G, B is non-zero.
+Emission glows; it lights other surfaces only in renderers that trace
+indirect light.
+
+#### Ambient occlusion
+
+| Command | Meaning |
+| --- | --- |
+| `ao on\|off` | ambient occlusion (default off) |
+| `ao radius N` | metres, `N > 0` (default 1): only geometry closer than this occludes |
+| `ao strength N` | 0 to 1 (default 1): how much fully occluded fill is removed |
+
+Like `world`, `ao` is setup only; the last setting of each kind wins and
+it survives the storage round trip (on the `@scene` node). AO darkens
+environment fill only (ambient, hemisphere, sky), never direct lights:
+`fill × (1 − strength × occlusion)`, where `occlusion` is the cosine-weighted
+fraction of the hemisphere above the surface blocked within `radius`.
+Every frame snapshot carries `ambientOcclusion: { enabled, radius, strength }`
+once any `ao` command is used.
+
+Sample counts, shadow-map sizes, denoising and screen-space versus traced
+AO are renderer options, not scene data: a realtime viewer and an offline
+path tracer render the same scene fields.
 
 ### Textures
 
@@ -457,7 +526,7 @@ All transform nodes expose parent-local position `tx ty tz`, Euler angles
 `diffr diffg diffb diffa`, the corresponding `spec*` and `amb*` components,
 and, for materials, `shine`. Camera scalar ports additionally include
 `fovy`, `znear`, and `zfar`; beams have `diff*`, `spec*` and `amb*` plus
-`length`, `width`, `spread`, `intensity` and `haze`. Reading or writing an unsupported parameter
+`length`, `width`, `spread`, `intensity` and `haze`; lights also have the lighting ports of §1 Lighting, and materials `emis*`. Reading or writing an unsupported parameter
 is an error. A stored node definition may expose more scalar ports with
 explicit types; names are not inferred from an expression.
 
@@ -557,9 +626,9 @@ writing the same component in overlapping ranges is a compile error.
   stored constraint's world-space up prop. A zero hint, or a normalized
   hint with `abs(dot(hint,d)) >= 1 - 10⁻⁸`, uses the world axis least
   aligned with `d` (ties X, Y, Z). Set `z = d` for geometry and nulls;
-  set `z = -d` for cameras, spotlights and beams. Then `x = normalize(up × z)`,
-  `y = z × x`, and `R_lookat = [x y z]` in world space. Point and
-  directional lights are not valid look-at subjects.
+  set `z = -d` for cameras, spot and area lights and beams. Then `x = normalize(up × z)`,
+  `y = z × x`, and `R_lookat = [x y z]` in world space. Point,
+  directional, ambient and hemisphere lights are not valid look-at subjects.
 
 For a positive uniform-scale parent, compute the local rotation as
 `R_local = inverse(R_parent) × R_lookat`. For a nonuniform or reflected
@@ -636,7 +705,10 @@ interface CompiledScene {
     readonly timescale: number;
     readonly sky: boolean;
     readonly sun: boolean;
+    readonly skyLightIntensity?: number;
+    readonly sunIntensity?: number;
   };
+  readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
 interface FrameSnapshot {
   readonly frame: number;
@@ -653,7 +725,10 @@ interface FrameSnapshot {
     readonly daylight: number;
     readonly sky: boolean;
     readonly sunLight: boolean;
+    readonly skyLightIntensity: number;
+    readonly sunIntensity: number;
   };
+  readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
 type Result<T> = { readonly value: T } |
   { readonly diagnostics: readonly Diagnostic[] };
