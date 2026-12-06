@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
 
+import { runPhoto } from './photo-command.js';
 import { renderPngs } from './render.js';
 import { tileGeoJSON } from './tile.js';
 import { view } from './view.js';
@@ -24,7 +25,10 @@ const usage = `Usage:
       [--ao|--no-ao] [--ao-radius <units>] [--ao-strength <0..1>] [--ao-samples <1..64>]
       [--ao-resolution-scale <0..1>] [--shadow-map-size <256..8192>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
-      [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]`;
+      [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
+  vim3d-cli photo <image> --source <buildings.pmtiles|buildings.fgb URL> --out <dir>
+      [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
+      [--layers <layer,...>] [--height-field <property>] [--browser <executable>]`;
 
 function readAsset(path: string): Buffer | null {
   try {
@@ -81,6 +85,7 @@ async function run([command, ...args]: string[]): Promise<number> {
     console.log(usage);
     return 0;
   }
+  if (command === 'photo') return runPhoto(args, usage, report);
   if (command === 'tile') {
     const tileArgs: string[] = [];
     for (let i = 0; i < args.length; i++) {

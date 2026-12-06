@@ -1,5 +1,68 @@
 # @vim3d/cli
 
+## Photo-to-scene prototype
+
+Recreate the view from a geotagged photo as a ground plane and extruded
+building footprints. Supply an HTTP(S) building source that supports byte
+ranges and run with Chrome installed:
+
+```sh
+vim3d-cli photo input.jpg \
+  --source https://example.com/data/buildings.pmtiles --out preview
+```
+
+The output directory contains a reusable Spec 2 massing scene with the refined
+camera (`photo.vim3d`) and three PNGs:
+
+- `shot-1.png`: the photo projected onto the geometry from the refined pose.
+- `shot-2.png`: the same projection viewed from a camera moved sideways and up.
+- `shot-3.png`: the source photo and refined render side by side, with the
+  detected photo skyline in cyan and the rendered silhouette in yellow.
+
+The projection is applied by the Three.js renderer, not stored in the scene.
+Surfaces outside the photo frustum or occluded in its depth map use flat
+colors. The scene contains the photo's coordinates, and the PNGs contain
+photo pixels; only share them where appropriate. The source image stays local.
+
+The camera uses EXIF GPS latitude/longitude, true-north image direction, image
+dimensions/orientation and 35 mm-equivalent focal length. Altitude, if present,
+anchors the world origin beneath the 1.6 m eye; no terrain or vertical datum
+conversion is available. The lens is approximated as rectilinear. A
+coarse-to-fine search compares the detected sky boundary to building silhouettes
+rendered from candidate poses. It searches heading within 30° of true-north
+EXIF (or all headings if missing), pitch within 20° of level, and horizontal
+offsets within the reported GPS error, capped at 20 m. The command prints the
+refined pose, offset, and silhouette score. `--heading` and `--pitch` lock
+those axes; roll is not inferred. Alignment can be unreliable where the
+skyline is obscured or inaccurate. Objects missing from the map do not gain
+3D geometry, and may appear painted on visible surfaces.
+
+The photo and moved-camera frusta across the pose search are enclosed in a
+geographic bounding box (400 m forward depth per view by default, adjustable
+with `--range`). The readers in
+`@vim3d/tiles` use a FlatGeobuf packed R-tree or a PMTiles quadtree/zoom
+directory and HTTP range requests; they never download the entire archive.
+PMTiles reads only the overlapping tiles at `--zoom` (default 15, reduced when
+needed to fit the tile budget and clamped by the archive), decoding
+`building,building_part` layers by default. If the combined query exceeds
+the budget even at the archive's lowest available zoom, the command retries
+with photo-only bounds and warns that the moved view may omit buildings.
+FlatGeobuf
+must be indexed and in WGS84. Tile requests are tile-granular; the prototype
+filters candidate polygons by bounds, retaining the search envelope so the
+moved camera has geometry beyond the photo frustum. Overlapping fragments with
+the same source ID are unioned before extrusion. Footprints use the
+`height` and `min_height` properties in metres; use `--height-field` for a
+different top-height property. Missing heights fall back to 3 m per mapped
+floor or 9 m.
+
+For an interactive viewer, PMTiles zooms offer discrete detail levels;
+for 3D Tiles, `geometricError` and screen-space error provide the equivalent
+refinement criterion. The prototype selects one detail level for one photo;
+it does not load 3D Tiles or implement interactive refinement.
+
+## Scene commands
+
 The npm package `@vim3d/cli` provides the `vim3d-cli` executable for checking,
 evaluating, rendering and viewing Spec 2 scenes:
 

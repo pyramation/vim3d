@@ -7,8 +7,16 @@ import {
 
 export interface PMTilesOptions extends SourceOptions {
   readonly layers?: readonly string[] | ((zoom: number) => readonly string[] | undefined);
+  /** Keep features from different tiles even when they have the same ID. */
+  readonly keepTileFragments?: boolean;
   /** Reject zoom/bbox combinations that would request more than this many tiles. */
   readonly maxTiles?: number;
+}
+
+export class PMTilesTileBudgetError extends RangeError {
+  constructor() {
+    super('PMTiles query exceeds maxTiles');
+  }
 }
 
 function tileY(lat: number, size: number): number {
@@ -62,7 +70,7 @@ export function pmTiles(input: string | URL, options: PMTilesOptions = {}): Tile
     const x1 = clip(Math.ceil((east + 180) / 360 * size) - 1);
     const y0 = clip(Math.floor(tileY(north, size)));
     const y1 = clip(Math.ceil(tileY(south, size)) - 1);
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles) throw new RangeError('PMTiles query exceeds maxTiles');
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles) throw new PMTilesTileBudgetError();
     const layers = typeof options.layers === 'function' ? options.layers(zoom) : options.layers;
     const [{ VectorTile }, { default: Pbf }] = await Promise.all([import('@mapbox/vector-tile'), import('pbf')]);
     const seen = new Set<string>();
@@ -78,9 +86,11 @@ export function pmTiles(input: string | URL, options: PMTilesOptions = {}): Tile
           for (let i = 0; i < layer.length; i++) {
             const feature = withId(layer.feature(i).toGeoJSON(x, y, zoom) as Feature, options.idField);
             feature.id = JSON.stringify([name, feature.id]);
-            const key = featureKey(feature);
-            if (seen.has(key)) continue;
-            seen.add(key);
+            if (!options.keepTileFragments) {
+              const key = featureKey(feature);
+              if (seen.has(key)) continue;
+              seen.add(key);
+            }
             features.push(feature);
           }
         }
