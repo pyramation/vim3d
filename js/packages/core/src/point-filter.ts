@@ -3,6 +3,9 @@ import { type ContextValue, fail, type Vec3 } from './types.js';
 
 type Edge = readonly [Vec3, Vec3];
 type Triangle = readonly [Vec3, Vec3, Vec3];
+type Bounds = readonly [minX: number, minZ: number, maxX: number, maxZ: number];
+type PointTest = (point: Vec3) => boolean;
+type ObstaclePiece = { bounds: Bounds; hits: PointTest };
 
 const isPoint = (value: unknown): value is Vec3 => matches(value, 'vector3');
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -24,32 +27,62 @@ function inside(point: Vec3, [a, b, c]: Triangle): boolean {
   return sign * side(a, b, point) >= 0 && sign * side(b, c, point) >= 0 && sign * side(c, a, point) >= 0;
 }
 
-function obstacleTest(obstacle: unknown, clearance: number, path: string): (point: Vec3) => boolean {
-  const edges: Edge[] = [], triangles: Triangle[] = [];
-  if (obstacle !== undefined) {
-    if (!isRecord(obstacle)) fail('invalid-geometry', path + ': expected a curve or ribbon obstacle');
-    if (obstacle.kind === 'curve' || obstacle.primitive === 'curve') {
-      const { vertices } = obstacle;
-      if (!Array.isArray(vertices) || vertices.length < 2 || !vertices.every(isPoint)) {
-        fail('invalid-geometry', path + ': curve needs at least two finite XYZ vertices');
-      }
-      for (let i = 1; i < vertices.length; i++) edges.push([vertices[i - 1], vertices[i]]);
-    } else if (obstacle.kind === 'ribbon') {
-      const { sections } = obstacle;
-      const isSection = (section: unknown): section is Edge =>
-        Array.isArray(section) && section.length === 2 && section.every(isPoint);
-      if (!Array.isArray(sections) || sections.length < 2 || !sections.every(isSection)) {
-        fail('invalid-geometry', path + ': ribbon needs at least two pairs of finite XYZ vertices');
-      }
-      for (let i = 1; i < sections.length; i++) {
-        const [a, b] = sections[i - 1], [c, d] = sections[i];
-        triangles.push([a, b, c], [b, d, c]);
-        edges.push([a, b], [a, c], [b, c], [b, d], [c, d]);
-      }
-    } else fail('invalid-geometry', path + ': expected a curve or ribbon obstacle');
+function withinBounds([x, , z]: Vec3, [minX, minZ, maxX, maxZ]: Bounds): boolean {
+  return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+}
+
+function boundsTree(pieces: ObstaclePiece[]): PointTest {
+  if (pieces.length <= 8) return point => pieces.some(({ bounds, hits }) => withinBounds(point, bounds) && hits(point));
+  let [minX, minZ, maxX, maxZ] = pieces[0].bounds;
+  for (const { bounds: [x0, z0, x1, z1] } of pieces) {
+    minX = Math.min(minX, x0); minZ = Math.min(minZ, z0);
+    maxX = Math.max(maxX, x1); maxZ = Math.max(maxZ, z1);
   }
-  return point => triangles.some(triangle => inside(point, triangle)) ||
-    (clearance > 0 && edges.some(edge => edgeDistance(point, edge) < clearance));
+  const bounds: Bounds = [minX, minZ, maxX, maxZ];
+  const axis = maxX - minX >= maxZ - minZ ? 0 : 1;
+  pieces.sort((a, b) => a.bounds[axis] - b.bounds[axis]);
+  const middle = pieces.length >>> 1;
+  const left = boundsTree(pieces.slice(0, middle)), right = boundsTree(pieces.slice(middle));
+  return point => withinBounds(point, bounds) && (left(point) || right(point));
+}
+
+function obstacleTest(obstacle: unknown, clearance: number, path: string): PointTest {
+  if (obstacle === undefined) return () => false;
+  if (!isRecord(obstacle)) fail('invalid-geometry', path + ': expected a curve or ribbon obstacle');
+  const pieces: ObstaclePiece[] = [];
+  function add(vertices: readonly Vec3[], hits: PointTest): void {
+    const xs = vertices.map(([x]) => x), zs = vertices.map(([, , z]) => z);
+    pieces.push({ bounds: [
+      Math.min(...xs) - clearance, Math.min(...zs) - clearance,
+      Math.max(...xs) + clearance, Math.max(...zs) + clearance,
+    ], hits });
+  }
+  if (obstacle.kind === 'curve' || obstacle.primitive === 'curve') {
+    const { vertices } = obstacle;
+    if (!Array.isArray(vertices) || vertices.length < 2 || !vertices.every(isPoint)) {
+      fail('invalid-geometry', path + ': curve needs at least two finite XYZ vertices');
+    }
+    if (clearance === 0) return () => false;
+    for (let i = 1; i < vertices.length; i++) {
+      const edge: Edge = [vertices[i - 1], vertices[i]];
+      add(edge, point => edgeDistance(point, edge) < clearance);
+    }
+  } else if (obstacle.kind === 'ribbon') {
+    const { sections } = obstacle;
+    const isSection = (section: unknown): section is Edge =>
+      Array.isArray(section) && section.length === 2 && section.every(isPoint);
+    if (!Array.isArray(sections) || sections.length < 2 || !sections.every(isSection)) {
+      fail('invalid-geometry', path + ': ribbon needs at least two pairs of finite XYZ vertices');
+    }
+    for (let i = 1; i < sections.length; i++) {
+      const [a, b] = sections[i - 1], [c, d] = sections[i];
+      const triangles: Triangle[] = [[a, b, c], [b, d, c]];
+      const edges: Edge[] = [[a, b], [a, c], [b, c], [b, d], [c, d]];
+      add([a, b, c, d], point => triangles.some(triangle => inside(point, triangle)) ||
+        (clearance > 0 && edges.some(edge => edgeDistance(point, edge) < clearance)));
+    }
+  } else fail('invalid-geometry', path + ': expected a curve or ribbon obstacle');
+  return boundsTree(pieces);
 }
 
 function overlapTest(radius: number): (point: Vec3) => boolean {

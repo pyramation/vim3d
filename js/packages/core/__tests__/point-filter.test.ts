@@ -34,6 +34,35 @@ test.each([0, 1])('projects a ribbon strip and applies %p metres of clearance ar
   expect(read(evaluateFrame(scene, 0))).toEqual(clearance ? [[9, 0, 4]] : [[4, 0, 4.5], [9, 0, 4]]);
 });
 
+test.each(['curve', 'ribbon'])('indexed %s clearance matches brute force', kind => {
+  const clearance = 0.5;
+  const origins = Array.from({ length: 80 }, (_, i) => i - 40);
+  const height = (x: number) => x % 3;
+  const samples = origins.flatMap(x => origins.slice(29, 52).map(z => [x + 0.25, 20, z + 0.125]));
+  const vertices = origins.map(x => [x, x % 5, height(x)]);
+  const sections = vertices.map(([x, y, z]) => [[x, y, z], [x, -y, z + 2]]);
+  const scene = compile(filter, points(samples), 'set clearance ' + clearance,
+    obstacle(kind === 'curve' ? { kind, vertices } : { kind, sections }));
+
+  function near([x, , z]: number[], [ax, , az]: number[], [bx, , bz]: number[]): boolean {
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx ** 2 + dz ** 2)));
+    return (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < clearance ** 2;
+  }
+  const expected = samples.filter(point => !vertices.slice(1).some((b, i) => {
+    const a = vertices[i];
+    if (near(point, a, b)) return true;
+    if (kind === 'curve') return false;
+    const [, c] = sections[i], [, d] = sections[i + 1];
+    const [x, , z] = point;
+    const bottom = a[2] + (x - a[0]) * (b[2] - a[2]);
+    return (x >= a[0] && x <= b[0] && z >= bottom && z <= bottom + 2) ||
+      near(point, c, d) || near(point, a, c) || near(point, b, d);
+  }));
+  expect(expected.length).toBeLessThan(samples.length);
+  expect(read(evaluateFrame(scene, 0))).toEqual(expected);
+});
+
 test('overlap is greedy across neighboring cells and only considers retained points', () => {
   const scene = compile(
     filter, obstacle({ kind: 'curve', vertices: [[-5, 0, -2], [-5, 0, 2]] }),
