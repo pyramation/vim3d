@@ -224,8 +224,8 @@ test.each([
   { softness, distance, cone, range, mapSize, anchor },
 ) => {
   const scene = value(compileScene({ path: 'memory', text: [
-    'add cube', 'position -0.01 -0.01 ' + (-distance - 0.1), 'scale 0.002 0.002 0.002',
-    'add cube', 'position -0.01 -0.01 ' + (-distance - 0.02), 'scale 0.002 0.002 0.002',
+    'add cube', 'position -1 -1 ' + (-distance - 0.1), 'scale 0.2 0.2 0.002',
+    'add cube', 'position -0.35 -0.35 ' + (-distance - 0.02), 'scale 0.07 0.07 0.002',
     ...anchor,
     'add light', 'light spot', 'light cone ' + cone, 'light range ' + range,
     'light softness ' + softness, 'light shadow on',
@@ -241,17 +241,18 @@ test.each([
   adapter.dispose();
 });
 
-test('soft spot shadow samples do not self-shadow a grazing floor', () => {
+test('spot softness 0.12 does not self-shadow a grazing floor', () => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
     'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone 30', 'light range 12',
-    'light softness 0.05', 'light shadow on',
+    'light softness 0.12', 'light shadow on',
   ].join('\n') }));
   const adapter = new Vim3DThreeScene();
   adapter.configureAuthoredShadows(true, 512);
   adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
   const light = adapter.getObject('/obj/light1') as SpotLight;
   const { shadow } = light;
+  expect(shadow.radius).toBeGreaterThan(1);
   shadow.updateMatrices(light);
   const { camera } = shadow;
   const receiver = new Vector3(0, shadow.normalBias, 0).project(camera);
