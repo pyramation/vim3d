@@ -2,13 +2,16 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { compileScene, type Diagnostic, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
+import { aimForClearance, compileScene, type Diagnostic, evaluateFrame, geodeticToScene, inspectBeam,
+  type InspectBeamResult, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoCamera } from './photo.js';
+import { buildPhotoScene, photoBeamQuery, photoCamera, photoView } from './photo.js';
 import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
+import { beamCommands, type BeamPlan, loadPhotoTerrain, photoBeamRays } from './photo-terrain.js';
 import { renderPngs } from './render.js';
+import type { RenderData } from './render-data.js';
 
 export async function runPhoto(args: string[], usage: string, report: (diagnostics: readonly Diagnostic[]) => number): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -25,6 +28,13 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
       layers: { type: 'string' },
       'height-field': { type: 'string' },
       browser: { type: 'string' },
+      terrain: { type: 'string' },
+      'beam-origin': { type: 'string' },
+      'beam-target': { type: 'string' },
+      'beam-clearance': { type: 'string' },
+      'beam-target-label': { type: 'string' },
+      'wide-landmark': { type: 'string' },
+      'beam-mask': { type: 'string' },
     },
   });
   if (values.help) {
@@ -56,9 +66,82 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     heading: search.heading, pitch: search.pitch, range: numeric(values.range), search,
     zoom: numeric(values.zoom), heightField: values['height-field'], tileBudget: fgb ? undefined : tileBudget,
   };
+  const coordinates = (input: string, length: number, name: string) => {
+    const values = input.split(',').map(value => value.trim() ? Number(value) : NaN);
+    if (values.length !== length || !values.every(Number.isFinite) || Math.abs(values[0]) > 85 || Math.abs(values[1]) > 180 ||
+      (length === 3 && (values[2] < 0 || values[2] > 100))) throw new Error('Invalid ' + name);
+    return values;
+  };
+  const start = values['beam-origin'], end = values['beam-target'];
+  if ((start || end || values['beam-mask'] || values['beam-target-label'] !== undefined || values['wide-landmark'] !== undefined ||
+    values['beam-clearance'] !== undefined) &&
+    (!start || !end || !values.terrain)) {
+    throw new Error('Beam simulation requires --terrain, --beam-origin lat,lon,height, and --beam-target lat,lon');
+  }
+  const targetGap = numeric(values['beam-clearance']) ?? 152.4;
+  if (!Number.isFinite(targetGap) || targetGap < 0) throw new Error('--beam-clearance must be a nonnegative number of metres');
+  const mask = values['beam-mask']?.split(',').map(value => value.trim() ? Number(value) : NaN);
+  if (mask && (mask.length < 6 || mask.length % 2 || mask.some(v => !Number.isFinite(v) || v < 0 || v > 1))) {
+    throw new Error('--beam-mask needs at least three normalized x,y pairs');
+  }
   const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget, keepTileFragments: true });
-  const { text, buildings, sceneText, origin, movedCoverageLimited } =
-    await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
+  const context = { signal: AbortSignal.timeout(45_000) };
+  const mapOrigin = photoView(pose, options).origin;
+  const from = start ? coordinates(start, 3, '--beam-origin') : undefined;
+  const to = end ? coordinates(end, 2, '--beam-target') : undefined;
+  const dem = values.terrain && await loadPhotoTerrain(values.terrain, mapOrigin,
+    from && to ? [[from[0], from[1]], [to[0], to[1]]] : [], context.signal);
+  const terrain = dem && { grid: dem.grid, height: (x: number, z: number) => dem.field.sampleHeight(x, z) };
+  let beam: BeamPlan | undefined;
+  let landmark: NonNullable<RenderData['beam']>['landmark'];
+  let inspections: InspectBeamResult[] = [];
+  const nearMisses: (NonNullable<InspectBeamResult['samples']>[number] | undefined)[] = [];
+  const markers: NonNullable<RenderData['beam']>['markers'] = [];
+  if (terrain && from && to) {
+    const height = (x: number, z: number) => {
+      const result = terrain.height(x, z);
+      if (result === null) throw new Error('Point is outside terrain coverage');
+      return result;
+    };
+    const [x, , z] = geodeticToScene(mapOrigin, from[0], from[1]);
+    const sourcePosition: Vec3 = [x, height(x, z) + from[2], z];
+    const [endX, , endZ] = geodeticToScene(mapOrigin, to[0], to[1]);
+    const destination: Vec3 = [endX, height(endX, endZ), endZ];
+    const aim = aimForClearance({ origin: sourcePosition, target: destination, height: terrain.height, targetClearanceM: targetGap });
+    if (aim.missingDataRanges.length) console.warn('Centerline DEM has missing coverage; this corridor cannot be classified as clear.');
+    beam = { origin: sourcePosition, target: destination, bearing: aim.bearingDeg, angle: aim.elevationDeg,
+      targetGap: aim.achievedClearanceM,
+      profile: aim.profile.map(({ distanceM, groundM }) => ({ distance: distanceM, terrain: groundM, obstacle: groundM })) };
+    if (values['wide-landmark'] !== undefined) {
+      const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
+      const label = labelParts.join(',').trim();
+      if (!label) throw new Error('--wide-landmark needs lat,lon,label');
+      const location = coordinates([lat, lon].join(','), 2, '--wide-landmark');
+      const [x, , z] = geodeticToScene(mapOrigin, location[0], location[1]);
+      landmark = { position: [x, height(x, z), z], label };
+    }
+  }
+  const { text, buildings, sceneText, origin, movedCoverageLimited, obstacles, roofAt } =
+    await buildPhotoScene(pose, source, context, { ...options, terrain, sceneExtras: beam && beamCommands(beam),
+      beamQuery: beam && photoBeamQuery(mapOrigin, beam.origin, beam.target, options.tileBudget) });
+  if (beam && terrain) {
+    const [x, , z] = beam.origin;
+    const dx = beam.target[0] - x, dz = beam.target[2] - z;
+    const length = Math.hypot(dx, dz);
+    for (const point of beam.profile) {
+      const t = point.distance / length;
+      point.obstacle = roofAt(x + t * dx, z + t * dz, point.terrain);
+    }
+    inspections = photoBeamRays(beam).map(ray => inspectBeam({ ...ray, origin: beam!.origin, height: terrain.height,
+      objects: obstacles, includeSamples: true }));
+    for (const inspection of inspections) {
+      markers.push(...inspection.intersections.map(({ point }) => ({ point, hit: true })));
+      const near = inspection.samples?.reduce<NonNullable<InspectBeamResult['samples']>[number] | undefined>((closest, sample) =>
+        sample.distanceM > 0 && sample.clearanceM > 0 && sample.clearanceM < (closest?.clearanceM ?? 10) ? sample : closest, undefined);
+      nearMisses.push(near);
+      if (near) markers.push({ point: near.point, hit: false });
+    }
+  }
   if (movedCoverageLimited) console.warn('PMTiles tile budget limits coverage to the photo view; the moved view may omit buildings.');
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });
@@ -67,7 +150,8 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const size = [Math.max(1, Math.round(pose.width * scale)), Math.max(1, Math.round(pose.height * scale))] as const;
   let fit: PhotoFit | undefined;
   const diagnostics = await renderPngs(
-    { count: 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search },
+    { count: beam ? 4 : 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search,
+      beam: beam && { ...beam, mask, targetLabel: values['beam-target-label']?.trim(), landmark, markers } },
     () => evaluateFrame(scene.value, 0, { deterministic: true }), resolve('.'), output, values.browser, 1,
     { path: image, onFit: solution => { fit = solution; } },
   );
@@ -79,5 +163,20 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     + `GPS ${refined.lat.toFixed(7)}, ${refined.lon.toFixed(7)} (shift ${Math.hypot(fit.east, fit.north).toFixed(1)} m), `
     + `silhouette score ${fit.score.toFixed(3)}`);
   console.log('Rendered ' + buildings + ' building meshes: ' + path);
+  if (dem) console.log(`Terrain: ${dem.tileCount} Terrarium tiles, vertical reference ${dem.datum.toFixed(1)} m at photo location`);
+  if (beam) {
+    console.log(`Simulation: bearing ${beam.bearing.toFixed(2)}°, centerline elevation ${beam.angle.toFixed(2)}°, ` +
+      `target gap ${beam.targetGap.toFixed(1)} m / ${(beam.targetGap / 0.3048).toFixed(0)} ft (not a field measurement)`);
+    inspections.forEach(({ intersections, minClearanceM, minClearanceAt, missingDataRanges }, index) => {
+      const gap = Number.isFinite(minClearanceM) ? `${minClearanceM.toFixed(1)} m at ${minClearanceAt.distanceM.toFixed(0)} m` : 'unknown';
+      console.log(`Beam ${index + 1}: sampled minimum gap ${gap}; ${intersections.length} hit(s), ${missingDataRanges.length} missing-data range(s)`);
+      for (const { objectId, kind, distanceM, point } of intersections) {
+        console.log(`  ${kind} ${objectId} at ${distanceM.toFixed(0)} m, scene (${point.map(x => x.toFixed(1)).join(', ')})`);
+      }
+      const near = nearMisses[index];
+      if (near) console.log(`  Near miss: ${near.clearanceM.toFixed(1)} m gap at ${near.distanceM.toFixed(0)} m`);
+      for (const [start, end] of missingDataRanges) console.log(`  DEM unavailable at samples from ${start.toFixed(0)} to ${end.toFixed(0)} m`);
+    });
+  }
   return 0;
 }

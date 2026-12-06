@@ -4,6 +4,46 @@ Compile a scene once, then evaluate any frame without a renderer. Frames are
 zero-based. Evaluating a frame out of order gives the same result as replaying
 from frame zero.
 
+### Beam aiming and inspection
+
+`aimForClearance({ origin, target, targetClearanceM, height, obstacle?, stepM? })` points a
+straight ray at the sampled terrain height plus the requested vertical gap
+at the target. It reports the first sampled obstruction (terrain or optional
+building top) without changing the requested aim. `target` can be `{x, z}` or
+a vector: the terrain sampler supplies the target elevation in both cases.
+The profile and distances use horizontal metres. `minimumTerrainClearance`
+is a separate utility for finding the minimum angle for uniform sampled
+terrain clearance; it reports whether the launch position can meet that gap.
+
+`inspectBeam({ origin, direction, lengthM, envelope?, height, objects?, stepM?, includeSamples? })`
+checks a fixed beam. Use the evaluated world-space origin and direction, not
+a fixture's local transform; direction is normalized for the query. Each
+object is a vertical extrusion with an `objectId`, polygon `rings` of `[x,z]`
+(outer ring followed by any holes), and `minY` and `maxY`. Multiple footprints
+may share an ID for multipart objects. Intersections report the beam-axis
+sample on entry, with distance in metres **along the beam**, not the exact
+contact point. Negative clearance means penetration in the modeled scene.
+`includeSamples: true` also returns per-station clearance for near-miss
+thresholds chosen by the caller.
+
+Use local metric world coordinates: +X east, +Y up, −Z north. Bearings are
+degrees clockwise from north. Terrain and all object/emitter heights must
+already use the **same vertical datum** and local Y offset; these functions
+apply no geoid, Earth-curvature, or refraction correction. A `null` terrain
+sample means unknown, not zero or clear. Both queries return inclusive
+ranges of unknown sample stations (including singleton ranges), and a
+corridor-wide minimum of `NaN` if any terrain sample is unknown. If the
+target's terrain is missing, aiming also returns `NaN` for elevation,
+direction components, achieved gap, and heights along the beam.
+
+The optional inspection envelope is a set of sampled spheres of radius
+`radiusM + distanceM × tan(spreadDeg)`, with `spreadDeg` the authored
+half-angle in degrees. Objects are tested against the footprint volume;
+terrain uses axis and eight rim probes. This is an illustrated envelope,
+not a model of physical divergence, optics, or airspace. Default axial
+sampling is at most 10 m apart; narrower features and unsupplied geometry can
+be missed. These queries provide scene evidence, not safety certification.
+
 ```ts
 import { compileScene, evaluateFrame } from '@vim3d/core';
 

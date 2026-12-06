@@ -1,3 +1,7 @@
+export function beamPhotoFar(far: number, bounds: readonly { depth: number; radius: number }[]): number {
+  return bounds.reduce((limit, { depth, radius }) => Math.max(limit, depth + radius + 1), far);
+}
+
 export interface PhotoCameraPose {
   readonly heading: number;
   readonly pitch: number;

@@ -1,4 +1,4 @@
-import { type GeoOrigin, sceneToGeodetic, type Vec3 } from '@vim3d/core';
+import { type BeamFootprint, geodeticToScene, type GeoOrigin, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 import polygonClipping, { type MultiPolygon as ClipMultiPolygon } from 'polygon-clipping';
@@ -93,9 +93,13 @@ function metres(value: unknown): number | undefined {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
-function extrude(roof: MeshGeometry, properties: Properties, heightField?: string): MeshGeometry | undefined {
-  const base = metres(properties?.min_height) ?? 0;
-  const top = metres(properties?.[heightField ?? 'height']) ?? (metres(properties?.num_floors) ?? 3) * 3;
+function topHeight(properties: Properties, heightField?: string): number {
+  return metres(properties?.[heightField ?? 'height']) ?? (metres(properties?.num_floors) ?? 3) * 3;
+}
+
+function extrude(roof: MeshGeometry, properties: Properties, elevation: number, heightField?: string): MeshGeometry | undefined {
+  const base = elevation + (metres(properties?.min_height) ?? 0);
+  const top = elevation + topHeight(properties, heightField);
   if (top <= base) return;
   const count = roof.positions.length / 3;
   const level = (height: number) => roof.positions.map((value, i) => i % 3 === 1 ? height : value);
@@ -150,8 +154,32 @@ function mergeFootprints(fragments: readonly MultiPolygon['coordinates'][]): Mul
   return polygonClipping.union(footprints[0], ...footprints.slice(1));
 }
 
+function insideRing(x: number, z: number, ring: readonly Vec3[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, , az] = ring[i], [bx, , bz] = ring[j];
+    if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) inside = !inside;
+  }
+  return inside;
+}
+
+export function photoBeamQuery(origin: GeoOrigin, from: Vec3, to: Vec3, budget: number | undefined): SourceQuery {
+  const padding = 0.004 * Math.hypot(to[0] - from[0], to[2] - from[2]) + 20;
+  const points = [from, to].flatMap(([x, , z]) => [-padding, padding].flatMap(dx => [-padding, padding].map(dz =>
+    sceneToGeodetic(origin, [x + dx, 0, z + dz]))));
+  const west = Math.min(...points.map(p => p.lon)), east = Math.max(...points.map(p => p.lon));
+  if (east - west > 180) throw new Error('Beam corridor must not cross the antimeridian');
+  const bbox: SourceBBox = [west, Math.min(...points.map(p => p.lat)), east, Math.max(...points.map(p => p.lat))];
+  return { bbox, zoom: budget === undefined ? 15 : photoTileZoom(bbox, 15, budget) };
+}
+
 export async function buildPhotoScene(
-  pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & { heightField?: string } = {},
+  pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & {
+    heightField?: string;
+    terrain?: { grid: HeightGrid; height: (x: number, z: number) => number | null };
+    sceneExtras?: readonly string[];
+    beamQuery?: SourceQuery;
+  } = {},
 ) {
   const view = photoView(pose, options);
   const { lat, lon, elevation } = view.origin;
@@ -161,15 +189,19 @@ export async function buildPhotoScene(
   const lines = [
     'add light', 'light directional', 'rotate -40 1 0 0', 'rotate 24 0 1 0', 'diffuse 1 0.92 0.8 1',
     'add geo', 'name ground', 'diffuse 0.37 0.41 0.46 1',
-    'node /geo/ground geo:extrude',
-    `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
-    'set height 0.1', 'set base -0.1', 'connect /geo/ground/geometry /obj/ground/geometry',
+    ...(options.terrain
+      ? ['node /geo/ground geo:heightfield', 'set grid ' + JSON.stringify(options.terrain.grid)]
+      : ['node /geo/ground geo:extrude',
+        `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
+        'set height 0.1', 'set base -0.1']),
+    'connect /geo/ground/geometry /obj/ground/geometry', ...options.sceneExtras ?? [],
   ];
   const readCandidates = async (queries: SourceQuery[]) => {
     const seen = new Set<string>();
     const candidates: Feature<MultiPolygon>[] = [];
     const fragments = new Map<string | number, MultiPolygon['coordinates'][]>();
-    for (const { bbox, zoom } of queries) {
+    const zooms = new Map<string | number, number>();
+    for (const { bbox, zoom } of [...queries].sort((a, b) => (b.zoom ?? 0) - (a.zoom ?? 0))) {
       for await (const features of source.query(bbox, { ...context, zoom })) {
         for (const { id, geometry, properties } of features) {
           if (properties?.is_underground === true) continue;
@@ -178,6 +210,9 @@ export async function buildPhotoScene(
           const coordinates = polygons.filter(([outer]) => outer && queries.some(query => overlaps(outer, query.bbox)));
           if (!coordinates.length) continue;
           if (id !== undefined) {
+            const level = zoom ?? 0;
+            if ((zooms.get(id) ?? level) > level) continue;
+            zooms.set(id, level);
             const key = JSON.stringify([id, coordinates]);
             if (seen.has(key)) continue;
             seen.add(key);
@@ -199,19 +234,48 @@ export async function buildPhotoScene(
     return candidates;
   };
   let movedCoverageLimited = false;
-  const candidates = await readCandidates(view.queries).catch(error => {
+  const withBeam = (queries: SourceQuery[]) => options.beamQuery ? [...queries, options.beamQuery] : queries;
+  const candidates = await readCandidates(withBeam(view.queries)).catch(error => {
     if (!options.search || options.tileBudget === undefined || !(error instanceof PMTilesTileBudgetError)) throw error;
     movedCoverageLimited = true;
-    return readCandidates(photoView(pose, options, false).queries);
+    return readCandidates(withBeam(photoView(pose, options, false).queries));
   });
-  const parents = new Set(candidates.map(feature => feature.properties?.building_id));
+  const parents = new Set<unknown>();
+  const obstacles: BeamFootprint[] = [];
+  const roofs: { rings: Vec3[][]; bounds: SourceBBox; top: number }[] = [];
   let buildings = 0;
-  for (const feature of candidates) {
+  const ordered = [...candidates.filter(feature => feature.properties?.has_parts !== true),
+    ...candidates.filter(feature => feature.properties?.has_parts === true)];
+  for (const feature of ordered) {
     const { properties } = feature;
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
-    for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
-      const mesh = extrude(roof, properties, options.heightField);
-      if (!mesh || (!options.search && !visible(mesh, view.distances))) continue;
+    for (const polygon of feature.geometry.coordinates) {
+      const [{ geometry: roof } = {}] = toSceneFills({ type: 'Polygon', coordinates: polygon }, view.origin);
+      if (!roof) continue;
+      let elevation = 0;
+      if (options.terrain) {
+        elevation = Infinity;
+        for (let i = 0; i < roof.positions.length; i += 3) {
+          const height = options.terrain.height(roof.positions[i], roof.positions[i + 2]);
+          if (height !== null) elevation = Math.min(elevation, height);
+        }
+        if (elevation === Infinity) continue;
+      }
+      const mesh = extrude(roof, properties, elevation, options.heightField);
+      if (!mesh || (!options.beamQuery && !options.search && !visible(mesh, view.distances))) continue;
+      if (properties?.building_id !== undefined) parents.add(properties.building_id);
+      if (options.beamQuery) {
+        const rings = polygon.map(ring => ring.map(([lon, lat, alt]) => geodeticToScene(view.origin, lat, lon, alt)));
+        const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, , z] of rings[0]) {
+          bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], z);
+          bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], z);
+        }
+        const top = mesh.positions[1];
+        roofs.push({ rings, bounds, top });
+        obstacles.push({ objectId: String(feature.id ?? properties?.id ?? 'building' + (buildings + 1)),
+          minY: mesh.positions[roof.positions.length + 1], maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) });
+      }
       const name = 'building' + ++buildings;
       lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
         `node /geo/${name} geo:mesh`, 'set positions ' + JSON.stringify(mesh.positions.map(v => Number(v.toFixed(3)))),
@@ -227,6 +291,14 @@ export async function buildPhotoScene(
       `znear ${near}`, `zfar ${n(view.range)}`, 'view camera photoEye', ...lines,
     ].join('\n') + '\n';
   };
+  const roofAt = (x: number, z: number, ground: number) => {
+    let highest = ground;
+    for (const { rings: [outer, ...holes], top, bounds: [left, near, right, far] } of roofs) {
+      if (top > highest && x >= left && x <= right && z >= near && z <= far && insideRing(x, z, outer) &&
+        !holes.some(hole => insideRing(x, z, hole))) highest = top;
+    }
+    return highest;
+  };
   return { text: sceneText({ heading: options.heading ?? pose.heading!, pitch: options.pitch ?? 0, east: 0, north: 0 }),
-    sceneText, buildings, origin: view.origin, movedCoverageLimited };
+    sceneText, buildings, origin: view.origin, movedCoverageLimited, obstacles, roofAt };
 }

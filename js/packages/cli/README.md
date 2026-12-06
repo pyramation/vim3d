@@ -2,6 +2,47 @@
 
 ## Photo-to-scene prototype
 
+### Terrain and simulated beams
+
+Add `--terrain 'https://example.com/terrarium/{z}/{x}/{y}.png'` to stream
+Terrarium XYZ tiles for the view. The command samples only intersecting tiles
+at zoom 12 (at most 24), builds a Spec 2 heightfield, and raises building
+footprints to match where the DEM covers them. Footprints without any
+covered vertices are omitted. DEM heights are relative to the DEM sample at the EXIF
+location, not converted from a vertical datum to WGS84 ellipsoid heights.
+
+With `--beam-origin lat,lon,height` (height in metres above the DEM) and
+`--beam-target lat,lon`, the photo command stages a simulation.
+`--beam-clearance` sets the vertical gap **at the target**, in metres
+(default 152.4 m / 500 ft). The centerline angles toward that height;
+intermediate terrain and buildings do not change the angle. Use
+`--beam-mask x1,y1,x2,y2,x3,y3,...` to select baked-in light in the photo
+with a polygon in normalized displayed image coordinates. The renderer
+retouches saturated pixels in that area at runtime; occluded textures and
+unmapped foreground details cannot be recovered from the photo.
+
+For coordinates starting with a negative latitude, join the flag and value
+with `=`: for example, `--beam-origin=-37.81,144.96,3` and
+`--beam-target=-37.82,144.97`. Use the same form for `--wide-landmark`.
+
+The four captures show the photo projection with simulated beams hidden, the
+same view with beams, an oblique terrain view, and a side-elevation chart.
+The terrain view exaggerates the beam width and brightness for visibility
+without changing the simulated path or the photo-pose captures. Use
+`--beam-target-label "Summit name"` to mark the target in that view and
+`--wide-landmark lat,lon,label` to identify another place in the frame.
+Approximate input coordinates, DEM resolution, missing obstacles, and the
+centerline approximation make this an illustration, not a field measurement
+or a plan for operating lasers.
+
+Each authored ray is inspected against the DEM and modeled building footprints
+and the CLI reports sampled hits and gaps. In the beam-on and wide views,
+solid red markers denote sampled hits; outlined markers denote the nearest
+positive sampled gap under 10 m for a ray. Use the renderer-independent
+`aimForClearance` and `inspectBeam` exports of `@vim3d/core` for other scenes.
+
+### Basic photo reconstruction
+
 Recreate the view from a geotagged photo as a ground plane and extruded
 building footprints. Supply an HTTP(S) building source that supports byte
 ranges and run with Chrome installed:
