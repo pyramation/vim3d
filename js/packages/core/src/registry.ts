@@ -61,6 +61,8 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
   };
 });
 
+const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
+
 const geo: BuiltinNodeType[] = [
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
@@ -143,8 +145,13 @@ const geo: BuiltinNodeType[] = [
     props: [{ name: 'grid', type: 'object' }],
     evaluate: ({ path, props, inputs }) => {
       const grid = inputs.grid ?? props.grid;
-      const field = new Heightfield(grid as unknown as HeightGrid, path);
-      return { heightfield: grid, geometry: field.mesh() };
+      const cacheKey = grid && typeof grid === 'object' && Object.isFrozen(grid) ? grid : undefined;
+      let geometry = cacheKey && terrainMeshes.get(cacheKey);
+      if (!geometry) {
+        geometry = new Heightfield(grid as unknown as HeightGrid, path).mesh();
+        if (cacheKey) terrainMeshes.set(cacheKey, geometry);
+      }
+      return { heightfield: grid, geometry };
     },
   },
   {

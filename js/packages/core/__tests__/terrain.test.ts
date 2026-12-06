@@ -15,6 +15,25 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
+test('reuses immutable heightfield meshes across playback, including grids received by wire', () => {
+  const scene = value(compileScene({ path: 'terrain', text: [
+    'node /geo/grid geo:heightfield', 'set grid ' + JSON.stringify(grid),
+    'node /geo/wired geo:heightfield', 'connect /geo/grid/heightfield /geo/wired/grid',
+  ].join('\n') }));
+  const build = jest.spyOn(Heightfield.prototype, 'mesh');
+  try {
+    const first = value(evaluateFrame(scene, 0)).contexts.geo;
+    const again = value(evaluateFrame(scene, 0)).contexts.geo;
+    expect(build).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < first.length; i++) {
+      expect(again[i].outputs.geometry).toBe(first[i].outputs.geometry);
+      expect(Object.isFrozen(again[i].outputs.geometry)).toBe(true);
+    }
+  } finally {
+    build.mockRestore();
+  }
+});
+
 test('renders deterministic upward indices and samples its triangles rather than bilinear heights', () => {
   const field = new Heightfield(grid);
   const mesh = field.mesh();
