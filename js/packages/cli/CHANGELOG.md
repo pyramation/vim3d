@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.5.0...@vim3d/cli@0.6.0) (2026-12-06)
+
+
+### Features
+
+* **threejs:** camera navigation controls; on by default in @vim3d/react and vim3d-cli view ([#77](https://github.com/pyramation/vim3d/issues/77)) ([f0bcd86](https://github.com/pyramation/vim3d/commit/f0bcd868b084c133c8703076fd344bdbf7bdfa79))
+
+
+
+
+
 # [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.3.0...@vim3d/cli@0.5.0) (2026-12-06)
 
 
