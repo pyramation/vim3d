@@ -144,15 +144,24 @@ export class Heightfield {
         z < this.z[top] || z > this.z[bottom]) return null;
     const col = cellAt(this.x, x), row = cellAt(this.z, z);
     for (let r = Math.max(top, row - 1); r <= Math.min(bottom - 1, row); r++) {
-      const v = (z - this.z[r]) / (this.z[r + 1] - this.z[r]);
+      const dz = this.z[r + 1] - this.z[r];
+      const v = (z - this.z[r]) / dz;
       if (v > 1 + EPSILON) continue;
       for (let c = Math.max(left, col - 1); c <= Math.min(right - 1, col); c++) {
-        const u = (x - this.x[c]) / (this.x[c + 1] - this.x[c]);
+        const dx = this.x[c + 1] - this.x[c];
+        const u = (x - this.x[c]) / dx;
         if (u > 1 + EPSILON) continue;
         const [lower, upper] = this.triangles(c, r);
         const a = Math.min(1, u), b = Math.min(1, v);
-        if (b >= a - EPSILON && this.valid(lower)) return this.blend(lower, 1 - b, Math.max(0, b - a), Math.min(a, b));
-        if (a >= b - EPSILON && this.valid(upper)) return this.blend(upper, 1 - a, Math.min(a, b), Math.max(0, a - b));
+        if (b >= a && this.valid(lower)) return this.blend(lower, 1 - b, b - a, a);
+        if (a >= b && this.valid(upper)) return this.blend(upper, 1 - a, b, a - b);
+        // Interpolating X and Z independently can round a diagonal point into a hole.
+        const tolerance = EPSILON + Number.EPSILON / 2 *
+          ((a > 0 && a < 1 ? Math.abs(x) / dx : 0) + (b > 0 && b < 1 ? Math.abs(z) / dz : 0));
+        if (Math.abs(a - b) > tolerance) continue;
+        const t = (a + b) / 2;
+        if (this.valid(lower)) return this.blend(lower, 1 - t, 0, t);
+        if (this.valid(upper)) return this.blend(upper, 1 - t, t, 0);
       }
     }
     return null;

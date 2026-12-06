@@ -77,6 +77,19 @@ test('drapes corresponding ribbon sections on both edges', () => {
   for (const [x, y, z] of strip!.sections.flat()) expect(y).toBe(field.sampleHeight(x, z));
 });
 
+test('drapes along a diagonal beside NoData at unequal coordinate magnitudes', () => {
+  const [x, z] = [262144, 524288];
+  const field = new Heightfield({
+    columns: 2, rows: 2, origin: [x, z], spacing: [1, 1],
+    heights: [1, 2, 0, 3], noData: [false, false, true, false],
+  });
+  const result = drapeFeature(field, { kind: 'curve', vertices: [[x, 0, z], [x + 1, 0, z + 1]] }, { spacing: 0.5 });
+  expect(result?.vertices).toHaveLength(4);
+  expect(result?.vertices[1][1]).toBeCloseTo(1 + 2 / 3, 9);
+  expect(result?.vertices[2][1]).toBeCloseTo(1 + 4 / 3, 9);
+  expect(field.sampleHeight(x + 1 / 3, z + 1 / 3 + 1e-6)).toBeNull();
+});
+
 test('distinguishes missing triangles from zero terrain and never bridges holes', () => {
   const field = new Heightfield({
     columns: 2, rows: 2, extent: [10, 20, 12, 24], heights: [0, 0, 9, 0], noData: [false, false, true, false],
