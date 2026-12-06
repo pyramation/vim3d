@@ -329,10 +329,14 @@ export function createContextEvaluation(
         });
         return [key, typeof value === 'number' ? applyRange(ranges, path + '/' + key, value) : value];
       }));
-      if (ranges && stage === 'geo' && definition.type === 'geo:transform') {
-        for (const [key, fallback] of Object.entries(geoTransformDefaults)) {
+      if (ranges && stage === 'geo') {
+        const defaults: Readonly<Record<string, number>> | undefined =
+          definition.type === 'geo:transform' ? geoTransformDefaults : undefined;
+        for (const [key, port] of definition.inputs) {
           const address = path + '/' + key;
-          if (ranges[address] && !Object.hasOwn(inputs, key)) inputs[key] = applyRange(ranges, address, fallback);
+          if (port.type !== 'number' || !ranges[address] || Object.hasOwn(inputs, key)) continue;
+          const value = node.props.get(key) ?? defaults?.[key];
+          if (typeof value === 'number') inputs[key] = applyRange(ranges, address, value);
         }
       }
       const props = freeze(Object.fromEntries(node.props));

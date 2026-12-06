@@ -2,12 +2,13 @@ import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive 
 import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import {
-  fail, finite, freeze, type AudioFrameData, type ContextValues, type ExtensionContextDefinition,
+  fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
 } from './types.js';
 
-const ports = <T extends 'number' | 'object'>(type: T, ...names: string[]) => names.map(name => ({ name, type }));
+const ports = <T extends 'number' | 'object' | 'string'>(type: T, ...names: string[]) => names.map(name => ({ name, type }));
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
   .map(([name, value]) => ({ name, type: 'number', default: value }));
 
@@ -50,6 +51,8 @@ const audio: BuiltinNodeType[] = [
 ];
 
 export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1 });
+const { algorithm, axis, ...noiseNumericDefaults } = noiseDefaults;
+const noiseNumbers = { x: 0, z: 0, ...noiseNumericDefaults };
 
 const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPrimitive).map<BuiltinNodeType>(primitive => {
   const defaults = architecturalDefaults[primitive];
@@ -179,6 +182,22 @@ const geo: BuiltinNodeType[] = [
         vertices: feature.kind === 'curve' ? feature.vertices : [feature.position],
       };
       return { feature, geometry };
+    },
+  },
+  {
+    type: 'geo:noise',
+    inputs: [...ports('object', 'geometry'), ...ports('number', ...Object.keys(noiseNumbers)), ...ports('string', 'algorithm', 'axis')],
+    outputs: [...ports('number', 'value'), ...ports('object', 'geometry')],
+    props: [...numeric(noiseNumbers), { name: 'algorithm', type: 'string', default: algorithm },
+      { name: 'axis', type: 'string', default: axis }],
+    evaluate: ({ inputs, props }) => {
+      const { geometry, x, z, ...settings } = { ...props, ...inputs };
+      const options = settings as NoiseDisplacementOptions;
+      if (options.axis !== 'x' && options.axis !== 'y' && options.axis !== 'z') fail('invalid-noise', 'Noise axis must be x, y or z');
+      const displaced: ContextValue = geometry === undefined
+        ? { kind: 'merge', geometries: [] }
+        : { ...displaceMeshWithNoise(geometry as unknown as NoiseMesh, options) };
+      return { value: sampleNoise2D(x as number, z as number, options), geometry: displaced };
     },
   },
 ];

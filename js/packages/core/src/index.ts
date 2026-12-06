@@ -18,3 +18,5 @@ export type {
   GeoOrigin, SunSnapshot, TextureSnapshot, WorldSettings, WorldSnapshot,
 } from './types.js';
 export { daylight, geodeticToScene, sceneToGeodetic, solarPosition } from './world.js';
+export { displaceMeshWithNoise, perlin2D, sampleNoise2D, simplex2D } from './noise.js';
+export type { DisplacedNoiseMesh, NoiseAlgorithm, NoiseDisplacementAxis, NoiseDisplacementOptions, NoiseMesh, NoiseOptions } from './noise.js';

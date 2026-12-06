@@ -842,6 +842,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -947,3 +948,26 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Procedural noise
+
+`geo:noise` samples a deterministic, continuous two-dimensional gradient
+field at `x`, `z` in scene metres. `algorithm` chooses `perlin` (square
+lattice) or `simplex` (triangular lattice). The safe integer `seed` is
+reduced modulo 2³². `frequency` is the base lattice frequency in cycles
+per metre; `amplitude` is a nonnegative bound in metres. There are 1–32
+`octaves`: each successive octave multiplies the frequency by
+`lacunarity` and the weight by `persistence`. Frequency and lacunarity
+must be positive, and persistence must be in [0, 1]. The weighted sum
+is divided by the sum of weights, then scaled by amplitude, so `value`
+lies in [−amplitude, +amplitude]. Zero amplitude gives zero everywhere.
+Driven inputs override the corresponding props.
+
+With a `geo:mesh` descriptor connected to `geometry`, the node also
+returns a new mesh with the field value at each original vertex's XZ
+coordinates added to its `axis` (`x`, `y`, or `z`; default `y`).
+Coordinates are sampled before any receiving object transforms.
+Indices, UVs, and smoothing are preserved; any supplied normals are
+discarded so the renderer computes them from the displaced mesh.
+The scalar `value` is independent of the mesh. With no connected mesh,
+the `geometry` output is an empty merge.
