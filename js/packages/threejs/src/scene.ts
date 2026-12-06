@@ -3,7 +3,7 @@ import {
   Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, PointsMaterial, Scene, SpotLight, Vector3,
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
-import { applyBeam, type BeamMesh, createBeam } from './beam.js';
+import { applyBeam, type BeamMesh, configureBeamLightShadow, createBeam } from './beam.js';
 import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
 import { Vim3DHaze } from './haze.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
@@ -146,8 +146,14 @@ export class Vim3DThreeScene {
   }
 
   configureBeamShadows(enabled: boolean, mapSize?: number): void {
+    if (this.beamShadows === enabled && this.beamShadowMapSize === mapSize) return;
     this.beamShadows = enabled;
     this.beamShadowMapSize = mapSize;
+    for (const { object, type } of this.entries.values()) {
+      if (type !== 'beam') continue;
+      const spot = (object as BeamMesh).spotlight;
+      if (spot) configureBeamLightShadow(spot, enabled, mapSize);
+    }
   }
 
   applyFrameSnapshot(snapshot: FrameSnapshot): void {

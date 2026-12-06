@@ -142,8 +142,10 @@ export function applyBeam(mesh: BeamMesh, beam: BeamSnapshot, visible: boolean, 
   const spot = mesh.spotlight;
   if (!spot) return;
   spot.visible = mesh.visible && beam.light;
-  spot.castShadow = spot.visible && shadows;
-  if (!spot.visible) return;
+  if (!spot.visible) {
+    spot.castShadow = false;
+    return;
+  }
   spot.color.setRGB(...color);
   spot.intensity = intensity;
   spot.angle = Math.max(MathUtils.degToRad(spread), 0.0001);
@@ -151,6 +153,16 @@ export function applyBeam(mesh: BeamMesh, beam: BeamSnapshot, visible: boolean, 
   spot.shadow.camera.near = Math.min(0.05, length / 10);
   spot.shadow.camera.far = length;
   spot.shadow.camera.updateProjectionMatrix();
+  const halfFov = Math.min(spot.angle, MathUtils.degToRad(89.9));
+  spot.shadow.focus = halfFov / spot.angle;
+  spot.shadow.bias = -1e-7;
+  configureBeamLightShadow(spot, shadows, mapSize);
+  mesh.updateMatrixWorld(true);
+}
+
+export function configureBeamLightShadow(spot: SpotLight, shadows: boolean, mapSize?: number): void {
+  spot.castShadow = spot.visible && shadows;
+  if (!spot.visible) return;
   if (mapSize !== undefined && requestedShadowMapSizes.get(spot) !== mapSize) {
     requestedShadowMapSizes.set(spot, mapSize);
     if (spot.shadow.mapSize.x !== mapSize || spot.shadow.mapSize.y !== mapSize) {
@@ -160,9 +172,6 @@ export function applyBeam(mesh: BeamMesh, beam: BeamSnapshot, visible: boolean, 
       spot.shadow.needsUpdate = true;
     }
   }
-  const halfFov = Math.min(spot.angle, MathUtils.degToRad(89.9));
-  spot.shadow.focus = halfFov / spot.angle;
-  spot.shadow.normalBias = Math.min(5 * length * Math.tan(halfFov) / spot.shadow.mapSize.x, 0.01 * length);
-  spot.shadow.bias = -1e-7;
-  mesh.updateMatrixWorld(true);
+  const { distance, angle, shadow } = spot;
+  shadow.normalBias = Math.min(5 * distance * Math.tan(angle * shadow.focus) / shadow.mapSize.x, 0.01 * distance);
 }

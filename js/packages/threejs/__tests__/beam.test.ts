@@ -1,7 +1,7 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 import { AdditiveBlending, Box3, FogExp2, Mesh, ShaderMaterial, SpotLight, Vector3, WebGLRenderTarget } from 'three';
 
-import { Vim3DThreeScene } from '../dist/index.js';
+import { Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -107,5 +107,26 @@ test('a beam keeps the shadow map Three.js clamped to the GPU limit', () => {
   adapter.applyFrameSnapshot(frame);
   expect(spot.shadow.mapSize.toArray()).toEqual([1024, 1024]);
   expect(dispose).toHaveBeenCalledTimes(1);
+  adapter.dispose();
+});
+
+test('a replacement presentation updates an already-applied beam light without another frame', () => {
+  const adapter = new Vim3DThreeScene();
+  const renderer = { render: jest.fn() };
+  const first = new Vim3DPresentation(adapter, renderer, { shadowMapSize: 1024 });
+  adapter.applyFrameSnapshot(snapshot('add beam', 'beam light on'));
+  const spot = adapter.getObject('/obj/beam1')!.children.find((child): child is SpotLight => child instanceof SpotLight)!;
+  const map = spot.shadow.map = new WebGLRenderTarget(1024, 1024);
+  const dispose = jest.spyOn(map, 'dispose');
+  first.dispose();
+  const second = new Vim3DPresentation(adapter, renderer, { shadows: false, shadowMapSize: 512 });
+  expect(spot.castShadow).toBe(false);
+  expect(spot.shadow.mapSize.toArray()).toEqual([512, 512]);
+  expect(spot.shadow.map).toBeNull();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  second.dispose();
+  const third = new Vim3DPresentation(adapter, renderer, { shadowMapSize: 512 });
+  expect(spot.castShadow).toBe(true);
+  third.dispose();
   adapter.dispose();
 });
