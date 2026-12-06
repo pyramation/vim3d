@@ -7,6 +7,7 @@ import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { evaluatePlace } from './place.js';
 import { placeDrawing } from './projection-map.js';
 import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
@@ -353,6 +354,11 @@ const geo: BuiltinNodeType[] = [
     props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
       { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
     evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
+  },
+  {
+    type: 'geo:place', inputs: ports('object', 'geometry', 'point'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'point', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    evaluate: context => ({ geometry: evaluatePlace(context) }),
   },
   {
     type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
