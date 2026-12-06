@@ -37,7 +37,7 @@ export class TerraformHeightfieldSurface {
   readonly mesh: Mesh<BufferGeometry, Material>;
   private readonly ownedMaterial?: Material;
   private grid!: HeightGrid;
-  private heights!: Float32Array;
+  private heights!: Float64Array;
   private mask: Uint8Array | null = null;
   private x!: number[];
   private z!: number[];
@@ -51,7 +51,7 @@ export class TerraformHeightfieldSurface {
     this.reset(grid);
   }
 
-  get elevations(): Float32Array { return this.heights; }
+  get elevations(): Float64Array { return this.heights; }
 
   get cellSpacing(): number {
     const { columns, rows, extent, spacing } = this.grid;
@@ -69,8 +69,8 @@ export class TerraformHeightfieldSurface {
       this.update({ minRow: 0, maxRow: this.grid.rows - 1, minCol: 0, maxCol: this.grid.columns - 1 });
     } else {
       const baseline = { ...grid, heights: [...grid.heights] };
-      const heights = new Float32Array(baseline.heights);
-      const field = new Heightfield({ ...baseline, heights: Array.from(heights) });
+      const heights = new Float64Array(baseline.heights);
+      const field = new Heightfield(baseline);
       const descriptor = field.mesh();
       const { columns, rows, extent, origin, window, noData, nodata } = baseline;
       const [x0, z0] = extent ?? origin!;
@@ -175,7 +175,7 @@ export class TerraformHeightfieldSurface {
       if (changed) attribute.needsUpdate = true;
     };
     updateRegion(position, 0, (_row, _col, index, vertex) => {
-      const height = this.heights[index];
+      const height = Math.fround(this.heights[index]);
       if (position.getY(vertex) === height) return;
       position.setY(vertex, height);
       if (height < box.min.y) { box.min.y = height; expanded = true; }

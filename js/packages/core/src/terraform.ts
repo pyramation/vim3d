@@ -29,7 +29,7 @@ export interface TerrainEditResult {
 }
 
 export type TerrainGridMeta = Pick<HeightGrid, 'columns' | 'rows' | 'origin' | 'spacing' | 'extent'>;
-type Elevations = Float32Array | number[];
+type Elevations = Float64Array | Float32Array | number[];
 type Mask = Uint8Array | readonly boolean[];
 
 const invalid = (message: string): never => fail('invalid-geometry', 'Terraform: ' + message);

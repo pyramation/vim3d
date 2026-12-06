@@ -300,6 +300,28 @@ test('painting focuses the canvas without scrolling', () => {
   surface.dispose();
 });
 
+test('replaying a multi-stamp stroke matches live elevations exactly', () => {
+  const element = canvas();
+  const camera = createIsometricCamera({ target: [4, 0, 4], frustumSize: 12 });
+  const baseline = plane(9, col => col / 10);
+  const surface = new TerraformHeightfieldSurface(baseline);
+  const onCommit = jest.fn();
+  const controller = new TerraformBrushController({ domElement: element, camera, surface,
+    brush: { op: 'raise', radius: 2, strength: 0.023 }, onCommit });
+
+  pointer(element, 'pointerdown', 160, 200);
+  pointer(element, 'pointermove', 240, 200);
+  pointer(element, 'pointerup', 240, 200);
+  const edits = onCommit.mock.calls[0][0] as TerrainEdit[];
+  expect(edits.length).toBeGreaterThan(2);
+  const replay = applyTerrainEdits(baseline, edits);
+  expect(replay.heights).not.toEqual(baseline.heights);
+  expect(surface.toHeightGrid().heights).toEqual(replay.heights);
+  expect(surface.geometry.getAttribute('position').array).toBeInstanceOf(Float32Array);
+  controller.dispose();
+  surface.dispose();
+});
+
 test('the Spec 2 example evaluates to edited terrain with a draped trail', () => {
   const path = resolve(__dirname, '../../../../docs/examples/terraform.vim3d');
   const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
