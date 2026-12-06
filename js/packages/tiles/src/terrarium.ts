@@ -135,7 +135,10 @@ export async function readTerrarium(config: TerrariumConfig, {
   if (columns * rows > 1_000_000) throw new RangeError('Terrarium grid exceeds 1,000,000 samples');
   const dx = (maxX - minX) / (columns - 1), dz = (maxZ - minZ) / (rows - 1);
   const samples = Array.from({ length: columns * rows }, (_, i) => {
-    const loc = sceneToGeodetic(origin, [minX + i % columns * dx, 0, minZ + Math.floor(i / columns) * dz]);
+    const col = i % columns, row = Math.floor(i / columns);
+    const x = col === columns - 1 ? maxX : minX + col * dx;
+    const z = row === rows - 1 ? maxZ : minZ + row * dz;
+    const loc = sceneToGeodetic(origin, [x, 0, z]);
     return pixel(loc.lat, loc.lon, tiles);
   });
   const reference = pixel(origin.lat, origin.lon, tiles);
@@ -169,9 +172,8 @@ export async function readTerrarium(config: TerrariumConfig, {
       (value(x, y + 1) * (1 - u) + value(x + 1, y + 1) * u) * v;
   };
   const datum = height(reference);
-  const grid: HeightGrid = { columns, rows, ...(sceneBounds ? { origin: [minX, minZ], spacing: [dx, dz] } : { extent: bounds }),
+  const grid: HeightGrid = { columns, rows, extent: bounds,
     heights: samples.map(p => Math.round((height(p) - datum) * 100) / 100) };
   const field = new Heightfield(grid);
-  return { bounds, grid, height: (x, z) => x < minX || x > maxX || z < minZ || z > maxZ
-    ? null : field.sampleHeight(x, z), datum, tileCount: indices.size };
+  return { bounds, grid, height: (x, z) => field.sampleHeight(x, z), datum, tileCount: indices.size };
 }

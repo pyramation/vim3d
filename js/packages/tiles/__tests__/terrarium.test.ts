@@ -1,4 +1,4 @@
-import { compileScene, evaluateFrame, fromStorageGraph, geodeticToScene, toStorageGraph } from '@vim3d/core';
+import { compileScene, evaluateFrame, fromStorageGraph, geodeticToScene, Heightfield, toStorageGraph } from '@vim3d/core';
 import { PNG } from 'pngjs';
 
 import { TileBuilders } from '../dist/builders.js';
@@ -48,6 +48,14 @@ test('rejects a tile budget overflow before fetching', async () => {
   const fetch = jest.fn();
   await expect(readTerrarium({ ...config, zoom: 12, maxTiles: 3 }, { fetch, signal })).rejects.toThrow('3-tile budget');
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('preserves the inclusive metric endpoints in both the sampler and grid', async () => {
+  const dem = await readTerrarium({ url, origin, zoom: 0, sceneBounds: [-100, -100, 0.1, 0.1], spacing: 1 },
+    { signal, fetch: async () => new Response(new Uint8Array(tile())) });
+  expect(dem.height(0.1, 0.1)).not.toBeNull();
+  expect(new Heightfield(dem.grid).sampleHeight(0.1, 0.1)).toBe(dem.height(0.1, 0.1));
+  expect(dem.height(0.100001, 0.1)).toBeNull();
 });
 
 test.each([

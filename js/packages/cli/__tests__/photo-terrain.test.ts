@@ -1,3 +1,4 @@
+import { Heightfield } from '@vim3d/core';
 import { terrariumHeight } from '@vim3d/tiles';
 import { PNG } from 'pngjs';
 
@@ -49,7 +50,7 @@ test('decodes Terrarium elevations and reads only unique tiles in the local grid
   expect(terrain.datum).toBe(12.5);
   expect(terrain.height(0, 0)).toBe(0);
   expect(terrain.bounds).toEqual([-2280, -2280, 2280, 2280]);
-  expect(terrain.grid.spacing).toEqual([40, 40]);
+  expect(new Heightfield(terrain.grid).spacing).toEqual([40, 40]);
   expect(fetchTile).toHaveBeenCalledTimes(terrain.tileCount);
   expect(terrain.tileCount).toBeLessThan(8);
   expect(fetchTile).toHaveBeenCalledWith(expect.stringMatching(/\/12\/\d+\/\d+\.png$/), expect.anything());
