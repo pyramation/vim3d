@@ -3,6 +3,7 @@ import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { jitterDefaults, jitterPoints } from './jitter.js';
 import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
@@ -386,6 +387,15 @@ const geo: BuiltinNodeType[] = [
       geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
         props.count as number | undefined, path),
     }),
+  },
+  {
+    type: 'geo:jitter', inputs: [...ports('object', 'points'), ...ports('number', ...Object.keys(jitterDefaults))],
+    outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' }, ...numeric(jitterDefaults)],
+    evaluate: ({ path, props, inputs }) => {
+      const { points, seed, ...amounts } = { ...props, ...inputs };
+      return jitterPoints(points, seed, amounts as Record<keyof typeof jitterDefaults, number>, path);
+    },
   },
 ];
 

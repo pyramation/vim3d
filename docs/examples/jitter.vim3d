@@ -1,0 +1,33 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 14 12 22
+camera lookat 0 1 0
+fovy 42
+
+add light
+light directional
+rotate -35 1 0 0
+rotate 28 0 1 0
+diffuse 1 0.95 0.86 1
+
+add geo
+name posts
+diffuse 0.86 0.48 0.24 1
+ambient 0.22 0.12 0.06 1
+node /geo/lots geo:jitter
+set seed 7
+set points {"samples":[{"position":[-8,0,0],"tangent":[1,0,0],"side":[0,0,1]},{"position":[-4,0,0],"tangent":[1,0,0],"side":[0,0,1]},{"position":[0,0,0],"tangent":[1,0,0],"side":[0,0,1]},{"position":[4,0,0],"tangent":[1,0,0],"side":[0,0,1]},{"position":[8,0,0],"tangent":[1,0,0],"side":[0,0,1]}]}
+set along 1
+set side 0.5
+set scale 0.25
+node /geo/post geo:box
+set width 2
+set height 3
+node /geo/posts geo:copy
+set seed 7
+set orient horizontal
+connect /geo/lots/points /geo/posts/points
+connect /geo/post/geometry /geo/posts/geometry
+connect /geo/posts/geometry /obj/posts/geometry
