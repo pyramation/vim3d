@@ -20,7 +20,7 @@ export interface ThreeTilePlayer {
 }
 
 export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> {
-  /** The attachment owns the returned group's geometry and materials. */
+  /** Return a fresh group with stable resource references; the attachment owns its geometry and materials. */
   readonly createGroup: (entry: LoadedTile<T>, origin: TileOrigin) => Group;
   readonly maxScreenSpaceError?: number;
   readonly getViewportHeight?: () => number;
@@ -36,6 +36,8 @@ type TileObject = Object3D & {
   geometry?: BufferGeometry;
   material?: Material | Material[];
   isSprite?: boolean;
+  isBatchedMesh?: boolean;
+  isInstancedMesh?: boolean;
   morphTexture?: Texture | null;
   dispose?(): void;
 };
@@ -67,45 +69,79 @@ function visitResources(object: TileObject, visit: (resource: TileResource) => v
   }
 }
 
-function disposeGroup(group: Group, remaining: Iterable<Group>, deferred: Set<TileResource>): void {
-  group.removeFromParent();
-  const liveResources = new Set<TileResource>();
-  for (const live of remaining) live.traverse(object => visitResources(object, resource => liveResources.add(resource)));
-  const resources = new Set(deferred);
-  const disposers: TileObject[] = [];
-  group.traverse(object => {
-    const tileObject = object as TileObject;
-    if (typeof tileObject.dispose === 'function') disposers.push(tileObject);
-    visitResources(tileObject, resource => resources.add(resource));
-  });
-  // Custom disposers may dispose their own geometry, material or textures.
-  // Guard those synchronous calls without keeping the evicted object alive.
-  const restore: (() => void)[] = [];
-  const released = new Set<TileResource>();
-  try {
-    for (const resource of resources) {
-      const descriptor = Object.getOwnPropertyDescriptor(resource, 'dispose');
-      const dispose = resource.dispose;
-      resource.dispose = () => {
-        if (liveResources.has(resource)) {
-          deferred.add(resource);
-        } else if (!released.has(resource)) {
-          released.add(resource);
-          deferred.delete(resource);
-          dispose.call(resource);
-        }
-      };
-      restore.push(() => {
-        if (descriptor) Object.defineProperty(resource, 'dispose', descriptor);
-        else Reflect.deleteProperty(resource, 'dispose');
+type TileDisposer = { resources: Set<TileResource>; dispose(): void };
+
+class TileResources {
+  private readonly references = new Map<TileResource, number>();
+  private readonly pending = new Set<TileDisposer>();
+  private readonly unused = new Set<TileResource>();
+
+  track(group: Group) {
+    const resources = new Set<TileResource>();
+    const disposers: { object: TileObject; disposer: TileDisposer }[] = [];
+    group.traverse(node => {
+      const object = node as TileObject;
+      const owned = new Set<TileResource>();
+      visitResources(object, resource => {
+        resources.add(resource);
+        // Three.js batches and instances don't dispose their external materials.
+        if (object.isBatchedMesh ? resource === object.geometry
+          : object.isInstancedMesh ? resource === object.morphTexture : true) owned.add(resource);
       });
-    }
-    for (const object of disposers) object.dispose!();
+      if (typeof object.dispose === 'function') {
+        disposers.push({ object, disposer: { resources: owned, dispose: object.dispose.bind(object) } });
+      }
+    });
     for (const resource of resources) {
-      if (!liveResources.has(resource) && (deferred.has(resource) || !('isTexture' in resource))) resource.dispose();
+      this.references.set(resource, (this.references.get(resource) ?? 0) + 1);
+      this.unused.delete(resource);
     }
-  } finally {
-    for (const reset of restore) reset();
+    return () => {
+      for (const resource of resources) {
+        const count = this.references.get(resource)!;
+        if (count > 1) this.references.set(resource, count - 1);
+        else {
+          this.references.delete(resource);
+          if (!('isTexture' in resource)) this.unused.add(resource);
+        }
+      }
+      for (const { object, disposer } of disposers) {
+        if ([...disposer.resources].some(resource => this.references.has(resource))) object.removeFromParent();
+        this.pending.add(disposer);
+      }
+      this.flush();
+    };
+  }
+
+  private flush(): void {
+    const ready: TileDisposer[] = [];
+    const held = new Set<TileResource>();
+    for (const disposer of this.pending) {
+      if ([...disposer.resources].some(resource => this.references.has(resource))) {
+        for (const resource of disposer.resources) held.add(resource);
+      } else {
+        ready.push(disposer);
+      }
+    }
+    for (const disposer of ready) {
+      this.pending.delete(disposer);
+      const listeners = [...disposer.resources].map(resource => {
+        const onDispose = () => { this.unused.delete(resource); };
+        resource.addEventListener('dispose', onDispose);
+        return () => resource.removeEventListener('dispose', onDispose);
+      });
+      try {
+        disposer.dispose();
+      } finally {
+        for (const remove of listeners) remove();
+      }
+    }
+    for (const resource of this.unused) {
+      if (!held.has(resource)) {
+        this.unused.delete(resource);
+        resource.dispose();
+      }
+    }
   }
 }
 
@@ -119,8 +155,8 @@ export async function attachThreeTiles<T>(
   }
   const root = new Group();
   root.name = '@tiles';
-  const groups = new Map<LoadedTile<T>, Group>();
-  const deferredDisposal = new Set<TileResource>();
+  const groups = new Map<LoadedTile<T>, { group: Group; release(): void }>();
+  const resources = new TileResources();
   let disposed = false;
   let redrawQueued = false;
   const loader: TileLoader<T> = await TileLoader.open(manifestUrl, {
@@ -128,16 +164,18 @@ export async function attachThreeTiles<T>(
     onChange: entries => {
       const visible = new Set<Group>();
       for (const entry of entries) {
-        let group = groups.get(entry);
-        if (!group) {
+        let tracked = groups.get(entry);
+        if (!tracked) {
           try {
-            group = options.createGroup(entry, loader.manifest.origin);
-            groups.set(entry, group);
+            const group = options.createGroup(entry, loader.manifest.origin);
+            tracked = { group, release: resources.track(group) };
+            groups.set(entry, tracked);
           } catch (error) {
             options.onError?.(error, entry.tile);
             continue;
           }
         }
+        const { group } = tracked;
         visible.add(group);
         if (group.parent !== root) root.add(group);
       }
@@ -154,10 +192,11 @@ export async function attachThreeTiles<T>(
       }
     },
     onEvict: entry => {
-      const group = groups.get(entry);
-      if (!group) return;
+      const tracked = groups.get(entry);
+      if (!tracked) return;
       groups.delete(entry);
-      disposeGroup(group, groups.values(), deferredDisposal);
+      tracked.group.removeFromParent();
+      tracked.release();
     },
     onDispose: () => detach(true),
   });

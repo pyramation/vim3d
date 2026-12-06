@@ -263,13 +263,16 @@ test('eviction preserves resources shared with a detached cached group until its
   expect(mock.rendered()).toEqual(['east']);
   expect(disposeUnique).toHaveBeenCalledTimes(1);
   for (const dispose of [label.dispose, disposeLabelMaterial, disposeLabelGeometry]) {
-    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(dispose).not.toHaveBeenCalled();
   }
   const shared = [disposeGeometry, disposeTexture, disposeMaterial];
   for (const dispose of shared) {
     expect(dispose).not.toHaveBeenCalled();
   }
   attachment.dispose();
+  for (const dispose of [label.dispose, disposeLabelMaterial, disposeLabelGeometry]) {
+    expect(dispose).toHaveBeenCalledTimes(1);
+  }
   for (const dispose of shared) {
     expect(dispose).toHaveBeenCalledTimes(1);
   }
@@ -298,4 +301,29 @@ test('eviction immediately releases a batch that shares only its material', asyn
   expect(disposeMaterial).not.toHaveBeenCalled();
   attachment.dispose();
   expect(disposeMaterial).toHaveBeenCalledTimes(1);
+});
+
+test('eviction does not invoke a bound texture disposer while another tile still uses the texture', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const texture = new Texture();
+  const release = jest.fn();
+  texture.addEventListener('dispose', release);
+  const label = Object.assign(new Mesh(new BoxGeometry(), new MeshBasicMaterial({ map: texture })), {
+    dispose: texture.dispose.bind(texture),
+  });
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, cacheSize: 2,
+    createGroup: ({ tile }) => new Group().add(tile.id === 'root' ? label
+      : new Mesh(new BoxGeometry(), new MeshBasicMaterial({ map: texture }))),
+  });
+  await mock.deliver('root');
+  camera.position.z = 2;
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('west', 'east');
+  expect(release).not.toHaveBeenCalled();
+  attachment.dispose();
+  expect(release).toHaveBeenCalledTimes(1);
 });
