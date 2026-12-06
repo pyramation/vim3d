@@ -222,7 +222,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let viewCamera: SceneObject | undefined;
   let backgroundColor: Vec3 | undefined;
   let display: 'none' | undefined;
+  let transform: NonNullable<CompiledScene['view']>['transform'];
   let worldUsed = false, latlonUsed = false, sky = true, sun = true, timescale = 1;
+  let skyLighting: boolean | undefined;
   let skyLightIntensity: number | undefined, sunIntensity: number | undefined;
   let haze: { density: number; color: Vec3; anisotropy: number; height: number } | undefined;
   let ambientOcclusion: { enabled: boolean; radius: number; strength: number } | undefined;
@@ -320,7 +322,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         checkArity(command, args, [4], source);
         const [r, g, b] = numbers(args.slice(1));
         backgroundColor = [r, g, b];
-      } else fail('invalid-operands', 'Expected view camera NAME or view bgcolor R G B', source);
+      } else if (args[0] === 'transform') {
+        checkArity(command, args, [2], source);
+        if (args[1] !== 'standard' && args[1] !== 'agx') fail('invalid-operands', 'Expected view transform standard|agx', source);
+        transform = args[1];
+      } else fail('invalid-operands', 'Expected view camera NAME, view bgcolor R G B or view transform standard|agx', source);
     } else if (command === 'world') {
       const [key, ...values] = args;
       if (key === 'origin') {
@@ -358,6 +364,10 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           if (!ok) fail('invalid-operands', field === 'anisotropy' ? 'world haze anisotropy must be in (-1, 1)' : 'world haze ' + field + ' must be >= 0', source);
           haze = { ...next, [field]: value };
         } else fail('invalid-operands', 'Expected world haze density|anisotropy|height N or world haze color R G B', source);
+      } else if (key === 'sky' && values[0] === 'lighting') {
+        checkArity(command, args, [3], source);
+        if (values[1] !== 'on' && values[1] !== 'off') fail('invalid-operands', 'Expected world sky lighting on|off', source);
+        skyLighting = values[1] === 'on';
       } else if ((key === 'sky' || key === 'sun') && values[0] === 'intensity') {
         checkArity(command, args, [3], source);
         const [value] = numbers(values.slice(1));
@@ -691,15 +701,17 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
     return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),
       ...(timezone !== undefined && { timezone }), timescale, sky, sun,
+      ...(skyLighting !== undefined && { skyLighting }),
       ...(skyLightIntensity !== undefined && { skyLightIntensity }), ...(sunIntensity !== undefined && { sunIntensity }),
       ...(haze && { haze: freeze({ ...haze, color: freeze(haze.color) }) }) });
   }
   return finishScene({
     fps, frameCount: options.frameCount, ranges,
-    ...((viewCamera || backgroundColor || display) && { view: {
+    ...((viewCamera || backgroundColor || display || transform) && { view: {
       ...(viewCamera && { camera: objectPath(viewCamera) }),
       ...(backgroundColor && { backgroundColor }),
       ...(display && { display }),
+      ...(transform && { transform }),
     } }),
     ...(worldUsed && { world: worldSettings() }),
     ...(ambientOcclusion && { ambientOcclusion: freeze(ambientOcclusion) }),

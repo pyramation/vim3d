@@ -80,6 +80,26 @@ test('world settings compile, advance with timescale and survive storage', () =>
   expect(value(evaluateFrame(loaded, 30))).toEqual(frame30);
 });
 
+test('sky lighting is opt-in and survives storage independently of the display transform', () => {
+  const scene = value(compile('world sky lighting off', 'world sky lighting on', 'world sky intensity 0.5', 'world sun off',
+    'view transform standard', 'view transform agx'));
+  expect(scene.view?.transform).toBe('agx');
+  expect(value(evaluateFrame(scene, 0))).toMatchObject({
+    displayTransform: 'agx', world: { sky: true, skyLighting: true, skyLightIntensity: 0.5, sunLight: false },
+  });
+  const restored = value(fromStorageGraph(toStorageGraph(scene)));
+  expect(value(evaluateFrame(restored, 0))).toMatchObject({ displayTransform: 'agx', world: { skyLighting: true } });
+  const legacy = value(evaluateFrame(value(compile('world sky on')), 0));
+  expect(legacy.world?.skyLighting).toBe(false);
+  expect(legacy.displayTransform).toBeUndefined();
+});
+
+test('display transform does not create a world', () => {
+  const frame = value(evaluateFrame(value(compile('view transform standard')), 0));
+  expect(frame.displayTransform).toBe('standard');
+  expect(frame.world).toBeUndefined();
+});
+
 test('scenes without world commands have no world', () => {
   const scene = value(compile('add cube'));
   expect(scene.world).toBeUndefined();
@@ -95,10 +115,13 @@ test.each([
   [[...sf, 'world datetime 2026-12-05T24:30:00Z'], 'invalid-datetime'],
   [['world timezone Mars/Olympus'], 'invalid-timezone'],
   [['world sky maybe'], 'invalid-operands'],
+  [['world sky lighting maybe'], 'invalid-operands'],
+  [['view transform filmic'], 'invalid-operands'],
   [[...sf, 'add cube', 'latlon 37.78 -122.41', 'world origin 37 -122'], 'world-origin-moved'],
   [['add camera', 'texture builtin:brick'], 'invalid-subject'],
   [['add cube', 'texture repeat 0 1'], 'invalid-operands'],
   [['at 0 world sky off'], 'forbidden-event-command'],
+  [['at 0 view transform agx'], 'forbidden-event-command'],
 ])('rejects %j with %s', (lines, expected) => {
   expect(code(compile(...lines))).toBe(expected);
 });
