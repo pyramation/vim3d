@@ -1,0 +1,33 @@
+view bgcolor 0.75 0.84 0.91
+display none
+
+s Cam0
+position 6 16 17
+camera lookat 0 1.4 -1
+fovy 33
+
+add light
+light directional
+rotate -42 1 0 0
+rotate 25 0 1 0
+diffuse 1 0.96 0.88 1
+
+add geo
+name rising-rail
+diffuse 0.74 0.33 0.11 1
+ambient 0.2 0.09 0.04 1
+node /geo/rising-rail geo:sweep
+set path [[-6,0,3],[-4,0.4,2],[-2,1,2],[0,2,3],[2,3,3],[4,3.5,1],[5,3.5,-1]]
+set profile [[-0.3,-0.18],[-0.18,-0.3],[0.18,-0.3],[0.3,-0.18],[0.3,0.18],[0.18,0.3],[-0.18,0.3],[-0.3,0.18]]
+connect /geo/rising-rail/geometry /obj/rising-rail/geometry
+
+add geo
+name loop
+position 0 0 -3
+diffuse 0.13 0.47 0.54 1
+ambient 0.05 0.16 0.19 1
+node /geo/loop geo:sweep
+set path [[-5,1,0],[-5,1.4,-3],[-3,2.3,-5],[0,2.1,-5],[2,0.9,-3],[1,0.4,-1],[-2,0.4,0]]
+set profile [[-0.5,-0.14],[0.5,-0.14],[0.5,0.14],[-0.5,0.14]]
+set closed true
+connect /geo/loop/geometry /obj/loop/geometry

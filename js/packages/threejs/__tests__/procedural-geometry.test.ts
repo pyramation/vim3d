@@ -213,6 +213,27 @@ test('terrain bounds ignore NoData sentinel heights and other unreferenced verti
   adapter.dispose();
 });
 
+test('renders a geo:sweep as one indexed mesh with normals and UVs', () => {
+  const scene = compiled([
+    'add geo', 'name rail',
+    'node /geo/rail geo:sweep',
+    'set path [[0,0,0],[0,0,4],[1,1,5]]',
+    'set profile [[-0.2,-0.1],[0.2,-0.1],[0.2,0.1],[-0.2,0.1]]',
+    'connect /geo/rail/geometry /obj/rail/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const object = adapter.getObject('/obj/rail');
+  expect(object.children).toHaveLength(1);
+  const [rail] = object.children as Mesh[];
+  expect(rail).toBeInstanceOf(Mesh);
+  expect(rail.geometry.index.count).toBe(48);
+  expect(rail.geometry.getAttribute('position').count).toBe(15);
+  expect(rail.geometry.getAttribute('normal').count).toBe(15);
+  expect(rail.geometry.getAttribute('uv').count).toBe(15);
+  adapter.dispose();
+});
+
 test('rebasing a projected survey preserves sub-metre terrain and drape coordinates in Three.js', () => {
   const [easting0, northing0] = [500000, 5000000];
   const toXZ = (easting: number, northing: number) => [easting - easting0, northing0 - northing];

@@ -1,0 +1,37 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 24 16 24
+camera lookat 6 1 6
+fovy 36
+
+add light
+light directional
+rotate -40 1 0 0
+diffuse 1 0.95 0.86 1
+
+node /geo/base geo:heightfield
+set grid {"columns":7,"rows":7,"origin":[0,0],"spacing":[2,2],"heights":[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1,2,1,0,0,0,0,1,2,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+
+# Raise a hill, carve a hollow, and grade a square terrace.
+node /geo/sculpt geo:terraform
+set edits [{"op":"raise","x":4,"z":4,"radius":4,"strength":4},{"op":"lower","x":9,"z":4,"radius":3.5,"strength":2},{"op":"flatten","x":8,"z":8,"radius":3,"strength":0.5},{"op":"smooth","x":4,"z":4,"radius":4},{"op":"level","x":8,"z":8,"radius":2,"shape":"square","falloff":"flat","targetHeight":1.5}]
+connect /geo/base/heightfield /geo/sculpt/grid
+
+node /geo/terrain geo:heightfield
+connect /geo/sculpt/grid /geo/terrain/grid
+add geo
+name terrain
+diffuse 0.32 0.58 0.29 1
+ambient 0.10 0.16 0.08 1
+connect /geo/terrain/geometry /obj/terrain/geometry
+
+node /geo/path geo:drape
+set feature {"kind":"curve","vertices":[[0,0,4],[4,0,4],[8,0,8],[12,0,8]]}
+set offset 0.08
+connect /geo/terrain/heightfield /geo/path/heightfield
+add geo
+name trail
+diffuse 0.97 0.85 0.38 1
+connect /geo/path/geometry /obj/trail/geometry
