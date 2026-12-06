@@ -67,3 +67,14 @@ test('inserts the nearest-face switch inside overlapping projected triangles', (
   { kind: 'curve', vertices: [[0, 0], [4, 0]] });
   expect(feature(scene)).toMatchObject({ vertices: [[0, 4, 0], [2, 2, 0], [4, 4, 0]] });
 });
+
+test('inserts vertical steps where projection enters and leaves a raised platform', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [0,0,-1,2,0,-1,2,0,1,0,0,1,0.75,2,-1,1.25,2,-1,1.25,2,1,0.75,2,1]',
+    'set indices [0,1,2,0,2,3,4,5,6,4,6,7]'],
+  { kind: 'curve', vertices: [[0, 0], [2, 0]] });
+  const output = feature(scene) as { vertices: number[][] };
+  const steps = output.vertices.slice(1).map((vertex, i) => [output.vertices[i], vertex])
+    .filter(([a, b]) => a[0] === b[0] && a[2] === b[2]);
+  expect(steps).toEqual([[[0.75, 0, 0], [0.75, 2, 0]], [[1.25, 2, 0], [1.25, 0, 0]]]);
+});

@@ -101,17 +101,31 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
     return large.length ? [...bin, ...large] : bin;
   }
 
+  function firstHit(x: number, z: number): { triangle: Triangle; distance: number } | undefined {
+    let nearest: Triangle | undefined;
+    let first = Infinity;
+    for (const triangle of candidates(x, z)) {
+      const barycentric = weights(triangle, x, z);
+      if (barycentric.some(weight => weight < -epsilon)) continue;
+      const hit = depth(triangle, barycentric);
+      if (hit < first && (!frame.explicit || hit >= -epsilon)) {
+        first = hit;
+        nearest = triangle;
+      }
+    }
+    if (nearest) return { triangle: nearest, distance: frame.explicit ? Math.max(0, first) : first };
+  }
+
   return {
     spacing: [Number.MAX_VALUE, Number.MAX_VALUE] as const,
     sampleHeight(x: number, z: number): number | null {
-      let first = Infinity;
-      for (const triangle of candidates(x, z)) {
-        const barycentric = weights(triangle, x, z);
-        if (barycentric.some(weight => weight < -epsilon)) continue;
-        const hit = depth(triangle, barycentric);
-        if (!frame.explicit || hit >= -epsilon) first = Math.min(first, frame.explicit ? Math.max(0, hit) : hit);
-      }
-      return first === Infinity ? null : first;
+      return firstHit(x, z)?.distance ?? null;
+    },
+    sampleBeside(x: number, z: number, besideX: number, besideZ: number): number | null {
+      const hit = firstHit(besideX, besideZ);
+      if (!hit) return null;
+      const distance = depth(hit.triangle, weights(hit.triangle, x, z));
+      return frame.explicit ? Math.max(0, distance) : distance;
     },
     segmentBreaks(a: Vec3, b: Vec3): number[] {
       if (a[0] === b[0] && a[2] === b[2]) return [0, 1];

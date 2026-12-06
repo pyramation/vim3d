@@ -977,8 +977,10 @@ rotate, or scale the drawing in XZ. Connect one surface:
   `u × v`. The nearest forward triangle wins, regardless of winding;
   surfaces parallel to the ray and hits behind the plane are ignored.
   A planar triangle index is reused for an unchanged target and plane.
-  Paths split at projected triangle boundaries; set `spacing` to also
-  subdivide them by a maximum distance on the drawing plane.
+  Paths split at projected triangle boundaries and nearest-surface
+  switches. A jump in depth inserts coincident planar vertices at the two
+  depths instead of a ramp. Set `spacing` to also subdivide paths by a
+  maximum distance on the drawing plane.
 
 Any missed point or uncovered part of a curve or ribbon edge fails
 with `missing-height`; paths do not bridge holes. `offset` is measured
