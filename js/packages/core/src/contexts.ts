@@ -261,11 +261,19 @@ export class Extensions {
     return { node, key };
   }
 
+  isStreamOnly(node: ExtensionNode): boolean {
+    const source = node.drivers.get('source');
+    if (node.stage !== 'geo' || source?.kind !== 'wire' || source.from.port !== 'source' ||
+        this.nodes.get(source.from.path)?.definition.type !== 'source:tiles' || node.drivers.size !== 1) return false;
+    return !node.props.has('dataset') &&
+      ![...node.definition.inputs.keys()].some(name => name !== 'source' && node.props.has(name));
+  }
+
   addToGraph(graph: GraphBuilder): void {
     for (const node of this.nodes.values()) {
       const { definition, path, context, source } = node;
       if (context === 'geo' && (definition.type === 'geo:extrude' || definition.type === 'geo:stack') &&
-          !node.props.has('footprint') && !node.drivers.has('footprint')) {
+          !node.props.has('footprint') && !node.drivers.has('footprint') && !this.isStreamOnly(node)) {
         fail('missing-extension-prop', 'Missing required prop or input: ' + path + '/footprint', source);
       }
       for (const [name, prop] of definition.props) {
@@ -364,6 +372,10 @@ export function createContextEvaluation(
         for (const [key, value] of Object.entries(outputs)) values.set(path + '/' + key, value);
         snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
       };
+      if (extensions.isStreamOnly(node)) {
+        publish({});
+        continue;
+      }
       const cached = stage === 'geo' ? geoResults.get(node) : undefined;
       if (cached && Object.keys(inputs).length === Object.keys(cached.inputs).length &&
           Object.entries(inputs).every(([key, value]) => Object.is(value, cached.inputs[key]))) {

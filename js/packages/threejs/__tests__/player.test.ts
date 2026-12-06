@@ -95,6 +95,29 @@ test('render hooks see the final camera projection on both frame draws and camer
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
+test('presents the first frame for a streamed built-in without its static geometry inputs', () => {
+  const scene = compileScene({ path: 'memory', text: [
+    'node /geo/tiles source:tiles', 'set config {}',
+    'node /geo/streamed geo:difference', 'connect /geo/tiles/source /geo/streamed/source',
+  ].join('\n') }, {
+    contexts: [{ name: 'geo', stage: 'geo', nodeTypes: [],
+      augmentNodeTypes: [{ type: 'geo:difference', inputs: [{ name: 'source', type: 'object' }] }] }],
+  });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const render = jest.fn();
+  const beforeRender = jest.fn();
+  const player = new Vim3DPlayer(scene.value, { renderer: { render } });
+  player.addRenderHook({ beforeRender });
+  const frame = player.renderFrame(0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/streamed', inputs: { source: {} }, outputs: {},
+  }));
+  expect(beforeRender).toHaveBeenCalledTimes(1);
+  expect(render).toHaveBeenCalledTimes(1);
+  player.dispose();
+});
+
 test('play, pause, seek while playing, fps, looping, and reaching the clip end', () => {
   const clock = manualClock();
   const onFrame = jest.fn();

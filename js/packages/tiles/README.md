@@ -126,9 +126,9 @@ For a scene with `source:tiles`, register tile builders with
 `{ contexts: builders.contexts(existingContexts) }` to both `compileScene`
 and `fromStorageGraph`. Built-in geo registration supplies `source:tiles`;
 the registry adds the builder's object input `source` without replacing an
-existing static evaluator or its other inputs. If you reuse a static node
-definition, its evaluator still runs; it should accept a streamed node
-with no static dataset. Wire the two ports in the scene:
+existing static evaluator or its other inputs. A node wired only for streaming
+has no static outputs; its tiles are built by the registered builder. Wire
+the two ports in the scene:
 
 ```
 connect /geo/parcels/source /geo/buildings/source
