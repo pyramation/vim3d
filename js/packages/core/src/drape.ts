@@ -12,6 +12,8 @@ export interface DrapeOptions {
   readonly onMissing?: 'error' | 'omit';
 }
 
+type DrapeSurface = Pick<Heightfield, 'spacing' | 'sampleHeight' | 'segmentBreaks'>;
+
 type Draped<F extends DrapeFeature> = F extends DrapeFeature
   ? Omit<F, 'position' | 'vertices' | 'sections'> & Extract<DrapeFeature, { kind: F['kind'] }> : never;
 
@@ -20,10 +22,10 @@ const point = (value: unknown): value is Vec3 =>
 
 /** Returns a feature with its metadata intact and terrain-relative Y. */
 export function drapeFeature<F extends DrapeFeature>(
-  field: Heightfield, feature: F, options?: DrapeOptions, path?: string,
+  field: DrapeSurface, feature: F, options?: DrapeOptions, path?: string,
 ): Draped<F> | null;
 export function drapeFeature(
-  field: Heightfield, feature: DrapeFeature, options: DrapeOptions = {}, path = 'drape',
+  field: DrapeSurface, feature: DrapeFeature, options: DrapeOptions = {}, path = 'drape',
 ): DrapeFeature | null {
   const { spacing = Math.min(...field.spacing), offset = 0, onMissing = 'error' } = options;
   const invalid = (message: string): never => fail('invalid-geometry', path + ': ' + message);

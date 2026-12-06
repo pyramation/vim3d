@@ -91,10 +91,16 @@ importers:
       '@vim3d/parser':
         specifier: workspace:^
         version: link:../vim3d-parser/dist
+      earcut:
+        specifier: ^2.2.4
+        version: 2.2.4
     devDependencies:
       '@fbp/spec':
         specifier: ^2.1.0
         version: 2.1.0
+      '@types/earcut':
+        specifier: ^2.1.4
+        version: 2.1.4
       ajv:
         specifier: ^8.20.0
         version: 8.20.0

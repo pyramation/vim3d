@@ -1,0 +1,62 @@
+import { compileScene, evaluateFrame, type Result } from '../dist/index.js';
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+const projection = (target: string, surface: string[], drawing: object, ...settings: string[]) =>
+  value(compileScene({ path: 'projection', text: [
+    ...surface, 'node /geo/map geo:projection-map', 'set drawing ' + JSON.stringify(drawing), ...settings,
+    'connect /geo/' + target + '/geometry /geo/map/target',
+  ].join('\n') }));
+
+const feature = (scene: ReturnType<typeof projection>, frame = 0) =>
+  value(evaluateFrame(scene, frame)).contexts.geo.find(node => node.path === '/geo/map')!.outputs.feature;
+
+test('finds the nearest forward hit, regardless of winding, on a merged and transformed target', () => {
+  const surface = [
+    'node /geo/box geo:box', 'set height 4',
+    'node /geo/top geo:transform', 'connect /geo/box/geometry /geo/top/geometry',
+    'expr /geo/top/ty "$F + 4"',
+    'node /geo/target geo:merge', 'connect /geo/top/geometry /geo/target/a', 'connect /geo/box/geometry /geo/target/b',
+  ];
+  const drawing = { kind: 'point', position: [0, 0] };
+  const scene = projection('target', surface, drawing, 'set offset 0.25');
+  expect(feature(scene)).toEqual({ kind: 'point', position: [0, 6.25, 0] });
+  expect(feature(scene, 2)).toEqual({ kind: 'point', position: [0, 8.25, 0] });
+  const belowTop = projection('target', surface, drawing, 'set plane {"origin":[0,2.5,0],"u":[1,0,0],"v":[0,0,1]}');
+  expect(feature(belowTop)).toEqual({ kind: 'point', position: [0, 2, 0] });
+});
+
+test('casts along a rotated plane normal against double-sided indexed triangles', () => {
+  const scene = projection('wall', [
+    'node /geo/wall geo:mesh', 'set positions [4,0,0,4,2,0,4,2,2,4,0,2]', 'set indices [0,1,2,0,2,3]',
+  ], { kind: 'point', id: 'wall', position: [1, 1] },
+  'set plane {"origin":[0,0,0],"u":[0,1,0],"v":[0,0,1]}', 'set offset 0.25');
+  expect(feature(scene)).toEqual({ kind: 'point', id: 'wall', position: [3.75, 1, 1] });
+  const frame = value(evaluateFrame(scene, 0));
+  const next = value(evaluateFrame(scene, 1));
+  expect(next.contexts.geo.find(node => node.path === '/geo/wall')!.outputs.geometry)
+    .toBe(frame.contexts.geo.find(node => node.path === '/geo/wall')!.outputs.geometry);
+});
+
+test.each([
+  ['sphere', ['set radius 2'], [0, 2, 0]],
+  ['gable', ['set height 3'], [0, 3, 0]],
+  ['extrude', ['set footprint [[-1,-1],[1,-1],[1,1],[-1,1]]', 'set base 3', 'set height 2'], [0, 5, 0]],
+])('projects onto a %s primitive', (kind, settings, position) => {
+  const scene = projection('solid', ['node /geo/solid geo:' + kind, ...settings], { kind: 'point', position: [0, 0] });
+  expect(feature(scene)).toEqual({ kind: 'point', position });
+});
+
+test('inserts a mesh crease into a path and rejects gaps even with no spacing set', () => {
+  const drawing = { kind: 'curve', vertices: [[0, 0], [2, 0]] };
+  const roof = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [0,0,-1,0,0,1,1,1,-1,1,1,1,2,0,-1,2,0,1]',
+    'set indices [0,1,2,1,2,3,2,3,4,3,4,5]'], drawing);
+  expect(feature(roof)).toMatchObject({ vertices: expect.arrayContaining([[0, 0, 0], [1, 1, 0], [2, 0, 0]]) });
+  const gap = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [0,0,-1,0,0,1,0.5,0,0,2,0,-1,2,0,1,1.5,0,0]'], drawing);
+  expect(evaluateFrame(gap, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
+});

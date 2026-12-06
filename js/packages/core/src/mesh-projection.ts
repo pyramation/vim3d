@@ -1,0 +1,144 @@
+import { drapeFeature, ribbonMesh } from './drape.js';
+import { interpolateXZ, orderedParameters } from './heightfield.js';
+import { mapDrawing, projectionFrame } from './projection-map.js';
+import { forEachSurfaceTriangle } from './projection-surface.js';
+import { fail, type ContextValues, type Vec3 } from './types.js';
+
+type Frame = ReturnType<typeof projectionFrame>;
+type Triangle = { a: Vec3; b: Vec3; c: Vec3; det: number };
+const epsilon = 16 * Number.EPSILON;
+
+function weights({ a, b, c, det }: Triangle, x: number, z: number): Vec3 {
+  const u = ((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / det;
+  const v = ((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) / det;
+  return [1 - u - v, u, v];
+}
+
+function depth(triangle: Triangle, [a, b, c]: Vec3): number {
+  return a * triangle.a[1] + b * triangle.b[1] + c * triangle.c[1];
+}
+
+function projectionIndex(target: unknown, frame: Frame, path: string) {
+  const triangles: Triangle[] = [];
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  forEachSurfaceTriangle(target, path, (p, q, r) => {
+    const a = frame.toLocal(p), b = frame.toLocal(q), c = frame.toLocal(r);
+    const det = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
+    if (![...a, ...b, ...c, det].every(Number.isFinite)) {
+      fail('invalid-geometry', path + ': target triangles must have finite projection coordinates');
+    }
+    if (det === 0) return;
+    minX = Math.min(minX, a[0], b[0], c[0]); maxX = Math.max(maxX, a[0], b[0], c[0]);
+    minZ = Math.min(minZ, a[2], b[2], c[2]); maxZ = Math.max(maxZ, a[2], b[2], c[2]);
+    triangles.push({ a, b, c, det });
+  });
+  const width = maxX - minX, height = maxZ - minZ;
+  if (triangles.length && (!Number.isFinite(width) || !Number.isFinite(height))) {
+    fail('invalid-geometry', path + ': target projection bounds must be finite');
+  }
+  const resolution = Math.min(128, Math.max(1, Math.ceil(Math.sqrt(triangles.length))));
+  const size = width / resolution > 0 && height / resolution > 0 ? resolution : 1;
+  const dx = width / size, dz = height / size;
+  const cell = (value: number) => Math.max(0, Math.min(size - 1, Math.floor(value)));
+  const ix = (x: number) => cell((x - minX) / dx);
+  const iz = (z: number) => cell((z - minZ) / dz);
+  const bins = Array.from({ length: size * size }, (): Triangle[] => []);
+  const large: Triangle[] = [];
+  for (const triangle of triangles) {
+    const { a, b, c } = triangle;
+    const left = ix(Math.min(a[0], b[0], c[0])), right = ix(Math.max(a[0], b[0], c[0]));
+    const top = iz(Math.min(a[2], b[2], c[2])), bottom = iz(Math.max(a[2], b[2], c[2]));
+    if ((right - left + 1) * (bottom - top + 1) > 64) {
+      large.push(triangle);
+    } else {
+      for (let row = top; row <= bottom; row++) {
+        for (let col = left; col <= right; col++) bins[row * size + col].push(triangle);
+      }
+    }
+  }
+  function candidates(x: number, z: number): readonly Triangle[] {
+    if (x < minX || x > maxX || z < minZ || z > maxZ) return [];
+    const bin = bins[iz(z) * size + ix(x)];
+    return large.length ? [...bin, ...large] : bin;
+  }
+
+  return {
+    spacing: [Number.MAX_VALUE, Number.MAX_VALUE] as const,
+    sampleHeight(x: number, z: number): number | null {
+      let first = Infinity;
+      for (const triangle of candidates(x, z)) {
+        const barycentric = weights(triangle, x, z);
+        if (barycentric.some(weight => weight < -epsilon)) continue;
+        const hit = depth(triangle, barycentric);
+        if (!frame.explicit || hit >= -epsilon) first = Math.min(first, frame.explicit ? Math.max(0, hit) : hit);
+      }
+      return first === Infinity ? null : first;
+    },
+    segmentBreaks(a: Vec3, b: Vec3): number[] {
+      if (a[0] === b[0] && a[2] === b[2]) return [0, 1];
+      const walk = [0, 1];
+      const crossings = (p: number, q: number, min: number, step: number) => {
+        if (p === q) return;
+        for (let i = 0; i <= size; i++) {
+          const t = (min + i * step - p) / (q - p);
+          if (0 < t && t < 1) walk.push(t);
+        }
+      };
+      crossings(a[0], b[0], minX, dx);
+      crossings(a[2], b[2], minZ, dz);
+      const steps = orderedParameters(walk);
+      const visited = new Set<Triangle>();
+      for (let i = 1; i < steps.length; i++) {
+        for (const t of [steps[i - 1], (steps[i - 1] + steps[i]) / 2, steps[i]]) {
+          for (const triangle of candidates(...interpolateXZ(a, b, t))) visited.add(triangle);
+        }
+      }
+      const breaks = [0, 1];
+      for (const triangle of visited) {
+        const startWeights = weights(triangle, a[0], a[2]), endWeights = weights(triangle, b[0], b[2]);
+        const start = frame.explicit ? [...startWeights, depth(triangle, startWeights)] : startWeights;
+        const end = frame.explicit ? [...endWeights, depth(triangle, endWeights)] : endWeights;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < start.length; i++) {
+          const p = start[i], q = end[i];
+          if (p < 0 && q < 0) { lo = 1; hi = 0; break; }
+          if (p < 0) lo = Math.max(lo, p / (p - q));
+          else if (q < 0) hi = Math.min(hi, p / (p - q));
+        }
+        if (lo <= hi) breaks.push(lo, hi);
+      }
+      return orderedParameters(breaks);
+    },
+  };
+}
+
+const defaultPlane = {};
+const indices = new WeakMap<object, WeakMap<object, ReturnType<typeof projectionIndex>>>();
+
+export function projectMesh(target: object, rawPlane: unknown, drawing: unknown, spacing: number | undefined, offset: number,
+  path: string): ContextValues {
+  const frame = projectionFrame(rawPlane, path);
+  const key = rawPlane && typeof rawPlane === 'object' ? rawPlane : defaultPlane;
+  let planes = indices.get(target);
+  if (!planes) indices.set(target, planes = new WeakMap());
+  let index = planes.get(key);
+  if (!index) planes.set(key, index = projectionIndex(target, frame, path));
+  const placed = mapDrawing(drawing, frame.place, path);
+  const local = drapeFeature(index, placed, { spacing, offset: -offset }, path);
+  if (!local) fail('missing-height', path + ': no target surface');
+  const world = frame.toWorld;
+  switch (local.kind) {
+  case 'point': {
+    const position = world(local.position);
+    return { feature: { ...local, position }, geometry: { primitive: 'points', vertices: [position] } };
+  }
+  case 'curve': {
+    const vertices = local.vertices.map(world);
+    return { feature: { ...local, vertices }, geometry: { primitive: 'curve', vertices } };
+  }
+  case 'ribbon': {
+    const sections = local.sections.map(([a, b]) => [world(a), world(b)]);
+    return { feature: { ...local, sections }, geometry: { ...ribbonMesh(local.sections), positions: sections.flat(2) } };
+  }
+  }
+}

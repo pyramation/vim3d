@@ -842,6 +842,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -948,6 +949,45 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Projection maps
+
+Use `geo:projection-map` when drawing in two dimensions rather than
+specifying scene XYZ vertices. Set `drawing` to a `point`, `curve` or
+`ribbon` in the same format as `geo:drape`, but write each vertex as a
+finite pair `[a, b]` instead of a triple. Repeat the first vertex to close
+a curve. The drawing can also come from the `drawing` input.
+
+A drawing vertex is placed at `origin + a * u + b * v`, where the plane's
+axes `u` and `v` must be independent. With no plane, pairs are scene
+`[x, z]) and the direction is −Y. A plane with three XZ pairs can shift,
+rotate, or scale the drawing in XZ. Connect one surface:
+
+- **`heightfield`** — wire the numeric grid from `geo:heightfield.heightfield`.
+  It uses the default or XZ-pair plane and queries Y on the rendered
+  triangle, as in `geo:drape`. Default `spacing` is the smaller grid step.
+- **`target`** — wire a procedural `geometry` output. Indexed and
+  non-indexed meshes, solid geometry primitives, transforms and merges
+  are supported. Lines and points do not contribute triangles. With
+  no plane or an XZ-pair plane, rays start on the near side of the entire
+  target, in the direction of `u × v`. For a plane placed in 3D use XYZ
+  triples for `origin`, `u` and `v`, e.g.
+  `set plane {"origin":[0,10,0],"u":[1,0,0],"v":[0,0,1]}`.
+  Rays start at the placed vertices and travel along the normalized
+  `u × v`. The nearest forward triangle wins, regardless of winding;
+  surfaces parallel to the ray and hits behind the plane are ignored.
+  A planar triangle index is reused for an unchanged target and plane.
+  Paths split at projected triangle boundaries; set `spacing` to also
+  subdivide them by a maximum distance on the drawing plane.
+
+Any missed point or uncovered part of a curve or ribbon edge fails
+with `missing-height`; paths do not bridge holes. `offset` is measured
+toward the ray origin (+Y for heightfields). Both `offset` and `spacing`
+are in scene units. The XYZ `feature` preserves metadata and `geometry`
+can drive an `add geo` object. The node projects line and ribbon edges,
+not filled polygon interiors. See
+[projection-map.vim3d](examples/projection-map.vim3d) for shared terrain
+and mesh target wiring.
 
 #### Procedural noise
 
