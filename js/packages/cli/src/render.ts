@@ -43,7 +43,7 @@ function imageIn(directory: string, url: string): { type: string; body: Buffer }
   }
 }
 
-export async function renderPngs(data: RenderData, sceneDirectory: string, output: string, browser = 'google-chrome'): Promise<void> {
+export async function renderPngs(data: RenderData, sceneDirectory: string, output: string, browser = 'google-chrome', digits = 1): Promise<void> {
   const assets = realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
@@ -53,6 +53,7 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
   let origin: string;
   let finish: () => void;
   let fail: (error: Error) => void;
+  let timeout: NodeJS.Timeout | undefined;
   const server = createServer(async (request, response) => {
     const send = (status: number, type = 'text/plain', body?: string | Buffer) => {
       response.writeHead(status, {
@@ -87,6 +88,7 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
       images.push(body);
       send(204);
       if (images.length === data.frames.length) finish();
+      else timeout?.refresh();
     } catch (error) {
       send(500);
       fail(error instanceof Error ? error : new Error(String(error)));
@@ -94,7 +96,6 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
   });
   let child: ReturnType<typeof spawn> | undefined;
   let closed: Promise<unknown> | undefined;
-  let timeout: NodeJS.Timeout | undefined;
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -125,7 +126,7 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
   }
   mkdirSync(output, { recursive: true });
   images.forEach((image, index) => {
-    const path = join(output, 'shot-' + (index + 1) + '.png');
+    const path = join(output, 'shot-' + String(index + 1).padStart(digits, '0') + '.png');
     writeFileSync(path, image);
     console.log(path);
   });

@@ -15,6 +15,8 @@ const usage = `Usage:
       [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
   vim3d-cli render <scene> --t <progress,...> --out <dir>
       [--camera <name>] [--frame <n>] [--fps <fps>] [--frame-count <count>] [--browser <executable>]
+  vim3d-cli render <scene> --frames <start-end[:step]> --out <dir>
+      [--camera <name>] [--fps <fps>] [--frame-count <count>] [--browser <executable>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
       [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]`;
 
@@ -89,6 +91,7 @@ async function run([command, ...args]: string[]): Promise<number> {
       } as const : {}),
       ...(command === 'render' ? {
         frame: { type: 'string' },
+        frames: { type: 'string' },
         t: { type: 'string' },
         out: { type: 'string' },
         camera: { type: 'string' },
@@ -129,11 +132,21 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   let start = 0;
   let end = 0;
+  let step = 1;
   if (values.frames !== undefined) {
     if (values.frame !== undefined) throw new Error('Use either --frame or --frames, not both');
-    const bounds = values.frames.split(':');
-    if (bounds.length !== 2) throw new Error('Expected --frames <start:end>');
-    [start, end] = bounds.map(frameNumber);
+    if (command === 'render') {
+      const range = /^(\d+)-(\d+)(?::(\d+))?$/.exec(values.frames);
+      if (!range) throw new Error('Expected --frames <start-end[:step]>');
+      start = frameNumber(range[1]);
+      end = frameNumber(range[2]);
+      if (range[3] !== undefined) step = frameNumber(range[3]);
+      if (step === 0) throw new Error('Frame step must be positive');
+    } else {
+      const bounds = values.frames.split(':');
+      if (bounds.length !== 2) throw new Error('Expected --frames <start:end>');
+      [start, end] = bounds.map(frameNumber);
+    }
     if (start > end) throw new Error('Frame range must be in ascending order');
   } else if (values.frame !== undefined) {
     start = end = frameNumber(values.frame);
@@ -144,8 +157,10 @@ async function run([command, ...args]: string[]): Promise<number> {
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   if (command === 'render') {
-    if (!values.t || !values.out) throw new Error('render requires --t <progress,...> and --out <dir>');
-    const progress = values.t.split(',').map(text => {
+    if (!values.out || (values.t === undefined) === (values.frames === undefined)) {
+      throw new Error('render requires --out <dir> and exactly one of --t <progress,...> or --frames <start-end[:step]>');
+    }
+    const progress = values.t?.split(',').map(text => {
       const value = Number(text);
       if (!text.trim() || !Number.isFinite(value) || value < 0 || value > 1) {
         throw new Error('Invalid camera path progress (expected 0 to 1): ' + text);
@@ -155,12 +170,16 @@ async function run([command, ...args]: string[]): Promise<number> {
     const name = values.camera ?? scene.value.view?.camera ?? 'Cam0';
     const camera = name.startsWith('/') ? name : '/obj/' + name;
     const frames = [];
-    for (const t of progress) {
-      const result = evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: t }, deterministic: true });
+    const count = progress?.length ?? Math.floor((end - start) / step) + 1;
+    for (let index = 0; index < count; index++) {
+      const result = progress
+        ? evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: progress[index] }, deterministic: true })
+        : evaluateFrame(scene.value, start + index * step, { deterministic: true });
       if ('diagnostics' in result) return report(result.diagnostics);
       frames.push(result.value);
     }
-    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, base, values.out, values.browser);
+    const digits = progress ? 1 : Math.max(4, String(count).length);
+    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, base, values.out, values.browser, digits);
     return 0;
   }
 

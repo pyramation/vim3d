@@ -6,6 +6,19 @@ import { join, resolve } from 'node:path';
 const cli = resolve(__dirname, '../dist/cli.js');
 const example = resolve(__dirname, '../../../../docs/examples/camera-path.vim3d');
 
+test.each([
+  [['--frames', '1:2'], 'Expected --frames <start-end[:step]>'],
+  [['--frames', '2-1'], 'Frame range must be in ascending order'],
+  [['--frames', '1-2:0'], 'Frame step must be positive'],
+  [['--frames', '1-2', '--frame', '1'], 'Use either --frame or --frames, not both'],
+  [['--frames', '1-2', '--t', '0.5'], 'exactly one of --t'],
+  [['--frames', '1-2', '--frame-count', '2'], '[invalid-frame]'],
+] as const)('rejects invalid render arguments %j', (args, message) => {
+  const result = spawnSync(process.execPath, [cli, 'render', example, '--out', 'unused', ...args], { encoding: 'utf8' });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(message);
+});
+
 test('rejects invalid progress and a camera with no follow constraint before launching Chrome', () => {
   const args = [cli, 'render', example, '--out', 'unused'];
   const invalid = spawnSync(process.execPath, [...args, '--t', '0,1.1'], { encoding: 'utf8' });
@@ -66,6 +79,47 @@ const route = path => new URL(path, url);
     expect(result.status).toBe(0);
     expect(readFileSync(join(out, 'shot-1.png')).toString('hex')).toBe(png + '00');
     expect(readFileSync(join(out, 'shot-2.png')).toString('hex')).toBe(png + '01');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+browserTest('captures authored camera motion and beam animation at each selected frame', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vim3d-render-test-'));
+  const browser = join(dir, 'browser');
+  const out = join(dir, 'shots');
+  const scene = join(dir, 'camera.vim3d');
+  const png = '89504e470d0a1a0a';
+  try {
+    writeFileSync(scene, readFileSync(example, 'utf8') + '\nadd beam\nname Welcome\nexpr /obj/Welcome/intensity "$F / 120"\n');
+    writeFileSync(browser, `#!${process.execPath}
+const fs = require('node:fs');
+const launch = fs.readFileSync(new URL(process.argv.at(-1)), 'utf8');
+const url = new URL(JSON.parse(launch.split('location.replace(')[1].split(')</script>')[0]));
+(async () => {
+  const data = await (await fetch(new URL('render.json', url))).json();
+  fs.writeFileSync(${JSON.stringify(join(dir, 'render.json'))}, JSON.stringify(data));
+  for (let i = 0; i < data.frames.length; i++) {
+    const response = await fetch(new URL('capture/' + i, url), {
+      method: 'POST', headers: { Origin: url.origin },
+      body: Buffer.concat([Buffer.from('${png}', 'hex'), Buffer.of(i)]),
+    });
+    if (!response.ok) process.exit(1);
+  }
+})().catch(() => process.exit(1));`, { mode: 0o755 });
+    const result = spawnSync(process.execPath, [
+      cli, 'render', scene, '--frames', '0-240:120', '--out', out, '--browser', browser,
+    ], { encoding: 'utf8', timeout: 5000 });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const { camera, frames } = JSON.parse(readFileSync(join(dir, 'render.json'), 'utf8'));
+    expect(camera).toBe('/obj/Tour');
+    expect(frames.map(frame => frame.frame)).toEqual([0, 120, 240]);
+    expect(frames.map(frame => frame.cameras[1].camera.position)).toEqual([[0, 1.7, 12], [0, 1.7, 0], [12, 1.7, 0]]);
+    expect(frames.map(frame => frame.objects.find(object => object.path === '/obj/Welcome').beam.intensity)).toEqual([0, 1, 2]);
+    expect(readFileSync(join(out, 'shot-0001.png')).toString('hex')).toBe(png + '00');
+    expect(readFileSync(join(out, 'shot-0002.png')).toString('hex')).toBe(png + '01');
+    expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
