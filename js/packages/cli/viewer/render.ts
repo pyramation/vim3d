@@ -45,7 +45,7 @@ export async function capturePngs(): Promise<void> {
           await capturePhoto(renderer, adapter.scene, camera, photo, capture);
           break;
         }
-        presentation.render(camera);
+        presentation.render(camera, frame.ambientOcclusion);
         await capture(renderer.domElement, index);
       }
     } finally {

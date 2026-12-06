@@ -21,6 +21,12 @@ test('sky, sun and ambient follow day and night', () => {
   expect(adapter.world.sun.position.y).toBeGreaterThan(0);
   expect(adapter.world.sky.material.uniforms.daylight.value).toBe(1);
 
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T13:00:00-07:00'),
+    'world sky intensity 0', 'world sun intensity 0.25'), 0)));
+  expect(adapter.world.sky.visible).toBe(true);
+  expect(adapter.world.ambient.intensity).toBe(0);
+  expect(adapter.world.sun.intensity).toBeCloseTo(noon / 4);
+
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T01:00:00-07:00'), 'world sky off'), 0)));
   expect(adapter.world.sky.visible).toBe(false);
   expect(adapter.world.sky.material.uniforms.daylight.value).toBe(0);

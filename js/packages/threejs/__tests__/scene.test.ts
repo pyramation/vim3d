@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
 import {
-  DirectionalLight, Group, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight, SpotLight, Vector3,
+  AmbientLight, BoxGeometry, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
+  SpotLight, Vector3,
 } from 'three';
 import { Vim3DThreeScene } from '../dist/index.js';
 
@@ -170,6 +171,157 @@ test('maps primitive geometry and updates material opacity without rebuilding a 
   expect(adapter.getObject('/obj/geo1')).toBe(cube);
   expect(cube.material.opacity).toBe(1);
   expect(cube.material.transparent).toBe(false);
+});
+
+test('external bounds refit authored directional shadows without changing their direction', () => {
+  const scene = value(compileScene({ path: 'memory', text: 'add cube\nadd light\nlight dir\nlight shadow on' }));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const light = adapter.getObject('/obj/light1') as DirectionalLight;
+  const direction = () => light.target.position.clone().sub(new Vector3().setFromMatrixPosition(light.matrixWorld)).normalize();
+  const initialDirection = direction();
+  const initialRight = light.shadow.camera.right;
+  const mesh = new Mesh(new BoxGeometry(2, 2, 2), new MeshPhongMaterial());
+  mesh.position.x = 30;
+  adapter.scene.add(mesh);
+  const remove = adapter.addBoundsObject(mesh);
+  adapter.refitShadows();
+  adapter.refitShadows();
+  expect(light.shadow.camera.right).toBeGreaterThan(initialRight);
+  expect(direction().distanceTo(initialDirection)).toBeCloseTo(0);
+  remove();
+  adapter.refitShadows();
+  expect(light.shadow.camera.right).toBeCloseTo(initialRight);
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  adapter.dispose();
+});
+
+test('maps shared light kinds, emitter controls, shadows and material emission', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'emission 2 1 0.5 1',
+    'add light', 'light point', 'light range 12', 'light shadow on', 'light softness 0.15',
+    'add light', 'light spot 0 -1 0', 'light intensity 20', 'light cone 30', 'light penumbra 0.4',
+    'add light', 'light dir', 'light shadow on', 'light softness 0.53',
+    'add light', 'light ambient', 'light intensity 0.2',
+    'add light', 'light hemisphere', 'position 4 0 0', 'light ground 0.2 0.3 0.4',
+    'add light', 'light area 2 4', 'light intensity 8', 'light shadow on',
+  ].join('\n') }));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, 512);
+  adapter.applyFrameSnapshot(snapshot);
+  const light = (index: number) => adapter.getObject('/obj/light' + index);
+  expect(light(1)).toMatchObject({ distance: 12, castShadow: true, shadow: { mapSize: { x: 512 } } });
+  expect((light(1) as PointLight).shadow.radius).toBeGreaterThan(0);
+  expect(light(2)).toMatchObject({ angle: Math.PI / 6, penumbra: 0.4, intensity: 20, castShadow: false });
+  expect((light(3) as DirectionalLight).shadow.radius).toBeGreaterThan(0);
+  expect(light(4)).toBeInstanceOf(AmbientLight);
+  expect(light(4)).toMatchObject({ intensity: 0.2 });
+  expect(light(5)).toBeInstanceOf(HemisphereLight);
+  expect((light(5) as HemisphereLight).groundColor.toArray()).toEqual([0.2, 0.3, 0.4]);
+  expect(new Vector3().setFromMatrixPosition(light(5).matrixWorld).toArray()).toEqual([0, 1, 0]);
+  const emitters = () => light(6).children.filter((child): child is SpotLight => child instanceof SpotLight);
+  expect(emitters().map(({ intensity, castShadow }) => ({ intensity, castShadow })))
+    .toEqual([{ intensity: 64, castShadow: true }]);
+  expect(emitters()[0].position.toArray()).toEqual([0, 0, 0]);
+  expect(emitters()[0].target.position.toArray()).toEqual([0, 0, -1]);
+  expect(emitters()[0].shadow.radius).toBeGreaterThan(0);
+  expect((adapter.getObject('/obj/geo1') as Mesh<never, MeshPhongMaterial>).material.emissive.toArray()).toEqual([2, 1, 0.5]);
+  adapter.configureAuthoredShadows(false);
+  adapter.applyFrameSnapshot(snapshot);
+  expect(light(1).castShadow).toBe(false);
+  expect(light(3).castShadow).toBe(false);
+  expect(emitters().map(({ intensity }) => intensity)).toEqual([16, 16, 16, 16]);
+  expect(emitters()[0].position.toArray()).toEqual([-0.5, 1, 0]);
+  expect(emitters()[0].target.position.toArray()).toEqual([-0.5, 1, -1]);
+  expect(emitters().every(({ castShadow }) => !castShadow)).toBe(true);
+  adapter.dispose();
+  expect(adapter.scene.children).toHaveLength(0);
+});
+
+test.each([
+  { softness: 0.12, distance: 4, gap: 0.08, cone: 30, range: 12, mapSize: 512, anchor: [] },
+  { softness: 0, distance: 4, gap: 0.08, cone: 30, range: 12, mapSize: 2048, anchor: [] },
+  { softness: 0, distance: 4, gap: 0.02, cone: 30, range: 12, mapSize: 2048, anchor: [] },
+  { softness: 0, distance: 40, gap: 0.08, cone: 10, range: 48, mapSize: 1024,
+    anchor: ['add cube', 'position 0 0 39.25', 'scale 0.002 0.002 0.002'] },
+])('spot shadow bias preserves a $gap m gap at $distance m with softness $softness at $mapSize px', (
+  { softness, distance, gap, cone, range, mapSize, anchor },
+) => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -1 -1 ' + (-distance - gap - 0.02), 'scale 0.2 0.2 0.002',
+    'add cube', 'position -0.35 -0.35 ' + (-distance - 0.005), 'scale 0.07 0.07 0.0005',
+    ...anchor,
+    'add light', 'light spot', 'light cone ' + cone, 'light range ' + range,
+    'light softness ' + softness, 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, mapSize);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const { shadow } = adapter.getObject('/obj/light1') as SpotLight;
+  expect(shadow.camera.far).toBe(range);
+  const depthAt = (distance: number) =>
+    new Vector3(0, 0, -distance).applyMatrix4(shadow.camera.projectionMatrix).z * 0.5 + 0.5;
+  expect(depthAt(distance + gap - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(distance));
+  adapter.dispose();
+});
+
+test.each([
+  { mapSize: 256, cone: 60, range: 5, supportsBlur: false },
+  { mapSize: 512, cone: 30, range: 12, supportsBlur: true },
+  { mapSize: 2048, cone: 30, range: 12, supportsBlur: true },
+  { mapSize: 2048, cone: 60, range: 5, supportsBlur: true },
+])('spot softness 0.12 does not self-shadow a grazing floor at $mapSize px with a $cone° cone', (
+  { mapSize, cone, range, supportsBlur },
+) => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
+    'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone ' + cone, 'light range ' + range,
+    'light softness 0.12', 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, mapSize);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const light = adapter.getObject('/obj/light1') as SpotLight;
+  const { shadow } = light;
+  if (supportsBlur) expect(shadow.radius).toBeGreaterThan(1);
+  else expect(shadow.radius).toBe(0);
+  shadow.updateMatrices(light);
+  const { camera } = shadow;
+  const receiver = new Vector3(0, shadow.normalBias, 0).project(camera);
+  const eye = camera.position;
+  for (const sign of [-1, 1]) {
+    const tap = receiver.clone();
+    tap.y += sign * 2 * (shadow.radius + 0.5) / shadow.mapSize.y;
+    const ray = tap.unproject(camera).sub(eye);
+    const floor = eye.clone().addScaledVector(ray, -eye.y / ray.y).project(camera);
+    expect(receiver.z * 0.5 + 0.5 + shadow.bias).toBeLessThan(floor.z * 0.5 + 0.5);
+  }
+  adapter.dispose();
+});
+
+test.each([0.02, 0.12])('spot softness %f keeps the same world-space blur at 512px and 2048px', softness => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -1 -1 -5', 'scale 0.2 0.2 0.2',
+    'add light', 'light spot', 'light cone 30', 'light range 12',
+    'light softness ' + softness, 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  const frame = value(evaluateFrame(scene, 0));
+  const radii = [512, 2048].map(mapSize => {
+    adapter.configureAuthoredShadows(true, mapSize);
+    adapter.applyFrameSnapshot(frame);
+    const light = adapter.getObject('/obj/light1') as SpotLight;
+    const worldTexel = 2 * 4 * Math.tan(light.angle * light.shadow.focus) / mapSize;
+    return light.shadow.radius * worldTexel;
+  });
+  expect(radii[0]).toBeGreaterThan(0);
+  expect(radii[0]).toBeCloseTo(radii[1], 10);
+  if (softness === 0.02) expect(radii[0]).toBeCloseTo(softness, 10);
+  else expect(radii[0]).toBeLessThan(softness);
+  adapter.dispose();
 });
 
 test('uses the single circleFace argument as the radius with default detail', () => {

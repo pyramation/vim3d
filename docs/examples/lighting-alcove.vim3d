@@ -1,8 +1,17 @@
 # vim3d-cli render docs/examples/lighting-alcove.vim3d --frames 0-0 --out shots
-# Repeat with --ao for soft contact shading under the plinths and along the walls.
+# Repeat with --no-ao to compare contact shading under the plinths and along the walls.
 world origin 37.77 -122.42
 world datetime 2026-06-20T15:00:00-07:00
-world sun off
+world sky intensity 1.25
+world sun intensity 0.18
+ao on
+
+add light
+light area 2 1.5
+position 1.6 4 1.5
+diffuse 1 0.82 0.62 1
+light intensity 0.5
+light shadow on
 
 add camera
 name Alcove

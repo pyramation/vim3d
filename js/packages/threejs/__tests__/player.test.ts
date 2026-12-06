@@ -1,6 +1,6 @@
 import { compileScene, type CompiledScene, type FrameSnapshot } from '@vim3d/core';
 import { Camera, PerspectiveCamera, Vector2, Vector3 } from 'three';
-import { Vim3DPlayer, type FrameScheduler } from '../dist/index.js';
+import { Vim3DPlayer, type FrameScheduler, Vim3DPresentation } from '../dist/index.js';
 
 function compiled(text: string, frameCount = 4): CompiledScene {
   const result = compileScene({ path: 'memory', text }, { fps: 10, frameCount });
@@ -27,6 +27,21 @@ function manualClock() {
     },
   };
 }
+
+test('passes authored AO to presentation and preserves it when redrawing', () => {
+  const present = jest.spyOn(Vim3DPresentation.prototype, 'render');
+  const player = new Vim3DPlayer(compiled('add cube\nao on\nao radius 1.25\nao strength 0.8'),
+    { renderer: { render: jest.fn() } });
+  try {
+    player.seek(0);
+    player.redraw();
+    const options = { enabled: true, radius: 1.25, strength: 0.8 };
+    expect(present.mock.calls.map(([, ao]) => ao)).toEqual([options, options]);
+  } finally {
+    player.dispose();
+    present.mockRestore();
+  }
+});
 
 test('renders evaluated frames, adjusts viewport aspect, and preserves snapshot time', () => {
   const snapshots: FrameSnapshot[] = [];

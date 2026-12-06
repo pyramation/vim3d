@@ -105,6 +105,11 @@ function terrainDrape(field: Heightfield, source: DrapeFeature, props: ContextVa
 
 const geo: BuiltinNodeType[] = [
   {
+    type: 'source:tiles', inputs: [], outputs: ports('object', 'source'),
+    props: [{ name: 'config', type: 'object', required: true }],
+    evaluate: ({ props }) => ({ source: props.config }),
+  },
+  {
     type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
     props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
       { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],

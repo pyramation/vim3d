@@ -20,6 +20,7 @@
   "dependencies": {
     "@constructive-io/fetch": "^1.2.2",
     "@mapbox/vector-tile": "^2.0.4",
+    "@vim3d/core": "workspace:^",
     "@vim3d/geojson": "workspace:^",
     "flatbuffers": "^25.9.23",
     "flatgeobuf": "^4.6.1",
