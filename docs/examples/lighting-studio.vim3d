@@ -1,0 +1,74 @@
+# vim3d-cli render docs/examples/lighting-studio.vim3d --frames 0-0 --out shots
+# Use --no-ao to compare the fill and contact shadows.
+ao on
+
+add camera
+name Studio
+position 4.5 3.2 7.5
+camera lookat 0 0.9 -0.5
+fovy 40
+znear 0.7
+zfar 30
+view camera Studio
+
+add light
+light hemisphere
+diffuse 0.6 0.74 1 1
+light ground 0.31 0.21 0.15
+light intensity 1.1
+
+add light
+light spot 2.5 -4 -2
+position -3 4.5 2
+diffuse 1 0.67 0.3 1
+light intensity 48
+light range 16
+light cone 28
+light penumbra 0.65
+light shadow on
+light softness 0.12
+
+add light
+light area 2 1
+position 2.8 3 -0.8
+diffuse 0.36 0.63 1 1
+light intensity 3
+light shadow on
+lookat light3 Display
+
+add null
+name Display
+position 0 0.5 -0.6
+
+add cube
+position -5 -0.25 -4
+scale 1 0.025 0.8
+diffuse 0.39 0.42 0.5 1
+
+add cube
+position -5 0 -4
+scale 1 0.32 0.03
+diffuse 0.26 0.29 0.38 1
+
+add cube
+position -1.75 0 -1.5
+scale 0.15 0.075 0.14
+diffuse 0.42 0.47 0.62 1
+
+add sphere
+position -1 1.33 -0.8
+scale 0.058 0.058 0.058
+diffuse 0.75 0.25 0.07 1
+specular 0.32 0.19 0.11 1
+shininess 36
+
+add cube
+position 0.35 0 -1.65
+scale 0.12 0.12 0.12
+diffuse 0.19 0.29 0.43 1
+
+add cube
+position 0.42 1.2 -1.58
+scale 0.106 0.01 0.106
+diffuse 0.05 0.06 0.09 1
+emission 0.06 0.4 0.85 1
