@@ -77,7 +77,7 @@ jobs:
       - run: pnpm test
       - name: Pack the npm packages
         run: |
-          for p in vim3d.js vim3d @vim3d/parser @vim3d/core @vim3d/threejs @vim3d/cli @vim3d/react; do
+          for p in vim3d.js vim3d @vim3d/parser @vim3d/core @vim3d/threejs @vim3d/cli @vim3d/react @vim3d/geojson; do
             pnpm --filter "$p" --fail-if-no-match pack --pack-destination "$RUNNER_TEMP/packs"
           done
           for f in "$RUNNER_TEMP"/packs/*.tgz; do tar -tzvf "$f"; done
