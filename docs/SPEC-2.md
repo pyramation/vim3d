@@ -981,8 +981,10 @@ rotate, or scale the drawing in XZ. Connect one surface:
   switches. A jump in depth inserts coincident planar vertices at the two
   depths instead of a ramp. A nearer hit at an isolated contact, such as
   a triangle tip, is kept whether or not the contact is a drawing vertex.
-  When the edges of a ribbon jump in opposite directions at the same
-  section, the step faces meet at the crossing rather than overlapping.
+  When both edges of a ribbon jump at the same section, the projected
+  feature keeps the nearest hit on each edge as a pair. For opposing
+  jumps, the step faces and adjoining strip faces share a vertex at the
+  crossing, so the step does not overlap or open a seam when deformed.
   Set `spacing` to also subdivide paths by a maximum distance on the
   drawing plane.
 

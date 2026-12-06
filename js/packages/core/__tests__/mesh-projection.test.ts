@@ -105,10 +105,19 @@ test('keeps an isolated nearer hit whether or not its tip is a drawing vertex', 
   }
 });
 
+const opposingSteps = ['node /geo/mesh geo:mesh',
+  'set positions [0,0,-1,2,0,-1,2,0,2,0,0,2,0,2,-0.25,1,2,-0.25,1,2,0.25,0,2,0.25,1,2,0.75,2,2,0.75,2,2,1.25,1,2,1.25]',
+  'set indices [0,1,2,0,2,3,4,5,6,4,6,7,8,9,10,8,10,11]'];
+
+test('retains both nearest hits at an authored section with opposing edge jumps', () => {
+  const drawing = { kind: 'ribbon', sections: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[2, 0], [2, 1]]] };
+  expect(feature(projection('mesh', opposingSteps, drawing))).toMatchObject({ sections: expect.arrayContaining([
+    [[1, 2, 0], [1, 0, 1]], [[1, 2, 0], [1, 2, 1]], [[1, 0, 0], [1, 2, 1]],
+  ]) });
+});
+
 test('splits a ribbon step at the intersection of its opposing edge jumps', () => {
-  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
-    'set positions [0,0,-1,2,0,-1,2,0,2,0,0,2,0,2,-0.25,1,2,-0.25,1,2,0.25,0,2,0.25,1,2,0.75,2,2,0.75,2,2,1.25,1,2,1.25]',
-    'set indices [0,1,2,0,2,3,4,5,6,4,6,7,8,9,10,8,10,11]'],
+  const scene = projection('mesh', opposingSteps,
   { kind: 'ribbon', sections: [[[0, 0], [0, 1]], [[2, 0], [2, 1]]] });
   const { positions, indices } = value(evaluateFrame(scene, 0)).contexts.geo
     .find(node => node.path === '/geo/map')!.outputs.geometry as { positions: number[]; indices: number[] };
@@ -121,4 +130,31 @@ test('splits a ribbon step at the intersection of its opposing edge jumps', () =
     expect.arrayContaining([[1, 2, 0], [1, 0, 0], [1, 1, 0.5]]),
     expect.arrayContaining([[1, 0, 1], [1, 2, 1], [1, 1, 0.5]]),
   ]);
+});
+
+test('shares the crossing and all four seam edges with the strips after noise displacement', () => {
+  const drawing = { kind: 'ribbon', sections: [[[0, 0], [0, 1]], [[2, 0], [2, 1]]] };
+  const scene = projection('mesh', opposingSteps, drawing,
+    'node /geo/noise geo:noise', 'set amplitude 2', 'set frequency 0.7',
+    'connect /geo/map/geometry /geo/noise/geometry');
+  const { positions, indices } = value(evaluateFrame(scene, 0)).contexts.geo
+    .find(node => node.path === '/geo/noise')!.outputs.geometry as { positions: number[]; indices: number[] };
+  const vertices = Array.from({ length: positions.length / 3 }, (_, i) => positions.slice(i * 3, i * 3 + 3));
+  const crossing = vertices.findIndex(([x, , z]) => x === 1 && z === 0.5);
+  expect(crossing).toBeGreaterThanOrEqual(0);
+  const [left] = vertices.filter(([x, , z]) => x === 1 && z === 0).sort((a, b) => b[1] - a[1]);
+  const [right] = vertices.filter(([x, , z]) => x === 1 && z === 1).sort((a, b) => a[1] - b[1]);
+  expect(vertices[crossing][1]).not.toBeCloseTo((left[1] + right[1]) / 2, 4);
+  const seamEdges = new Map<number, number[]>();
+  for (let i = 0; i < indices.length; i += 3) {
+    const face = indices.slice(i, i + 3);
+    if (!face.includes(crossing)) continue;
+    const side = face.reduce((sum, index) => sum + Math.sign(vertices[index][0] - 1), 0);
+    for (const index of face) {
+      if (index === crossing || vertices[index][0] !== 1) continue;
+      if (!seamEdges.has(index)) seamEdges.set(index, []);
+      seamEdges.get(index)!.push(side);
+    }
+  }
+  expect([...seamEdges.values()].map(sides => sides.sort()).sort()).toEqual([[-1, 0], [-1, 0], [0, 1], [0, 1]]);
 });
