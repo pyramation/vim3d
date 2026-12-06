@@ -1,5 +1,6 @@
 import {
-  compileScene, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph, type ContextValue, type Result,
+  compileScene, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph,
+  type ContextValue, type ExtensionContextDefinition, type ExtensionNodeType, type Result,
 } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -87,6 +88,113 @@ test('stamps deterministic uint32 seeds, index, position and count, reusing the 
 
   const storage = JSON.parse(serializeStorageGraph(toStorageGraph(scene)));
   expect(geometry(evaluateFrame(value(fromStorageGraph(storage)), 0))).toEqual(result);
+});
+
+const customGraph = {
+  nodes: [
+    boundary('index'), boundary('seed'), boundary('geometry', 'object', true),
+    { name: 'shell', type: 'custom:shell', props: props({ width: 3 }) },
+    { name: 'building', type: 'custom:building' },
+  ],
+  edges: [
+    edge('index', 'value', 'building', 'index'), edge('seed', 'value', 'building', 'seed'),
+    edge('shell', 'geometry', 'building', 'shell'), edge('building', 'geometry', 'geometry', 'value'),
+  ],
+};
+const customShell = (evaluate: ExtensionNodeType['evaluate']): ExtensionNodeType => ({
+  type: 'custom:shell', inputs: [], outputs: [{ name: 'geometry', type: 'object' }],
+  props: [{ name: 'width', type: 'number', required: true }], evaluate,
+});
+const customBuilding = (evaluate: ExtensionNodeType['evaluate']): ExtensionNodeType => ({
+  type: 'custom:building',
+  inputs: [{ name: 'index', type: 'number' }, { name: 'seed', type: 'number' }, { name: 'shell', type: 'object' }],
+  outputs: [{ name: 'geometry', type: 'object' }], props: [], evaluate,
+});
+const geoExtensions = (...nodeTypes: ExtensionNodeType[]): ExtensionContextDefinition[] => [
+  { name: 'geo', stage: 'geo', nodeTypes },
+];
+const compileCustom = (contexts: ExtensionContextDefinition[], ...lines: string[]) => value(compileScene({
+  path: 'custom-copy.vim3d', text: [...lines, 'set seed 42', set('points', points)].join('\n'),
+}, { contexts }));
+
+test('registered geometry nodes receive per-point stamps and share normalized static outputs', () => {
+  const descriptor = { primitive: 'box', args: [3, 1, 1] };
+  const shell = jest.fn(() => ({ geometry: descriptor }));
+  const building = jest.fn<ReturnType<ExtensionNodeType['evaluate']>, Parameters<ExtensionNodeType['evaluate']>>(
+    ({ inputs }) => ({ geometry: {
+      kind: 'transform', geometry: inputs.shell, translate: [inputs.index, inputs.seed, 0], scale: [1, 1, 1],
+    } }),
+  );
+  const contexts = geoExtensions(customShell(shell), customBuilding(building));
+  const scene = compileCustom(contexts, node, set('graph', customGraph));
+  const result = geometry(evaluateFrame(scene, 0));
+  expect(shell).toHaveBeenCalledTimes(1);
+  expect(building).toHaveBeenCalledTimes(points.length);
+  const seeds = [388445122, 258243101, 2585076559];
+  const shared = building.mock.calls[0][0].inputs.shell;
+  for (const [index, [{ inputs }]] of building.mock.calls.entries()) {
+    expect(inputs).toEqual({ shell: descriptor, index, seed: seeds[index] });
+    expect(inputs.shell).toBe(shared);
+    expect(copies(result)[index].geometry).toMatchObject({ geometry: descriptor, translate: [index, seeds[index], 0] });
+    expect((copies(result)[index].geometry as { geometry: ContextValue }).geometry).toBe(shared);
+  }
+  expect(Object.isFrozen(shared)).toBe(true);
+  expect(Object.isFrozen(descriptor)).toBe(false);
+  const stored = JSON.parse(serializeStorageGraph(toStorageGraph(scene)));
+  expect(geometry(evaluateFrame(value(fromStorageGraph(stored, { contexts })), 0))).toEqual(result);
+});
+
+test('copy graph plans are isolated by registry even for the same wired graph object', () => {
+  const graphNode: ExtensionNodeType = {
+    type: 'custom:graph', inputs: [], props: [], outputs: [{ name: 'graph', type: 'object' }],
+    evaluate: () => ({ graph: customGraph }),
+  };
+  const scene = (primitive: string) => compileCustom(geoExtensions(
+    graphNode, customShell(() => ({ geometry: { primitive: 'box', args: [1, 1, 1] } })),
+    customBuilding(() => ({ geometry: { primitive, args: [1, 1, 1] } })),
+  ), 'node /geo/template custom:graph', node, 'connect /geo/template/graph /geo/copy/graph');
+  const first = evaluateFrame(scene('box'), 0);
+  const second = evaluateFrame(scene('sphere'), 0);
+  const wireValue = (frame: typeof first) => value(frame).contexts.geo.find(entry => entry.path === '/geo/template').outputs.graph;
+  expect(wireValue(first)).toBe(wireValue(second));
+  expect(copies(geometry(first))[0].geometry).toMatchObject({ primitive: 'box' });
+  expect(copies(geometry(second))[0].geometry).toMatchObject({ primitive: 'sphere' });
+});
+
+test.each([
+  [props({ width: 3, unknown: true }), 'invalid prop unknown'],
+  [props({ width: 'wide' }), 'invalid prop width'],
+  [[], 'missing required prop width'],
+])('validates custom node properties: %j', (shellProps, message) => {
+  const evaluate = jest.fn(() => ({ geometry: { primitive: 'box' } }));
+  const template = { ...customGraph, nodes: customGraph.nodes.map(step =>
+    step.name === 'shell' ? { ...step, props: shellProps } : step) };
+  const scene = compileCustom(geoExtensions(customShell(evaluate), customBuilding(evaluate)), node, set('graph', template));
+  expect(evaluateFrame(scene, 0)).toMatchObject({
+    diagnostics: [{ code: 'invalid-copy-graph', message: expect.stringContaining(message) }],
+  });
+  expect(evaluate).not.toHaveBeenCalled();
+});
+
+test.each([
+  [{ geometry: 1 }, 'invalid geometry output'],
+  [{ geometry: { primitive: 'box' }, extra: true }, 'undeclared extra output'],
+  [{ geometry: { args: [NaN] } }, 'outputs must contain only finite JSON values'],
+])('validates custom node outputs: %j', (outputs, message) => {
+  const scene = compileCustom(geoExtensions(customShell(() => outputs), customBuilding(() => undefined)), node, set('graph', customGraph));
+  expect(evaluateFrame(scene, 0)).toMatchObject({
+    diagnostics: [{ code: 'invalid-copy', message: expect.stringContaining(message) }],
+  });
+});
+
+test('a registered node in a later stage is not visible to a copy graph', () => {
+  const scene = compileCustom([{ name: 'custom', stage: 'evaluate', nodeTypes: [
+    customShell(() => ({ geometry: { primitive: 'box' } })),
+    customBuilding(() => ({ geometry: { primitive: 'box' } })),
+  ] }], node, set('graph', customGraph));
+  expect(evaluateFrame(scene, 0)).toMatchObject({
+    diagnostics: [{ code: 'invalid-copy-graph', message: expect.stringContaining('unknown geometry node type custom:shell') }],
+  });
 });
 
 test('accepts graph and point wrappers from object wires', () => {
