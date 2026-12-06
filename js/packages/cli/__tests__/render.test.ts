@@ -13,6 +13,8 @@ test.each([
   [['--frames', '1-2', '--frame', '1'], 'Use either --frame or --frames, not both'],
   [['--frames', '1-2', '--t', '0.5'], 'exactly one of --t'],
   [['--frames', '1-2', '--frame-count', '2'], '[invalid-frame]'],
+  [['--frames', '1-4:2', '--frame-count', '4'], '[invalid-frame] Frame is outside the scene: 4'],
+  [['--frames', '4-5', '--frame-count', '4'], '[invalid-frame]'],
 ] as const)('rejects invalid render arguments %j', (args, message) => {
   const result = spawnSync(process.execPath, [cli, 'render', example, '--out', 'unused', ...args], { encoding: 'utf8' });
   expect(result.status).toBe(1);

@@ -160,6 +160,10 @@ async function run([command, ...args]: string[]): Promise<number> {
     if (!values.out || (values.t === undefined) === (values.frames === undefined)) {
       throw new Error('render requires --out <dir> and exactly one of --t <progress,...> or --frames <start-end[:step]>');
     }
+    const clipLength = scene.value.frameCount;
+    if (values.frames !== undefined && clipLength !== undefined && end >= clipLength) {
+      return report([{ code: 'invalid-frame', message: 'Frame is outside the scene: ' + end }]);
+    }
     const progress = values.t?.split(',').map(text => {
       const value = Number(text);
       if (!text.trim() || !Number.isFinite(value) || value < 0 || value > 1) {
