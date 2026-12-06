@@ -1,0 +1,33 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 4 5.5 10
+camera lookat 0 2 0
+fovy 40
+
+add light
+light directional
+rotate -40 1 0 0
+diffuse 1 0.95 0.86 1
+
+# A footprint with an angled bay on the front (+Z).
+node /geo/massing geo:extrude
+set footprint [[-3,-1],[3,-1],[3,1],[1.25,1],[0.65,1.8],[-0.65,1.8],[-1.25,1],[-3,1]]
+set height 4
+add geo
+name massing
+diffuse 0.42 0.52 0.58 1
+ambient 0.18 0.21 0.24 1
+connect /geo/massing/geometry /obj/massing/geometry
+
+# The drawing plane faces the bay: u × v points toward -Z.
+node /geo/trim geo:project
+set plane {"origin":[0,0,4],"u":[-1,0,0],"v":[0,1,0]}
+set drawing {"kind":"curve","id":"trim","vertices":[[-2.6,1.2],[2.6,1.2],[2.6,2.8],[-2.6,2.8],[-2.6,1.2]]}
+set offset 0.04
+connect /geo/massing/geometry /geo/trim/target
+add geo
+name trim
+diffuse 1 0.85 0.32 1
+connect /geo/trim/geometry /obj/trim/geometry
