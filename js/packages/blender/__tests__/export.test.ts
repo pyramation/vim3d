@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { compileScene, evaluateFrame } from '@vim3d/core';
 
@@ -16,6 +16,29 @@ function render(source: string, frame = 0) {
 const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
 
 describe('toRenderScene', () => {
+  it('moves the Point Cloud Christmas lights and mesh colors together', () => {
+    const path = join(__dirname, '../../../../docs/examples/point-cloud-christmas.vim3d');
+    const compiled = compileScene({ path, text: readFileSync(path, 'utf8') },
+      { readFile: file => readFileSync(resolve(dirname(path), file)) });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const at = (frame: number) => {
+      const snapshot = evaluateFrame(compiled.value, frame);
+      if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+      return toRenderScene(compiled.value, snapshot.value);
+    };
+    const before = at(0), after = at(75);
+    const particles = (scene: typeof before) => scene.lights.filter(light => light.kind === 'point');
+    const colorSet = (scene: typeof before) => new Set(particles(scene).map(light => light.color.join(',')));
+    const tree = (scene: typeof before) => scene.meshes.find(mesh => mesh.name === '/obj/fir');
+    expect(particles(before)).toHaveLength(32);
+    expect(particles(after)).toHaveLength(32);
+    expect(colorSet(before).size).toBe(3);
+    expect(particles(before)[0].position).not.toEqual(particles(after)[0].position);
+    expect(tree(before)?.positions).toEqual(tree(after)?.positions);
+    expect(tree(before)?.colors).toBeDefined();
+    expect(tree(before)?.colors).not.toEqual(tree(after)?.colors);
+  });
+
   it('exports point lights without the template emitter and retains vertex RGB on meshes', () => {
     const scene = render(camera + [
       'add light', 'name lamps', 'light point', 'position 1 2 3',
