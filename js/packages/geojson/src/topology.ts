@@ -134,7 +134,10 @@ export function simplifyTopology(topology: Topology, tolerance: number): (line: 
     const refs = topology.lines.get(line);
     if (!refs) return undefined;
     const out: Position[] = [];
-    for (const ref of refs) out.push(...(out.length ? arc(ref).slice(1) : arc(ref)));
+    for (const ref of refs) {
+      const points = arc(ref);
+      for (let i = out.length ? 1 : 0; i < points.length; i++) out.push(points[i]);
+    }
     return out;
   };
 }
