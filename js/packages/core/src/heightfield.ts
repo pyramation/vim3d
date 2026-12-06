@@ -104,8 +104,23 @@ export class Heightfield {
     const [left, top, right, bottom] = this.window;
     const width = right - left + 1;
     const positions: number[] = [], indices: number[] = [], normals: number[] = [], uvs: number[] = [];
+    for (let row = top; row < bottom; row++) {
+      for (let col = left; col < right; col++) {
+        const a = (row - top) * width + col - left;
+        const [cd, ab] = this.triangles(col, row);
+        if (this.valid(cd)) indices.push(a, a + width, a + width + 1);
+        if (this.valid(ab)) indices.push(a, a + width + 1, a + 1);
+      }
+    }
+    const remap = this.noData && new Uint32Array(width * (bottom - top + 1));
+    if (remap) for (const index of indices) remap[index] = 1;
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) {
+        if (remap) {
+          const index = (row - top) * width + col - left;
+          if (!remap[index]) continue;
+          remap[index] = positions.length / 3;
+        }
         const vertex = row * this.x.length + col;
         const [x, y, z] = this.vertex(vertex);
         positions.push(x, y, z);
@@ -126,14 +141,9 @@ export class Heightfield {
         }
         const length = finite(Math.hypot(nx, ny, nz), this.path + '/normal');
         normals.push(...(length ? [nx / length, ny / length, nz / length] : [0, 1, 0]));
-        if (row < bottom && col < right) {
-          const a = (row - top) * width + col - left;
-          const [cd, ab] = this.triangles(col, row);
-          if (this.valid(cd)) indices.push(a, a + width, a + width + 1);
-          if (this.valid(ab)) indices.push(a, a + width + 1, a + 1);
-        }
       }
     }
+    if (remap) for (let i = 0; i < indices.length; i++) indices[i] = remap[indices[i]];
     return freeze({ primitive: 'mesh' as const, positions, indices, normals, uvs });
   }
 

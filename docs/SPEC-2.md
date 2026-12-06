@@ -892,7 +892,7 @@ as `geometry`. The grid contains:
   the node never fetches data or interprets geographic degrees.
 - Optional `noData` (one boolean per sample; `true` marks a missing sample
   even though its stored height is finite). Any triangle touching a masked
-  vertex is omitted.
+  sample is omitted, as are samples not used by any rendered triangle.
 - Optional `window: [firstColumn, firstRow, lastColumn, lastRow]` (inclusive
   zero-based indices). Only cells between these samples are rendered and
   queryable. Any samples outside the window are available as a normal halo.

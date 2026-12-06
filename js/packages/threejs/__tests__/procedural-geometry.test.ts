@@ -142,3 +142,18 @@ test('renders indexed terrain with normals, a draped line and a draped marker', 
   adapter.dispose();
   expect(dispose).toHaveBeenCalledTimes(1);
 });
+
+test('terrain bounds ignore NoData sentinel heights and other unreferenced vertices', () => {
+  const scene = compiled([
+    'node /geo/hill geo:heightfield',
+    'set grid {"columns":3,"rows":2,"origin":[0,0],"spacing":[1,1],"heights":[0,0,9000,-9999,0,-9999],'
+      + '"noData":[false,false,false,true,false,true]}',
+    'add geo', 'name hill', 'connect /geo/hill/geometry /obj/hill/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const box = adapter.bounds();
+  expect(box.min.toArray()).toEqual([0, 0, 0]);
+  expect(box.max.toArray()).toEqual([1, 0, 1]);
+  adapter.dispose();
+});

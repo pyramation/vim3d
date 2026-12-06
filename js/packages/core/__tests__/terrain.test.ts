@@ -94,7 +94,7 @@ test('distinguishes missing triangles from zero terrain and never bridges holes'
   const field = new Heightfield({
     columns: 2, rows: 2, extent: [10, 20, 12, 24], heights: [0, 0, 9, 0], noData: [false, false, true, false],
   });
-  expect(field.mesh().indices).toEqual([0, 3, 1]);
+  expect(field.mesh().indices).toEqual([0, 2, 1]);
   expect(field.sampleHeight(11, 22)).toBe(0);
   expect(field.sampleHeight(10, 24)).toBeNull();
   expect(field.sampleHeight(9, 20)).toBeNull();
