@@ -1,5 +1,5 @@
 import { validSegment } from './channels.js';
-import { copyValue, isRecord, matches } from './contexts.js';
+import { copyValue, isGraphPortType, isRecord, matches } from './contexts.js';
 import { mix32 } from './expression.js';
 import { GraphBuilder } from './graph.js';
 import { cross, length, worldUp } from './math.js';
@@ -17,14 +17,14 @@ type Step = {
   wires: Map<string, Endpoint>;
   evaluate?: (context: ExtensionNodeEvalContext) => ContextValues | void;
   props?: ContextValues;
-  stamp?: Stamp;
 };
 const stampTypes = { index: 'number', seed: 'number', count: 'number', position: 'object' } as const;
 type Stamp = keyof typeof stampTypes;
+type AttributeStamp = { node: string; port: string; type: GraphPortType; fallback?: ContextValue };
 type Instruction = { name: string; step: Step };
 type Plan = {
   statics: Instruction[]; dynamics: Instruction[];
-  count?: string; stamps: [Stamp, string][]; output: Endpoint;
+  count?: string; stamps: [Stamp, string][]; attributes: AttributeStamp[]; output: Endpoint;
 };
 const plans = new WeakMap<Resolve, WeakMap<object, Plan>>();
 
@@ -36,6 +36,7 @@ function compileGraph(graph: unknown, resolve: Resolve, path: string): Plan {
   const builder = new GraphBuilder();
   const steps = new Map<string, Step>();
   const stamps = new Map<Stamp, string>();
+  const attributes = new Map<string, AttributeStamp>();
   let outputName: string | undefined;
   for (const node of graph.nodes) {
     if (!isRecord(node) || typeof node.name !== 'string' || !validSegment(node.name) ||
@@ -53,17 +54,33 @@ function compileGraph(graph: unknown, resolve: Resolve, path: string): Plan {
     const step: Step = { inputs: new Map(), outputs: new Map(), wires: new Map() };
     if (type === 'core:graphInput' || type === 'core:graphOutput') {
       const port = raw.get('portName'), dataType = raw.get('dataType');
-      if (raw.size !== 2 || typeof port !== 'string') return invalid(name + ': expected portName and dataType');
+      if (typeof port !== 'string' || !validSegment(port) || !isGraphPortType(dataType)) {
+        return invalid(name + ': expected a valid portName and dataType');
+      }
       if (type === 'core:graphInput') {
-        const stamp = port as Stamp;
-        if (!Object.hasOwn(stampTypes, stamp) || dataType !== stampTypes[stamp] || stamps.has(stamp)) {
-          return invalid(name + ': invalid or duplicate stamp input ' + port);
+        if (Object.hasOwn(stampTypes, port)) {
+          const stamp = port as Stamp;
+          if (raw.size !== 2 || dataType !== stampTypes[stamp] || stamps.has(stamp)) {
+            return invalid(name + ': invalid or duplicate stamp input ' + port);
+          }
+          stamps.set(stamp, name);
+        } else {
+          const hasDefault = raw.has('default');
+          if (raw.size !== (hasDefault ? 3 : 2) || attributes.has(port)) {
+            return invalid(name + ': invalid or duplicate attribute input ' + port);
+          }
+          const badDefault = () => invalid(name + ': invalid default for attribute ' + port + ' (expected ' + dataType + ')');
+          let fallback: ContextValue | undefined;
+          if (hasDefault) {
+            const value = raw.get('default');
+            if (!matches(value, dataType)) return badDefault();
+            fallback = copyValue(value, badDefault, true);
+          }
+          attributes.set(port, { node: name, port, type: dataType, fallback });
         }
-        stamps.set(stamp, name);
-        step.stamp = stamp;
-        step.outputs = new Map([['value', stampTypes[stamp]]]);
+        step.outputs = new Map([['value', dataType]]);
       } else {
-        if (port !== 'geometry' || dataType !== 'object' || outputName !== undefined) {
+        if (raw.size !== 2 || port !== 'geometry' || dataType !== 'object' || outputName !== undefined) {
           return invalid(name + ': expected a single object geometry output');
         }
         outputName = name;
@@ -111,6 +128,7 @@ function compileGraph(graph: unknown, resolve: Resolve, path: string): Plan {
   if (!output) return invalid('expected a connected object geometry output');
 
   const dynamic = new Set([...stamps].filter(([stamp]) => stamp !== 'count').map(([, name]) => name));
+  for (const attribute of attributes.values()) dynamic.add(attribute.node);
   const statics: Instruction[] = [], dynamics: Instruction[] = [];
   for (const name of builder.finish().order) {
     const step = steps.get(name);
@@ -119,7 +137,24 @@ function compileGraph(graph: unknown, resolve: Resolve, path: string): Plan {
     if (changes) dynamic.add(name);
     (changes ? dynamics : statics).push({ name, step });
   }
-  return { statics, dynamics, count: stamps.get('count'), stamps: [...stamps].filter(([stamp]) => stamp !== 'count'), output };
+  return { statics, dynamics, count: stamps.get('count'), stamps: [...stamps].filter(([stamp]) => stamp !== 'count'),
+    attributes: [...attributes.values()], output };
+}
+
+function ownValue(record: unknown, key: string): unknown {
+  return isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function pointAttribute(sample: unknown, { port, type, fallback }: AttributeStamp, invalid: Invalid): ContextValue {
+  let value = ownValue(sample, port);
+  if (value === undefined) value = ownValue(ownValue(sample, 'attributes'), port);
+  if (value === undefined) {
+    if (fallback === undefined) return invalid('missing attribute ' + port);
+    return fallback;
+  }
+  const badValue = () => invalid('invalid attribute ' + port + ' (expected ' + type + ' containing only finite JSON values)');
+  if (!matches(value, type)) return badValue();
+  return copyValue(value, badValue, true);
 }
 
 const right: Vec3 = [1, 0, 0], forward: Vec3 = [0, 0, 1], one: Vec3 = [1, 1, 1];
@@ -240,6 +275,10 @@ export function evaluateCopy(context: ExtensionNodeEvalContext, resolve: Resolve
         const value = stamp === 'seed' ? mix32(seedKey + Math.imul(index, stride))
           : stamp === 'position' ? transform.translate : index;
         values.set(name, { value });
+      }
+      for (const attribute of plan.attributes) {
+        const value = pointAttribute(sample, attribute, message => invalid(`point ${index}: ${message}`));
+        values.set(attribute.node, { value });
       }
       plan.dynamics.forEach(run);
     }

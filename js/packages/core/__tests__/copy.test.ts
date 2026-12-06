@@ -1,6 +1,6 @@
 import {
-  compileScene, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph,
-  type ContextValue, type ExtensionContextDefinition, type ExtensionNodeType, type Result,
+  compileScene, createContextRegistry, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph,
+  type ContextValue, type ExtensionContextDefinition, type ExtensionNodeType, type GraphPortType, type Result,
 } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -19,6 +19,9 @@ const boundary = (name: string, dataType = 'number', output = false) => ({
   name, type: output ? 'core:graphOutput' : 'core:graphInput', props: props({ portName: name, dataType }),
 });
 const edge = (node: string, port: string, to: string, input: string) => ({ src: { node, port }, dst: { node: to, port: input } });
+const attribute = (name: string, dataType: string, fallback?: unknown) => ({
+  ...boundary(name, dataType), props: props({ portName: name, dataType, ...(fallback !== undefined && { default: fallback }) }),
+});
 const geometry = (scene: ReturnType<typeof evaluateFrame>) =>
   value(scene).contexts.geo.find(entry => entry.path === '/geo/copy').outputs.geometry;
 const copies = (result: ContextValue) =>
@@ -249,6 +252,97 @@ test('a registered node in a later stage is not visible to a copy graph', () => 
   expect(evaluateFrame(scene, 0)).toMatchObject({
     diagnostics: [{ code: 'invalid-copy-graph', message: expect.stringContaining('unknown geometry node type custom:shell') }],
   });
+});
+
+const attributeTemplate = (input = attribute('floors', 'number', 2)) => ({
+  nodes: [input, { name: 'box', type: 'geo:box' }, { name: 'scaled', type: 'geo:transform' },
+    boundary('geometry', 'object', true)],
+  edges: [edge('floors', 'value', 'scaled', 'sy'), edge('box', 'geometry', 'scaled', 'geometry'),
+    edge('scaled', 'geometry', 'geometry', 'value')],
+});
+
+test('stamps floors from sample fields, then attributes, then defaults', () => {
+  const samples = [
+    { position: [0, 0, 0], floors: 3, attributes: { floors: 9 } },
+    { position: [5, 0, 0], attributes: { floors: 4 } },
+    [10, 0, 0],
+  ];
+  const scene = value(compile(node, 'set seed 42', set('points', samples), set('graph', attributeTemplate())));
+  const result = copies(geometry(evaluateFrame(scene, 0)));
+  expect(result.map(({ geometry }) => (geometry as { scale: number[] }).scale)).toEqual([[1, 3, 1], [1, 4, 1], [1, 2, 1]]);
+  const stored = JSON.parse(serializeStorageGraph(toStorageGraph(scene)));
+  expect(copies(geometry(evaluateFrame(value(fromStorageGraph(stored)), 0)))).toEqual(result);
+});
+
+test('custom attributes drive host nodes per point without recomputing static dependencies', () => {
+  const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const fields: [name: string, type: GraphPortType, fallback: ContextValue][] = [
+    ['floors', 'number', 2], ['style', 'string', ''], ['lit', 'boolean', false],
+    ['details', 'object', { trim: ['wood'] }], ['axis', 'vector3', [0, 1, 0]], ['frame', 'matrix4', matrix],
+  ];
+  const shell = jest.fn(() => ({ geometry: { primitive: 'box', args: [3, 1, 1] } }));
+  const build = jest.fn<ReturnType<ExtensionNodeType['evaluate']>, Parameters<ExtensionNodeType['evaluate']>>(
+    ({ inputs }) => ({ geometry: {
+      kind: 'transform', geometry: inputs.shell, scale: [1, inputs.floors, 1], translate: [0, 0, 0],
+    } }),
+  );
+  const building = customBuilding(build);
+  const contexts = geoExtensions(customShell(shell), {
+    ...building, inputs: [{ name: 'shell', type: 'object' }, ...fields.map(([name, type]) => ({ name, type }))],
+  });
+  const template = {
+    nodes: [...customGraph.nodes.filter(({ name }) => name !== 'index' && name !== 'seed'),
+      ...fields.map(([name, type, fallback]) => attribute(name, type, fallback))],
+    edges: [...customGraph.edges.filter(({ src }) => src.node !== 'index' && src.node !== 'seed'),
+      ...fields.map(([name]) => edge(name, 'value', 'building', name))],
+  };
+  const direct = { floors: 6, style: 'brick', lit: true, details: { trim: ['stone'] }, axis: [0, 0, 1], frame: matrix };
+  const nested = { ...direct, floors: 1, style: 'plaster' };
+  const samples = [{ position: points[0], ...direct }, { position: points[1], attributes: nested }, points[2]];
+  const scene = value(compileScene({ path: 'attributes.vim3d', text: [
+    node, 'set seed 42', set('points', { samples }), set('graph', template),
+  ].join('\n') }, { contexts }));
+  expect(copies(geometry(evaluateFrame(scene, 0)))).toHaveLength(3);
+  expect(shell).toHaveBeenCalledTimes(1);
+  expect(build).toHaveBeenCalledTimes(3);
+  const seen = build.mock.calls.map(([ctx]) => ctx.inputs);
+  expect(seen[0]).toMatchObject(direct);
+  expect(seen[1]).toMatchObject(nested);
+  expect(seen[2]).toMatchObject({ floors: 2, style: '', lit: false, details: { trim: ['wood'] }, axis: [0, 1, 0], frame: matrix });
+  for (const inputs of seen) {
+    expect(inputs.shell).toBe(seen[0].shell);
+    expect(Object.isFrozen(inputs.details)).toBe(true);
+    expect(Object.isFrozen((inputs.details as { trim: string[] }).trim)).toBe(true);
+    expect(Object.isFrozen(inputs.axis)).toBe(true);
+    expect(Object.isFrozen(inputs.frame)).toBe(true);
+  }
+});
+
+test.each([
+  [attributeTemplate(attribute('floors', 'number')), [points[0]], 'invalid-copy', 'point 0: missing attribute floors'],
+  [attributeTemplate(), [{ position: points[0], floors: '3', attributes: { floors: 4 } }], 'invalid-copy', 'point 0: invalid attribute floors'],
+  [attributeTemplate(attribute('floors', 'number', false)), [], 'invalid-copy-graph', 'invalid default for attribute floors'],
+  [attributeTemplate(attribute('floors', 'bogus')), [], 'invalid-copy-graph', 'valid portName and dataType'],
+  [attributeTemplate({ ...attribute('a/b', 'number'), name: 'floors' }), [], 'invalid-copy-graph', 'valid portName and dataType'],
+  [{ ...attributeTemplate(), nodes: [...attributeTemplate().nodes, { ...attribute('floors', 'number'), name: 'duplicate' }] },
+    [], 'invalid-copy-graph', 'duplicate attribute input floors'],
+])('rejects invalid attribute or boundary declarations %#', (template, samples, code, message) => {
+  const scene = value(compile(node, 'set seed 42', set('points', samples), set('graph', template)));
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code, message: expect.stringContaining(message) }] });
+});
+
+test('rejects non-finite and cyclic attributes passed directly to the evaluator', () => {
+  const evaluate = createContextRegistry().get('geo').nodeTypes.find(type => type.type === 'geo:copy').evaluate;
+  const cycle: Record<string, ContextValue> = {};
+  cycle.self = cycle;
+  for (const data of [{ width: Infinity }, cycle]) {
+    const template = attributeTemplate(attribute('floors', 'object'));
+    const graph = { ...template, edges: template.edges.slice(1) };
+    expect(() => evaluate({
+      path: '/geo/copy', frame: 0, time: 0, fps: 24, inputs: { points: [{ position: points[0], floors: data }] },
+      props: { graph: graph as ContextValue, seed: 42, orient: 'full' },
+    })).toThrow('point 0: invalid attribute floors');
+  }
 });
 
 test('accepts graph and point wrappers from object wires', () => {
