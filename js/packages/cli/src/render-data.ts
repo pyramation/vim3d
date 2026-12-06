@@ -5,4 +5,5 @@ export interface RenderData extends PresentationOptions {
   camera: string;
   count: number;
   background?: Vec3;
+  size?: readonly [width: number, height: number];
 }

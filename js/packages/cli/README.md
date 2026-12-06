@@ -1,5 +1,50 @@
 # @vim3d/cli
 
+## Photo-to-scene prototype
+
+Recreate the view from a geotagged photo as a ground plane and extruded
+building footprints. Supply an HTTP(S) building source that supports byte
+ranges and run with Chrome installed:
+
+```sh
+vim3d-cli photo input.jpg \
+  --source https://example.com/data/buildings.pmtiles --out preview
+```
+
+The output directory contains a reusable Spec 2 scene (`photo.vim3d`) and a
+Three.js render (`shot-1.png`) at the photo's displayed aspect ratio. The scene
+contains the photo's coordinates; only share it if the location may be shared.
+The image itself stays local.
+
+The camera uses EXIF GPS latitude/longitude, true-north image direction, image
+dimensions/orientation and 35 mm-equivalent focal length. Altitude, if present,
+anchors the world origin beneath the 1.6 m eye; no terrain or vertical datum
+conversion is available. The lens is approximated as rectilinear. Pitch
+defaults to level and roll is not inferred; `--heading` and `--pitch` allow
+explicit adjustments. This is map-assisted reconstruction, not single-image
+photogrammetry: unmapped objects, textures, and transient activity are not
+recovered from the image.
+
+The camera frustum is projected to a geographic bounding box (400 m forward
+depth by default, adjustable with `--range`). The readers in
+`@vim3d/tiles` use a FlatGeobuf packed R-tree or a PMTiles quadtree/zoom
+directory and HTTP range requests; they never download the entire archive.
+PMTiles reads only the overlapping tiles at `--zoom` (default 15, clamped by
+the archive), decoding `building,building_part` layers by default. FlatGeobuf
+must be indexed and in WGS84. Tile requests are tile-granular; the prototype
+filters candidate polygons by bounds and culls extruded geometry against all
+six frustum planes before exporting it. Surviving footprints use the
+`height` and `min_height` properties in metres; use `--height-field` for a
+different top-height property. Missing heights fall back to 3 m per mapped
+floor or 9 m.
+
+For an interactive viewer, PMTiles zooms offer discrete detail levels;
+for 3D Tiles, `geometricError` and screen-space error provide the equivalent
+refinement criterion. The prototype selects one detail level for one photo;
+it does not load 3D Tiles or implement interactive refinement.
+
+## Scene commands
+
 The npm package `@vim3d/cli` provides the `vim3d-cli` executable for checking,
 evaluating, rendering and viewing Spec 2 scenes:
 

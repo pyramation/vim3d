@@ -6,9 +6,10 @@ import type { RenderData } from '../src/render-data.js';
 
 export async function capturePngs(): Promise<void> {
   try {
-    const { count, camera: path, background, ...quality }: RenderData = await (await fetch('./render.json')).json();
+    const { count, camera: path, background, size: [width, height] = [960, 540], ...quality }: RenderData =
+      await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(960, 540);
+    renderer.setSize(width, height);
     const adapter = new Vim3DThreeScene();
     const presentation = new Vim3DPresentation(adapter, renderer, quality);
     if (background) adapter.scene.background = new Color(...background);
@@ -29,7 +30,7 @@ export async function capturePngs(): Promise<void> {
         await loading;
         const camera = adapter.getCamera(path);
         if (!camera) throw new Error('No render camera found: ' + path);
-        camera.aspect = 960 / 540;
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
         presentation.render(camera);
         const blob = await new Promise<Blob>((resolve, reject) => renderer.domElement.toBlob(
