@@ -42,6 +42,8 @@ export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions 
     const features: FeatureCollection['features'] = [];
     const seen = new Set<string>();
     let next = new URL(endpoint);
+    next.searchParams.delete('bbox-crs');
+    next.searchParams.delete('crs');
     next.searchParams.set('bbox', bbox.join(','));
     next.searchParams.set('limit', String(Math.min(pageSize, max)));
     if (properties) {

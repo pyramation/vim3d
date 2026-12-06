@@ -152,6 +152,16 @@ test('OGC propagates a failed continuation instead of returning an incomplete co
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+test('OGC uses the default CRS84 for both the bbox and returned features', async () => {
+  const endpoint = new URL(url);
+  endpoint.searchParams.set('bbox-crs', 'http://www.opengis.net/def/crs/EPSG/0/3857');
+  endpoint.searchParams.set('crs', 'http://www.opengis.net/def/crs/EPSG/0/4326');
+  const fetch = jest.fn<typeof globalThis.fetch>().mockResolvedValue(page(['a']));
+  await ogcApiFeatures(endpoint)(view, { fetch, signal });
+  const params = new URL(String(fetch.mock.calls[0][0])).searchParams;
+  expect(Object.fromEntries(params)).toEqual({ bbox: '1,1,2,2', limit: '1000' });
+});
+
 test('DataSF preset preserves filters and requests spatial SoQL pages with stable ordering', async () => {
   const requests: URL[] = [];
   const endpoint = new URL('https://data.sf.gov/resource/abcd-1234.geojson');
