@@ -37,8 +37,9 @@ those axes; roll is not inferred. Alignment can be unreliable where the
 skyline is obscured or inaccurate. Objects missing from the map do not gain
 3D geometry, and may appear painted on visible surfaces.
 
-The pose search envelope is projected to a geographic bounding box (400 m forward
-depth by default, adjustable with `--range`). The readers in
+The photo and moved-camera frusta across the pose search are enclosed in a
+geographic bounding box (400 m forward depth per view by default, adjustable
+with `--range`). The readers in
 `@vim3d/tiles` use a FlatGeobuf packed R-tree or a PMTiles quadtree/zoom
 directory and HTTP range requests; they never download the entire archive.
 PMTiles reads only the overlapping tiles at `--zoom` (default 15, reduced when

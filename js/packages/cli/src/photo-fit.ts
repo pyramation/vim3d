@@ -38,6 +38,53 @@ export function cameraBasis({ heading, pitch }: Pick<PhotoCameraPose, 'heading' 
   return { forward: [s * q, p, -c * q] as const, right: [c, 0, s] as const, up: [-s * p, q, c * p] as const };
 }
 
+const moveSide = 40, moveUp = 14, targetDepth = 100;
+
+export function movedPhotoCamera(pose: PhotoCameraPose, eye: number) {
+  const { forward, right } = cameraBasis(pose);
+  const position = [pose.east + moveSide * right[0], eye + moveUp, -pose.north + moveSide * right[2]] as const;
+  const target = [pose.east + targetDepth * forward[0], eye + targetDepth * forward[1],
+    -pose.north + targetDepth * forward[2]] as const;
+  const dx = target[0] - position[0], dy = target[1] - position[1], dz = target[2] - position[2];
+  const direction = { heading: Math.atan2(dx, -dz) / radians, pitch: Math.atan2(dy, Math.hypot(dx, dz)) / radians };
+  return { position, target, ...cameraBasis(direction) };
+}
+
+export function movedPhotoBounds(search: PhotoSearch, range: number, x: number, y: number) {
+  const minPitch = Math.max(-90, search.pitch - search.pitchSpan);
+  const maxPitch = Math.min(90, search.pitch + search.pitchSpan);
+  const steps = Math.max(1, Math.ceil(maxPitch - minPitch));
+  const step = (maxPitch - minPitch) / steps;
+  // Bound corner motion between pitch samples. The general lower bound on both look-vector lengths is moveSide.
+  const rotationRate = targetDepth / moveSide;
+  const pad = search.positionRadius + range * rotationRate * (1 + x + 2 * y) * step * radians / 2;
+  const angles = (center: number) => {
+    const span = search.headingSpan * radians;
+    const lo = center - span, hi = center + span;
+    const result = [lo, hi];
+    for (let i = Math.ceil(lo / (Math.PI / 2)); i <= Math.floor(hi / (Math.PI / 2)); i++) {
+      result.push(i * Math.PI / 2);
+    }
+    return result;
+  };
+  const offsets: (readonly [number, number, number])[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const { position, forward, right, up } = movedPhotoCamera({ heading: 0, pitch: minPitch + i * step, east: 0, north: 0 }, 0);
+    const corners = [position, ...[-1, 1].flatMap(u => [-1, 1].map(v => {
+      const horizontal = (axis: 0 | 2) => position[axis] + range * (forward[axis] + u * x * right[axis] + v * y * up[axis]);
+      return [horizontal(0), 0, horizontal(2)] as const;
+    }))];
+    for (const [east, , south] of corners) {
+      const radius = Math.hypot(east, south);
+      for (const angle of angles(search.heading * radians + Math.atan2(east, -south))) {
+        const e = radius * Math.sin(angle), s = -radius * Math.cos(angle);
+        offsets.push([e - pad, 0, s - pad], [e + pad, 0, s + pad]);
+      }
+    }
+  }
+  return offsets;
+}
+
 /** Draw only the topmost projected triangle edge at each column; sky is not geometry. */
 export function skylineRenderer(meshes: readonly SkylineMesh[], lens: Lens, width: number, height: number) {
   const parts = meshes.map(({ positions, indices }) => {

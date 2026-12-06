@@ -3,7 +3,7 @@ import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type
 import { type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 
 import type { PhotoPose } from './photo-exif.js';
-import { cameraBasis, type PhotoCameraPose, type PhotoSearch } from './photo-fit.js';
+import { cameraBasis, movedPhotoBounds, type PhotoCameraPose, type PhotoSearch } from './photo-fit.js';
 
 export const photoCamera = '/obj/photoEye';
 const eye = 1.6;
@@ -61,6 +61,7 @@ export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
     offsets = [[0, 0, 0], ...arc.map(angle => [radius * Math.sin(angle), 0, -radius * Math.cos(angle)] as const)]
       .flatMap(([east, , south]) => [-positionRadius, positionRadius].flatMap(dx =>
         [-positionRadius, positionRadius].map(dz => [east + dx, 0, south + dz] as const)));
+    offsets.push(...movedPhotoBounds(options.search, range, x, y));
   }
   const corners = offsets.map(offset => sceneToGeodetic(origin, offset));
   const lons = [pose.lon, ...corners.map(p => pose.lon + ((p.lon - pose.lon + 540) % 360 - 180))];

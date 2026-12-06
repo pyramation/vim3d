@@ -7,7 +7,7 @@ import type { SourceQuery } from '@vim3d/tiles';
 
 import { buildPhotoScene, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
-import { fitPhotoSkyline, photoSkyline, skylineRenderer } from '../dist/photo-fit.js';
+import { fitPhotoSkyline, movedPhotoCamera, photoSkyline, skylineRenderer } from '../dist/photo-fit.js';
 
 function exifFixture(ref = 'T', orientation = 1): Buffer {
   const tiff = Buffer.alloc(278);
@@ -152,4 +152,30 @@ test('reduces the PMTiles zoom when a long view would exceed the tile budget', a
   expect(zoom).toBeLessThan(18);
   expect(photoTileZoom(bbox, 18, 16)).toBe(zoom);
   expect(photoTileZoom([-122.401, 37.781, -122.4009, 37.7811], 18, 16)).toBe(18);
+});
+
+test('streams a building in the moved view that a narrow, locked photo view misses', async () => {
+  const pose = { ...await readPhotoPose(exifFixture()), horizontalFov: 4, verticalFov: 3 };
+  const search = { heading: 0, pitch: 0, east: 0, north: 0, headingSpan: 0, pitchSpan: 0, positionRadius: 0 };
+  const options = { heading: search.heading, range: 120 };
+  const photo = photoView(pose, options);
+  const { position, forward } = movedPhotoCamera(search, 1.6);
+  const x = position[0] + 25 * forward[0], z = position[2] + 25 * forward[2];
+  const ring: Position[] = [[x - 1, z - 1], [x + 1, z - 1], [x + 1, z + 1], [x - 1, z + 1], [x - 1, z - 1]]
+    .map(([east, south]) => {
+      const { lon, lat } = sceneToGeodetic(photo.origin, [east, 0, south]);
+      return [lon, lat];
+    });
+  const contains = ([west, south, east, north]: SourceQuery['bbox']) =>
+    ring.every(([lon, lat]) => lon >= west && lon <= east && lat >= south && lat <= north);
+  expect(photo.queries.some(({ bbox }) => contains(bbox))).toBe(false);
+  const result = await buildPhotoScene(pose, {
+    async *query(bbox) {
+      if (!contains(bbox)) return;
+      const feature: Feature<Polygon> = { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] },
+        properties: { height: 16 } };
+      yield [feature];
+    },
+  }, { signal: new AbortController().signal }, { ...options, search, zoom: 18, tileBudget: 16 });
+  expect(result.buildings).toBe(1);
 });

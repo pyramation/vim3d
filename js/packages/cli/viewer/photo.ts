@@ -3,7 +3,7 @@ import {
   type Object3D, type PerspectiveCamera, type Scene, SRGBColorSpace, Texture, Vector3, type WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 
-import { cameraBasis, fitPhotoSkyline, type PhotoSearch, photoSkyline, skylineRenderer } from '../src/photo-fit.js';
+import { cameraBasis, fitPhotoSkyline, movedPhotoCamera, type PhotoSearch, photoSkyline, skylineRenderer } from '../src/photo-fit.js';
 
 function landmarks(scene: Scene) {
   const geometry: { positions: number[]; indices: number[] }[] = [];
@@ -141,7 +141,7 @@ export async function capturePhoto(
   const fit = fitPhotoSkyline(observed, sampleHeight, render, search);
   const response = await fetch('./photo-fit', { method: 'POST', body: JSON.stringify(fit) });
   if (!response.ok) throw new Error('Could not save refined photo pose');
-  const { forward, right } = cameraBasis(fit);
+  const { forward } = cameraBasis(fit);
   camera.matrixAutoUpdate = camera.matrixWorldAutoUpdate = true;
   camera.position.x = fit.east;
   camera.position.z = -fit.north;
@@ -151,11 +151,10 @@ export async function capturePhoto(
   try {
     renderer.render(scene, camera);
     await capture(renderer.domElement, 0);
-    const target = camera.position.clone().addScaledVector(new Vector3(...forward), 100);
+    const { position, target } = movedPhotoCamera(fit, camera.position.y);
     const moved = camera.clone();
-    moved.position.addScaledVector(new Vector3(...right), 40);
-    moved.position.y += 14;
-    moved.lookAt(target);
+    moved.position.set(...position);
+    moved.lookAt(...target);
     renderer.render(scene, moved);
     await capture(renderer.domElement, 1);
     renderer.render(scene, camera);
