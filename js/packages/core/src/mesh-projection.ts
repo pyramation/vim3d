@@ -161,6 +161,8 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
         let lo = 0, hi = 1;
         for (let i = 0; i < start.length; i++) {
           const p = start[i], q = end[i];
+          // A segment on the boundary must not be clipped by a rounding-only sign change.
+          if (Math.abs(p) <= epsilon && Math.abs(q) <= epsilon) continue;
           if (p < 0 && q < 0) { lo = 1; hi = 0; break; }
           if (p < 0) lo = Math.max(lo, p / (p - q));
           else if (q < 0) hi = Math.min(hi, p / (p - q));

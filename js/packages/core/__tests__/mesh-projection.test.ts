@@ -87,6 +87,21 @@ test('hits a triangle vertex at the bounds of an oblique projection', () => {
   expect(feature(scene)).toMatchObject({ position: [expect.closeTo(-18), expect.closeTo(-35), expect.closeTo(63)] });
 });
 
+test('changes depth at the facet endpoints when a path follows an oblique projected edge', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [-12,-18,30,6,-5,45,0,-16,36,-144,-106,-30,36,-76,60,36,74,150]'],
+  { kind: 'curve', vertices: [[0.875, 2.25], [2.875, -1.75]] },
+  'set plane {"origin":[0,0,0],"u":[6,1,3],"v":[6,6,6]}');
+  const { vertices } = feature(scene) as { vertices: number[][] };
+  const depth = ([x, y, z]: number[]) => Math.round((-12 * x - 18 * y + 30 * z) / 1368);
+  const jumps = vertices.slice(1).flatMap((vertex, i) =>
+    depth(vertices[i]) !== depth(vertex) ? [[vertices[i], vertex]] : []);
+  expect(jumps).toEqual([
+    [[-6, -23, 75].map(value => expect.closeTo(value)), [6, -5, 45].map(value => expect.closeTo(value))],
+    [[0, -16, 36].map(value => expect.closeTo(value)), [-12, -34, 66].map(value => expect.closeTo(value))],
+  ]);
+});
+
 test('ignores a triangle parallel to an oblique projection ray despite roundoff', () => {
   const scene = projection('mesh', ['node /geo/mesh geo:mesh',
     'set positions [78,-194,36,85,-191,37,117,-291,54]'],
