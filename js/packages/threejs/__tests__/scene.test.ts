@@ -201,7 +201,7 @@ test('maps shared light kinds, emitter controls, shadows and material emission',
   expect(emitters.map(({ intensity }) => intensity)).toEqual([16, 16, 16, 16]);
   expect(emitters[0].position.toArray()).toEqual([-0.5, 1, 0]);
   expect(emitters[0].target.position.toArray()).toEqual([-0.5, 1, -1]);
-  expect(emitters.every(({ castShadow }) => castShadow)).toBe(true);
+  expect(emitters.map(({ castShadow }) => castShadow)).toEqual([true, false, false, false]);
   expect((adapter.getObject('/obj/geo1') as Mesh<never, MeshPhongMaterial>).material.emissive.toArray()).toEqual([2, 1, 0.5]);
   adapter.configureAuthoredShadows(false);
   adapter.applyFrameSnapshot(snapshot);

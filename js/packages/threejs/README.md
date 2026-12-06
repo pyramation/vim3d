@@ -73,8 +73,8 @@ If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
 render its `scene` yourself. Cameras use the snapshot's evaluated position,
 direction, and up to form a rigid view without rig scale or shear.
 Authored lights use linear RGB, intensity, and kind-specific snapshot fields.
-Rectangular emitters use four one-sided light samples so they illuminate and
-cast shadows on existing Phong surfaces. Shadow softness maps to an approximate
+Rectangular emitters use four one-sided light samples on Phong surfaces, with
+one shadow-casting sample per emitter to limit shadow sampler use. Shadow softness maps to an approximate
 PCF filter width around the scene bounds, not a physically traced penumbra.
 Surface diffuse alpha controls opacity; Phong specular RGB and shininess are
 mapped directly. Authored emission adds to the legacy ambient-as-emissive RGB;

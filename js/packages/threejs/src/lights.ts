@@ -72,8 +72,8 @@ export function applyLightShadow(light: AuthoredLight, sample: LightSnapshot, bo
   if (light instanceof AreaLight) {
     const [width, height] = sample.size ?? [1, 1];
     light.updateMatrixWorld(true);
-    for (const emitter of light.samples) {
-      fitShadow(emitter, casts, Math.min(width, height) / 4, bounds, mapSize);
+    for (const [i, emitter] of light.samples.entries()) {
+      fitShadow(emitter, casts && i === 0, Math.min(width, height) / 4, bounds, mapSize);
     }
   } else if (light instanceof DirectionalLight || light instanceof SpotLight || light instanceof PointLight) {
     fitShadow(light, casts, softness, bounds, mapSize);
