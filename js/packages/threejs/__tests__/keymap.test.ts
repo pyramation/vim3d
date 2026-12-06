@@ -76,6 +76,8 @@ test('vi keys toggle viewer-only display and leave WASD to fly mode', () => {
   key('0', 'Digit0');
   expect(controls.display.state.wireframe).toBe(false);
   expect(controls.mode).toBe('normal');
+  key('w', 'KeyW', { repeat: true });
+  expect(controls.display.state.wireframe).toBe(false);
 
   const modes: string[] = [];
   controls.on('mode', ({ mode }) => modes.push(mode));
@@ -109,7 +111,9 @@ test('j/k select objects, m enters move mode and arrows ask the host to nudge', 
   key('k', 'KeyK');
   key('k', 'KeyK');
   key('j', 'KeyJ');
-  expect(selections).toEqual(['/obj/geo1', '/obj/geo2', '/obj/geo1']);
+  key('k', 'KeyK', { repeat: true });
+  expect(selections).toEqual(['/obj/geo1', '/obj/geo2', '/obj/geo1', '/obj/geo2']);
+  key('j', 'KeyJ');
   key('m', 'KeyM');
   expect(controls.mode).toBe('move');
   key('ArrowRight', 'ArrowRight');

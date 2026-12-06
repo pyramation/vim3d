@@ -162,6 +162,11 @@ function editable(target: EventTarget | null): boolean {
  * through it, so playback keeps animating the scene without moving the view.
  * {@link reset} returns to the scene camera.
  */
+const REPEATABLE = new Set([
+  'camera.zoomIn', 'camera.zoomOut', 'select.next', 'select.previous',
+  'timeline.next', 'timeline.previous', 'edit.undo', 'edit.redo',
+]);
+
 export class Vim3DViewControls {
   private viewCamera: PerspectiveCamera | OrthographicCamera = new PerspectiveCamera();
   get camera(): PerspectiveCamera | OrthographicCamera { return this.viewCamera; }
@@ -883,7 +888,7 @@ export class Vim3DViewControls {
     if (!action || (FLY[action] ? !this.flying() : this.preset === 'vi')) {
       if (binding && this.canRun(binding.id)) {
         event.preventDefault();
-        if (!event.repeat || binding.id.startsWith('timeline.')) this.runAction(binding.id);
+        if (!event.repeat || REPEATABLE.has(binding.id)) this.runAction(binding.id);
       }
       return;
     }
