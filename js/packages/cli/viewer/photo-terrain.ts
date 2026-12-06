@@ -1,5 +1,5 @@
 import { beamHeight } from '@vim3d/core';
-import { Mesh, type Object3D, type PerspectiveCamera, Plane, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { DoubleSide, Mesh, MeshDepthMaterial, type Object3D, type PerspectiveCamera, Plane, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
 import { beamPhotoFar } from '../src/photo-fit.js';
 import { retouchPhoto } from '../src/photo-retouch.js';
@@ -166,6 +166,10 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   const autoClear = renderer.autoClear;
   const cameraLayers = beamCamera.layers.mask;
   const lightLayers = lights.map(light => light.layers.mask);
+  const terrain = scene.getObjectByName('/obj/ground');
+  const terrainLayers: { object: Object3D; mask: number }[] = [];
+  const override = scene.overrideMaterial;
+  const depthOnly = new MeshDepthMaterial({ colorWrite: false, side: DoubleSide });
   try {
     for (const light of lights) light.visible = false;
     renderer.clippingPlanes = [...planes, limit];
@@ -175,6 +179,16 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
     scene.background = null;
     renderer.autoClear = false;
     beamCamera.layers.set(31);
+    terrain?.traverse(object => {
+      terrainLayers.push({ object, mask: object.layers.mask });
+      object.layers.set(31);
+    });
+    if (terrainLayers.length) {
+      scene.overrideMaterial = depthOnly;
+      renderer.render(scene, beamCamera);
+      scene.overrideMaterial = override;
+      terrainLayers.forEach(({ object, mask }) => { object.layers.mask = mask; });
+    }
     lights.forEach((light, index) => {
       light.visible = visibility[index];
       light.layers.set(31);
@@ -183,6 +197,9 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   } finally {
     renderer.clippingPlanes = planes;
     scene.background = background;
+    scene.overrideMaterial = override;
+    depthOnly.dispose();
+    terrainLayers.forEach(({ object, mask }) => { object.layers.mask = mask; });
     renderer.autoClear = autoClear;
     beamCamera.layers.mask = cameraLayers;
     lights.forEach((light, index) => {
