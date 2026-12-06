@@ -2,7 +2,7 @@ import {
   type CompiledScene, type CompileOptions,   compileScene, type Diagnostic, type FrameSnapshot,
   type Result, type SceneSource,
 } from '@vim3d/core';
-import { type FrameRenderer,Vim3DPlayer } from '@vim3d/threejs';
+import { type FrameRenderer, type ViewControlsOptions, Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
 import {
   createElement, type CSSProperties,
   forwardRef, useEffect, useImperativeHandle, useRef, } from 'react';
@@ -13,6 +13,8 @@ export interface Vim3DRenderTarget extends FrameRenderer {
   setPixelRatio?(ratio: number): void;
   dispose(): void;
 }
+
+export type Vim3DViewerControls = Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame'>;
 
 interface ViewerPresentationProps {
   autoPlay?: boolean;
@@ -25,6 +27,7 @@ interface ViewerPresentationProps {
   pixelRatio?: number;
   camera?: string;
   backgroundColor?: ColorRepresentation;
+  controls?: boolean | Vim3DViewerControls;
   className?: string;
   style?: CSSProperties;
   createRenderer?: (canvas: HTMLCanvasElement) => Vim3DRenderTarget;
@@ -58,6 +61,7 @@ export interface Vim3DViewerHandle {
   getFrame(): number | undefined;
   getPlayer(): Vim3DPlayer | undefined;
   getScene(): Scene | undefined;
+  getControls(): Vim3DViewControls | undefined;
 }
 
 function playback(props: ViewerProps, scene: CompiledScene) {
@@ -68,6 +72,12 @@ function playback(props: ViewerProps, scene: CompiledScene) {
     frame: props.frame,
     background: props.backgroundColor,
   };
+}
+
+function controlsKey(controls: ViewerProps['controls']): string {
+  if (controls === false) return '';
+  const { orbit, pan, zoom, fly, frame } = typeof controls === 'object' ? controls : {} as Vim3DViewerControls;
+  return JSON.stringify({ orbit, pan, zoom, fly, frame });
 }
 
 function attempt<T>(run: () => T, props: ViewerProps): T | undefined {
@@ -83,7 +93,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
-  const controller = useRef<{ player: Vim3DPlayer; sync(): void }>(null);
+  const controller = useRef<{ player: Vim3DPlayer; controls?: Vim3DViewControls; sync(): void }>(null);
   const { source, compileOptions, compiledScene, createRenderer, camera, width = 640, height = 360, className, style } = props;
 
   useImperativeHandle(ref, () => {
@@ -100,6 +110,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       getFrame: () => controller.current?.player.getFrame(),
       getPlayer: () => controller.current?.player,
       getScene: () => controller.current?.player.adapter.scene,
+      getControls: () => controller.current?.controls,
     };
   }, []);
 
@@ -126,6 +137,18 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     let rendered = false;
     let lastWidth = -1, lastHeight = -1, lastRatio = -1;
     let settings = playback(current.current, scene);
+    let navigation: Vim3DViewControls | undefined;
+    let navigationKey: string | undefined;
+
+    function navigate(): void {
+      const key = controlsKey(current.current.controls);
+      if (key === navigationKey) return;
+      navigation?.reset();
+      navigation?.dispose();
+      navigation = key ? new Vim3DViewControls(player, output, JSON.parse(key)) : undefined;
+      navigationKey = key;
+      if (controller.current?.player === player) controller.current.controls = navigation;
+    }
 
     function resize(): boolean {
       const w = host.clientWidth, h = host.clientHeight;
@@ -153,6 +176,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
 
     function dispose(): void {
       if (controller.current?.player === player) controller.current = null;
+      navigation?.dispose();
       resizeObserver?.disconnect();
       if (listenToWindow) window.removeEventListener('resize', onResize);
       player?.dispose();
@@ -183,6 +207,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
           const resized = resize();
           const recolored = next.background !== settings.background;
           if (recolored) background(next.background);
+          navigate();
           let seekSucceeded = false;
           if (next.frame !== settings.frame && next.frame !== undefined) {
             seekSucceeded = 'value' in player.seek(next.frame);
@@ -194,6 +219,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       };
       resize();
       background(settings.background);
+      navigate();
       player.renderFrame(settings.frame ?? 0);
       if (settings.playing && rendered) player.play();
       if (typeof ResizeObserver !== 'undefined') {

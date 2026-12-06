@@ -1,0 +1,335 @@
+import { PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three';
+
+import type { FrameScheduler, Vim3DPlayer } from './player.js';
+
+export interface ViewControlsOptions {
+  /** Left drag orbits around the focus point. */
+  readonly orbit?: boolean;
+  /** Right drag, Shift+left drag, middle drag or a two-finger drag pans. */
+  readonly pan?: boolean;
+  /** The wheel, trackpad pinch, a two-finger pinch, Option/Alt+drag or Alt+right drag zooms. */
+  readonly zoom?: boolean;
+  /** W/A/S/D fly forward, left, back and right. */
+  readonly fly?: boolean;
+  /** F frames the visible scene. */
+  readonly frame?: boolean;
+  /** Receives W/A/S/D and F. Defaults to the element, which is made focusable. */
+  readonly keyTarget?: EventTarget;
+  readonly scheduler?: FrameScheduler;
+}
+
+export interface ViewState {
+  readonly position: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+}
+
+const FLY_KEYS: Record<string, readonly [number, number]> = {
+  KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1],
+};
+const EPSILON = 1e-6;
+
+const browserScheduler: FrameScheduler = {
+  request: callback => requestAnimationFrame(callback),
+  cancel: handle => cancelAnimationFrame(handle),
+};
+
+function editable(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  return !!element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName ?? ''));
+}
+
+/**
+ * Orbit, pan, zoom, fly and frame navigation for a {@link Vim3DPlayer}.
+ *
+ * The first interaction copies the scene camera into {@link camera} and renders
+ * through it, so playback keeps animating the scene without moving the view.
+ * {@link reset} returns to the scene camera.
+ */
+export class Vim3DViewControls {
+  readonly camera = new PerspectiveCamera();
+  private readonly target = new Vector3();
+  private readonly keyTarget: EventTarget;
+  private readonly scheduler: FrameScheduler;
+  private readonly settings: Required<Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame'>>;
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private readonly keys = new Set<string>();
+  private readonly removers: (() => void)[] = [];
+  private drag?: { id: number; mode: 'orbit' | 'pan' | 'zoom'; x: number; y: number };
+  private flyHandle?: number;
+  private flyTime?: number;
+  private active = false;
+  private disposed = false;
+
+  constructor(private readonly player: Vim3DPlayer, private readonly element: HTMLElement, options: ViewControlsOptions = {}) {
+    const { orbit = true, pan = true, zoom = true, fly = true, frame = true } = options;
+    this.settings = { orbit, pan, zoom, fly, frame };
+    this.scheduler = options.scheduler ?? browserScheduler;
+    this.keyTarget = options.keyTarget ?? element;
+    if (!options.keyTarget && !element.hasAttribute('tabindex')) element.tabIndex = 0;
+    element.style.touchAction = 'none';
+    this.listen(element, 'pointerdown', this.onPointerDown);
+    this.listen(element, 'pointermove', this.onPointerMove);
+    this.listen(element, 'pointerup', this.onPointerUp);
+    this.listen(element, 'pointercancel', this.onPointerUp);
+    this.listen(element, 'wheel', this.onWheel, { passive: false });
+    this.listen(element, 'contextmenu', this.onContextMenu);
+    this.listen(this.keyTarget, 'keydown', this.onKeyDown);
+    this.listen(this.keyTarget, 'keyup', this.onKeyUp);
+    this.listen(this.keyTarget, 'blur', this.stopFlying);
+  }
+
+  /** Whether the view has left the scene camera. */
+  get isActive(): boolean {
+    return this.active;
+  }
+
+  /** The point orbit and zoom move around. */
+  getTarget(): Vector3 {
+    return this.target.clone();
+  }
+
+  /** The current view, if it has left the scene camera; pass it to {@link setView} to restore it. */
+  getView(): ViewState | undefined {
+    if (!this.active) return undefined;
+    return { position: this.camera.position.toArray(), target: this.target.toArray() };
+  }
+
+  /** Moves the view to look from `position` at `target`. */
+  setView(view: ViewState): void {
+    if (!this.takeOver()) return;
+    this.camera.position.set(...view.position);
+    this.target.set(...view.target);
+    this.camera.lookAt(this.target);
+    this.update();
+  }
+
+  /** Frames the visible scene from the current view direction. */
+  frameScene(): void {
+    if (!this.takeOver()) return;
+    const box = this.player.adapter.bounds();
+    if (box.isEmpty()) return;
+    const sphere = box.getBoundingSphere(new Sphere());
+    const radius = Math.max(sphere.radius, EPSILON);
+    const vertical = this.camera.fov * Math.PI / 180;
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
+    const distance = radius / Math.sin(Math.min(vertical, horizontal) / 2);
+    const forward = this.camera.getWorldDirection(new Vector3());
+    this.target.copy(sphere.center);
+    this.camera.position.copy(sphere.center).addScaledVector(forward, -distance);
+    if (this.camera.far < distance + radius) this.camera.far = (distance + radius) * 2;
+    this.camera.updateProjectionMatrix();
+    this.update();
+  }
+
+  /** Returns to the scene camera. */
+  reset(): void {
+    this.stopFlying();
+    this.drag = undefined;
+    if (!this.active || this.disposed) return;
+    this.active = false;
+    this.player.setViewCamera(undefined);
+    this.player.redraw();
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.stopFlying();
+    for (const remove of this.removers) remove();
+    this.removers.length = 0;
+    this.disposed = true;
+  }
+
+  private listen<E extends Event>(target: EventTarget, type: string, handler: (event: E) => void,
+    options?: AddEventListenerOptions): void {
+    const listener = handler as EventListener;
+    target.addEventListener(type, listener, options);
+    this.removers.push(() => target.removeEventListener(type, listener, options));
+  }
+
+  private takeOver(): boolean {
+    if (this.active) return true;
+    const source = this.player.getRenderCamera();
+    if (!source) return false;
+    const position = new Vector3(), rotation = new Quaternion(), scale = new Vector3();
+    source.updateWorldMatrix(true, false);
+    source.matrixWorld.decompose(position, rotation, scale);
+    const camera = this.camera;
+    if (source instanceof PerspectiveCamera) {
+      camera.fov = source.fov;
+      camera.near = source.near;
+      camera.far = source.far;
+      camera.zoom = source.zoom;
+      camera.aspect = source.aspect;
+    }
+    camera.up.copy(source.up);
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    camera.updateProjectionMatrix();
+    const forward = new Vector3(0, 0, -1).applyQuaternion(rotation);
+    const box = this.player.adapter.bounds();
+    let distance = 0;
+    if (!box.isEmpty()) {
+      const center = box.getCenter(new Vector3());
+      distance = center.clone().sub(position).dot(forward);
+      if (distance <= EPSILON) distance = center.distanceTo(position);
+    }
+    this.target.copy(position).addScaledVector(forward, distance > EPSILON ? distance : 10);
+    camera.updateMatrixWorld();
+    this.player.setViewCamera(camera);
+    this.active = true;
+    return true;
+  }
+
+  private update(): void {
+    this.camera.updateMatrixWorld();
+    this.player.redraw();
+  }
+
+  private height(): number {
+    return this.element.clientHeight || 1;
+  }
+
+  private orbit(dx: number, dy: number): void {
+    const up = this.camera.up.clone().normalize();
+    const toYUp = new Quaternion().setFromUnitVectors(up, new Vector3(0, 1, 0));
+    const offset = this.camera.position.clone().sub(this.target).applyQuaternion(toYUp);
+    const spherical = new Spherical().setFromVector3(offset);
+    spherical.theta -= 2 * Math.PI * dx / this.height();
+    spherical.phi = Math.min(Math.PI - EPSILON, Math.max(EPSILON, spherical.phi - 2 * Math.PI * dy / this.height()));
+    offset.setFromSpherical(spherical).applyQuaternion(toYUp.invert());
+    this.camera.position.copy(this.target).add(offset);
+    this.camera.lookAt(this.target);
+  }
+
+  private pan(dx: number, dy: number): void {
+    const distance = this.camera.position.distanceTo(this.target);
+    const scale = 2 * distance * Math.tan(this.camera.fov * Math.PI / 360) / this.camera.zoom / this.height();
+    this.camera.updateMatrix();
+    const right = new Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(-dx * scale);
+    const up = new Vector3().setFromMatrixColumn(this.camera.matrix, 1).multiplyScalar(dy * scale);
+    const move = right.add(up);
+    this.camera.position.add(move);
+    this.target.add(move);
+  }
+
+  private dolly(factor: number): void {
+    const offset = this.camera.position.clone().sub(this.target);
+    const length = Math.max(offset.length() * factor, this.camera.near, EPSILON);
+    this.camera.position.copy(this.target).add(offset.setLength(length));
+  }
+
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    const id = event.pointerId ?? 0;
+    this.pointers.set(id, { x: event.clientX, y: event.clientY });
+    if (this.keyTarget === this.element) this.element.focus({ preventScroll: true });
+    if (this.pointers.size > 1) {
+      this.drag = undefined;
+      return;
+    }
+    const { button, shiftKey, altKey } = event;
+    const zooming = altKey && !shiftKey && (button === 0 || button === 2);
+    const panning = button === 1 || button === 2 || (button === 0 && shiftKey);
+    const mode = zooming ? 'zoom' : panning ? 'pan' : button === 0 ? 'orbit' : undefined;
+    if (!mode || !this.settings[mode]) return;
+    this.drag = { id, mode, x: event.clientX, y: event.clientY };
+    this.element.setPointerCapture?.(id);
+    event.preventDefault();
+  };
+
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    const id = event.pointerId ?? 0;
+    const previous = this.pointers.get(id);
+    if (!previous) return;
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      const other = a === previous ? b : a;
+      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+      this.pointers.set(id, { x: event.clientX, y: event.clientY });
+      if (!this.takeOver()) return;
+      if (this.settings.zoom && before > 0 && after > 0) this.dolly(before / after);
+      if (this.settings.pan) this.pan((event.clientX - previous.x) / 2, (event.clientY - previous.y) / 2);
+      this.update();
+      return;
+    }
+    this.pointers.set(id, { x: event.clientX, y: event.clientY });
+    const drag = this.drag;
+    if (!drag || drag.id !== id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if ((!dx && !dy) || !this.takeOver()) return;
+    if (drag.mode === 'orbit') this.orbit(dx, dy);
+    else if (drag.mode === 'pan') this.pan(dx, dy);
+    else this.dolly(Math.exp((dy - dx) * 4 / this.height()));
+    this.update();
+  };
+
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    const id = event.pointerId ?? 0;
+    this.pointers.delete(id);
+    if (this.drag?.id === id) this.drag = undefined;
+    if (this.element.hasPointerCapture?.(id)) this.element.releasePointerCapture(id);
+  };
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    if (!this.settings.zoom) return;
+    event.preventDefault();
+    if (!event.deltaY || !this.takeOver()) return;
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.height() : 1);
+    this.dolly(Math.exp(Math.max(-100, Math.min(100, pixels)) * 0.002));
+    this.update();
+  };
+
+  private readonly onContextMenu = (event: Event): void => {
+    if (this.settings.pan) event.preventDefault();
+  };
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (event.ctrlKey || event.metaKey || event.altKey || editable(event.target)) return;
+    if (event.code === 'KeyF' && this.settings.frame) {
+      event.preventDefault();
+      this.frameScene();
+    } else if (FLY_KEYS[event.code] && this.settings.fly) {
+      event.preventDefault();
+      this.keys.add(event.code);
+      if (this.flyHandle === undefined && this.takeOver()) {
+        this.flyTime = undefined;
+        this.flyHandle = this.scheduler.request(this.fly);
+      }
+    }
+  };
+
+  private readonly onKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.code);
+  };
+
+  private readonly stopFlying = (): void => {
+    this.keys.clear();
+    if (this.flyHandle !== undefined) this.scheduler.cancel(this.flyHandle);
+    this.flyHandle = undefined;
+  };
+
+  private readonly fly = (time: number): void => {
+    this.flyHandle = undefined;
+    if (!this.keys.size || this.disposed) return;
+    const elapsed = this.flyTime === undefined ? 1 / 60 : Math.min((time - this.flyTime) / 1000, 0.1);
+    this.flyTime = time;
+    let forward = 0, right = 0;
+    for (const key of this.keys) {
+      forward += FLY_KEYS[key][0];
+      right += FLY_KEYS[key][1];
+    }
+    if (forward || right) {
+      const speed = Math.max(this.camera.position.distanceTo(this.target), 1) * 0.75;
+      this.camera.updateMatrix();
+      const move = this.camera.getWorldDirection(new Vector3()).multiplyScalar(forward)
+        .add(new Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(right))
+        .setLength(speed * elapsed);
+      this.camera.position.add(move);
+      this.target.add(move);
+      this.update();
+    }
+    this.flyHandle = this.scheduler.request(this.fly);
+  };
+}

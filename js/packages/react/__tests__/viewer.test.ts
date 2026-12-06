@@ -376,3 +376,55 @@ test('updates pixel ratio, size, and background and releases playback on unmount
   expect(player.adapter.scene.children).toHaveLength(0);
   expect(timer.scheduled.size).toBe(0);
 });
+
+test('navigates with the mouse by default and turns navigation off or down through controls', () => {
+  const { rootRef, renderer, render } = harness();
+  const base = { source: 'add cube\nadd camera\nname shot\nposition 0 0 9\nview camera shot', playing: false, camera: '/obj/shot' };
+  render(base);
+  const sceneCamera = renderer.render.mock.calls.at(-1)![1];
+  const canvas = host.querySelector('canvas')!;
+  Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+  const drag = (init: MouseEventInit = {}) => act(() => {
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10, ...init }));
+    }
+  });
+
+  drag();
+  const orbiting = renderer.render.mock.calls.at(-1)![1];
+  expect(orbiting).not.toBe(sceneCamera);
+  expect(orbiting.position.x).not.toBeCloseTo(0);
+  expect(rootRef.current!.getControls()?.isActive).toBe(true);
+
+  render({ ...base, controls: { orbit: false } });
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  drag();
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  drag({ button: 2 });
+  expect(renderer.render.mock.calls.at(-1)![1]).not.toBe(sceneCamera);
+
+  render({ ...base, controls: false });
+  expect(rootRef.current!.getControls()).toBeUndefined();
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  drag({ button: 2 });
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+});
+
+test('a Scene block passes its controls prop to the viewer', () => {
+  const compiled = compileScene({ path: 'view.vim3d', text: 'add cube' });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const draw = jest.fn((_scene: Scene, _camera: PerspectiveCamera) => {});
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({ render: draw, setSize: jest.fn(), dispose: jest.fn() }));
+  const wheel = (controls: unknown) => {
+    act(() => root.render(createElement(blockRegistry['vim3d:Scene'], {
+      props: { scene: toStorageGraph(compiled.value), playing: false, controls },
+    })));
+    const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    act(() => { host.querySelector('canvas')!.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  expect(wheel(undefined)).toBe(true);
+  expect(wheel(false)).toBe(false);
+  expect(wheel({ zoom: false })).toBe(false);
+  expect(blockDefinitions[0].props.map(prop => prop.name)).toContain('controls');
+});

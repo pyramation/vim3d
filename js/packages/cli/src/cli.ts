@@ -13,7 +13,7 @@ const usage = `Usage:
   vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
       [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
-      [--no-open] [--fps <fps>] [--frame-count <count>]`;
+      [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]`;
 
 function readAsset(path: string): Buffer | null {
   try {
@@ -90,6 +90,7 @@ async function run([command, ...args]: string[]): Promise<number> {
         port: { type: 'string' },
         host: { type: 'string' },
         'no-open': { type: 'boolean' },
+        'no-controls': { type: 'boolean' },
       } as const : {}),
     },
   });
@@ -111,7 +112,7 @@ async function run([command, ...args]: string[]): Promise<number> {
       throw new Error(`Invalid port: ${values.port}`);
     }
     return view({
-      scene: path, blocks: values.blocks, tex: values.tex, host: values.host, open: !values['no-open'],
+      scene: path, blocks: values.blocks, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
       port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, readFile, report,
     });
   }

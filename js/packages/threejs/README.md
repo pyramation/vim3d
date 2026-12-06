@@ -25,6 +25,23 @@ pass a host camera for an editor view. By default it renders with the first
 visible snapshot camera. A supplied scheduler can drive playback without
 browser animation frames.
 
+`Vim3DViewControls` adds mouse, trackpad and keyboard navigation to a player:
+
+```ts
+const controls = new Vim3DViewControls(player, canvas, { fly: false });
+// Later: controls.frameScene(), controls.reset(), controls.dispose().
+```
+
+Drag orbits; Shift-drag, right-drag, middle-drag or a two-finger drag pans;
+Option/Alt-drag, Alt+right-drag, the wheel or a pinch zooms; W/A/S/D fly; F
+frames the visible scene. Turn any of these off with `orbit`, `pan`, `zoom`,
+`fly` or `frame: false`. Keys go to the canvas, which becomes focusable,
+unless you pass `keyTarget` (e.g. `window`). The first gesture copies the
+scene camera into `controls.camera` and renders through it with
+`player.setViewCamera`, so playback keeps animating the scene without moving
+the view; `reset()` returns to the scene camera. `getView()` and `setView()`
+carry the view across a replaced player.
+
 `renderFrame` and `seek` return core's result; a diagnostic leaves the last
 drawn frame unchanged. Playback stops at the final frame unless looping is
 enabled. Loops require a configured frame count. `setFps` changes playback

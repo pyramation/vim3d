@@ -147,6 +147,9 @@ importers:
       '@types/three':
         specifier: ^0.185.4
         version: 0.185.4
+      jest-environment-jsdom:
+        specifier: ^30.4.1
+        version: 30.5.2
       makage:
         specifier: ^0.8.0
         version: 0.8.2

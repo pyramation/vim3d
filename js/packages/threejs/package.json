@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.185.4",
+    "jest-environment-jsdom": "^30.4.1",
     "makage": "^0.8.0",
     "three": "^0.185.1"
   }

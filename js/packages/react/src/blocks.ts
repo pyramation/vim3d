@@ -2,8 +2,9 @@ import { type CompileOptions, fromStorageGraph, type StorageGraph } from '@vim3d
 import { createElement, Fragment, useMemo, useState } from 'react';
 import { Color } from 'three';
 
-import { Vim3DViewer } from './viewer.js';
+import { Vim3DViewer, type Vim3DViewerControls } from './viewer.js';
 
+const controlNames = ['orbit', 'pan', 'zoom', 'fly', 'frame'] as const;
 const dimensionSchema = { anyOf: [{ type: 'number' }, { type: 'string' }] };
 const presentation = [
   { name: 'width', schema: dimensionSchema },
@@ -15,6 +16,12 @@ const presentation = [
   { name: 'backgroundColor', schema: { anyOf: [
     { type: 'string' },
     { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+  ] } },
+  { name: 'controls', schema: { anyOf: [
+    { type: 'boolean' },
+    { type: 'object', additionalProperties: false, properties: Object.fromEntries(
+      controlNames.map(name => [name, { type: 'boolean' }]),
+    ) },
   ] } },
 ];
 
@@ -31,6 +38,13 @@ function isDefinition(value: unknown): value is { graph?: StorageGraph } {
 
 function dimension(value: unknown) {
   return typeof value === 'string' || typeof value === 'number' ? value : undefined;
+}
+
+function controls(value: unknown): boolean | Vim3DViewerControls | undefined {
+  if (typeof value === 'boolean') return value;
+  if (!isDefinition(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(controlNames.filter(name => typeof record[name] === 'boolean').map(name => [name, record[name]]));
 }
 
 function backgroundColor(value: unknown) {
@@ -68,6 +82,7 @@ export function createBlockRegistry({ contexts }: Pick<CompileOptions, 'contexts
       frame: typeof props.frame === 'number' ? props.frame : undefined,
       camera: typeof props.camera === 'string' ? props.camera : undefined,
       backgroundColor: backgroundColor(props.backgroundColor),
+      controls: controls(props.controls),
     });
     return createElement(Fragment, null, viewer, frameDiagnostics?.result === result
       ? createElement('div', { role: 'alert' }, frameDiagnostics.message)

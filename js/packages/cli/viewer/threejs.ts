@@ -1,11 +1,11 @@
 import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
-import { Vim3DPlayer } from '@vim3d/threejs';
+import { type ViewState,Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
 import { Color, WebGLRenderer } from 'three';
 
 import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
 type View = { camera?: string; backgroundColor?: [number, number, number] };
-type Payload = { name: string; fps: number; frameCount?: number; view?: View; graph: StorageGraph } | { diagnostics: { message: string }[] };
+type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph } | { diagnostics: { message: string }[] };
 
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
@@ -15,6 +15,7 @@ addStyle(`
 
 const root = document.getElementById('root')!;
 let dispose: (() => void) | undefined;
+let savedView: ViewState | undefined;
 
 async function load(): Promise<void> {
   const payload: Payload = await (await fetch('/scene.json')).json();
@@ -33,17 +34,20 @@ async function load(): Promise<void> {
   overlay.hidden = true;
   root.replaceChildren(canvas, hud, overlay);
   const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'option-drag or scroll zooms', 'WASD flies', 'F frames'])
+    .concat('space plays/pauses', '←/→ steps').join(' · ');
   const player = new Vim3DPlayer(result.value, {
     renderer, loop: true, camera: payload.view?.camera,
     onFrame: ({ frame }) => {
       overlay.hidden = true;
-      hud.textContent = `${payload.name} · frame ${frame} · space plays/pauses, ←/→ steps`;
+      hud.textContent = `${payload.name} · frame ${frame} · ${help}`;
     },
     onDiagnostics: diagnostics => {
       overlay.textContent = formatDiagnostics(diagnostics);
       overlay.hidden = false;
     },
   });
+  const controls = payload.controls === false ? undefined : new Vim3DViewControls(player, canvas, { keyTarget: window });
   const background = payload.view?.backgroundColor;
   if (background) player.adapter.scene.background = new Color(...background);
   let playing = true;
@@ -66,8 +70,11 @@ async function load(): Promise<void> {
   window.addEventListener('resize', resize);
   window.addEventListener('keydown', keys);
   resize();
+  if (savedView) controls?.setView(savedView);
   player.play();
   dispose = () => {
+    savedView = controls?.getView();
+    controls?.dispose();
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', keys);
     player.dispose();
