@@ -979,8 +979,10 @@ rotate, or scale the drawing in XZ. Connect one surface:
   A planar triangle index is reused for an unchanged target and plane.
   Paths split at projected triangle boundaries and nearest-surface
   switches. A jump in depth inserts coincident planar vertices at the two
-  depths instead of a ramp. Set `spacing` to also subdivide paths by a
-  maximum distance on the drawing plane.
+  depths instead of a ramp. A nearer hit at an isolated contact, such as
+  a triangle tip, is kept whether or not the contact is a drawing vertex.
+  Set `spacing` to also subdivide paths by a maximum distance on the
+  drawing plane.
 
 Any missed point or uncovered part of a curve or ribbon edge fails
 with `missing-height`; paths do not bridge holes. `offset` is measured

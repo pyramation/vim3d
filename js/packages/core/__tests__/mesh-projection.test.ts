@@ -94,3 +94,13 @@ test('ignores a triangle parallel to an oblique projection ray despite roundoff'
   'set plane {"origin":[0,0,0],"u":[7,3,1],"v":[1,3,14]}');
   expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
 });
+
+test('keeps an isolated nearer hit whether or not its tip is a drawing vertex', () => {
+  const surface = ['node /geo/mesh geo:mesh',
+    'set positions [0,0,-1,2,0,-1,2,0,1,0,0,1,1,2,0,1.5,2,1,0.5,2,1]',
+    'set indices [0,1,2,0,2,3,4,5,6]'];
+  const expected = { kind: 'curve', vertices: [[0, 0, 0], [1, 0, 0], [1, 2, 0], [1, 0, 0], [2, 0, 0]] };
+  for (const vertices of [[[0, 0], [2, 0]], [[0, 0], [1, 0], [2, 0]]]) {
+    expect(feature(projection('mesh', surface, { kind: 'curve', vertices }))).toEqual(expected);
+  }
+});

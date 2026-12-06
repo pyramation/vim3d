@@ -50,20 +50,26 @@ export function drapeFeature(
         sample(...interpolateXZ(vertex, b[i], t), beside === undefined ? undefined : interpolateXZ(vertex, b[i], beside)));
       return points.every(value => value !== null) ? points as unknown as T : null;
     }
+    const changesDepth = ([, y]: Vec3, [, before]: Vec3) =>
+      Math.abs(y - before) > 16 * Number.EPSILON * Math.max(1, Math.abs(y), Math.abs(before));
     function step(next: T): void {
       const previous = result[result.length - 1];
-      if (next.some((vertex, i) => {
-        const y = vertex[1], before = previous[i][1];
-        return Math.abs(y - before) > 16 * Number.EPSILON * Math.max(1, Math.abs(y), Math.abs(before));
-      })) result.push(next);
+      if (next.some((vertex, i) => changesDepth(vertex, previous[i]))) result.push(next);
+    }
+    function join(exact: T, outgoing: T): void {
+      const incoming = result[result.length - 1];
+      if (exact.some((vertex, i) => changesDepth(vertex, incoming[i]) && changesDepth(vertex, outgoing[i]))) {
+        result.push(exact);
+      }
+      step(outgoing);
     }
     const first = section(sections[0], sections[0], 0);
     if (!first) return null;
     result.push(first);
     for (let i = 1; i < sections.length; i++) {
       const [a, b] = [sections[i - 1], sections[i]];
-      const endpoint = section(b, b, 0);
-      if (!endpoint) return null;
+      const endpoint = !field.sampleBeside || i === sections.length - 1 ? section(b, b, 0) : undefined;
+      if (endpoint === null) return null;
       const lengths = a.map(([x, , z], j) => Math.hypot(b[j][0] - x, b[j][2] - z));
       const maxLength = Math.max(...lengths);
       const breaks = orderedParameters(a.flatMap((vertex, j) => field.segmentBreaks(vertex, b[j])));
@@ -73,9 +79,10 @@ export function drapeFeature(
         // A missing triangle can have valid endpoints along its perimeter.
         if (!section(a, b, middle)) return null;
         if (field.sampleBeside) {
-          const from = section(a, b, start, middle);
-          if (!from) return null;
-          step(from);
+          const outgoing = section(a, b, start, middle);
+          const exact = section(a, b, start);
+          if (!outgoing || !exact) return null;
+          join(exact, outgoing);
         }
         const count = Math.max(1, Math.ceil(maxLength * (end - start) / spacing));
         if (!Number.isSafeInteger(count) || result.length + count >= 0xffffffff) invalid('too many drape samples');
@@ -87,7 +94,7 @@ export function drapeFeature(
           result.push(next);
         }
       }
-      if (field.sampleBeside) step(endpoint);
+      if (field.sampleBeside && endpoint) step(endpoint);
     }
     return result;
   }
