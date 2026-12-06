@@ -61,18 +61,21 @@ export class Vim3DWorld {
   }
 
   apply(world: WorldSnapshot | undefined): void {
-    const sun = world?.sun;
-    this.group.visible = Boolean(sun);
-    if (!world || !sun) return;
-    const { daylight } = world;
-    const direction = new Vector3(...sun.direction).normalize();
+    this.group.visible = Boolean(world);
+    if (!world) return;
+    const { daylight, sun } = world;
     const uniforms = this.sky.material.uniforms;
-    uniforms.sunDirection.value.copy(direction);
     uniforms.daylight.value = daylight;
-    uniforms.sunVisible.value = sun.elevation > -1 ? 1 : 0;
+    uniforms.sunVisible.value = sun && sun.elevation > -1 ? 1 : 0;
     this.sky.visible = world.sky;
+    this.sun.visible = world.sunLight && Boolean(sun);
+    this.ambient.color.setRGB(0.05, 0.07, 0.14).lerp(new Color(0.62, 0.74, 0.95), daylight);
+    this.ambient.groundColor.setRGB(0.02, 0.02, 0.03).lerp(new Color(0.35, 0.32, 0.28), daylight);
+    this.ambient.intensity = 0.25 + 0.95 * daylight;
+    if (!sun) return;
+    const direction = new Vector3(...sun.direction).normalize();
+    uniforms.sunDirection.value.copy(direction);
     const above = Math.max(0, Math.min(1, (sun.elevation + 1) / 10));
-    this.sun.visible = world.sunLight;
     if (sun.elevation > -2) {
       this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE);
       this.sun.color.copy(warm).lerp(white, above);
@@ -85,9 +88,6 @@ export class Vim3DWorld {
     this.sun.target.position.set(0, 0, 0);
     this.sun.updateMatrixWorld();
     this.sun.target.updateMatrixWorld();
-    this.ambient.color.setRGB(0.05, 0.07, 0.14).lerp(new Color(0.62, 0.74, 0.95), daylight);
-    this.ambient.groundColor.setRGB(0.02, 0.02, 0.03).lerp(new Color(0.35, 0.32, 0.28), daylight);
-    this.ambient.intensity = 0.25 + 0.95 * daylight;
   }
 
   dispose(): void {

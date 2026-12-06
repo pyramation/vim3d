@@ -109,7 +109,7 @@ refraction) and `direction`, a unit vector toward the sun in scene axes.
 Sun position follows the NOAA solar calculator (within 0.02° of NREL SPA
 for 1900–2100). `daylight` is `smoothstep` of elevation from −6° to +6°
 (0 at night, 1 in daylight, smooth through civil twilight), and 1 when
-there is no sun. `sky` and `sunLight` echo the settings.
+there is no sun. `sky` and `sunLight` echo the settings; with no sun (no `datetime`) a renderer draws the sky in daylight and no sun light.
 [`docs/examples/world-city.vim3d`](examples/world-city.vim3d) is a textured city block whose afternoon runs into night (`world timescale 600`).
 `@vim3d/threejs` draws a sky dome (day gradient, twilight glow, sun disc,
 stars at night), a directional sun (moonlight at night) and hemisphere

@@ -27,6 +27,12 @@ test('sky, sun and ambient follow day and night', () => {
   expect(adapter.world.sun.intensity).toBeLessThan(noon / 10);
   expect(adapter.world.ambient.intensity).toBeLessThan(0.3);
 
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled('world origin 37.779488 -122.417547 16'), 0)));
+  expect(adapter.world.group.visible).toBe(true);
+  expect(adapter.world.sky.visible).toBe(true);
+  expect(adapter.world.sun.visible).toBe(false);
+  expect(adapter.world.sky.material.uniforms.daylight.value).toBe(1);
+
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled('add cube'), 0)));
   expect(adapter.world.group.visible).toBe(false);
   adapter.dispose();
