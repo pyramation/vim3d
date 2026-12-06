@@ -970,6 +970,9 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:place` | `point` (object), `orient` (`full`) | `geometry` (object, required), `point` (object, overrides prop) | `geometry` (object) |
 | `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
 | `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
+| `geo:attribute-random` | `seed` (safe integer, required), `attributes` (array, required), `points` (object) | `points` (object, overrides prop) | `points`, `geometry` (objects) |
+| `geo:attribute-set` | `attributes` (array, required), `points` (object) | `points` (object, overrides prop) | `points`, `geometry` (objects) |
+| `geo:point-filter` | `points`, `obstacle` (objects), `clearance` (0), `overlapRadius` (0) | `points`, `obstacle` (objects, override props) | `points` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -1641,6 +1644,92 @@ and the scale factor is `1 + r(6)·scale`. The `geometry` output is
 result can be rendered directly. Invalid points or amounts fail with
 `invalid-jitter`, naming the point index where one applies. See
 [jitter.vim3d](examples/jitter.vim3d).
+
+#### Point attributes
+
+`geo:attribute-random` and `geo:attribute-set` write named attributes on
+each point of a point set, so later nodes such as `geo:copy` can read
+them. Supply the points by prop or input as an array of XYZ positions
+or `{ position, ... }` samples (such as the `geo:resample` or
+`geo:jitter` `points` output), as `{ points }` or `{ samples }` wrapping
+that array, or as points geometry
+`{ primitive: 'points', vertices, tangents?, sides?, normals?, scales? }`,
+whose aligned arrays become the `tangent`, `side`, `normal` and `scale`
+fields of the samples.
+
+Both nodes return `points`, an immutable array of samples in input order
+that keeps every input field and writes into each sample's `attributes`
+object, and `geometry`, `{ primitive: 'points', vertices }` for display.
+Each entry of `attributes` names an attribute matching
+`[A-Za-z_][A-Za-z0-9_]*`. The names `position`, `attributes`, `index`
+and `total` are reserved, and a name that is also a top-level sample
+field (for example `tangent`) fails, because readers check top-level
+fields first. Entries run in order; a later entry overwrites an existing
+attribute of the same name. Invalid props or points fail with
+`invalid-attribute`. An empty point set returns empty outputs.
+
+`geo:attribute-random` entries are one of:
+
+| Entry | Value |
+| ----- | ----- |
+| `{"name","type":"number","min","max"}` | `min + u × (max - min)`, with finite `min <= max` |
+| `{"name","type":"integer","min","max"}` | `min + floor(u × (max - min + 1))`, with safe integers `min <= max` |
+| `{"name","type":"choice","choices","weights"?}` | The first choice whose cumulative weight exceeds `u × sum`; any finite JSON values |
+
+`weights` defaults to 1 per choice; weights are finite and nonnegative
+with a positive sum, and a zero-weight choice is never picked. The draw
+`u` in [0, 1) depends only on `seed`, the point index and the attribute
+name, so reordering entries or adding another attribute leaves existing
+draws unchanged. The point key `p` is the `geo:copy` stamped seed hash
+for the point index, the name hash `h` is 32-bit FNV-1a over the name's
+UTF-16 code units, and `u = mix32(p ^ h) / 2³²`.
+
+`geo:attribute-set` entries are `{"name","value"}`, which writes the same
+JSON value on every point, or `{"name","expression"}`, which evaluates a
+point expression for each point. Point expressions use the expression
+language with `@name` reading a number attribute (top-level field first,
+then `attributes`) and `@name.x`, `.y` or `.z` reading a component of an
+XYZ vector such as `@position.x` or `@tangent.z`. `@index` is the
+zero-based point index and `@total` the number of points. Attributes
+written by earlier entries are visible to later ones. The constants
+`$PI`, `$TAU` and `$E` are available; time variables (`$F`, `$T`, `$FPS`,
+`$NFRAMES`) and channel references are not, because geometry nodes are
+evaluated from their props and inputs alone. Reading a missing or
+non-numeric attribute fails. `@` references are a syntax
+error in other expressions.
+
+```vim3d
+node /geo/sample geo:resample
+set curve {"kind":"curve","vertices":[[0,0,0],[40,0,0]]}
+set count 8
+node /geo/lots geo:attribute-random
+set seed 7
+set attributes [{"name":"floors","type":"integer","min":2,"max":6},{"name":"roof","type":"choice","choices":["flat","gable"],"weights":[3,1]}]
+connect /geo/sample/points /geo/lots/points
+node /geo/heights geo:attribute-set
+set attributes [{"name":"height","expression":"@floors * 3 + @distance / 10"}]
+connect /geo/lots/points /geo/heights/points
+```
+
+#### Point filtering
+
+`geo:point-filter` accepts a point array (or an object with a `points` or
+`samples` array), with each point either an XYZ triple or a sample with an
+XYZ `position`. It returns an array of surviving points without changing
+their order or sample fields.
+
+The optional `obstacle` is a curve (either `kind: 'curve'` or
+`primitive: 'curve'` with `vertices`) or a ribbon (`kind: 'ribbon'` with
+paired `sections`, as in `geo:drape`). All tests use XZ distance, ignoring
+height. Points on or inside the ribbon's projected strip are dropped even
+at zero clearance. Otherwise a point is dropped if its distance from the
+obstacle is less than `clearance`. Without an obstacle no clearance test runs.
+
+After clearance, points are considered in input order. With positive
+`overlapRadius`, each point is treated as a disk of that radius and dropped
+if it overlaps a disk already kept. Rejected points do not block later
+points, and disks that just touch are kept. Zero radius disables overlap
+filtering. Both distances must be finite and nonnegative.
 
 #### Procedural noise
 

@@ -1,4 +1,5 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
+import { randomAttributes, setAttributes } from './attributes.js';
 import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
@@ -9,6 +10,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { evaluatePlace } from './place.js';
+import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
 import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
@@ -425,6 +427,26 @@ const geo: BuiltinNodeType[] = [
       const { points, seed, ...amounts } = { ...props, ...inputs };
       return jitterPoints(points, seed, amounts as Record<keyof typeof jitterDefaults, number>, path);
     },
+  },
+  {
+    type: 'geo:attribute-random', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
+      { name: 'attributes', type: 'object', required: true }],
+    evaluate: randomAttributes,
+  },
+  {
+    type: 'geo:attribute-set', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'points', type: 'object' }, { name: 'attributes', type: 'object', required: true }],
+    evaluate: setAttributes,
+  },
+  {
+    type: 'geo:point-filter', inputs: ports('object', 'points', 'obstacle'), outputs: ports('object', 'points'),
+    props: [{ name: 'points', type: 'object' }, { name: 'obstacle', type: 'object' },
+      ...numeric({ clearance: 0, overlapRadius: 0 })],
+    evaluate: ({ path, props, inputs }) => ({
+      points: filterPoints(inputs.points ?? props.points, inputs.obstacle ?? props.obstacle,
+        props.clearance as number, props.overlapRadius as number, path),
+    }),
   },
 ];
 
