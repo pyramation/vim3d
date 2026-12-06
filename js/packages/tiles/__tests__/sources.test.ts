@@ -2,7 +2,7 @@ import type { Feature } from '@vim3d/geojson';
 import { Builder } from 'flatbuffers';
 
 import {
-  createReader, flatGeobuf, ogcApiFeatures, pmTiles, socrataGeoJSON, type SourceQuery, type SourceReadOptions, TileLoader,
+  createReader, flatGeobuf, ogcApiFeatures, pmTiles, PMTilesTileBudgetError, socrataGeoJSON, type SourceQuery, type SourceReadOptions, TileLoader,
   type TileSourceReader,
 } from '../dist/index.js';
 
@@ -249,6 +249,27 @@ test('PMTiles clamps to archive zoom and requests only the intersecting MVT rang
   const inferred = await collect(read, { bbox: view.bbox }, { fetch, signal });
   expect(inferred.features[0].id).toBe('["places",8]');
   expect(requests.slice(6)).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(1, 1, 0))]);
+});
+
+test('PMTiles can stream different geometries with the same ID from adjacent tiles', async () => {
+  const { bytes } = await pmFixture();
+  const { fetch } = ranges(bytes);
+  const query: SourceQuery = { bbox: [-5, 10, 5, 20], zoom: 1 };
+  const defaults = await collect(pmTiles(url), query, { fetch, signal });
+  const fragments = await collect(pmTiles(url, { keepTileFragments: true }), query, { fetch, signal });
+  expect(defaults.features).toHaveLength(1);
+  expect(fragments.features.map(({ id }) => id)).toEqual(['["places",8]', '["places",8]']);
+  expect(fragments.features[0].geometry).not.toEqual(fragments.features[1].geometry);
+});
+
+test('PMTiles reports the tile budget error before downloading tiles when archive minzoom clamps the request', async () => {
+  const { bytes, start } = await pmFixture();
+  bytes[100] = 1;
+  const { fetch, requests } = ranges(bytes);
+  const reader = pmTiles(url, { maxTiles: 1 });
+  await expect(collect(reader, { bbox: [-5, 10, 5, 20], zoom: 0 }, { fetch, signal }))
+    .rejects.toBeInstanceOf(PMTilesTileBudgetError);
+  expect(requests).toEqual([[0, 126], [127, start - 1]]);
 });
 
 test('all readers refuse missing bboxes before fetching', async () => {

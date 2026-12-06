@@ -55,6 +55,7 @@ export class Vim3DPresentation {
       throw new RangeError('Shadow map size must be a power of two from 256 to 8192');
     }
     resolveAO(options.ambientOcclusion);
+    adapter.configureBeamShadows(shadows !== false, shadowMapSize);
     const { sun } = adapter.world;
     sun.castShadow = shadows !== false;
     const { shadowMap } = renderer as { shadowMap?: WebGLRenderer['shadowMap'] };
@@ -70,6 +71,7 @@ export class Vim3DPresentation {
       shadowMap.enabled = true;
       shadowMap.type = PCFShadowMap;
     }
+    adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
   }
 
   render(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {

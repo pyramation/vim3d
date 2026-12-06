@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -66,6 +66,7 @@ browserTest('sends the selected camera poses to Chrome and writes PNGs in progre
   try {
     mkdirSync(sceneDir);
     copyFileSync(example, scene);
+    appendFileSync(scene, '\nao on\nao radius 2\n');
     writeFileSync(join(sceneDir, 'texture.png'), Buffer.from(png, 'hex'));
     writeFileSync(join(dir, 'outside.png'), Buffer.from(png, 'hex'));
     symlinkSync(join(dir, 'outside.png'), join(sceneDir, 'linked.png'));
@@ -99,6 +100,7 @@ const route = path => new URL(path, url);
     frames.push(await (await fetch(route('frames/' + i + '.json'))).json());
     if (i === data.count - 1) {
       assert.deepEqual(frames.map(frame => frame.frame), [7, 7]);
+      assert.deepEqual(frames[0].ambientOcclusion, { enabled: true, radius: 2, strength: 1 });
       assert.deepEqual(frames.map(frame => frame.cameras[1].camera.position), [[12, 1.7, 0], [0, 1.7, 6]]);
     }
     const response = await fetch(route('capture/' + i), {
