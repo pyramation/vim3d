@@ -1,5 +1,5 @@
 import { type Heightfield, interpolateXZ, orderedParameters } from './heightfield.js';
-import { fail, finite, type Vec3 } from './types.js';
+import { fail, finite, type ContextValue, type Vec3 } from './types.js';
 
 export type RibbonSection = readonly [Vec3, Vec3];
 export type DrapeFeature = { readonly kind: 'point'; readonly position: Vec3 }
@@ -23,6 +23,30 @@ const point = (value: unknown): value is Vec3 =>
   Array.isArray(value) && value.length === 3 && Array.from(value).every(Number.isFinite);
 const sameDepth = ([, y]: Vec3, [, before]: Vec3) =>
   Math.abs(y - before) <= 16 * Number.EPSILON * Math.max(1, Math.abs(y), Math.abs(before));
+
+const record = (value: ContextValue | undefined): value is Readonly<Record<string, ContextValue>> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function drapePoints(field: Heightfield, source: ContextValue, radius: number, offset: number, path: string) {
+  if (!Number.isFinite(radius) || radius < 0) {
+    fail('invalid-geometry', path + ': footprintRadius must be nonnegative and finite');
+  }
+  const samples = record(source) ? source.points ?? source.samples : source;
+  if (!Array.isArray(samples)) fail('invalid-geometry', path + ': points must be an array or a points or samples wrapper');
+  const vertices: Vec3[] = [];
+  const points = Array.from(samples as readonly ContextValue[], (sample, i) => {
+    const xyz = record(sample) ? sample.position : sample;
+    const at = `${path}/points[${i}]`;
+    if (!point(xyz)) fail('invalid-geometry', at + ': expected a finite XYZ position');
+    const [x, , z] = xyz;
+    const height = field.minimumHeight(x, z, radius);
+    if (height === null) fail('missing-height', `${at}: no terrain triangle at [${x}, ${z}]`);
+    const position: Vec3 = [x, finite(height + offset, at + '/y'), z];
+    vertices.push(position);
+    return record(sample) ? { ...sample, position } : position;
+  });
+  return { points, feature: { kind: 'points', points }, geometry: { primitive: 'points', vertices } };
+}
 
 /** Returns a feature with its metadata intact and terrain-relative Y. */
 export function drapeFeature<F extends DrapeFeature>(

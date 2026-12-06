@@ -960,7 +960,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
-| `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:drape` | `feature`, `points` (objects), `spacing` (smaller grid spacing), `offset` (0), `footprintRadius` (0) | `heightfield` (object, required), exactly one of `feature` or `points` by wire or prop (objects; wires override props) | `feature`, `geometry`, `points` (objects) |
 | `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:project` | `plane` (object, required), `drawing` (object), `spacing` (optional), `offset` (0) | `target` (object, required), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
@@ -1287,7 +1287,8 @@ the window or without an incident triangle fails with `missing-height`.
 Connect its `height` to `geo:extrude.base` for a building at a sampled scalar
 base, still with vertical walls and a flat roof.
 
-`geo:drape` takes one feature as JSON (by prop or input):
+`geo:drape` takes either a single `feature` or a list of `points`, by
+prop or input. A single feature has one of these forms:
 
 | `kind` | Required field |
 | --- | --- |
@@ -1305,6 +1306,24 @@ Polygon interior draping is not supported. `geometry` can drive an
 `add geo` object as a point marker (`points` descriptor), line (`curve`),
 or strip (`mesh`). A missing sample along a point, curve or ribbon edge
 fails with `missing-height`; paths are never bridged over holes.
+
+For `points`, supply an array of XYZ tuples or point objects with a
+`position` XYZ tuple. A wrapper with a `points` or `samples` array is
+also accepted. The `points` output is an array in input order; each
+element keeps its shape and metadata (such as frame axes, scale and
+attributes), with only its Y coordinate replaced. `geometry` contains
+the projected positions as a `points` descriptor, and `feature` is
+`{ kind: 'points', points }`. An empty list is valid; in single-feature
+mode the `points` output is empty.
+
+By default each point uses the rendered terrain height at its XZ
+position. A positive `footprintRadius` (metres) instead uses the lowest
+rendered height within the horizontal disk of that radius, including
+interpolated positions on triangles. The center must still lie on a
+rendered triangle; otherwise the node reports `missing-height` with the
+point's index. Terrain outside the grid window or inside NoData holes
+does not contribute to the minimum. `offset` is added after sampling.
+`spacing` is only used for curves and ribbons.
 
 In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 `sampleHeight(x, z)` (returns `null` on a miss). The host helper
