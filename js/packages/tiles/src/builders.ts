@@ -73,6 +73,7 @@ export class TileBuilders {
       const source = nodes.get(src.node);
       if (source?.type !== 'source:tiles') return [];
       const builder = nodes.get(dst.node)!;
+      if (builder.type === 'geo:terrarium') return [];
       const registration = this.builders.get(builder.type);
       if (!registration) throw new Error('No tile builder registered for ' + builder.type);
       const config = source.props.find(prop => prop.name === 'config')?.value;

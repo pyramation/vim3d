@@ -1,3 +1,4 @@
+export { ElevationSources } from './elevation-source.js';
 export type { SocrataOptions } from './feature-api.js';
 export { ogcApiFeatures, socrataGeoJSON } from './feature-api.js';
 export { flatGeobuf } from './flatgeobuf.js';
@@ -13,4 +14,6 @@ export { openQueryTiles, validateTileSource } from './query-tiles.js';
 export type { FeaturePageOptions, SourceBBox, SourceOptions, SourceQuery, SourceReadOptions, TileSourceReader } from './source.js';
 export type { TileSourceConfig } from './source-config.js';
 export { createReader } from './source-config.js';
+export type { ElevationBounds, TerrariumConfig, TerrariumElevation } from './terrarium.js';
+export { readTerrarium, terrariumHeight } from './terrarium.js';
 export type { FrustumPlane, TileProjection, TileView } from './view.js';

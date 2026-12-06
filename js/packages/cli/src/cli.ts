@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
+import { ElevationSources } from '@vim3d/tiles';
 
 import { runPhoto } from './photo-command.js';
 import { renderPngs } from './render.js';
@@ -208,9 +209,11 @@ async function run([command, ...args]: string[]): Promise<number> {
   }
 
   const text = new TextDecoder().decode(readFileSync(path));
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile });
+  const elevation = new ElevationSources();
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile, contexts: elevation.contexts() });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
+  await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });
   if (command === 'render') {
     if (!values.out || (values.t === undefined) === (values.frames === undefined)) {
       throw new Error('render requires --out <dir> and exactly one of --t <progress,...> or --frames <start-end[:step]>');

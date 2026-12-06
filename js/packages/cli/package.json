@@ -38,7 +38,6 @@
     "@vim3d/tiles": "workspace:^",
     "blocks-schema": "^0.5.7",
     "exifr": "^7.1.3",
-    "pngjs": "^7.0.0",
     "polygon-clipping": "^0.15.7"
   },
   "devDependencies": {
@@ -52,6 +51,7 @@
     "esbuild": "^0.25.0",
     "latex2react": "^4.5.0",
     "makage": "^0.8.0",
+    "pngjs": "^7.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.185.1"

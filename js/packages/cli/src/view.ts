@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { type CompiledScene, compileScene, type Diagnostic, type StorageGraph, toStorageGraph } from '@vim3d/core';
+import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
@@ -32,7 +33,8 @@ export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : 
 function loadScene(path: string, options: ViewOptions, builders: TileBuilders): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
-    fps: options.fps, frameCount: options.frameCount, readFile: options.readFile, contexts: builders.contexts(),
+    fps: options.fps, frameCount: options.frameCount, readFile: options.readFile,
+    contexts: options.blocks ? builders.contexts() : new ElevationSources().contexts(builders.contexts()),
   });
   if ('diagnostics' in result) return result;
   const { fps, frameCount, view } = result.value;
