@@ -1,5 +1,5 @@
 import { Box3, BufferGeometry, Float32BufferAttribute, Mesh, MeshPhongMaterial } from 'three';
-import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
+import { ADDITION, Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 
 const attributes = ['position', 'normal', 'uv'] as const;
 
@@ -27,19 +27,34 @@ function combine(brushes: readonly Brush[], material: MeshPhongMaterial): Brush 
   return new Brush(geometry, material);
 }
 
-function disjoint(boxes: readonly Box3[]): boolean {
+function overlappingGroups(boxes: readonly Box3[]): number[][] {
   const bounds = new Box3();
   for (const box of boxes) bounds.union(box);
   const { x, y, z } = bounds.max.clone().sub(bounds.min);
   const axis = x >= y && x >= z ? 'x' : y >= z ? 'y' : 'z';
-  const sorted = [...boxes].sort((a, b) => a.min[axis] - b.min[axis]);
+  const sorted = boxes.map((_, index) => index).sort((a, b) => boxes[a].min[axis] - boxes[b].min[axis]);
+  const parent = boxes.map((_, index) => index);
+  const root = (index: number) => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
+  };
   for (let i = 0; i < sorted.length; i++) {
-    const a = sorted[i];
-    for (let j = i + 1; j < sorted.length && sorted[j].min[axis] <= a.max[axis]; j++) {
-      if (a.intersectsBox(sorted[j])) return false;
+    const a = boxes[sorted[i]];
+    for (let j = i + 1; j < sorted.length && boxes[sorted[j]].min[axis] <= a.max[axis]; j++) {
+      if (a.intersectsBox(boxes[sorted[j]])) parent[root(sorted[j])] = root(sorted[i]);
     }
   }
-  return true;
+  const groups = new Map<number, number[]>();
+  for (let index = 0; index < boxes.length; index++) {
+    const key = root(index);
+    const group = groups.get(key) ?? [];
+    group.push(index);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }
 
 export function subtractMeshes(base: Mesh, cutters: readonly Mesh[], material: MeshPhongMaterial): BufferGeometry {
@@ -48,32 +63,45 @@ export function subtractMeshes(base: Mesh, cutters: readonly Mesh[], material: M
     brush.matrixWorld.copy(mesh.matrixWorld);
     return brush;
   };
-  let result = asBrush(base);
+  const baseBrush = asBrush(base);
   const bounds = new Box3().setFromObject(base);
   const intersecting = cutters.map(mesh => ({ mesh, box: new Box3().setFromObject(mesh) }))
     .filter(({ box }) => bounds.intersectsBox(box));
   const brushes = intersecting.map(({ mesh }) => asBrush(mesh));
-  // Disjoint cutters form a single solid with disconnected components.
-  const batch = brushes.length > 1 && disjoint(intersecting.map(({ box }) => box)) ? combine(brushes, material) : undefined;
+  if (!brushes.length || base.geometry.drawRange.count === 0) return combine([baseBrush], material).geometry;
   const evaluator = new Evaluator();
   evaluator.useGroups = false;
+  const target = () => new Brush(new BufferGeometry(), material);
+  const temporary = new Set<Brush>();
+  const dispose = (brush: Brush) => {
+    brush.disposeCacheData();
+    brush.geometry.dispose();
+    temporary.delete(brush);
+  };
   try {
-    for (const cutter of batch ? [batch] : brushes) {
-      if (result.geometry.drawRange.count === 0) break;
-      const next = evaluator.evaluate(result, cutter, SUBTRACTION, new Brush(new BufferGeometry(), material));
-      result.disposeCacheData();
-      if (result.geometry !== base.geometry) result.geometry.dispose();
-      result = next;
-    }
-    if (result.geometry === base.geometry) return combine([result], material).geometry;
-    result.disposeCacheData();
+    // Union overlapping cutters before touching the wall, so a later cut never has to split an earlier cut's coplanar faces.
+    const groups = overlappingGroups(intersecting.map(({ box }) => box)).map(([first, ...rest]) => {
+      let union = brushes[first];
+      for (const index of rest) {
+        const next = target();
+        temporary.add(next);
+        evaluator.evaluate(union, brushes[index], ADDITION, next);
+        if (temporary.has(union)) dispose(union);
+        union = next;
+      }
+      return union;
+    });
+    const cutter = groups.length === 1 ? groups[0] : combine(groups, material);
+    if (groups.length > 1) temporary.add(cutter);
+    const result = target();
+    temporary.add(result);
+    evaluator.evaluate(baseBrush, cutter, SUBTRACTION, result);
     result.geometry.clearGroups();
+    temporary.delete(result);
     return result.geometry;
   } finally {
-    if (batch) {
-      batch.disposeCacheData();
-      batch.geometry.dispose();
-    }
+    baseBrush.disposeCacheData();
+    for (const brush of temporary) dispose(brush);
     for (const cutter of brushes) cutter.disposeCacheData();
   }
 }

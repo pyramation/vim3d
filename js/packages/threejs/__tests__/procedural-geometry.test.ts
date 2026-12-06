@@ -142,6 +142,29 @@ test('cuts two oriented window openings into an extruded wall and reuses the sta
   adapter.dispose();
 });
 
+test.each([false, true])('preserves the wall above overlapping floor-aligned doorways (reversed: %s)', reverse => {
+  const scene = compiled([
+    'node /geo/wall geo:extrude', 'set footprint [[-3.5,-0.3],[3.5,-0.3],[3.5,0.3],[-3.5,0.3]]', 'set height 4',
+    ...[[-0.15, 1, 2], [0.15, 1.25, 1.6]].flatMap(([x, width, depth], i) => [
+      `node /geo/box${i} geo:box`, `set width ${width}`, 'set height 1.4', `set depth ${depth}`,
+      `node /geo/door${i} geo:transform`, `connect /geo/box${i}/geometry /geo/door${i}/geometry`,
+      `expr /geo/door${i}/tx "${x}"`, `expr /geo/door${i}/ty "0.7"`,
+    ]),
+    'node /geo/doors geo:merge',
+    `connect /geo/door${reverse ? 1 : 0}/geometry /geo/doors/a`,
+    `connect /geo/door${reverse ? 0 : 1}/geometry /geo/doors/b`,
+    'node /geo/cut geo:difference', 'connect /geo/wall/geometry /geo/cut/base', 'connect /geo/doors/geometry /geo/cut/cutters',
+    'add geo', 'name wall', 'connect /geo/cut/geometry /obj/wall/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const wall = adapter.getObject('/obj/wall');
+  const hits = (y: number) => new Raycaster(new Vector3(0.35, y, 5), new Vector3(0, 0, -1)).intersectObject(wall, true);
+  expect(hits(0.8)).toHaveLength(0);
+  expect(hits(1.63)[0]?.point.z).toBeCloseTo(0.3);
+  adapter.dispose();
+});
+
 test('renders indexed terrain with normals, a draped line and a draped marker', () => {
   const scene = compiled([
     'node /geo/hill geo:heightfield',
