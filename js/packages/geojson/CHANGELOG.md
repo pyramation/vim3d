@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# 0.3.0 (2026-12-06)
+
+
+### Features
+
+* **geojson:** fetch GeoJSON at load time, resample it, map it to scene curves ([#80](https://github.com/pyramation/vim3d/issues/80)) ([fecd431](https://github.com/pyramation/vim3d/commit/fecd431))
+
+
+
 # 0.2.0 (2026-12-06)
 
 
