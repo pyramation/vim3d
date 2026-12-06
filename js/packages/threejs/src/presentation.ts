@@ -28,7 +28,7 @@ export interface PresentationOptions {
 function resolveAO(host?: AmbientOcclusionOptions, scene?: SceneAmbientOcclusion) {
   if (host === false || (host === undefined && !scene?.enabled)) return;
   const options = typeof host === 'object' ? host : {};
-  const { radius = scene?.radius ?? 0.75, strength = scene?.strength ?? 1, samples = 16, resolutionScale = 0.5 } = options;
+  const { radius = scene?.radius ?? 1, strength = scene?.strength ?? 1, samples = 32, resolutionScale = 1 } = options;
   if (!Number.isFinite(radius) || radius <= 0) throw new RangeError('AO radius must be finite and positive');
   if (!Number.isFinite(strength) || strength < 0 || strength > 1) throw new RangeError('AO strength must be between 0 and 1');
   if (!Number.isInteger(samples) || samples < 1 || samples > 64) throw new RangeError('AO samples must be an integer from 1 to 64');
@@ -81,12 +81,13 @@ export class Vim3DPresentation {
       this.disposePass();
       this.pass = new GTAOPass(scene, camera, width, height);
       this.pass.output = GTAOPass.OUTPUT.Off;
+      this.pass.updatePdMaterial({ samples: 64, rings: 6, radius: 10, radiusExponent: 1 });
       this.radius = this.samples = undefined;
     }
     const pass = this.pass;
     if (pass.width !== width || pass.height !== height) pass.setSize(width, height);
     if (this.radius !== ao.radius || this.samples !== ao.samples) {
-      pass.updateGtaoMaterial({ radius: ao.radius, thickness: ao.radius, samples: ao.samples });
+      pass.updateGtaoMaterial({ radius: ao.radius, thickness: ao.radius, distanceFallOff: 0.5, samples: ao.samples });
       this.radius = ao.radius;
       this.samples = ao.samples;
     }

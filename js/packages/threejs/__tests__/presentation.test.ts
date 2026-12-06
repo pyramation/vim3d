@@ -60,6 +60,7 @@ test('computes AO for opaque surfaces only, resizes for the viewport, and releas
   });
   const setSize = jest.spyOn(GTAOPass.prototype, 'setSize');
   const dispose = jest.spyOn(GTAOPass.prototype, 'dispose');
+  const denoise = jest.spyOn(GTAOPass.prototype, 'updatePdMaterial');
   const update = jest.spyOn(GTAOPass.prototype, 'updateGtaoMaterial');
   output.render.mockImplementation(() => {
     expect(transparent.visible).toBe(true);
@@ -70,7 +71,8 @@ test('computes AO for opaque surfaces only, resizes for the viewport, and releas
     ambientOcclusion: { radius: 0.5, samples: 12, resolutionScale: 0.25 },
   });
   presenter.render(camera, { enabled: false, radius: 4, strength: 0.7 });
-  expect(update).toHaveBeenLastCalledWith({ radius: 0.5, thickness: 0.5, samples: 12 });
+  expect(update).toHaveBeenLastCalledWith({ radius: 0.5, thickness: 0.5, distanceFallOff: 0.5, samples: 12 });
+  expect(denoise).toHaveBeenLastCalledWith({ samples: 64, rings: 6, radius: 10, radiusExponent: 1 });
   expect([passes[0].width, passes[0].height]).toEqual([225, 135]);
   const materialDispose = jest.spyOn(passes[0].gtaoMaterial, 'dispose');
   expect(opaque.material.onBeforeCompile).not.toBe(originalCompile);

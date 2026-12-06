@@ -2,12 +2,15 @@
 # Repeat with --ao for soft contact shading under the plinths and along the walls.
 world origin 37.77 -122.42
 world datetime 2026-06-20T15:00:00-07:00
+world sun off
 
 add camera
 name Alcove
-position 6 4.4 8
+position 5.6 3.8 7.2
 camera lookat 0 1.3 0
 fovy 42
+znear 1
+zfar 30
 view camera Alcove
 
 add cube

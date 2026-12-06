@@ -80,7 +80,8 @@ so they do not draw by themselves.
 
 `Vim3DPlayer` accepts `ambientOcclusion: true` for optional GTAO on a
 `WebGLRenderer`, or `ambientOcclusion: { radius, strength, samples, resolutionScale }`.
-Defaults are 0.75 scene units, strength 1, 16 samples, and half resolution.
+Defaults are 1 scene unit, strength 1, 32 samples, and full resolution.
+Set `resolutionScale: 0.5` to reduce GPU work at the cost of sharper contact edges.
 AO shades the ambient light on opaque Phong surfaces, not the sky or
 transparent objects. Sun shadows are enabled by default; set `shadows: false`
 to disable them, or set `shadowMapSize` to a power of two from 256 to 8192
