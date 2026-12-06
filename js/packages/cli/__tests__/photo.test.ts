@@ -51,6 +51,30 @@ test('reads standard JPEG EXIF GPS and derives both FOVs from diagonal equivalen
   expect(photoView(magnetic, { heading: 90 }).forward[0]).toBeCloseTo(1);
 });
 
+test('continues reconstruction when footprints straddle or lie outside the terrain grid', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const options = { heading: 0, range: 200 };
+  const { origin } = photoView(pose, options);
+  const building = (x: number): Feature<Polygon> => ({
+    type: 'Feature', properties: { height: 12 }, geometry: { type: 'Polygon', coordinates: [
+      [[x - 3, -90], [x + 3, -90], [x + 3, -84], [x - 3, -84], [x - 3, -90]].map(([east, south]) => {
+        const { lon, lat } = sceneToGeodetic(origin, [east, 0, south]);
+        return [lon, lat];
+      }),
+    ] },
+  });
+  const result = await buildPhotoScene(pose, {
+    async *query() { yield [building(0), building(20)]; },
+  }, { signal: new AbortController().signal }, {
+    ...options, terrain: {
+      grid: { columns: 2, rows: 2, origin: [-20, -100], spacing: [20, 100], heights: [4, 4, 4, 4] },
+      height: x => x <= 0 ? 4 : null,
+    },
+  });
+  expect(result.buildings).toBe(1);
+  expect(result.text).toMatch(/set positions \[[^,]+,16,/);
+});
+
 test('matches an image silhouette to a rendered mesh and respects angular overrides', () => {
   const width = 120, height = 90;
   const render = skylineRenderer([{

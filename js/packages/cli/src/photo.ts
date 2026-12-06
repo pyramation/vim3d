@@ -190,7 +190,7 @@ export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3
 export async function buildPhotoScene(
   pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & {
     heightField?: string;
-    terrain?: { grid: HeightGrid; height: (x: number, z: number) => number };
+    terrain?: { grid: HeightGrid; height: (x: number, z: number) => number | null };
     sceneExtras?: readonly string[];
   } = {},
 ) {
@@ -254,11 +254,16 @@ export async function buildPhotoScene(
     const { properties } = feature;
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
     for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
-      const elevations = [];
-      if (options.terrain) for (let i = 0; i < roof.positions.length; i += 3) {
-        elevations.push(options.terrain.height(roof.positions[i], roof.positions[i + 2]));
+      let elevation = 0;
+      if (options.terrain) {
+        elevation = Infinity;
+        for (let i = 0; i < roof.positions.length; i += 3) {
+          const height = options.terrain.height(roof.positions[i], roof.positions[i + 2]);
+          if (height !== null) elevation = Math.min(elevation, height);
+        }
+        if (elevation === Infinity) continue;
       }
-      const mesh = extrude(roof, properties, elevations.length ? Math.min(...elevations) : 0, options.heightField);
+      const mesh = extrude(roof, properties, elevation, options.heightField);
       if (!mesh || (!options.search && !visible(mesh, view.distances))) continue;
       const name = 'building' + ++buildings;
       lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',

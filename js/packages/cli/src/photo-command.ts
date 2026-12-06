@@ -86,28 +86,29 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const to = end ? coordinates(end, 2, '--beam-target') : undefined;
   const dem = values.terrain && await loadPhotoTerrain(values.terrain, mapOrigin,
     from && to ? [[from[0], from[1]], [to[0], to[1]]] : [], context.signal);
-  const terrain = dem ? { grid: dem.grid, height: (x: number, z: number) => {
-    const result = dem.field.sampleHeight(x, z);
-    if (result === null) throw new Error('Point is outside terrain coverage');
-    return result;
-  } } : undefined;
+  const terrain = dem && { grid: dem.grid, height: (x: number, z: number) => dem.field.sampleHeight(x, z) };
   let beam: BeamPlan | undefined;
   let landmark: NonNullable<RenderData['beam']>['landmark'];
   if (terrain && from && to) {
+    const height = (x: number, z: number) => {
+      const result = terrain.height(x, z);
+      if (result === null) throw new Error('Point is outside terrain coverage');
+      return result;
+    };
     const [x, , z] = geodeticToScene(mapOrigin, from[0], from[1]);
-    const sourcePosition: Vec3 = [x, terrain.height(x, z) + from[2], z];
+    const sourcePosition: Vec3 = [x, height(x, z) + from[2], z];
     const [endX, , endZ] = geodeticToScene(mapOrigin, to[0], to[1]);
-    const destination: Vec3 = [endX, terrain.height(endX, endZ), endZ];
+    const destination: Vec3 = [endX, height(endX, endZ), endZ];
     const obstacles = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context,
       options.tileBudget, options.heightField);
-    beam = planBeam(sourcePosition, destination, terrain.height, obstacles);
+    beam = planBeam(sourcePosition, destination, height, obstacles);
     if (values['wide-landmark'] !== undefined) {
       const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
       const label = labelParts.join(',').trim();
       if (!label) throw new Error('--wide-landmark needs lat,lon,label');
       const location = coordinates([lat, lon].join(','), 2, '--wide-landmark');
       const [x, , z] = geodeticToScene(mapOrigin, location[0], location[1]);
-      landmark = { position: [x, terrain.height(x, z), z], label };
+      landmark = { position: [x, height(x, z), z], label };
     }
   }
   const { text, buildings, sceneText, origin, movedCoverageLimited } =

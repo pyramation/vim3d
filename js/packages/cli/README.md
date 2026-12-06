@@ -7,7 +7,8 @@
 Add `--terrain 'https://example.com/terrarium/{z}/{x}/{y}.png'` to stream
 Terrarium XYZ tiles for the view. The command samples only intersecting tiles
 at zoom 12 (at most 24), builds a Spec 2 heightfield, and raises building
-footprints to match. DEM heights are relative to the DEM sample at the EXIF
+footprints to match where the DEM covers them. Footprints without any
+covered vertices are omitted. DEM heights are relative to the DEM sample at the EXIF
 location, not converted from a vertical datum to WGS84 ellipsoid heights.
 
 With `--beam-origin lat,lon,height` (height in metres above the DEM) and
