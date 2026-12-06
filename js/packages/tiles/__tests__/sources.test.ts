@@ -35,7 +35,7 @@ function ranges(bytes: Uint8Array) {
   return { fetch, requests };
 }
 
-async function fgbFixture() {
+async function fgbFixture(crs?: { org?: string; code?: number; codeString?: string; wkt?: string }) {
   const { magicbytes } = await import('flatgeobuf/lib/mjs/constants.js');
   const { GeometryType } = await import('flatgeobuf/lib/mjs/flat-geobuf/geometry-type.js');
   const { Header } = await import('flatgeobuf/lib/mjs/flat-geobuf/header.js');
@@ -48,10 +48,24 @@ async function fgbFixture() {
   const near = buildFeature(parseGeometry(feature('near').geometry), {}, meta);
   const far = buildFeature(parseGeometry(feature('far', [50, 50]).geometry), {}, meta);
   const builder = new Builder();
+  let crsOffset = 0;
+  if (crs) {
+    const { Crs } = await import('flatgeobuf/lib/mjs/flat-geobuf/crs.js');
+    const org = crs.org ? builder.createString(crs.org) : 0;
+    const codeString = crs.codeString ? builder.createString(crs.codeString) : 0;
+    const wkt = crs.wkt ? builder.createString(crs.wkt) : 0;
+    Crs.startCrs(builder);
+    Crs.addOrg(builder, org);
+    Crs.addCode(builder, crs.code ?? 0);
+    Crs.addCodeString(builder, codeString);
+    Crs.addWkt(builder, wkt);
+    crsOffset = Crs.endCrs(builder);
+  }
   Header.startHeader(builder);
   Header.addGeometryType(builder, meta.geometryType);
   Header.addFeaturesCount(builder, BigInt(meta.featuresCount));
   Header.addIndexNodeSize(builder, meta.indexNodeSize);
+  if (crs) Header.addCrs(builder, crsOffset);
   Header.finishSizePrefixedHeaderBuffer(builder, Header.endHeader(builder));
   const header = builder.asUint8Array();
   const tree = new DataView(new ArrayBuffer(3 * 40));
@@ -169,6 +183,25 @@ test('FlatGeobuf accepts the GDAL patch byte and rejects a different major versi
   });
   bytes[3] = 4;
   await expect(read(view, { fetch: ranges(bytes).fetch, signal })).rejects.toThrow('Not a FlatGeobuf file');
+});
+
+test.each([
+  ['EPSG:4326', { org: 'EPSG', code: 4326 }],
+  ['OGC:CRS84', { org: 'OGC', codeString: 'CRS84' }],
+  ['CRS84 WKT', { wkt: 'GEOGCS["WGS 84 (CRS84)",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["OGC","CRS84"]]' }],
+  ['an empty CRS record', {}],
+] as const)('FlatGeobuf accepts %s', async (_, crs) => {
+  const { bytes } = await fgbFixture(crs);
+  await expect(flatGeobuf(url)(view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
+    features: [expect.objectContaining({ id: 0 })],
+  });
+});
+
+test('FlatGeobuf rejects a projected CRS before reading the index', async () => {
+  const { bytes } = await fgbFixture({ org: 'EPSG', code: 3857 });
+  const { fetch, requests } = ranges(bytes);
+  await expect(flatGeobuf(url)(view, { fetch, signal })).rejects.toThrow('WGS84');
+  expect(requests).toHaveLength(2);
 });
 
 test('PMTiles clamps to archive zoom and requests only the intersecting MVT range', async () => {

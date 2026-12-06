@@ -1,5 +1,6 @@
 import type { Feature } from '@vim3d/geojson';
 import { ByteBuffer } from 'flatbuffers';
+import type { CrsMeta } from 'flatgeobuf/lib/mjs/crs-meta.js';
 
 import { collection, type FeatureIdOptions, type FeatureSource, readRange, sourceURL, validateQuery, withId } from './source.js';
 
@@ -13,6 +14,14 @@ async function loadCodec() {
 }
 
 let codec: ReturnType<typeof loadCodec> | undefined;
+
+function isWGS84(crs: CrsMeta | null): boolean {
+  if (!crs || !Object.values(crs).some(Boolean) || crs.code === 4326) return true;
+  if (crs.org?.toUpperCase() === 'OGC' && crs.code_string?.toUpperCase() === 'CRS84') return true;
+  const wkt = crs.wkt?.trim() ?? '';
+  return /^(?:GEOGCS|GEOGCRS|GEODCRS)\s*\[/i.test(wkt)
+    && /,\s*(?:AUTHORITY|ID)\s*\[\s*"OGC"\s*,\s*"CRS84"\s*\]\s*\]$/i.test(wkt);
+}
 
 /** Read an indexed FlatGeobuf file in WGS84. */
 export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}): FeatureSource {
@@ -36,7 +45,7 @@ export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}):
     const header = fromByteBuffer(new ByteBuffer(headerBytes));
     if (header.featuresCount === 0) return collection([]);
     if (!header.indexNodeSize) throw new Error('FlatGeobuf bbox queries require a spatial index');
-    if (header.crs && header.crs.code !== 4326) throw new Error('FlatGeobuf bbox queries require WGS84 coordinates');
+    if (!isWGS84(header.crs)) throw new Error('FlatGeobuf bbox queries require WGS84 coordinates');
     const treeOffset = prefixSize + headerLength;
     const featureOffset = treeOffset + calcTreeSize(header.featuresCount, header.indexNodeSize);
     const [minX, minY, maxX, maxY] = query.bbox;
