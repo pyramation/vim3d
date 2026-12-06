@@ -30,7 +30,9 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
-    "@vim3d/core": "workspace:^"
+    "@vim3d/core": "workspace:^",
+    "three-bvh-csg": "0.0.17",
+    "three-mesh-bvh": "~0.8.3"
   },
   "peerDependencies": {
     "three": ">=0.170.0 <1.0.0"

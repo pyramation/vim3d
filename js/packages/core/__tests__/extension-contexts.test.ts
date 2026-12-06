@@ -49,7 +49,7 @@ test('the registry includes built-ins and plugins by name, without modifying the
   ]);
   expect(registry.get('geo').nodeTypes.map(node => node.type)).toEqual([
     'geo:sweep',
-    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:extrude', 'geo:stack',
+    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:extrude', 'geo:stack',
     'geo:lsystem', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:offset', 'geo:noise',
@@ -156,6 +156,28 @@ test('geometry networks read channels and instantiate immutable descriptors on o
   });
   expect(snapshot.objects.find(object => object.path === '/obj/geo1').proceduralGeometry).toBe(geometry);
   expect(Object.isFrozen(geometry)).toBe(true);
+});
+
+test('difference snapshots describe the base and oriented cutters without instancing the operands', () => {
+  const scene = value(compile([
+    'node /geo/wall geo:box', 'set width 8', 'node /geo/cutter geo:box',
+    'node /geo/oriented geo:transform', 'connect /geo/cutter/geometry /geo/oriented/geometry',
+    'expr /geo/oriented/ry "15"', 'expr /geo/oriented/tx "2"',
+    'node /geo/windows geo:difference', 'connect /geo/wall/geometry /geo/windows/base',
+    'connect /geo/oriented/geometry /geo/windows/cutters',
+    'add geo', 'name facade', 'connect /geo/windows/geometry /obj/facade/geometry',
+  ].join('\n'), {}));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const descriptor = snapshot.contexts.geo.find(node => node.path === '/geo/windows').outputs.geometry;
+  expect(descriptor).toEqual({
+    kind: 'difference',
+    base: { primitive: 'box', args: [8, 1, 1] },
+    cutters: { kind: 'transform', translate: [2, 0, 0], rotate: [0, 15, 0], scale: [1, 1, 1],
+      geometry: { primitive: 'box', args: [1, 1, 1] } },
+  });
+  expect(Object.isFrozen(descriptor)).toBe(true);
+  expect(snapshot.objects.filter(object => object.kind === 'geo').map(object => object.proceduralGeometry)).toEqual([descriptor]);
+  diagnostic(evaluateFrame(value(compile('node /geo/windows geo:difference', {})), 0), 'invalid-geometry');
 });
 
 test('legacy scenes omit contexts and registered empty plugin contexts are listed', () => {
