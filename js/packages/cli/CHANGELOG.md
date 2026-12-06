@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.10.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.9.0...@vim3d/cli@0.10.0) (2026-12-06)
+
+### Features
+
+* Use `@vim3d/core@^0.11.0` and `@vim3d/threejs@^0.12.0` to render Spec 2 city-builder scenes.
+
+
+
+
+
 # [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.8.0...@vim3d/cli@0.9.0) (2026-12-06)
 
 

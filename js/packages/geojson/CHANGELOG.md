@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.6.0...@vim3d/geojson@0.7.0) (2026-12-06)
+
+### Features
+
+* Use `@vim3d/core@^0.11.0` for Spec 2 geometry evaluation.
+
+
+
+
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.5.0...@vim3d/geojson@0.6.0) (2026-12-06)
 
 
