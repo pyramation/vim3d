@@ -20,6 +20,10 @@ with a polygon in normalized displayed image coordinates. The renderer
 retouches saturated pixels in that area at runtime; occluded textures and
 unmapped foreground details cannot be recovered from the photo.
 
+For coordinates starting with a negative latitude, join the flag and value
+with `=`: for example, `--beam-origin=-37.81,144.96,3` and
+`--beam-target=-37.82,144.97`. Use the same form for `--wide-landmark`.
+
 The four captures show the photo projection with simulated beams hidden, the
 same view with beams, an oblique terrain view, and a side-elevation chart.
 The terrain view exaggerates the beam width and brightness for visibility

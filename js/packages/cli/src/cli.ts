@@ -30,7 +30,8 @@ const usage = `Usage:
       [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
       [--layers <layer,...>] [--height-field <property>] [--browser <executable>]
       [--terrain <Terrarium XYZ URL>] [--beam-origin <lat,lon,height>] [--beam-target <lat,lon>]
-      [--beam-mask <normalized x,y pairs>] [--beam-target-label <label>] [--wide-landmark <lat,lon,label>]`;
+      [--beam-mask <normalized x,y pairs>] [--beam-target-label <label>] [--wide-landmark <lat,lon,label>]
+      Use --flag=value for coordinates starting with a minus sign (e.g. --beam-target=-37.8,144.9).`;
 
 function readAsset(path: string): Buffer | null {
   try {
