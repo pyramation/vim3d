@@ -19,6 +19,11 @@ export interface LiveChannelProvider {
   sample(frame: number, time: number): LiveChannelInput;
 }
 
+export interface PlayerRenderHook {
+  readonly beforeRender: () => void;
+  readonly dispose?: () => void;
+}
+
 export interface PlayerOptions extends PresentationOptions {
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas;
   readonly renderer?: FrameRenderer;
@@ -50,6 +55,7 @@ export class Vim3DPlayer {
   private readonly scheduler: FrameScheduler;
   private readonly rendererSize = new Vector2();
   private readonly liveChannels = new Map<string, LiveChannelProvider>();
+  private readonly renderHooks = new Set<PlayerRenderHook>();
   private fps: number;
   private loop: boolean;
   private frame = 0;
@@ -149,9 +155,18 @@ export class Vim3DPlayer {
     if (this.disposed) return;
     this.disposed = true;
     this.pause();
+    for (const hook of this.renderHooks) hook.dispose?.();
+    this.renderHooks.clear();
     this.presentation.dispose();
     this.adapter.dispose();
     this.ownedRenderer?.dispose();
+  }
+
+  /** Runs before each presentation, including camera-only redraws. Returns an unsubscribe function. */
+  addRenderHook(hook: PlayerRenderHook): () => void {
+    this.assertActive();
+    this.renderHooks.add(hook);
+    return () => { this.renderHooks.delete(hook); };
   }
 
   /** Renders through `camera` instead of the scene camera until cleared with `undefined`. */
@@ -204,6 +219,7 @@ export class Vim3DPlayer {
         }
       }
     }
+    for (const hook of this.renderHooks) hook.beforeRender();
     this.presentation.render(camera);
   }
 
