@@ -1,5 +1,6 @@
 import { expand, type ExpandedLine } from '@vim3d/parser';
 
+import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { boundaryMode, cyclic, loadTable, validSegment } from './channels.js';
 import { channelOperators } from './ch-operators.js';
 import {
@@ -273,13 +274,17 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       curve = undefined;
     } else if (command === 'add' && args[0] !== 'channel') {
       const [type, ...params] = args;
-      const kind = type === 'cam' ? 'camera' : primitives.has(type) ? 'geo' : type as ObjectKind;
+      const architecture = isArchitecturalPrimitive(type);
+      const kind = type === 'cam' ? 'camera' : architecture || primitives.has(type) ? 'geo' : type as ObjectKind;
       if (!['geo', 'null', 'curve', 'light', 'camera'].includes(kind)) fail('invalid-object-kind', 'Unknown object type: ' + type, source);
-      const limits = { cube: [0], grid: [0, 1, 2, 3, 4, 5], sphere: [0, 1, 2, 3] }[type];
+      const limits = architecture ? [0, 1, 2, 3, 4] : { cube: [0], grid: [0, 1, 2, 3, 4, 5], sphere: [0, 1, 2, 3] }[type];
       if (limits || !primitives.has(type)) checkArity(command, params, limits ?? [0], source);
       const values = numbers(params);
       current = addObject(kind, source);
-      if (primitives.has(type)) current.geometry = { primitive: type, args: values };
+      if (architecture) {
+        const dimensions = Object.values(architecturalDefaults[type]).map((fallback, i) => values[i] ?? fallback);
+        current.geometry = architecturalGeometry(type, dimensions, 'add ' + type, source);
+      } else if (primitives.has(type)) current.geometry = { primitive: type, args: values };
       else if (kind === 'curve') current.geometry = { primitive: 'curve', args: [], vertices: [] };
     } else if (command === 'load' || command === 'add') {
       checkArity(command, args, command === 'load' ? [2] : [1], source);

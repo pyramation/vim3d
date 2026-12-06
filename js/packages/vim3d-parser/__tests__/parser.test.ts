@@ -192,6 +192,18 @@ test('a Spec 1 read names Spec 2 lines and drops them; a Spec 2 read keeps them'
   expect(expand('s', { ...source, expandDirectives: true }).problems).toStrictEqual([]);
 });
 
+test.each(['gable', 'hip', 'baywindow'])('add %s is a Spec 2 command', (primitive) => {
+  const source = scene(`add ${primitive} 6 4 2 1\n`);
+  expect(expand('s', source)).toEqual({
+    lines: [],
+    problems: [{
+      file: 's', line: 1,
+      message: `add ${primitive} is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core`,
+    }],
+  });
+  expect(expand('s', { ...source, expandDirectives: true }).lines[0].words).toEqual(['add', primitive, '6', '4', '2', '1']);
+});
+
 test.each(['s', 'select'])('bare names stay literal in name and %s', (select) => {
   const source = scene(`add cube\nname ch(1)\nadd sphere\n${select} ch(1)\nat 1 ${select} ch(1)\n`);
   const result = expand('s', source);

@@ -733,6 +733,41 @@ matching type.
 
 ### Geometry nodes
 
+#### Architectural primitives
+
+Use `add gable [WIDTH [DEPTH [HEIGHT [OVERHANG]]]]`,
+`add hip [WIDTH [DEPTH [HEIGHT [OVERHANG]]]]`, or
+`add baywindow [WIDTH [DEPTH [HEIGHT [ANGLE]]]]` in setup to create a
+geometry object. The equivalent `/geo` nodes use the named props below.
+Both forms produce a descriptor `{ primitive, args }` with the primitive
+name and all four arguments in command order, including defaults. Objects
+use ordinary transforms and materials. The architecture commands require
+Spec 2; `@vim3d/parser` reports and drops them when reading for Spec 1.
+
+All dimensions are positive finite lengths in local scene units. A roof
+has its underside at `y = 0`, with its rectangular eaves centered on the
+origin in XZ. Width is along X, depth along Z, and the eave dimensions
+are `width + 2 × overhang` and `depth + 2 × overhang`. Overhang is
+nonnegative. Height is the rise from the eaves to the ridge. A gable has
+two sloping sides and vertical triangular ends, with its ridge parallel
+to Z. A hip slopes on all four sides; its centered ridge runs along the
+longer eave dimension and has length `|width − depth|`. A square hip
+has a single apex.
+
+A bay window is a closed trapezoidal prism with its rear face centered
+on X at `z = 0`, its base at `y = 0`, and its three exposed faces
+projecting toward +Z. Width measures the rear face, depth measures the
+projection, and height measures the vertical extent. Angle in degrees
+is measured between a canted side and the plane of the facade, and must
+be strictly between 0 and 90. The front face has width
+`width − 2 × depth / tan(angle)` and must be positive. The primitive
+uses one material; it does not add separate glazing or trim.
+
+Out-of-range dimensions are rejected with `invalid-geometry` at compilation
+for `add` and at evaluation for `/geo` nodes.
+
+#### Built-in nodes
+
 | Type | Props (defaults) | Inputs | Outputs |
 | --- | --- | --- | --- |
 | `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
@@ -741,6 +776,9 @@ matching type.
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | — | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
+| `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
+| `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
+| `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
 
 Geometry outputs are immutable descriptors: primitives carry `primitive`
 and `args`, transforms wrap a descriptor with `translate` and `scale`

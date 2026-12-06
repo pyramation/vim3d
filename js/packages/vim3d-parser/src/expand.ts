@@ -74,7 +74,7 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
   const path = tokens[first + 2]?.text;
   if (command === 'expr') return 'expr (an expression)';
   if (command === 'parent') return 'parent';
-  if (command === 'add' && kind === 'null') return 'add null';
+  if (command === 'add' && kind && ['null', 'gable', 'hip', 'baywindow'].includes(kind)) return 'add ' + kind;
   if (command === 'load' && kind === 'channel' && path?.endsWith('.json')) return `load channel ${path} (a JSON channel)`;
   if (fileCommands.has(command)) return null;
   const args = tokens.slice(first + 1);
