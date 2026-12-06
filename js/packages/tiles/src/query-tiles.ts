@@ -100,34 +100,28 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
       const selected: Cell[] = [];
       let visited = 0;
       let overBudget = false;
-      let belowDetail = false;
-      function visit(tile: Cell): boolean {
-        if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
+      function visit(tile: Cell): void {
+        if (overBudget || !intersects(tile.bounds, view.frustum)) return;
         if (++visited > maxTiles * (zoomLimit - baseZoom + 1) * 4) {
           overBudget = true;
-          return false;
+          return;
         }
         const error = screenSpaceError(tile, view.projection);
         const refine = error > view.maxScreenSpaceError;
-        if (tile.zoom === firstQueryZoom && error < view.maxScreenSpaceError) belowDetail = true;
-        if (tile.zoom < minZoom && !refine) return false;
+        if (tile.zoom <= firstQueryZoom && error < view.maxScreenSpaceError) return;
         if (tile.zoom >= firstQueryZoom && (!refine || tile.zoom === zoomLimit)) {
           if (selected.length === maxTiles) overBudget = true;
           else selected.push(tile);
-          return true;
+          return;
         }
         const [w, s, e, n] = tile.bbox;
         const x = (w + e) / 2, y = (s + n) / 2;
-        if (x === w || x === e || y === s || y === n) return false;
+        if (x === w || x === e || y === s || y === n) return;
         const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
-        let fullCoverage = true;
-        for (const [i, box] of boxes.entries()) {
-          if (!visit(cell(box, tile.id + i, tile.zoom + 1))) fullCoverage = false;
-        }
-        return fullCoverage;
+        for (const [i, box] of boxes.entries()) visit(cell(box, tile.id + i, tile.zoom + 1));
       }
-      const fullCoverage = visit(root);
-      if (!overBudget) return fullCoverage && belowDetail ? [] : selected;
+      visit(root);
+      if (!overBudget) return selected;
     }
     return [];
   }

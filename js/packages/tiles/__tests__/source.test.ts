@@ -46,6 +46,20 @@ test('does not query the full extent below the first query level detail threshol
   loader.dispose();
 });
 
+test('queries near cells even when other visible cells are below the perspective detail threshold', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({ ...config, minZoom: 8 }, { query });
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 90_000], [-1, 0, 0, 90_000], [0, 0, 1, 120_000], [0, 0, -1, 120_000]],
+    projection: { type: 'perspective', position: [-80_000, 10_000, -100_000], pixelsPerMetreAtUnitDistance: 16 },
+  });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledWith([-76, 40, -75, 41], expect.objectContaining({ zoom: 8 }));
+  loader.dispose();
+});
+
 test('queries only cells visible at detail zoom with bounded bboxes, stable IDs and attribution', async () => {
   const feature = { type: 'Feature' as const, geometry: null, properties: { id: 'acme/1' } };
   const query = jest.fn(async function* () { yield [feature]; yield [feature]; });
