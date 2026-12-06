@@ -1,5 +1,6 @@
 import { Mesh, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
+import { beamPhotoFar } from '../src/photo-fit.js';
 import { retouchPhoto } from '../src/photo-retouch.js';
 import { wideBeamFov, wideBeamView } from '../src/photo-wide.js';
 import type { RenderData } from '../src/render-data.js';
@@ -122,7 +123,12 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   renderer.render(scene, camera);
   await capture(renderer.domElement, 0);
   for (const light of lights) light.visible = true;
-  renderer.render(scene, camera);
+  const beamCamera = camera.clone();
+  beamCamera.far = beamPhotoFar(camera.far, lights.flatMap(beamEndpoints).map(({ center, radius }) => ({
+    depth: -center.applyMatrix4(camera.matrixWorldInverse).z, radius,
+  })));
+  beamCamera.updateProjectionMatrix();
+  renderer.render(scene, beamCamera);
   await capture(renderer.domElement, 1);
   unproject();
   const wide = camera.clone();

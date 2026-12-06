@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
 
+import { beamPhotoFar } from '../dist/photo-fit.js';
 import { retouchPhoto } from '../dist/photo-retouch.js';
 import { loadPhotoTerrain, planBeam, terrariumHeight } from '../dist/photo-terrain.js';
 import { wideBeamFov, wideBeamView } from '../dist/photo-wide.js';
@@ -21,6 +22,13 @@ test.each([0.56, 1.33, 2])('fits the target and beam ribbon inside aspect %s', a
     expect((Math.abs(x) + radius) / ((-z - radius) * tangent * aspect)).toBeLessThan(0.86);
     expect((Math.abs(y) + radius) / ((-z - radius) * tangent)).toBeLessThan(0.86);
   }
+});
+
+test('extends the beam capture beyond the photo range without shortening it', () => {
+  const endpoints = [{ depth: -50, radius: 1 }, { depth: 6400, radius: 12 }];
+  expect(beamPhotoFar(400, endpoints)).toBeGreaterThan(6412);
+  expect(beamPhotoFar(7000, endpoints)).toBe(7000);
+  expect(beamPhotoFar(400, [])).toBe(400);
 });
 
 test('decodes Terrarium elevations and reads only unique tiles in the local grid', async () => {
