@@ -194,6 +194,33 @@ test('orthographic framing fits the scene after the player synchronizes a portra
   player.dispose();
 });
 
+test('the first Frame fits the renderer even when the controls element stays square', () => {
+  const camera = createIsometricCamera();
+  let rendererWidth = 400;
+  const render = jest.fn();
+  const player = new Vim3DPlayer(value(compileScene({ path: 'camera', text: 'add cube' })), {
+    camera, renderer: { render, getSize: size => size.set(rendererWidth, 400) },
+  });
+  const element = canvas();
+  Object.defineProperty(element, 'clientWidth', { value: 400 });
+  const controls = new Vim3DViewControls(player, element);
+  player.renderFrame(0);
+  rendererWidth = 100;
+  controls.frameScene();
+
+  const view = controls.camera as OrthographicCamera;
+  expect(render).toHaveBeenCalledTimes(2);
+  expect(render).toHaveBeenLastCalledWith(player.adapter.scene, view);
+  expect((view.right - view.left) / (view.top - view.bottom)).toBeCloseTo(0.25);
+  const { min, max } = player.adapter.bounds();
+  for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+    const ndc = new Vector3(x, y, z).project(view);
+    expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z))).toBeLessThanOrEqual(1);
+  }
+  controls.dispose();
+  player.dispose();
+});
+
 test('painting emits fixed-distance stamps and locks the starting level target; modifiers pass through', () => {
   const element = canvas();
   const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);

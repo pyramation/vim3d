@@ -184,12 +184,16 @@ export class Vim3DPlayer {
     if (camera) this.present(camera);
   }
 
+  /** The renderer's width-to-height ratio, if it reports a positive size. */
+  getViewportAspect(): number | undefined {
+    const size = this.renderer.getSize?.(this.rendererSize);
+    return size && size.x > 0 && size.y > 0 ? size.x / size.y : undefined;
+  }
+
   private present(camera: Camera): void {
-    if (this.renderer.getSize && (camera !== this.options.camera ||
-      (camera instanceof OrthographicCamera && isometricTarget(camera)))) {
-      const { x, y } = this.renderer.getSize(this.rendererSize);
-      if (x > 0 && y > 0) {
-        const aspect = x / y;
+    if (camera !== this.options.camera || (camera instanceof OrthographicCamera && isometricTarget(camera))) {
+      const aspect = this.getViewportAspect();
+      if (aspect !== undefined) {
         if (camera instanceof PerspectiveCamera && camera.aspect !== aspect) {
           camera.aspect = aspect;
           camera.updateProjectionMatrix();
