@@ -3,7 +3,9 @@ import {
   PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
-import type { GeometrySnapshot, Vec3 } from '@vim3d/core';
+import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
+import { subtractMeshes } from './difference.js';
+import { type OpeningLayout, planOpenings } from './openings.js';
 
 export function isLine(primitive: string): boolean {
   return primitive === 'curve' || primitive === 'ellipse' || primitive === 'circle';
@@ -69,46 +71,7 @@ export function createGeometry({ primitive, args, vertices }: GeometrySnapshot):
 }
 
 function architecture(primitive: 'gable' | 'hip' | 'baywindow', args: readonly number[]): BufferGeometry {
-  const [width, depth, height, detail] = args;
-  const positions: number[] = [];
-  const face = (...points: Vec3[]) => {
-    for (let i = 1; i + 1 < points.length; i++) positions.push(...points[0], ...points[i], ...points[i + 1]);
-  };
-  if (primitive === 'baywindow') {
-    const x = width / 2;
-    const front = x - depth / Math.tan(detail * Math.PI / 180);
-    const base: Vec3[] = [[-x, 0, 0], [x, 0, 0], [front, 0, depth], [-front, 0, depth]];
-    const top = base.map(([x, , z]): Vec3 => [x, height, z]);
-    face(...base);
-    face(...[...top].reverse());
-    for (let i = 0; i < base.length; i++) {
-      const next = (i + 1) % base.length;
-      face(base[next], base[i], top[i], top[next]);
-    }
-  } else {
-    const turn = primitive === 'hip' && width > depth;
-    const x = (turn ? depth : width) / 2 + detail;
-    const z = (turn ? width : depth) / 2 + detail;
-    const ridge = primitive === 'gable' ? z : Math.abs(depth - width) / 2;
-    const [a, b, c, d]: Vec3[] = [[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z]];
-    const back: Vec3 = [0, height, -ridge], front: Vec3 = [0, height, ridge];
-    face(a, b, c, d);
-    face(b, a, back);
-    face(d, c, front);
-    if (ridge === 0) {
-      face(c, b, back);
-      face(a, d, front);
-    } else {
-      face(c, b, back, front);
-      face(a, d, front, back);
-    }
-    if (turn) {
-      for (let i = 0; i < positions.length; i += 3) {
-        [positions[i], positions[i + 2]] = [positions[i + 2], -positions[i]];
-      }
-    }
-  }
-  return createMeshGeometry(positions);
+  return createMeshGeometry(architecturalPositions(primitive, args));
 }
 
 function numbers(value: unknown, count: number): value is number[] {
@@ -141,9 +104,9 @@ function addHorizontal(positions: number[], uvs: number[], y: number, ...points:
   }
 }
 
-function addCap(positions: number[], uvs: number[], points: Vector2[], top: number): void {
-  for (const [i, j, k] of ShapeUtils.triangulateShape(points, [])) {
-    addHorizontal(positions, uvs, top, points[i], points[k], points[j]);
+function addCap(positions: number[], uvs: number[], points: Vector2[], triangles: number[][], y: number, bottom = false): void {
+  for (const [i, j, k] of triangles) {
+    addHorizontal(positions, uvs, y, points[i], points[bottom ? j : k], points[bottom ? k : j]);
   }
 }
 
@@ -155,7 +118,7 @@ function extrusionBuffer(positions: number[], uvs: number[]): BufferGeometry {
   return geometry;
 }
 
-/** Walls and a flat roof for a footprint of [x, z] points from `base` up by `height`. Group 0 is the walls, group 1 the roof. */
+/** A closed extrusion of [x, z] points. Material 0 is the walls and bottom, material 1 the roof. */
 export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
   const points = footprint.map(([x, z]) => new Vector2(x, z));
   if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
@@ -164,10 +127,14 @@ export function createExtrudeGeometry(footprint: readonly (readonly number[])[],
   const top = base + height;
   addWalls(positions, uvs, points, base, top);
   const walls = positions.length / 3;
-  addCap(positions, uvs, points, top);
+  const triangles = ShapeUtils.triangulateShape(points, []);
+  addCap(positions, uvs, points, triangles, top);
+  const roof = positions.length / 3 - walls;
+  addCap(positions, uvs, points, triangles, base, true);
   const geometry = extrusionBuffer(positions, uvs);
   geometry.addGroup(0, walls, 0);
-  geometry.addGroup(walls, positions.length / 3 - walls, 1);
+  geometry.addGroup(walls, roof, 1);
+  geometry.addGroup(walls + roof, roof, 0);
   return geometry;
 }
 
@@ -179,7 +146,7 @@ interface StackFloor {
 }
 
 function createStack(storeys: StackFloor[], roof: string | undefined, material: MeshPhongMaterial,
-  texture: RoofMaterial, line: LineBasicMaterial): Group {
+  texture: RoofMaterial, line: LineBasicMaterial, closeBottom: boolean): Group {
   const positions: number[] = [], uvs: number[] = [], lines: number[] = [];
   const groups: { start: number; count: number; materialIndex: number }[] = [];
   const materials = [material], indices = new Map<string, number>();
@@ -193,6 +160,11 @@ function createStack(storeys: StackFloor[], roof: string | undefined, material: 
     groups.push({ start, count: positions.length / 3 - start, materialIndex: materialIndex ?? 0 });
   };
   const rings = storeys.map(floor => floor.footprint.map(([x, z]) => new Vector2(x, z)));
+  if (closeBottom) {
+    const ring = rings[0];
+    addCap(positions, uvs, ring, ShapeUtils.triangulateShape(ring, []), storeys[0].base, true);
+    addGroup(0, storeys[0].material);
+  }
   for (let i = 0; i < storeys.length; i++) {
     const { base, height, material: asset } = storeys[i];
     const top = base + height, ring = rings[i], next = rings[i + 1];
@@ -211,7 +183,7 @@ function createStack(storeys: StackFloor[], roof: string | undefined, material: 
     addGroup(start, asset);
     if (!next) {
       const cap = positions.length / 3;
-      addCap(positions, uvs, ring, top);
+      addCap(positions, uvs, ring, ShapeUtils.triangulateShape(ring, []), top);
       addGroup(cap, roof);
     }
   }
@@ -283,11 +255,11 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
   roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial }): void {
   const ancestors = new Set<object>();
 
-  function updateChildren(group: Group, descriptors: readonly unknown[]): void {
+  function updateChildren(group: Group, descriptors: readonly unknown[], closeStack = false): void {
     const previous = [...group.children];
     const next: Object3D[] = [];
     for (const child of descriptors) {
-      const object = update(previous[next.length], child);
+      const object = update(previous[next.length], child, closeStack);
       if (object) next.push(object);
     }
     if (previous.length === next.length && previous.every((object, i) => object === next[i])) return;
@@ -298,9 +270,9 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
     for (const object of next) group.add(object);
   }
 
-  function update(previous: Object3D | undefined, value: unknown): Object3D | undefined {
+  function update(previous: Object3D | undefined, value: unknown, closeStack = false): Object3D | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
-    const { kind, primitive, args, geometry, geometries, translate, scale } = value as Record<string, unknown>;
+    const { kind, primitive, args, geometry, geometries, translate, rotate, scale, base, cutters } = value as Record<string, unknown>;
     if (primitive === 'box' && numbers(args, 3)) {
       const [width, height, depth] = args;
       if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {
@@ -343,12 +315,12 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const key = [roof, ...storeys.map(floor => [floor.footprint, floor.base, floor.height, floor.material])];
       if (previous instanceof Group && previous.userData.primitive === primitive &&
           sameNumbers(previous.userData.key, key)) return previous;
-      const group = createStack(storeys, roof, material, roofMaterial, materials.line());
+      const group = createStack(storeys, roof, material, roofMaterial, materials.line(), closeStack);
       group.userData = { primitive, key };
       return group;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
-      const { footprint, height, base, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
+      const { footprint, height, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals];
       const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
@@ -367,19 +339,63 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       return;
     }
-    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3);
+    if (kind === 'difference' || kind === 'openings') {
+      const key = Object.isFrozen(value) ? JSON.stringify(value) : undefined;
+      if (key !== undefined && previous instanceof Mesh && previous.userData.booleanKey === key) return previous;
+      const operands = new Group();
+      ancestors.add(value);
+      try {
+        const baseObject = update(undefined, base, kind === 'openings');
+        if (!baseObject) return;
+        operands.add(baseObject);
+        const cutterObject = update(undefined, cutters);
+        if (cutterObject) operands.add(cutterObject);
+        if (kind === 'difference' && !cutterObject) return;
+        operands.updateMatrixWorld(true);
+        const collect = (object: Object3D) => {
+          const meshes: Mesh[] = [];
+          object.traverse(child => { if (child instanceof Mesh) meshes.push(child); });
+          return meshes;
+        };
+        const bases = collect(baseObject), cuts = cutterObject ? collect(cutterObject) : [];
+        if (bases.length !== 1 || (kind === 'difference' && !cuts.length) ||
+            [bases[0], ...cuts].some(mesh => mesh.matrixWorld.determinant() === 0)) return;
+        if (kind === 'openings') {
+          const layout = value as OpeningLayout;
+          for (const { position, normal, depth } of planOpenings(bases[0], layout)) {
+            const cutter = new Mesh(new BoxGeometry(layout.width, layout.height, depth), material);
+            cutter.position.copy(position);
+            cutter.rotation.y = Math.atan2(normal.x, normal.z);
+            cutter.updateMatrixWorld();
+            operands.add(cutter);
+            cuts.push(cutter);
+          }
+        }
+        const mesh = shadowed(new Mesh(subtractMeshes(bases[0], cuts, material), material));
+        mesh.userData.booleanKey = key;
+        return mesh;
+      } finally {
+        ancestors.delete(value);
+        disposeProceduralGeometry(operands);
+      }
+    }
+    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3)
+      && (rotate === undefined || numbers(rotate, 3));
     const merge = kind === 'merge' && Array.isArray(geometries);
     if (!transform && !merge) return;
     const group = previous instanceof Group && previous.userData.primitive !== 'stack' ? previous : new Group();
     if (transform) {
       group.position.fromArray(translate);
+      const [rx, ry, rz] = (rotate ?? [0, 0, 0]) as number[];
+      group.rotation.set(rx * Math.PI / 180, ry * Math.PI / 180, rz * Math.PI / 180, 'XYZ');
       group.scale.fromArray(scale);
     } else {
       group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
       group.scale.setScalar(1);
     }
     ancestors.add(value);
-    updateChildren(group, transform ? [geometry] : geometries as unknown[]);
+    updateChildren(group, transform ? [geometry] : geometries as unknown[], closeStack);
     ancestors.delete(value);
     return group;
   }

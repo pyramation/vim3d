@@ -30,10 +30,12 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
-    "@vim3d/parser": "workspace:^"
+    "@vim3d/parser": "workspace:^",
+    "earcut": "^2.2.4"
   },
   "devDependencies": {
     "@fbp/spec": "^2.1.0",
+    "@types/earcut": "^2.1.4",
     "ajv": "^8.20.0",
     "makage": "^0.8.0"
   }

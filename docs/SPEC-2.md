@@ -835,8 +835,10 @@ for `add` and at evaluation for `/geo` nodes.
 | --- | --- | --- | --- |
 | `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
-| `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
+| `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
+| `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
@@ -845,6 +847,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
@@ -854,22 +857,83 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
 
 Geometry outputs are immutable descriptors: primitives carry `primitive`
-and `args`, transforms wrap a descriptor with `translate` and `scale`
-vectors, and merges group descriptors in input order. Use
+and `args`, transforms wrap a descriptor with `translate`, optional
+`rotate`, and `scale` vectors, and merges group descriptors in input order.
+Transforms use `T · R · S`, with `rotate` in degrees in XYZ Euler order
+(`R = Rx · Ry · Rz`). Use
 `connect /geo/NAME/geometry /obj/NAME/geometry` to instance a descriptor
 on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
 
+`geo:difference` removes one or more closed, consistently outward-wound
+solids from one base solid. For multiple cutters, wire a `geo:merge` (which
+can contain nested merges) to `cutters`. Each solid uses the geometry
+node's local coordinates, including any upstream `geo:transform`; for
+example, use a rotated box for a window opening and make it deeper than
+the wall. Only the result needs an `/obj` consumer, so the cutters are not
+rendered. The snapshot contains `{ kind: 'difference', base, cutters }`;
+the Three.js renderer evaluates the mesh and uses the receiving object's
+material for all faces, including new cut faces. Boolean operands must not
+be open surfaces, have zero thickness, or self-intersect.
+See [the window cutout scene](examples/window-cutouts.vim3d).
+
+#### Facade openings
+
+`geo:openings` places rectangular openings on the vertical facets of one
+closed `base` solid in the geometry node's local coordinates. A facet is
+a connected coplanar patch of triangles with an approximately horizontal
+outward normal. The layout uses the bottom of the base as the floor datum,
+centers as many columns as fit within each facet's horizontal margins,
+and skips rectangles that would extend outside a facet. It does not use
+randomness.
+
+`geo:stack` can supply the base, including setback storeys. Openings
+cap the underside of the stack for subtraction and use the receiving
+object's material for the resulting mesh; the stack's separate slab
+lines are not part of that mesh.
+
+| Prop | Default | Meaning |
+| --- | --- | --- |
+| `floors` | 1 | Number of floors to lay out, a nonnegative integer. Zero disables automatic layout. |
+| `floor_height` | 3 | Vertical distance between floors. |
+| `width`, `height` | 1.2, 1.5 | Opening dimensions. |
+| `sill` | 0.8 | Height of each opening's bottom above its floor. |
+| `spacing` | 2 | Horizontal center-to-center spacing. |
+| `margin` | 0.3 | Minimum horizontal distance from openings to each facet's ends. |
+| `min_facet_width` | 0 | Skip facets narrower than this. |
+| `depth` | see below | Maximum distance the generated cutter extends inward along its facet normal. |
+| `mode` | `cut` | `cut` or `inset`. |
+
+In `cut` mode an omitted `depth` extends the opening through the solid
+along the facet normal. For a solid building mass this can reach another
+facade; set a depth to stop inside the mass. `inset` mode uses the same
+CSG subtraction with a shallow default depth of 0.15; it does not add
+separate panes. The optional `cutters` input takes one solid or a
+`geo:merge` of placed solids, exactly like `geo:difference`; these are
+combined with automatic cutters without changing their dimensions. Only
+connect the output to an `/obj` to keep both the wall operand and the
+cutters out of the rendered scene. The snapshot descriptor has
+`kind: 'openings'`, the `base` and optional `cutters` descriptors, and
+the layout props (omitting `depth` if unset). Missing `base` and
+out-of-range layout values fail evaluation with `invalid-geometry`.
+Lengths must be positive, except `sill`, `margin` and
+`min_facet_width` can be zero. See the
+[three-storey bay example](examples/facade-openings.vim3d).
+
+#### Extruded and explicit meshes
+
 `geo:extrude` requires a footprint from either its prop or input. It turns at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
 `{ primitive: 'extrude', footprint, height, base, roof? }` (the footprint must
-enclose an area): walls from `base` up `height` metres and a flat roof, in
-either winding, with outward wall normals. Renderers texture walls at one
+be a simple polygon that encloses an area): walls from `base` up `height`
+metres, a flat roof and a bottom cap, with outward normals in either
+footprint winding. Renderers texture walls at one
 tile per 4 metres with `v = y / 4` (so courses line up across buildings and
 storeys) and `u` running 0 to a whole number of tiles along each wall (so
 window columns and bricks never break at a corner), and roofs with
-`u = x / 4`, `v = −z / 4`. `roof` names a texture asset for the roof only
+`u = x / 4`, `v = −z / 4`. The bottom cap uses the wall material and
+the same planar UV projection as the roof. `roof` names a texture asset for the roof only
 (for example `builtin:concrete`); without it the roof uses the object's
 texture. `geo:mesh` carries arbitrary triangles as flat arrays: `positions`
 (x, y, z per vertex), optional `indices` (vertex triples; else consecutive
@@ -1029,6 +1093,53 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Projection maps
+
+Use `geo:projection-map` when drawing in two dimensions rather than
+specifying scene XYZ vertices. Set `drawing` to a `point`, `curve` or
+`ribbon` in the same format as `geo:drape`, but write each vertex as a
+finite pair `[a, b]` instead of a triple. Repeat the first vertex to close
+a curve. The drawing can also come from the `drawing` input.
+
+A drawing vertex is placed at `origin + a * u + b * v`, where the plane's
+axes `u` and `v` must be independent. With no plane, pairs are scene
+`[x, z]) and the direction is −Y. A plane with three XZ pairs can shift,
+rotate, or scale the drawing in XZ. Connect one surface:
+
+- **`heightfield`** — wire the numeric grid from `geo:heightfield.heightfield`.
+  It uses the default or XZ-pair plane and queries Y on the rendered
+  triangle, as in `geo:drape`. Default `spacing` is the smaller grid step.
+- **`target`** — wire a procedural `geometry` output. Indexed and
+  non-indexed meshes, solid geometry primitives, transforms and merges
+  are supported. Lines and points do not contribute triangles. With
+  no plane or an XZ-pair plane, rays start on the near side of the entire
+  target, in the direction of `u × v`. For a plane placed in 3D use XYZ
+  triples for `origin`, `u` and `v`, e.g.
+  `set plane {"origin":[0,10,0],"u":[1,0,0],"v":[0,0,1]}`.
+  Rays start at the placed vertices and travel along the normalized
+  `u × v`. The nearest forward triangle wins, regardless of winding;
+  surfaces parallel to the ray and hits behind the plane are ignored.
+  A planar triangle index is reused for an unchanged target and plane.
+  Paths split at projected triangle boundaries and nearest-surface
+  switches. A jump in depth inserts coincident planar vertices at the two
+  depths instead of a ramp. A nearer hit at an isolated contact, such as
+  a triangle tip, is kept whether or not the contact is a drawing vertex.
+  When both edges of a ribbon jump at the same section, the projected
+  feature keeps the nearest hit on each edge as a pair. For opposing
+  jumps, the step faces and adjoining strip faces share a vertex at the
+  crossing, so the step does not overlap or open a seam when deformed.
+  Set `spacing` to also subdivide paths by a maximum distance on the
+  drawing plane.
+
+Any missed point or uncovered part of a curve or ribbon edge fails
+with `missing-height`; paths do not bridge holes. `offset` is measured
+toward the ray origin (+Y for heightfields). Both `offset` and `spacing`
+are in scene units. The XYZ `feature` preserves metadata and `geometry`
+can drive an `add geo` object. The node projects line and ribbon edges,
+not filled polygon interiors. See
+[projection-map.vim3d](examples/projection-map.vim3d) for shared terrain
+and mesh target wiring.
 
 #### Profile sweep
 

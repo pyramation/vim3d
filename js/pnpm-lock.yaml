@@ -91,10 +91,16 @@ importers:
       '@vim3d/parser':
         specifier: workspace:^
         version: link:../vim3d-parser/dist
+      earcut:
+        specifier: ^2.2.4
+        version: 2.2.4
     devDependencies:
       '@fbp/spec':
         specifier: ^2.1.0
         version: 2.1.0
+      '@types/earcut':
+        specifier: ^2.1.4
+        version: 2.1.4
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -163,6 +169,12 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      three-bvh-csg:
+        specifier: 0.0.17
+        version: 0.0.17(three-mesh-bvh@0.8.3(three@0.185.1))(three@0.185.1)
+      three-mesh-bvh:
+        specifier: ~0.8.3
+        version: 0.8.3(three@0.185.1)
     devDependencies:
       '@types/three':
         specifier: ^0.185.4
@@ -3707,6 +3719,17 @@ packages:
   text-extensions@1.9.0:
     resolution: {integrity: sha512-wiBrwC1EhBelW12Zy26JeOUkQ5mRu+5o8rpsJk5+2t+Y5vE7e842qtZDQ2g1NpX/29HdyFeJ4nSIhI47ENSxlQ==}
     engines: {node: '>=0.10'}
+
+  three-bvh-csg@0.0.17:
+    resolution: {integrity: sha512-iEkHDF8GRfGM6593Cuw8SnF1vfENCp46gIAtRzuL4nGXGWPcR1sbTBwM9ptDONb5twqlZp5WkAKya5aBKe2qcA==}
+    peerDependencies:
+      three: '>=0.151.0'
+      three-mesh-bvh: '>=0.6.6'
+
+  three-mesh-bvh@0.8.3:
+    resolution: {integrity: sha512-4G5lBaF+g2auKX3P0yqx+MJC6oVt6sB5k+CchS6Ob0qvH0YIhuUk1eYr7ktsIpY+albCqE80/FVQGV190PmiAg==}
+    peerDependencies:
+      three: '>= 0.159.0'
 
   three@0.185.1:
     resolution: {integrity: sha512-5aojFCXKwnjBRZvUnt3WFfEcvUJgkN5LlijRFN95hMy8WVkG4I0QNcJE+OuWvuJ0bOdStrbfXn0pkd6/QyiAlg==}
@@ -8125,6 +8148,15 @@ snapshots:
       minimatch: 10.2.6
 
   text-extensions@1.9.0: {}
+
+  three-bvh-csg@0.0.17(three-mesh-bvh@0.8.3(three@0.185.1))(three@0.185.1):
+    dependencies:
+      three: 0.185.1
+      three-mesh-bvh: 0.8.3(three@0.185.1)
+
+  three-mesh-bvh@0.8.3(three@0.185.1):
+    dependencies:
+      three: 0.185.1
 
   three@0.185.1: {}
 
