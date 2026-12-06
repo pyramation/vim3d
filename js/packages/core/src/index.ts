@@ -13,4 +13,6 @@ export type {
   GeometrySnapshot, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, LightKind,
   LightSnapshot, LiveChannelInput, LiveChannelSample, MaterialSnapshot, Matrix4, ObjectKind, ObjectSnapshot,
   ParameterRange, Result, SceneSource, SourceLocation, Vec3,
+  GeoOrigin, SunSnapshot, TextureSnapshot, WorldSettings, WorldSnapshot,
 } from './types.js';
+export { daylight, geodeticToScene, sceneToGeodetic, solarPosition } from './world.js';

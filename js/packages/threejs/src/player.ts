@@ -3,6 +3,7 @@ import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
 import { type Camera,Vector2, WebGLRenderer } from 'three';
 
 import { Vim3DThreeScene } from './scene.js';
+import type { TextureLoaderFunction } from './textures.js';
 
 export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize'>>;
 
@@ -26,6 +27,8 @@ export interface PlayerOptions {
   readonly liveChannels?: Readonly<Record<string, LiveChannelProvider>>;
   readonly onFrame?: (snapshot: FrameSnapshot) => void;
   readonly onDiagnostics?: (diagnostics: readonly Diagnostic[]) => void;
+  /** Loads non-builtin texture assets; defaults to three's TextureLoader in browsers. */
+  readonly loadTexture?: TextureLoaderFunction;
 }
 
 const browserScheduler: FrameScheduler = {
@@ -58,6 +61,7 @@ export class Vim3DPlayer {
     this.fps = options.fps ?? scene.fps;
     assertFps(this.fps);
     this.loop = options.loop ?? false;
+    if (options.loadTexture) this.adapter.textures.load = options.loadTexture;
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');

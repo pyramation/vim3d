@@ -75,6 +75,59 @@ canonical object path. These commands do not affect the evaluation graph
 or frame snapshots, and are not allowed in timed events. Other legacy
 interactive view and display modes are outside this contract.
 
+### World
+
+A scene may anchor its local frame to the Earth and carry a sun and sky.
+Setup accepts:
+
+| Command | Meaning |
+| --- | --- |
+| `world origin LAT LON [ELEV]` | WGS84 latitude and longitude in degrees and ellipsoid height in metres (default 0) of the scene origin |
+| `world datetime ISO` | ISO 8601 date-time at frame 0, with `Z` or a `±hh:mm` offset; requires `world origin` |
+| `world timezone TZ` (also `world tz`) | IANA zone name for host display; it does not change `datetime` |
+| `world timescale N` | world seconds per scene second (default 1; 60 runs a minute per second) |
+| `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
+
+The last setting of each kind wins. Like `view`, these are setup only and
+are not allowed in timed events. Unlike `view`, core preserves them as
+`CompiledScene.world` and stores them in the `@scene` settings node, so
+they survive the storage round trip.
+
+The local frame is east-north-up at the origin, mapped onto the Y-up
+right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
+The edit command `latlon LAT LON [ELEV]` sets the current object's
+translation to the exact WGS84 position (ellipsoid to ECEF to local ENU,
+no flat-earth approximation); `ELEV` defaults to the origin's height. It
+requires a preceding `world origin`, which then cannot change, and works in
+timed events (`at 10 latlon ...`); compilation lowers it to `position E U -N`.
+
+When `world` is set, every frame snapshot carries `world`: the origin and
+time zone, `time` (UTC ISO) and `epochMs` at `datetime + time × timescale`,
+and, once origin and datetime are both set, `sun` with azimuth (degrees
+clockwise from north), apparent elevation (degrees, with atmospheric
+refraction) and `direction`, a unit vector toward the sun in scene axes.
+Sun position follows the NOAA solar calculator (within 0.02° of NREL SPA
+for 1900–2100). `daylight` is `smoothstep` of elevation from −6° to +6°
+(0 at night, 1 in daylight, smooth through civil twilight), and 1 when
+there is no sun. `sky` and `sunLight` echo the settings; with no sun (no `datetime`) a renderer draws the sky in daylight and no sun light.
+[`docs/examples/world-city.vim3d`](examples/world-city.vim3d) is a textured city block whose afternoon runs into night (`world timescale 600`).
+`@vim3d/threejs` draws a sky dome (day gradient, twilight glow, sun disc,
+stars at night), a directional sun (moonlight at night) and hemisphere
+ambient light from `world`. Hosts read `geodeticToScene` and
+`sceneToGeodetic` from `@vim3d/core` to place generated geometry.
+
+### Textures
+
+`texture ASSET` assigns a colour map to the current `geo` object,
+`texture repeat U V` sets positive tile counts (default 1 1), and
+`texture none` removes it. All three are edit commands and work in timed
+events. The object's material snapshot carries `texture: { asset, repeat }`;
+the diffuse colour still multiplies it. `builtin:NAME` names a procedural
+tile every renderer must provide: `asphalt`, `brick`, `concrete`, `grass`,
+`stone`, `water`, `windows` and `wood`. Other assets are host-resolved URLs
+or paths (`@vim3d/threejs` takes a `loadTexture` option); core never reads
+them. An unknown `builtin:` name renders untextured.
+
 ## 2. Storing the graph
 
 A Vim3D scene is stored as a graph in the
@@ -510,6 +563,14 @@ interface CompiledScene {
     readonly backgroundColor?: readonly [number, number, number];
     readonly display?: 'none';
   };
+  readonly world?: {
+    readonly origin?: { readonly lat: number; readonly lon: number; readonly elevation: number };
+    readonly datetime?: string;
+    readonly timezone?: string;
+    readonly timescale: number;
+    readonly sky: boolean;
+    readonly sun: boolean;
+  };
 }
 interface FrameSnapshot {
   readonly frame: number;
@@ -517,6 +578,16 @@ interface FrameSnapshot {
   readonly objects: readonly ObjectSnapshot[];
   readonly channels: Readonly<Record<string, number>>;
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
+  readonly world?: {
+    readonly origin?: { readonly lat: number; readonly lon: number; readonly elevation: number };
+    readonly timezone?: string;
+    readonly time?: string;
+    readonly epochMs?: number;
+    readonly sun?: { readonly azimuth: number; readonly elevation: number; readonly direction: readonly [number, number, number] };
+    readonly daylight: number;
+    readonly sky: boolean;
+    readonly sunLight: boolean;
+  };
 }
 type Result<T> = { readonly value: T } |
   { readonly diagnostics: readonly Diagnostic[] };
@@ -664,6 +735,8 @@ matching type.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0) | — | `geometry` (object) |
+| `geo:mesh` | `positions` (object, required), `indices`, `uvs` (objects) | — | `geometry` (object) |
 
 Geometry outputs are immutable descriptors: primitives carry `primitive`
 and `args`, transforms wrap a descriptor with `translate` and `scale`
@@ -672,3 +745,16 @@ vectors, and merges group descriptors in input order. Use
 on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
+
+`geo:extrude` turns a footprint of at least three `[x, z]` points (scene
+metres in the horizontal plane, so `z` is −north) into
+`{ primitive: 'extrude', footprint, height, base }` (the footprint must enclose
+an area): walls from `base` up
+`height` metres and a flat roof. Renderers texture walls with `u` along the
+perimeter and `v` up, and roofs with `u = x`, `v = −z`, at one tile per
+4 metres. `geo:mesh` carries arbitrary triangles as flat arrays:
+`positions` (x, y, z per vertex), optional `indices` (vertex triples; else
+consecutive triples, so the vertex count must be a multiple of 3) and optional `uvs` (one u, v per vertex), as
+`{ primitive: 'mesh', positions, indices?, uvs? }`. Both validate at
+evaluation and fail with `invalid-geometry`. Set them with JSON, for
+example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
