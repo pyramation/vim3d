@@ -58,3 +58,23 @@ test('reports errors as diagnostics', () => {
   expect(codes('name geo1', '/obj/geo1')).toEqual([]);
   expect(codes('s /obj/nope')).toEqual(['missing-target']);
 });
+
+test('renames carry readers, ranges and geometry wires; copies keep wires; deletes refuse readers', () => {
+  const graph = stored([
+    'add geo', 'node /geo/box geo:box', 'connect /geo/box/geometry /obj/geo1/geometry',
+    's /obj/geo1', 'translate 9 0 0', 'range /obj/geo1/tx 0 4',
+    'add null', 'expr /obj/null1/ty "ch(\'/obj/geo1/tx\')"',
+  ].join('\n'));
+  const named = run(graph, 'name crate', '/obj/geo1');
+  expect(object(named.graph, '/obj/crate')?.worldMatrix[12]).toBe(4);
+  expect(object(named.graph, '/obj/null1')?.worldMatrix[13]).toBe(4);
+  const copied = run(named.graph, 'cp', '/obj/crate');
+  expect(object(copied.graph, copied.selection!)?.worldMatrix[12]).toBe(4);
+  expect(object(copied.graph, copied.selection!)?.proceduralGeometry).toBeDefined();
+  expect(applySceneCommand(copied.graph, 'delete', '/obj/crate')).toEqual({ diagnostics: [
+    expect.objectContaining({ code: 'object-in-use', message: expect.stringContaining('/obj/null1') })] });
+  const removed = run(copied.graph, 'delete', copied.selection);
+  expect(object(removed.graph, copied.selection!)).toBeUndefined();
+  const free = run(run(removed.graph, 'delete', '/obj/null1').graph, 'delete', '/obj/crate');
+  expect(object(free.graph, '/obj/crate')).toBeUndefined();
+});

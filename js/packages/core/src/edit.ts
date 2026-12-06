@@ -1,7 +1,7 @@
-import { compileScene } from './compile.js';
+import { compileScene, finishScene } from './compile.js';
 import { type Channel, channelPath, copyState, objectPath, plans, propertyEdit, type SceneObject } from './model.js';
 import { fromStorageGraph, type StorageGraph, toStorageGraph } from './storage.js';
-import { type CompileOptions, EvaluationError, fail, type Result, type SourceLocation } from './types.js';
+import { type CompileOptions, EvaluationError, fail, type ParameterRange, type Result, type SourceLocation } from './types.js';
 
 export interface SceneEdit {
   readonly graph: StorageGraph;
@@ -14,6 +14,12 @@ const prefixes: Record<string, string> = { geo: 'geo', curve: 'curve', null: 'nu
 const source: SourceLocation = { file: '<edit>', line: 1 };
 
 const under = (value: string, path: string) => value === path || value.startsWith(path + '/');
+
+function mentions(value: unknown, path: string): boolean {
+  if (typeof value === 'string') return under(value, path);
+  if (Array.isArray(value)) return value.some(item => mentions(item, path));
+  return !!value && typeof value === 'object' && Object.values(value).some(item => mentions(item, path));
+}
 
 function rewrite<T>(value: T, from: string, to: string): T {
   if (typeof value === 'string') return (under(value, from) ? to + value.slice(from.length) : value) as T;
@@ -63,8 +69,29 @@ export function applySceneCommand(
       if (!found) fail('missing-target', 'Unknown node: ' + path, source);
       return 'authored' in found ? objectPath(found) : channelPath(found);
     };
+    let ranges: Record<string, ParameterRange> = { ...scene.ranges };
+    const rangesUnder = (path: string) => Object.entries(ranges).filter(([key]) => under(key, path));
+    const readers = (path: string) => [
+      ...[...plan.drivers].filter(([key, drivers]) => !under(key, path) && mentions(drivers, path)).map(([key]) => key),
+      ...[...plan.inputs].filter(([key, inputs]) => !under(key, path) && mentions([...inputs], path)).map(([key]) => key),
+      ...plan.contextWires.filter(wire => !under(wire.to, path) && under(wire.from.address, path)).map(wire => wire.to),
+      ...plan.channels.filter(channel => [...channel.ports.values()].some(port => mentions(port.expression, path))).map(channelPath),
+    ];
+    const movePaths = (from: string, to: string) => {
+      plan.drivers = new Map([...plan.drivers].map(([key, drivers]) => [rewrite(key, from, to), rewrite(drivers, from, to)]));
+      plan.inputs = new Map([...plan.inputs].map(([key, inputs]) =>
+        [rewrite(key, from, to), new Set([...inputs].map(input => rewrite(input, from, to)))]));
+      plan.contextWires = plan.contextWires.map(wire => ({ ...wire, to: rewrite(wire.to, from, to),
+        from: { ...wire.from, address: rewrite(wire.from.address, from, to), path: rewrite(wire.from.path, from, to) } }));
+      for (const channel of plan.channels) {
+        for (const port of channel.ports.values()) if (port.expression) port.expression = rewrite(port.expression, from, to);
+      }
+      ranges = Object.fromEntries(Object.entries(ranges).map(([key, range]) => [rewrite(key, from, to), range]));
+    };
     const finish = (next?: string): Result<SceneEdit> => {
-      const stored = toStorageGraph(scene);
+      const { fps, frameCount, view, world, ambientOcclusion } = scene;
+      const rebuilt = finishScene({ fps, frameCount, ranges, view, world, ambientOcclusion }, plan);
+      const stored = toStorageGraph(rebuilt);
       const checked = fromStorageGraph(stored, options);
       return 'diagnostics' in checked ? checked : { value: { graph: stored, ...(next && { selection: next }) } };
     };
@@ -95,7 +122,13 @@ export function applySceneCommand(
       const from = objectPath(original), to = objectPath(copy);
       plan.objects.push(copy);
       for (const [key, drivers] of [...plan.drivers]) if (under(key, from)) plan.drivers.set(rewrite(key, from, to), rewrite(drivers, from, to));
-      for (const [key, inputs] of [...plan.inputs]) if (under(key, from)) plan.inputs.set(rewrite(key, from, to), new Set(inputs));
+      for (const [key, inputs] of [...plan.inputs]) {
+        if (under(key, from)) plan.inputs.set(rewrite(key, from, to), new Set([...inputs].map(input => rewrite(input, from, to))));
+      }
+      for (const wire of [...plan.contextWires]) {
+        if (under(wire.to, from)) plan.contextWires.push({ ...wire, to: rewrite(wire.to, from, to) });
+      }
+      for (const [key, range] of rangesUnder(from)) ranges[rewrite(key, from, to)] = range;
       return finish(to);
     }
     case 'name': {
@@ -104,9 +137,7 @@ export function applySceneCommand(
       if (names.has(args[0]) && args[0] !== object.name) fail('duplicate-name', 'Name is already used: ' + args[0], source);
       const from = objectPath(object), to = '/obj/' + args[0];
       object.name = args[0];
-      plan.drivers = new Map([...plan.drivers].map(([key, drivers]) => [rewrite(key, from, to), rewrite(drivers, from, to)]));
-      plan.inputs = new Map([...plan.inputs].map(([key, inputs]) =>
-        [rewrite(key, from, to), new Set([...inputs].map(input => rewrite(input, from, to)))]));
+      movePaths(from, to);
       return finish(to);
     }
     case 'delete': {
@@ -115,10 +146,14 @@ export function applySceneCommand(
       if (object.kind === 'camera') fail('invalid-target', 'Cameras cannot be deleted', source);
       if (referenced(object)) fail('object-in-use', objectPath(object) + ' is a parent, path or aim target', source);
       const path = objectPath(object);
+      const users = readers(path);
+      if (users.length) fail('object-in-use', path + ' is read by ' + users.join(', '), source);
       plan.objects = plan.objects.filter(o => o !== object);
       plan.events = plan.events.filter(event => event.object !== object);
       for (const key of [...plan.drivers.keys()]) if (under(key, path)) plan.drivers.delete(key);
       for (const key of [...plan.inputs.keys()]) if (under(key, path)) plan.inputs.delete(key);
+      plan.contextWires = plan.contextWires.filter(wire => !under(wire.to, path));
+      for (const [key] of rangesUnder(path)) delete ranges[key];
       return finish();
     }
     case 'set': {
