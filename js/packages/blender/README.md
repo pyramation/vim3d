@@ -10,9 +10,11 @@ environment fill, ambient occlusion) and hands Blender a small JSON scene that
 vim3d-blender scene.vim3d -o frame.png --frame 0 --samples 128
 ```
 
-Options: `--width`, `--height`, `--samples`, `--no-denoise`, `--blender PATH`
+Options: `--width`, `--height`, `--samples`, `--no-denoise`, `--gpu`, `--blender PATH`
 (default `$BLENDER` or `blender` on `PATH`), `--scene FILE` to keep the exported
-JSON. Blender 4.2 LTS or newer.
+JSON, and for beams `--beam-power N` (spot W/sr per unit `beam intensity`, default
+1000), `--beam-glow N` (shaft radiance per unit intensity, default 1) and
+`--bloom 0..1` (fog-glow around bright pixels). Blender 4.2 LTS or newer.
 
 ```ts
 import { compileScene, evaluateFrame } from '@vim3d/core';
@@ -24,4 +26,10 @@ await renderWithBlender(toRenderScene(scene, snapshot), 'frame.png', { samples: 
 Light units match the Three.js viewer: a surface of albedo `a` lit by irradiance `E`
 reflects `a × E / π`. Environment fill (ambient, hemisphere and sky lights) is added
 per material and darkened only by the scene's `ao` settings; direct lights cast
-traced shadows and bounce light. Textures and curves are not rendered yet.
+traced shadows and bounce light.
+
+`world haze` becomes a Principled Volume box around the scene (density per metre,
+falling off with height). Beams are additive shafts the camera sees; in haze each
+also casts a narrow spot light that only the haze sees, so the air glows along it,
+and `beam light on` lets that spot light and shadow the surfaces it hits. Without
+haze, shafts fade by their own `beam haze`. Textures and curves are not rendered yet.

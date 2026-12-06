@@ -14,6 +14,10 @@ const usage = `Usage: vim3d-blender <scene.vim3d> -o <out.png> [options]
   --height N       image height (default 720)
   --samples N      Cycles samples (default 128)
   --no-denoise     turn off the denoiser
+  --gpu            render on the GPU
+  --beam-power N   beam spot W/sr per unit intensity (default 1000)
+  --beam-glow N    beam shaft radiance per unit intensity (default 1)
+  --bloom N        fog-glow bloom, 0 to 1 (default 0)
   --blender PATH   Blender executable (default $BLENDER or blender)
   --scene FILE     also write the exported render scene JSON`;
 
@@ -22,6 +26,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv, allowPositionals: true, options: {
       out: { type: 'string', short: 'o' }, frame: { type: 'string' }, width: { type: 'string' }, height: { type: 'string' },
       samples: { type: 'string' }, 'no-denoise': { type: 'boolean' }, blender: { type: 'string' }, scene: { type: 'string' },
+      gpu: { type: 'boolean' }, 'beam-power': { type: 'string' }, 'beam-glow': { type: 'string' }, bloom: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -33,6 +38,12 @@ async function main(argv: string[]): Promise<number> {
     if (value === undefined) return fallback;
     const n = Number(value);
     if (!Number.isInteger(n) || n < 0) throw new Error(`Expected a non-negative integer for --${label}`);
+    return n;
+  };
+  const number = (value: string | undefined, fallback: number, label: string) => {
+    if (value === undefined) return fallback;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) throw new Error(`Expected a non-negative number for --${label}`);
     return n;
   };
   const path = resolve(positionals[0]);
@@ -50,6 +61,8 @@ async function main(argv: string[]): Promise<number> {
   await renderWithBlender(toRenderScene(compiled.value, frame.value), values.out, {
     width: integer(values.width, 1280, 'width'), height: integer(values.height, 720, 'height'),
     samples: integer(values.samples, 128, 'samples'), denoise: !values['no-denoise'],
+    device: values.gpu ? 'GPU' : 'CPU', beamPower: number(values['beam-power'], 1000, 'beam-power'),
+    beamGlow: number(values['beam-glow'], 1, 'beam-glow'), bloom: Math.min(1, number(values.bloom, 0, 'bloom')),
     ...(values.blender && { blender: values.blender }), ...(values.scene && { sceneFile: values.scene }),
   });
   return 0;

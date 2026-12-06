@@ -31,7 +31,7 @@ describe('renderWithBlender', () => {
     const { args, scene: written } = JSON.parse(readFileSync(join(dir, 'args.json'), 'utf8'));
     expect(args.slice(0, 7)).toEqual(['--background', '--factory-startup', '--python-exit-code', '1', '--python', 'cycles.py', '--']);
     expect(args[8]).toBe(join(dir, 'out.png'));
-    expect(JSON.parse(args[9])).toEqual({ width: 64, height: 32, samples: 8, denoise: false });
+    expect(JSON.parse(args[9])).toEqual({ width: 64, height: 32, samples: 8, denoise: false, device: 'CPU', beamPower: 1000, beamGlow: 1, bloom: 0 });
     expect(JSON.parse(written)).toEqual(scene);
     expect(existsSync(args[7])).toBe(false);
   });
