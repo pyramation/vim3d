@@ -65,19 +65,25 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   const maxFeatures = boundedInteger(options.maxFeaturesPerTile ?? 10_000, 'maxFeaturesPerTile', 1);
   const maxPages = boundedInteger(options.maxPagesPerTile ?? 32, 'maxPagesPerTile', 1);
   const { origin } = config;
-  const [minY, maxY] = config.elevationBounds ?? [-100, 1000];
+  const [minElevation, maxElevation] = config.elevationBounds ?? [origin.elevation - 100, origin.elevation + 1000];
   const sourceId = config.url;
   const attribution = config.attribution ?? reader.attribution;
 
   function cell(bbox: SourceBBox, id: string, zoom: number): Cell {
     const [w, s, e, n] = bbox;
-    const corners = [[w, s], [w, n], [e, s], [e, n]].map(([lon, lat]) => geodeticToScene(origin, lat, lon));
-    // Bound curvature between corners; elevationBounds is in scene Y.
+    const lonMid = (w + e) / 2, latMid = (s + n) / 2;
+    const samples = [[w, s], [w, n], [e, s], [e, n],
+      [lonMid, s], [lonMid, n], [w, latMid], [e, latMid]];
+    const points = samples.flatMap(([lon, lat]) => [
+      geodeticToScene(origin, lat, lon, minElevation),
+      geodeticToScene(origin, lat, lon, maxElevation),
+    ]);
+    // Bound curvature between projected samples.
     const span = radians * Math.hypot(e - w, n - s);
-    const padding = (7_000_000 + Math.abs(origin.elevation)) * span * span / 4;
-    const xs = corners.map(point => point[0]), zs = corners.map(point => point[2]);
-    const bounds: TileBounds = [Math.min(...xs) - padding, minY, Math.min(...zs) - padding,
-      Math.max(...xs) + padding, maxY, Math.max(...zs) + padding];
+    const padding = (7_000_000 + Math.max(Math.abs(minElevation), Math.abs(maxElevation))) * span * span / 4;
+    const [xs, ys, zs] = [0, 1, 2].map(axis => points.map(point => point[axis]));
+    const bounds: TileBounds = [Math.min(...xs) - padding, Math.min(...ys) - padding, Math.min(...zs) - padding,
+      Math.max(...xs) + padding, Math.max(...ys) + padding, Math.max(...zs) + padding];
     return { id, bbox, zoom, bounds, geometricError: span * 6_378_137 / 8 };
   }
   const [west, south, east, north] = config.bounds;

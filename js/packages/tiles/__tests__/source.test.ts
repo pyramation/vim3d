@@ -1,3 +1,5 @@
+import { geodeticToScene } from '@vim3d/core';
+
 import { openQueryTiles, type QueryTileSourceConfig, type TileSourceReader, type TileView } from '../dist/index.js';
 
 const config: QueryTileSourceConfig = {
@@ -11,6 +13,22 @@ const view: TileView = {
   maxScreenSpaceError: 16,
 };
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test('keeps off-origin elevated features inside the query culling bounds', async () => {
+  const origin = { lon: 0, lat: 0, elevation: 0 };
+  const [x, y, z] = geodeticToScene(origin, 0.005, 30.01, 1000);
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({
+    ...config, origin, bounds: [30, 0, 30.01, 0.01], elevationBounds: [0, 1000],
+  }, { query });
+  loader.updateView({
+    ...view, frustum: [[1, 0, 0, 1 - x], [-1, 0, 0, 1 + x], [0, 1, 0, 1 - y],
+      [0, -1, 0, 1 + y], [0, 0, 1, 1 - z], [0, 0, -1, 1 + z]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalledWith([30.005000000000003, 0, 30.01, 0.005], expect.objectContaining({ zoom: 8 }));
+  loader.dispose();
+});
 
 test('does not query the full extent below the first query level detail threshold', async () => {
   const query = jest.fn(async function* () { yield []; });
