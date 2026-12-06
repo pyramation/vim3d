@@ -72,72 +72,72 @@ export function applySceneCommand(
       || o.pathBindings.some(b => b.curve === object) || o.aimBindings.some(b => b.target === object)));
 
     switch (command) {
-      case 'select': {
-        if (args.length !== 1) fail('invalid-operands', 'Expected select NAME', source);
-        return { value: { graph, selection: resolve(args[0]) } };
+    case 'select': {
+      if (args.length !== 1) fail('invalid-operands', 'Expected select NAME', source);
+      return { value: { graph, selection: resolve(args[0]) } };
+    }
+    case 'add': {
+      const added = compileScene({ path: '<edit>', text: line });
+      if ('diagnostics' in added) return added;
+      const object = plans.get(added.value).objects.at(-1);
+      if (!object) fail('invalid-operands', 'add makes objects only', source);
+      object.id = nextId();
+      object.name = nextName(object.kind);
+      plan.objects.push(object);
+      return finish(objectPath(object));
+    }
+    case 'copy': {
+      if (args.length > 1) fail('invalid-operands', 'Expected copy [NAME]; copies along curves are not supported here', source);
+      const original = args.length ? findObject(args[0]) : current();
+      if (!original) fail('missing-target', 'Unknown object: ' + args[0], source);
+      const copy: SceneObject = { ...original, id: nextId(), name: nextName(original.kind),
+        authored: copyState(original.authored), pathBindings: [...original.pathBindings], aimBindings: [...original.aimBindings] };
+      const from = objectPath(original), to = objectPath(copy);
+      plan.objects.push(copy);
+      for (const [key, drivers] of [...plan.drivers]) if (under(key, from)) plan.drivers.set(rewrite(key, from, to), rewrite(drivers, from, to));
+      for (const [key, inputs] of [...plan.inputs]) if (under(key, from)) plan.inputs.set(rewrite(key, from, to), new Set(inputs));
+      return finish(to);
+    }
+    case 'name': {
+      if (args.length !== 1 || !/^[A-Za-z_][\w.-]*$/.test(args[0])) fail('invalid-name', 'Expected name NEWNAME', source);
+      const object = current();
+      if (names.has(args[0]) && args[0] !== object.name) fail('duplicate-name', 'Name is already used: ' + args[0], source);
+      const from = objectPath(object), to = '/obj/' + args[0];
+      object.name = args[0];
+      plan.drivers = new Map([...plan.drivers].map(([key, drivers]) => [rewrite(key, from, to), rewrite(drivers, from, to)]));
+      plan.inputs = new Map([...plan.inputs].map(([key, inputs]) =>
+        [rewrite(key, from, to), new Set([...inputs].map(input => rewrite(input, from, to)))]));
+      return finish(to);
+    }
+    case 'delete': {
+      const object = args.length ? findObject(args[0]) : current();
+      if (!object) fail('missing-target', 'Unknown object: ' + args[0], source);
+      if (object.kind === 'camera') fail('invalid-target', 'Cameras cannot be deleted', source);
+      if (referenced(object)) fail('object-in-use', objectPath(object) + ' is a parent, path or aim target', source);
+      const path = objectPath(object);
+      plan.objects = plan.objects.filter(o => o !== object);
+      plan.events = plan.events.filter(event => event.object !== object);
+      for (const key of [...plan.drivers.keys()]) if (under(key, path)) plan.drivers.delete(key);
+      for (const key of [...plan.inputs.keys()]) if (under(key, path)) plan.inputs.delete(key);
+      return finish();
+    }
+    case 'set': {
+      const [target, ...rest] = args;
+      if (!target || !rest.length) fail('invalid-operands', 'Expected set KEY VALUE', source);
+      const address = target.startsWith('/') ? target : (selection ?? '') + '/' + target;
+      if (!plan.extensions.nodes.has(address.slice(0, address.lastIndexOf('/')))) {
+        fail('invalid-subject', 'set requires a context node', source);
       }
-      case 'add': {
-        const added = compileScene({ path: '<edit>', text: line });
-        if ('diagnostics' in added) return added;
-        const object = plans.get(added.value).objects.at(-1);
-        if (!object) fail('invalid-operands', 'add makes objects only', source);
-        object.id = nextId();
-        object.name = nextName(object.kind);
-        plan.objects.push(object);
-        return finish(objectPath(object));
-      }
-      case 'copy': {
-        if (args.length > 1) fail('invalid-operands', 'Expected copy [NAME]; copies along curves are not supported here', source);
-        const original = args.length ? findObject(args[0]) : current();
-        if (!original) fail('missing-target', 'Unknown object: ' + args[0], source);
-        const copy: SceneObject = { ...original, id: nextId(), name: nextName(original.kind),
-          authored: copyState(original.authored), pathBindings: [...original.pathBindings], aimBindings: [...original.aimBindings] };
-        const from = objectPath(original), to = objectPath(copy);
-        plan.objects.push(copy);
-        for (const [key, drivers] of [...plan.drivers]) if (under(key, from)) plan.drivers.set(rewrite(key, from, to), rewrite(drivers, from, to));
-        for (const [key, inputs] of [...plan.inputs]) if (under(key, from)) plan.inputs.set(rewrite(key, from, to), new Set(inputs));
-        return finish(to);
-      }
-      case 'name': {
-        if (args.length !== 1 || !/^[A-Za-z_][\w.-]*$/.test(args[0])) fail('invalid-name', 'Expected name NEWNAME', source);
-        const object = current();
-        if (names.has(args[0]) && args[0] !== object.name) fail('duplicate-name', 'Name is already used: ' + args[0], source);
-        const from = objectPath(object), to = '/obj/' + args[0];
-        object.name = args[0];
-        plan.drivers = new Map([...plan.drivers].map(([key, drivers]) => [rewrite(key, from, to), rewrite(drivers, from, to)]));
-        plan.inputs = new Map([...plan.inputs].map(([key, inputs]) =>
-          [rewrite(key, from, to), new Set([...inputs].map(input => rewrite(input, from, to)))]));
-        return finish(to);
-      }
-      case 'delete': {
-        const object = args.length ? findObject(args[0]) : current();
-        if (!object) fail('missing-target', 'Unknown object: ' + args[0], source);
-        if (object.kind === 'camera') fail('invalid-target', 'Cameras cannot be deleted', source);
-        if (referenced(object)) fail('object-in-use', objectPath(object) + ' is a parent, path or aim target', source);
-        const path = objectPath(object);
-        plan.objects = plan.objects.filter(o => o !== object);
-        plan.events = plan.events.filter(event => event.object !== object);
-        for (const key of [...plan.drivers.keys()]) if (under(key, path)) plan.drivers.delete(key);
-        for (const key of [...plan.inputs.keys()]) if (under(key, path)) plan.inputs.delete(key);
-        return finish();
-      }
-      case 'set': {
-        const [target, ...rest] = args;
-        if (!target || !rest.length) fail('invalid-operands', 'Expected set KEY VALUE', source);
-        const address = target.startsWith('/') ? target : (selection ?? '') + '/' + target;
-        if (!plan.extensions.nodes.has(address.slice(0, address.lastIndexOf('/')))) {
-          fail('invalid-subject', 'set requires a context node', source);
-        }
-        plan.extensions.property(address, rest, line, source);
-        return finish(selection);
-      }
-      default: {
-        const object = current();
-        const edit = propertyEdit(command, args, object, source);
-        if (!edit) fail('unsupported-edit', 'Not a modeling command: ' + word, source);
-        edit(object.authored);
-        return finish(objectPath(object));
-      }
+      plan.extensions.property(address, rest, line, source);
+      return finish(selection);
+    }
+    default: {
+      const object = current();
+      const edit = propertyEdit(command, args, object, source);
+      if (!edit) fail('unsupported-edit', 'Not a modeling command: ' + word, source);
+      edit(object.authored);
+      return finish(objectPath(object));
+    }
     }
   } catch (error) {
     if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
