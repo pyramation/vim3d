@@ -1,5 +1,5 @@
 import { Color, DoubleSide, Mesh, MeshPhongMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
-  PlaneGeometry, Vector4, WebGLRenderer } from 'three';
+  PlaneGeometry, Vector4, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { GTAOPass } from '../dist/gtao.js';
 import { Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
 
@@ -56,6 +56,29 @@ test('defaults to a direct render and lets a host turn scene AO off', () => {
   expect(output.shadowMap.type).toBe(PCFShadowMap);
   expect(adapter.world.sun.shadow.mapSize.toArray()).toEqual([1024, 1024]);
   disabled.dispose();
+  adapter.dispose();
+});
+
+test('reuses a matching sun shadow target and releases it when presentation changes size', () => {
+  const adapter = new Vim3DThreeScene();
+  const output = renderer();
+  const shadow = adapter.world.sun.shadow;
+  new Vim3DPresentation(adapter, output, { shadowMapSize: 1024 }).dispose();
+  const map = new WebGLRenderTarget(1024, 1024);
+  const disposed = jest.fn();
+  map.addEventListener('dispose', disposed);
+  shadow.map = map;
+  shadow.autoUpdate = output.shadowMap.autoUpdate = false;
+  shadow.needsUpdate = output.shadowMap.needsUpdate = false;
+  new Vim3DPresentation(adapter, output, { shadowMapSize: 1024 }).dispose();
+  expect(shadow.map).toBe(map);
+  expect(disposed).not.toHaveBeenCalled();
+  new Vim3DPresentation(adapter, output, { shadowMapSize: 512 }).dispose();
+  expect(shadow.map?.width ?? null).toBeNull();
+  expect(shadow.mapSize.toArray()).toEqual([512, 512]);
+  expect(disposed).toHaveBeenCalledTimes(1);
+  expect(shadow.needsUpdate).toBe(true);
+  expect(output.shadowMap.needsUpdate).toBe(true);
   adapter.dispose();
 });
 

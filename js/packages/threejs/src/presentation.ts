@@ -55,9 +55,17 @@ export class Vim3DPresentation {
       throw new RangeError('Shadow map size must be a power of two from 256 to 8192');
     }
     resolveAO(options.ambientOcclusion);
-    adapter.world.sun.castShadow = shadows !== false;
-    if (shadowMapSize !== undefined) adapter.world.sun.shadow.mapSize.setScalar(shadowMapSize);
+    const { sun } = adapter.world;
+    sun.castShadow = shadows !== false;
     const { shadowMap } = renderer as { shadowMap?: WebGLRenderer['shadowMap'] };
+    const { shadow } = sun;
+    if (shadowMapSize !== undefined && (shadow.mapSize.x !== shadowMapSize || shadow.mapSize.y !== shadowMapSize)) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.setScalar(shadowMapSize);
+      shadow.needsUpdate = true;
+      if (shadowMap) shadowMap.needsUpdate = true;
+    }
     if (shadowMap && shadows !== false) {
       shadowMap.enabled = true;
       shadowMap.type = PCFShadowMap;
