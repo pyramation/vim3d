@@ -1,4 +1,5 @@
 import { simplifyLine, simplifyRing } from './simplify.js';
+import { buildTopology, simplifyTopology, type Topology } from './topology.js';
 import type { Feature, GeoJSON, Geometry, Position } from './types.js';
 
 export interface ResampleOptions {
@@ -11,6 +12,37 @@ export interface ResampleOptions {
    * smallest reachable, which can still be over it.
    */
   maxPositions?: number;
+  /**
+   * Cut lines and rings into arcs where they meet and simplify each arc once,
+   * so borders that polygons share stay identical after resampling.
+   */
+  topology?: boolean;
+}
+
+interface Simplifier {
+  line(points: Position[]): Position[];
+  ring(ring: Position[]): Position[] | null;
+}
+
+function area(ring: Position[]): number {
+  const [x0, y0] = ring[0];
+  let sum = 0;
+  for (let i = 2; i < ring.length - 1; i++) {
+    sum += (ring[i - 1][0] - x0) * (ring[i][1] - y0) - (ring[i][0] - x0) * (ring[i - 1][1] - y0);
+  }
+  return sum;
+}
+
+function simplifier(tolerance: number, topology?: Topology): Simplifier {
+  if (!topology) return { line: points => simplifyLine(points, tolerance), ring: ring => simplifyRing(ring, tolerance) };
+  const rebuild = simplifyTopology(topology, tolerance);
+  return {
+    line: points => rebuild(points) ?? points.slice(),
+    ring: ring => {
+      const out = rebuild(ring);
+      return out && out.length >= 4 && area(out) !== 0 ? out : null;
+    },
+  };
 }
 
 type Collect = (position: Position) => void;
@@ -56,75 +88,78 @@ export function bbox(input: GeoJSON): [number, number, number, number] | null {
   return box;
 }
 
-function simplifyPolygon(rings: Position[][], tolerance: number): Position[][] | null {
-  const outer = simplifyRing(rings[0] ?? [], tolerance);
+function simplifyPolygon(rings: Position[][], s: Simplifier): Position[][] | null {
+  const outer = s.ring(rings[0] ?? []);
   if (!outer) return null;
-  const holes = rings.slice(1).map(ring => simplifyRing(ring, tolerance)).filter((ring): ring is Position[] => !!ring);
+  const holes = rings.slice(1).map(ring => s.ring(ring)).filter((ring): ring is Position[] => !!ring);
   return [outer, ...holes];
 }
 
-function simplifyGeometry(geometry: Geometry | null, tolerance: number): Geometry | null {
+function simplifyGeometry(geometry: Geometry | null, s: Simplifier): Geometry | null {
   if (!geometry) return null;
   switch (geometry.type) {
   case 'Point':
   case 'MultiPoint':
     return geometry;
   case 'LineString':
-    return { type: 'LineString', coordinates: simplifyLine(geometry.coordinates, tolerance) };
+    return { type: 'LineString', coordinates: s.line(geometry.coordinates) };
   case 'MultiLineString':
-    return { type: 'MultiLineString', coordinates: geometry.coordinates.map(line => simplifyLine(line, tolerance)) };
+    return { type: 'MultiLineString', coordinates: geometry.coordinates.map(line => s.line(line)) };
   case 'Polygon': {
-    const coordinates = simplifyPolygon(geometry.coordinates, tolerance);
+    const coordinates = simplifyPolygon(geometry.coordinates, s);
     return coordinates && { type: 'Polygon', coordinates };
   }
   case 'MultiPolygon': {
-    const coordinates = geometry.coordinates.map(polygon => simplifyPolygon(polygon, tolerance))
+    const coordinates = geometry.coordinates.map(polygon => simplifyPolygon(polygon, s))
       .filter((polygon): polygon is Position[][] => !!polygon);
     return coordinates.length ? { type: 'MultiPolygon', coordinates } : null;
   }
   case 'GeometryCollection': {
-    const geometries = geometry.geometries.map(child => simplifyGeometry(child, tolerance))
+    const geometries = geometry.geometries.map(child => simplifyGeometry(child, s))
       .filter((child): child is Geometry => !!child);
     return geometries.length ? { type: 'GeometryCollection', geometries } : null;
   }
   }
 }
 
-function simplifyFeature(feature: Feature, tolerance: number): Feature | null {
+function simplifyFeature(feature: Feature, s: Simplifier): Feature | null {
   if (!feature.geometry) return feature;
-  const geometry = simplifyGeometry(feature.geometry, tolerance);
+  const geometry = simplifyGeometry(feature.geometry, s);
   return geometry && { ...feature, geometry };
 }
 
-function simplifyAll<T extends GeoJSON>(input: T, tolerance: number): T | null {
+function simplifyAll<T extends GeoJSON>(input: T, s: Simplifier): T | null {
   if (input.type === 'FeatureCollection') {
-    const features = input.features.map(feature => simplifyFeature(feature, tolerance))
+    const features = input.features.map(feature => simplifyFeature(feature, s))
       .filter((feature): feature is Feature => !!feature);
     return { ...input, features } as T;
   }
-  if (input.type === 'Feature') return simplifyFeature(input, tolerance) as T | null;
-  return simplifyGeometry(input as Geometry, tolerance) as T | null;
+  if (input.type === 'Feature') return simplifyFeature(input, s) as T | null;
+  return simplifyGeometry(input as Geometry, s) as T | null;
 }
 
 /**
  * Simplifies every line and ring with Douglas-Peucker. Points are kept as is.
  * Polygons and holes that collapse below four positions are dropped, and so
  * are features whose geometry disappears; a lone geometry that collapses
- * returns null.
+ * returns null. With `topology`, shared borders are simplified once and stay
+ * identical in every polygon that uses them.
  */
 export function resampleGeoJSON<T extends GeoJSON>(input: T, options: ResampleOptions = {}): T | null {
   const minimum = Math.max(0, options.tolerance ?? 0);
   const { maxPositions } = options;
-  const first = simplifyAll(input, minimum);
+  const topology = options.topology ? buildTopology(input) : undefined;
+  const at = (tolerance: number) => simplifyAll(input, simplifier(tolerance, topology));
+  const first = at(minimum);
   if (maxPositions === undefined || !first || countPositions(first) <= maxPositions) return first;
   const box = bbox(input);
   if (!box) return first;
   let lo = minimum;
   let hi = Math.max(Math.hypot(box[2] - box[0], box[3] - box[1]), minimum);
-  let best = simplifyAll(input, hi);
+  let best = at(hi);
   for (let i = 0; i < 40 && hi - lo > hi * 1e-6; i++) {
     const mid = (lo + hi) / 2;
-    const candidate = simplifyAll(input, mid);
+    const candidate = at(mid);
     if (!candidate) hi = mid;
     else if (countPositions(candidate) <= maxPositions) {
       hi = mid;

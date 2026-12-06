@@ -38,6 +38,13 @@ comes out of `maxPositions: 5000` with all 41 polygons kept.
   in coordinate units (degrees for WGS84). `maxPositions` finds the smallest
   tolerance that fits the budget. Points are kept; polygons, holes and
   features that collapse below four positions are dropped.
+- `resampleGeoJSON(input, { topology: true })` (also on `loadGeoJSON`): cuts
+  lines and rings into arcs where they meet and simplifies each arc once, so
+  a border two neighborhoods share stays identical in both. Only positions
+  that match exactly count as shared.
+- `borders(input)`: every line and ring edge once, as a `MultiLineString`, so
+  shared borders draw once:
+  `toSceneCurves(borders(neighborhoods), origin)`.
 - `toSceneCurves(input, origin, { elevation })`: lines and polygon rings as
   `curve` geometries in the Vim3D `world` frame around `origin` (x east, y up,
   -z north), with each feature's `properties` and `id`.

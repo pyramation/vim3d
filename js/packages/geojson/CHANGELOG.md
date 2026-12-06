@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# 0.4.0 (2026-12-06)
+
+
+### Features
+
+* **geojson:** topology-aware resampling (`topology: true`) and `borders()`, so shared borders are simplified and drawn once ([#82](https://github.com/pyramation/vim3d/issues/82))
+
 # 0.3.0 (2026-12-06)
 
 
