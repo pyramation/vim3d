@@ -1,5 +1,6 @@
-import { Box3, type BufferGeometry, PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three';
+import { Box3, type BufferGeometry, OrthographicCamera, PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three';
 
+import { isometricTarget } from './isometric.js';
 import type { FrameScheduler, Vim3DPlayer } from './player.js';
 
 export type ViewAction = 'forward' | 'back' | 'left' | 'right' | 'down' | 'up' | 'frame' | 'reset';
@@ -46,6 +47,7 @@ export interface ViewState {
   readonly target: readonly [number, number, number];
   readonly near?: number;
   readonly far?: number;
+  readonly zoom?: number;
 }
 
 export const DEFAULT_VIEW_BINDINGS: { readonly keys: Readonly<Record<ViewAction, readonly string[]>>;
@@ -87,7 +89,8 @@ function editable(target: EventTarget | null): boolean {
  * {@link reset} returns to the scene camera.
  */
 export class Vim3DViewControls {
-  readonly camera = new PerspectiveCamera();
+  private viewCamera: PerspectiveCamera | OrthographicCamera = new PerspectiveCamera();
+  get camera(): PerspectiveCamera | OrthographicCamera { return this.viewCamera; }
   private readonly target = new Vector3();
   private readonly keyTarget: EventTarget;
   private readonly scheduler: FrameScheduler;
@@ -143,11 +146,16 @@ export class Vim3DViewControls {
     return this.target.clone();
   }
 
+  redraw(): void {
+    if (!this.disposed) this.player.redraw();
+  }
+
   /** The current view, if it has left the scene camera; pass it to {@link setView} to restore it. */
   getView(): ViewState | undefined {
     if (!this.active) return undefined;
     const { near, far } = this.camera;
-    return { position: this.camera.position.toArray(), target: this.target.toArray(), near, far };
+    return { position: this.camera.position.toArray(), target: this.target.toArray(), near, far,
+      ...(this.camera instanceof OrthographicCamera && { zoom: this.camera.zoom }) };
   }
 
   /** Moves the view to look from `position` at `target`. */
@@ -157,6 +165,7 @@ export class Vim3DViewControls {
     this.target.set(...view.target);
     if (view.near !== undefined) this.camera.near = view.near;
     if (view.far !== undefined) this.camera.far = view.far;
+    if (this.camera instanceof OrthographicCamera && view.zoom !== undefined) this.camera.zoom = view.zoom;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.target);
     this.update();
@@ -169,9 +178,26 @@ export class Vim3DViewControls {
     if (box.isEmpty()) return;
     const sphere = box.getBoundingSphere(new Sphere());
     const radius = Math.max(sphere.radius, EPSILON);
-    const vertical = this.camera.fov * Math.PI / 180;
-    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * this.camera.aspect);
-    const distance = radius / Math.sin(Math.min(vertical, horizontal) / 2);
+    const camera = this.camera;
+    let distance: number;
+    if (camera instanceof OrthographicCamera) {
+      const height = camera.top - camera.bottom;
+      const { clientWidth, clientHeight } = this.element;
+      const aspect = this.player.getViewportAspect() ?? (clientWidth > 0 && clientHeight > 0 ? clientWidth / clientHeight
+        : this.element instanceof HTMLCanvasElement && this.element.width > 0 && this.element.height > 0
+          ? this.element.width / this.element.height : undefined);
+      const width = aspect === undefined ? camera.right - camera.left : height * aspect;
+      camera.left = -width / 2;
+      camera.right = width / 2;
+      camera.bottom = -height / 2;
+      camera.top = height / 2;
+      camera.zoom = Math.min(width, height) / (2 * radius * 1.05);
+      distance = Math.max(camera.position.distanceTo(this.target), radius * 2);
+    } else {
+      const vertical = camera.fov * Math.PI / 180;
+      const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
+      distance = radius / Math.sin(Math.min(vertical, horizontal) / 2);
+    }
     const forward = this.camera.getWorldDirection(new Vector3());
     this.target.copy(sphere.center);
     this.camera.position.copy(sphere.center).addScaledVector(forward, -distance);
@@ -213,8 +239,14 @@ export class Vim3DViewControls {
     const position = new Vector3(), rotation = new Quaternion(), scale = new Vector3();
     source.updateWorldMatrix(true, false);
     source.matrixWorld.decompose(position, rotation, scale);
-    const camera = this.camera;
-    if (source instanceof PerspectiveCamera) {
+    if (source instanceof OrthographicCamera) {
+      if (!(this.viewCamera instanceof OrthographicCamera)) this.viewCamera = new OrthographicCamera();
+      this.viewCamera.copy(source);
+    } else if (!(this.viewCamera instanceof PerspectiveCamera)) {
+      this.viewCamera = new PerspectiveCamera();
+    }
+    const camera = this.viewCamera;
+    if (source instanceof PerspectiveCamera && camera instanceof PerspectiveCamera) {
       camera.fov = source.fov;
       camera.near = source.near;
       camera.far = source.far;
@@ -234,6 +266,10 @@ export class Vim3DViewControls {
       if (distance <= EPSILON) distance = center.distanceTo(position);
     }
     this.target.copy(position).addScaledVector(forward, distance > EPSILON ? distance : 10);
+    if (source instanceof OrthographicCamera) {
+      const focus = isometricTarget(source);
+      if (focus) this.target.copy(focus);
+    }
     camera.lookAt(this.target);
     camera.updateMatrixWorld();
     this.player.setViewCamera(camera);
@@ -245,6 +281,7 @@ export class Vim3DViewControls {
   private bounds(): Box3 {
     const box = new Box3(), part = new Box3();
     const { sky } = this.player.adapter.world;
+    this.player.adapter.scene.updateMatrixWorld();
     this.player.adapter.scene.traverseVisible(object => {
       if (object === sky) return;
       const geometry = (object as { geometry?: BufferGeometry }).geometry;
@@ -277,8 +314,10 @@ export class Vim3DViewControls {
   }
 
   private pan(dx: number, dy: number): void {
-    const distance = this.camera.position.distanceTo(this.target);
-    const scale = 2 * distance * Math.tan(this.camera.fov * Math.PI / 360) / this.camera.zoom / this.height();
+    const camera = this.camera;
+    const span = camera instanceof OrthographicCamera ? camera.top - camera.bottom :
+      2 * camera.position.distanceTo(this.target) * Math.tan(camera.fov * Math.PI / 360);
+    const scale = span / camera.zoom / this.height();
     this.camera.updateMatrix();
     const right = new Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(-dx * scale);
     const up = new Vector3().setFromMatrixColumn(this.camera.matrix, 1).multiplyScalar(dy * scale);
@@ -288,6 +327,11 @@ export class Vim3DViewControls {
   }
 
   private dolly(factor: number): void {
+    if (this.camera instanceof OrthographicCamera) {
+      this.camera.zoom = Math.min(1 / EPSILON, Math.max(EPSILON, this.camera.zoom / factor));
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const offset = this.camera.position.clone().sub(this.target);
     const length = Math.max(offset.length() * factor, this.camera.near, EPSILON);
     this.camera.position.copy(this.target).add(offset.setLength(length));
