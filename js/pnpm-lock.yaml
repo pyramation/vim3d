@@ -199,6 +199,9 @@ importers:
       '@types/three':
         specifier: ^0.185.4
         version: 0.185.4
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
       jest-environment-jsdom:
         specifier: ^30.4.1
         version: 30.5.2
@@ -208,6 +211,17 @@ importers:
       three:
         specifier: ^0.185.1
         version: 0.185.1
+    publishDirectory: dist
+
+  packages/tiles:
+    dependencies:
+      '@vim3d/geojson':
+        specifier: workspace:^
+        version: link:../geojson/dist
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
     publishDirectory: dist
 
   packages/vim3d:
