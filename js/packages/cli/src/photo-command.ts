@@ -38,15 +38,16 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const layers = values.layers?.split(',').map(layer => layer.trim()) ?? ['building', 'building_part'];
   if (layers.some(layer => !layer)) throw new Error('Expected nonempty --layers');
   const numeric = (input: string | undefined) => input === undefined ? undefined : input.trim() ? Number(input) : NaN;
+  const tileBudget = 16;
   const options = {
     heading: numeric(values.heading), pitch: numeric(values.pitch), range: numeric(values.range),
-    zoom: numeric(values.zoom), heightField: values['height-field'],
+    zoom: numeric(values.zoom), heightField: values['height-field'], tileBudget: fgb ? undefined : tileBudget,
   };
   const output = resolve(values.out);
   const path = join(output, 'photo.vim3d');
   if (existsSync(path)) throw new Error('Output scene already exists: ' + path);
   const pose = await readPhotoPose(resolve(positionals[0]));
-  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: 16 });
+  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget });
   const { text, buildings } = await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });

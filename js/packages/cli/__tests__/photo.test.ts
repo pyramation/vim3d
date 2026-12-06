@@ -5,7 +5,7 @@ import { compileScene, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
 import type { Feature, Polygon, Position } from '@vim3d/geojson';
 import type { SourceQuery } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoView } from '../dist/photo.js';
+import { buildPhotoScene, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
 
 function exifFixture(ref = 'T', orientation = 1): Buffer {
@@ -117,4 +117,12 @@ test('retains distinct tile fragments with the same building ID', async () => {
     async *query() { yield [first]; yield [first, fragment(4)]; },
   }, { signal: new AbortController().signal }, options);
   expect(scene.buildings).toBe(2);
+});
+
+test('reduces the PMTiles zoom when a long view would exceed the tile budget', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const [{ bbox, zoom }] = photoView(pose, { range: 2000, zoom: 18, tileBudget: 16 }).queries;
+  expect(zoom).toBeLessThan(18);
+  expect(photoTileZoom(bbox, 18, 16)).toBe(zoom);
+  expect(photoTileZoom([-122.401, 37.781, -122.4009, 37.7811], 18, 16)).toBe(18);
 });

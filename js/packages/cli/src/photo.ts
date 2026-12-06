@@ -15,6 +15,20 @@ interface PhotoViewOptions {
   pitch?: number;
   range?: number;
   zoom?: number;
+  tileBudget?: number;
+}
+
+export function photoTileZoom([west, south, east, north]: SourceBBox, preferred: number, budget: number): number {
+  const x = (lon: number) => (lon + 180) / 360;
+  const y = (lat: number) => (1 - Math.asinh(Math.tan(Math.max(-85.0511287798066, Math.min(85.0511287798066, lat))
+    * radians)) / Math.PI) / 2;
+  for (let zoom = preferred; zoom > 0; zoom--) {
+    const size = 2 ** zoom;
+    const width = Math.ceil(x(east) * size) - Math.floor(x(west) * size);
+    const height = Math.ceil(y(south) * size) - Math.floor(y(north) * size);
+    if (width * height <= budget) return zoom;
+  }
+  return 0;
 }
 
 export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
@@ -43,7 +57,9 @@ export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
   const bboxes: SourceBBox[] = west < -180 ? [[west + 360, south, 180, northBound], [-180, south, eastBound, northBound]]
     : eastBound > 180 ? [[west, south, 180, northBound], [-180, south, eastBound - 360, northBound]]
       : [[west, south, eastBound, northBound]];
-  const queries: SourceQuery[] = bboxes.filter(([w, , e]) => w < e).map(bbox => ({ bbox, zoom }));
+  const queries: SourceQuery[] = bboxes.filter(([w, , e]) => w < e).map(bbox => ({
+    bbox, zoom: options.tileBudget === undefined ? zoom : photoTileZoom(bbox, zoom, options.tileBudget),
+  }));
   const plane = (slope: number, side: Vec3, sign: number): Vec3 =>
     [slope * forward[0] + sign * side[0], slope * forward[1] + sign * side[1], slope * forward[2] + sign * side[2]];
   const sides = [plane(x, right, 1), plane(x, right, -1), plane(y, up, 1), plane(y, up, -1)];
