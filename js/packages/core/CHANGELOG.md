@@ -11,10 +11,13 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * Add `geo:projection-map` to project 2D points, curves, and ribbons onto terrain or meshes ([#96](https://github.com/pyramation/vim3d/pull/96)).
 * Add `geo:terraform` and height-grid editing helpers ([#97](https://github.com/pyramation/vim3d/pull/97)).
 * Add `geo:difference` for boolean subtraction and close `geo:extrude` solids ([#98](https://github.com/pyramation/vim3d/pull/98)).
+* Add `geo:project` to project facade drawings onto massing geometry ([#99](https://github.com/pyramation/vim3d/pull/99)).
+* Add `geo:resample` to place points at regular distances along a curve ([#100](https://github.com/pyramation/vim3d/pull/100)).
 * Add `geo:offset` for parallel curves ([#101](https://github.com/pyramation/vim3d/pull/101)).
 * Add `geo:sweep` to sweep a 2D profile along a 3D path ([#102](https://github.com/pyramation/vim3d/pull/102)).
 * Add `geo:lsystem` for seeded procedural drawings ([#103](https://github.com/pyramation/vim3d/pull/103)).
 * Add `geo:stack` for multi-storey extrusions ([#104](https://github.com/pyramation/vim3d/pull/104)).
+* Add seeded `geo:copy` to place geometry at points ([#105](https://github.com/pyramation/vim3d/pull/105)).
 * Add `geo:openings` to cut or inset windows on individual wall facets ([#106](https://github.com/pyramation/vim3d/pull/106)).
 
 

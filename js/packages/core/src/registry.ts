@@ -1,5 +1,6 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { channelOperators } from './ch-operators.js';
+import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { lsystem } from './lsystem.js';
@@ -7,6 +8,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { placeDrawing } from './projection-map.js';
+import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
@@ -299,6 +301,23 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
+    type: 'geo:project', inputs: ports('object', 'target', 'drawing'), outputs: ports('object', 'feature', 'geometry'),
+    props: [{ name: 'drawing', type: 'object' }, { name: 'plane', type: 'object', required: true }, ...drapeProps],
+    evaluate: ({ path, props, inputs }) => {
+      const { target } = inputs;
+      const drawing = (inputs.drawing ?? props.drawing) as { kind?: unknown } | undefined;
+      const origin = (props.plane as { origin?: unknown }).origin;
+      if (!target || typeof target !== 'object' || Array.isArray(target)) {
+        fail('invalid-geometry', path + ': connect a geometry target');
+      }
+      if (!Array.isArray(origin) || origin.length !== 3) {
+        fail('invalid-geometry', path + ': plane needs XYZ origin, u and v triples');
+      }
+      if (drawing?.kind !== 'curve') fail('invalid-geometry', path + ': drawing must be a curve');
+      return projectMesh(target, props.plane, drawing, props.spacing as number | undefined, props.offset as number, path);
+    },
+  },
+  {
     type: 'geo:offset', inputs: [...ports('object', 'curve'), ...ports('number', 'distance')],
     outputs: ports('object', 'curve', 'geometry'),
     props: [{ name: 'curve', type: 'object' }, ...numeric(offsetDefaults)],
@@ -323,6 +342,20 @@ const geo: BuiltinNodeType[] = [
         : { ...displaceMeshWithNoise(geometry as unknown as NoiseMesh, options) };
       return { value: sampleNoise2D(x as number, z as number, options), geometry: displaced };
     },
+  },
+  {
+    type: 'geo:copy', inputs: ports('object', 'points', 'geometry', 'graph'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
+      { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    evaluate: context => ({ geometry: evaluateCopy(context, type => geo.find(node => node.type === type)) }),
+  },
+  {
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+        props.count as number | undefined, path),
+    }),
   },
 ];
 

@@ -837,6 +837,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
@@ -848,9 +849,11 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:project` | `plane` (object, required), `drawing` (object), `spacing` (optional), `offset` (0) | `target` (object, required), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
+| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -965,6 +968,73 @@ UV conventions as `geo:extrude`.
 The immutable output is `{ primitive: 'stack', storeys, roof? }`. Each output
 storey carries `{ footprint, height, base, material? }` with its resolved
 ring and elevation. See [the stack example](examples/stack.vim3d).
+
+#### Seeded copy to points
+
+`geo:copy` requires `seed` even when the template is identical at each
+point. It takes `points` as a JSON array, or as an object with a `points`
+or `samples` array. Each item is a finite `[x, y, z]` or a sample with
+`position: [x, y, z]` and optional XYZ vectors `tangent`, `side`, `normal`
+and `up`. Samples can also supply `scale` as a finite number or an XYZ
+vector; the default is `[1, 1, 1]`. All positions are local to the
+receiving object.
+
+- `full` (default) aligns local +X with tangent and local +Z with the
+  perpendicular component of side; local +Y is Z × X. Without side, use
+  `up` (or `normal`) as the Y hint and compute Z as X × hint. The default
+  hint is world +Y, or world +Z if it is parallel to tangent. With only
+  side, keep it as +Z and derive +X from the up hint (world +X is the
+  fallback if side is parallel to world +Y). With only an up hint,
+  keep it as +Y and use the projection of world +X onto its plane
+  (world +Z if parallel). Invalid zero or collinear axes are rejected.
+- `horizontal` keeps local +Y vertical. It uses the tangent projected
+  onto XZ, or the projected side if there is no horizontal tangent.
+  A supplied tangent or side with no usable horizontal direction is
+  an error.
+- `none` ignores the orientation vectors. A bare XYZ point just
+  translates in every mode; scaling is applied when specified on a sample.
+
+Supply exactly one of `geometry` (an input for identical copies) or
+`graph` (a JSON prop or input). The graph contains FBP `nodes` and
+`edges`, with registered `geo:*` nodes, prop entries `{name, value}`,
+and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
+declare `portName` and `dataType` props and connect through their `value`
+port. The graph must connect one `core:graphOutput` named `geometry`
+(`object`). It may read any of these `core:graphInput` ports:
+
+| Boundary port | Type | Value |
+| --- | --- | --- |
+| `index` | `number` | Zero-based point index in input order |
+| `seed` | `number` | Unsigned 32-bit hash derived from the authored seed and point index |
+| `count` | `number` | Total number of points |
+| `position` | `object` | Point's untransformed XYZ position |
+
+For the stamped seed, let `low = seed >>> 0` and
+`high = floor(seed / 2³²) >>> 0`. The hash is
+`mix32((low ^ imul(high, 0x9e3779b1)) + imul(index, 0x9e3779b1))`,
+where `imul` is 32-bit integer multiplication and `mix32` is the integer
+mix used by `rand` before normalization.
+
+The inner graph must be acyclic and cannot contain another `geo:copy`.
+It is scheduled once; nodes independent of `index`, `seed`, and
+`position` run once per evaluation and share their immutable outputs.
+The result is `{kind: "merge", geometries: [...]}`, with one transform per
+point in input order. Empty points produce an empty `geometries` array.
+
+```text
+add geo
+name posts
+node /geo/post geo:box
+set height 3
+node /geo/posts geo:copy
+set seed 42
+set points [[0,0,0],[5,0,0],[10,0,0]]
+connect /geo/post/geometry /geo/posts/geometry
+connect /geo/posts/geometry /obj/posts/geometry
+```
+
+See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for an inner
+graph wired to the per-point seed.
 
 #### L-systems
 
@@ -1140,6 +1210,26 @@ not filled polygon interiors. See
 [projection-map.vim3d](examples/projection-map.vim3d) for shared terrain
 and mesh target wiring.
 
+#### Facade projection
+
+`geo:project` uses the same mesh projection as `geo:projection-map`
+with an explicit 3D plane and a curve drawing. Connect the massing's
+`geometry` to `target`. Set `plane` to finite XYZ triples `origin`, `u`
+and `v`; the axes must be independent. Place the origin in front of
+the facade and orient `u × v` toward it. The drawing is a
+`{"kind":"curve","vertices":[[a,b],…]}` object with at least two finite
+pairs, supplied via `drawing` or its input. Repeat the first vertex to
+close a polyline; use one node per separate polyline.
+
+The nearest forward surface wins. The output follows facade facets,
+including changes in depth, and reports `missing-height` instead of
+bridging a hole. Optional `spacing` subdivides the line in the drawing
+plane; a positive `offset` displaces it toward the ray origin so it can
+be drawn over the surface. Both are in scene units. The resulting XYZ
+`feature` preserves drawing metadata and `geometry` is a `curve`
+descriptor. See [facade-projection.vim3d](examples/facade-projection.vim3d)
+for a line wrapping a bay.
+
 #### Profile sweep
 
 `geo:sweep` places the same 2D profile at each sample of a 3D polyline,
@@ -1251,6 +1341,39 @@ remove loops in a large inset.
 The immutable `curve` output retains feature metadata and can drive
 `geo:drape.feature` or another `geo:offset.curve`. The `geometry` output
 is a renderable curve descriptor. See [curve-offset.vim3d](examples/curve-offset.vim3d).
+
+#### Curve resampling
+
+`geo:resample` samples a polyline at equal intervals of 3D arc length.
+Supply the curve by prop or input as `{ kind: 'curve', vertices }` or
+`{ primitive: 'curve', vertices }`, so either `geo:drape` curve output
+can drive it. The curve needs at least two finite XYZ vertices and
+nonzero total length. Consecutive duplicate vertices are skipped.
+
+Set exactly one of `count` (a positive integer number of intervals) or
+`length` (a positive maximum interval length in metres). The length mode
+uses at least one interval, rounding the total length divided by `length`
+up (within floating-point precision), then spaces the samples evenly
+rather than leaving a short last interval. Both endpoints are included,
+so `count` intervals yield `count + 1` samples. Requests for more than
+100,000 samples fail with `invalid-geometry`. A curve closed by repeating
+its first vertex therefore includes that position twice.
+
+The immutable output is `{ primitive: 'points', vertices, tangents, sides }`.
+The two vector arrays align with the vertices. The unit tangent follows
+the sampled segment in the direction of the curve; at a bend it uses the
+outgoing segment, except at the last point, which uses the incoming one.
+The unit side is horizontal and points to the right (tangent × scene +Y,
+normalized); a vertical segment uses +X. To render the sampled points:
+
+```vim3d
+node /geo/sample geo:resample
+set curve {"kind":"curve","vertices":[[0,0,0],[2,0,0],[2,0,6]]}
+set count 4
+add geo
+name markers
+connect /geo/sample/geometry /obj/markers/geometry
+```
 
 #### Procedural noise
 
