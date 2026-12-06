@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.16.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.15.0...@vim3d/core@0.16.0) (2026-12-06)
+
+
+### Features
+
+* **core:** applySceneCommand for immutable StorageGraph edits ([#142](https://github.com/pyramation/vim3d/issues/142)) ([cafadc5](https://github.com/pyramation/vim3d/commit/cafadc5754d657913114673c333985a8c7c9fabf))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+
+
+
+
 # [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.14.0...@vim3d/core@0.15.0) (2026-12-06)
 
 
