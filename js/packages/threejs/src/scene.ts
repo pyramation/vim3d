@@ -17,11 +17,17 @@ interface Entry {
   object: RenderObject;
   type: string;
   geometry?: GeometrySnapshot;
-  environment: boolean;
   proceduralMaterial?: SurfaceMaterial;
   proceduralLine?: LineBasicMaterial;
   proceduralPoints?: PointsMaterial;
   roofMaterials?: Map<string, SurfaceMaterial>;
+}
+
+function isPbrMaterial(sample?: MaterialSnapshot): boolean {
+  return sample !== undefined && (
+    sample.roughness !== undefined || sample.metalness !== undefined ||
+    sample.transmission !== undefined || sample.ior !== undefined || sample.roughnessMap !== undefined
+  );
 }
 
 function renderType(snapshot: ObjectSnapshot): string {
@@ -33,11 +39,11 @@ function renderType(snapshot: ObjectSnapshot): string {
   return isLine(snapshot.geometry.primitive) ? 'line' : 'mesh';
 }
 
-function surfaceMaterial(environment: boolean): SurfaceMaterial {
-  return environment ? new MeshPhysicalMaterial({ side: DoubleSide }) : new MeshPhongMaterial({ side: DoubleSide });
+function surfaceMaterial(physical: boolean): SurfaceMaterial {
+  return physical ? new MeshPhysicalMaterial({ side: DoubleSide }) : new MeshPhongMaterial({ side: DoubleSide });
 }
 
-function createObject(type: string, environment: boolean, geometry?: GeometrySnapshot): RenderObject {
+function createObject(type: string, physical: boolean, geometry?: GeometrySnapshot): RenderObject {
   switch (type) {
     case 'camera': return new PerspectiveCamera();
     case 'beam': return createBeam();
@@ -49,7 +55,7 @@ function createObject(type: string, environment: boolean, geometry?: GeometrySna
     case 'area': return new AreaLight();
     case 'line': return new Line(createGeometry(geometry), new LineBasicMaterial());
     case 'mesh': {
-      const mesh = new Mesh(createGeometry(geometry), surfaceMaterial(environment));
+      const mesh = new Mesh(createGeometry(geometry), surfaceMaterial(physical));
       mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
     }
@@ -88,26 +94,47 @@ function applyMaterial(material: SurfaceMaterial | LineBasicMaterial | PointsMat
   material.opacity = alpha;
   material.transparent = alpha < 1;
   material.depthWrite = !material.transparent;
-  if (material instanceof MeshPhongMaterial || material instanceof MeshPhysicalMaterial) {
+  if (material instanceof MeshPhysicalMaterial) {
     const [ar, ag, ab] = sample?.ambient ?? [0, 0, 0];
     const [sr, sg, sb] = sample?.specular ?? [0, 0, 0];
     material.emissive.setRGB(ar + er, ag + eg, ab + eb);
-    const shininess = sample?.shininess ?? 0;
-    if (material instanceof MeshPhongMaterial) {
-      material.specular.setRGB(sr, sg, sb);
-      material.shininess = shininess;
-    } else {
-      material.specularColor.setRGB(sr, sg, sb);
-      material.roughness = Math.sqrt(2 / (Math.max(0, shininess) + 2));
-    }
+    if (sr > 0 || sg > 0 || sb > 0 || !isPbrMaterial(sample)) material.specularColor.setRGB(sr, sg, sb);
+    else material.specularColor.setRGB(1, 1, 1);
+    material.roughness = sample?.roughness ?? (sample?.roughnessMap ? 1 : Math.min(1, Math.sqrt(2 / (Math.max(0, sample?.shininess ?? 0) + 2))));
+    material.metalness = sample?.metalness ?? 0;
+    material.transmission = sample?.transmission ?? 0;
+    material.ior = sample?.ior ?? 1.5;
     const texture = sample?.texture;
     const map = texture && textures ? textures.get(texture.asset, texture.repeat) ?? null : null;
-    const normalMap = texture && textures ? textures.getNormalMap(texture.asset, texture.repeat) ?? null : null;
+    const normalMap = sample?.normalMap && textures
+      ? textures.getDataMap(sample.normalMap.asset, sample.normalMap.repeat, true) ?? null
+      : texture && textures ? textures.getNormalMap(texture.asset, texture.repeat) ?? null : null;
+    const roughnessMap = sample?.roughnessMap && textures
+      ? textures.getDataMap(sample.roughnessMap.asset, sample.roughnessMap.repeat) ?? null : null;
+    if (material.map !== map || material.normalMap !== normalMap || material.roughnessMap !== roughnessMap) {
+      material.map = map;
+      material.normalMap = normalMap;
+      material.roughnessMap = roughnessMap;
+      material.needsUpdate = true;
+    }
+    material.userData.vim3dTexture = texture;
+  } else if (material instanceof MeshPhongMaterial) {
+    const [ar, ag, ab] = sample?.ambient ?? [0, 0, 0];
+    const [sr, sg, sb] = sample?.specular ?? [0, 0, 0];
+    material.emissive.setRGB(ar + er, ag + eg, ab + eb);
+    material.specular.setRGB(sr, sg, sb);
+    material.shininess = sample?.shininess ?? 0;
+    const texture = sample?.texture;
+    const map = texture && textures ? textures.get(texture.asset, texture.repeat) ?? null : null;
+    const normalMap = sample?.normalMap && textures
+      ? textures.getDataMap(sample.normalMap.asset, sample.normalMap.repeat, true) ?? null
+      : texture && textures ? textures.getNormalMap(texture.asset, texture.repeat) ?? null : null;
     if (material.map !== map || material.normalMap !== normalMap) {
       material.map = map;
       material.normalMap = normalMap;
       material.needsUpdate = true;
     }
+    material.userData.vim3dTexture = texture;
   } else {
     material.color.setRGB(red + er, green + eg, blue + eb);
   }
@@ -198,10 +225,10 @@ export class Vim3DThreeScene {
       const { path, geometry } = sample;
       seen.add(path);
       const type = renderType(sample);
-      const useEnvironment = snapshot.world?.skyLighting === true && (type === 'mesh' || type === 'procedural');
+      const physical = (snapshot.world?.skyLighting === true && (type === 'mesh' || type === 'procedural')) || isPbrMaterial(sample.material);
       let entry = this.entries.get(path);
-      if (!entry || entry.type !== type || entry.environment !== useEnvironment) {
-        const object = createObject(type, useEnvironment, geometry);
+      if (!entry || entry.type !== type) {
+        const object = createObject(type, physical, geometry);
         if (entry) disposeEntry(entry);
         object.name = path;
         object.matrixAutoUpdate = false;
@@ -209,9 +236,9 @@ export class Vim3DThreeScene {
         this.scene.add(object);
         if (object instanceof SpotLight || object instanceof DirectionalLight) this.scene.add(object.target);
         if (type !== 'beam' && (object instanceof Mesh || object instanceof Line)) this.haze.use(object.material);
-        entry = { object, type, geometry, environment: useEnvironment,
+        entry = { object, type, geometry,
           ...(type === 'procedural' && {
-            proceduralMaterial: this.haze.use(surfaceMaterial(useEnvironment)), roofMaterials: new Map(),
+            proceduralMaterial: this.haze.use(surfaceMaterial(physical)), roofMaterials: new Map(),
           }) };
         this.entries.set(path, entry);
       }
@@ -228,11 +255,18 @@ export class Vim3DThreeScene {
       object.matrixWorldNeedsUpdate = true;
       object.visible = sample.visible;
       if (entry.proceduralMaterial && object instanceof Group) {
+        if ((entry.proceduralMaterial instanceof MeshPhysicalMaterial) !== physical) {
+          entry.proceduralMaterial.dispose();
+          entry.proceduralMaterial = this.haze.use(surfaceMaterial(physical));
+          for (const material of entry.roofMaterials?.values() ?? []) material.dispose();
+          entry.roofMaterials?.clear();
+          disposeProceduralGeometry(object);
+        }
         applyMaterial(entry.proceduralMaterial, sample.material, this.textures);
         const roofs = entry.roofMaterials ??= new Map();
         updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial, asset => {
           let material = roofs.get(asset ?? '');
-          if (!material) roofs.set(asset ?? '', material = this.haze.use(surfaceMaterial(useEnvironment)));
+          if (!material) roofs.set(asset ?? '', material = this.haze.use(surfaceMaterial(physical)));
           return material;
         }, {
           line: () => entry.proceduralLine ??= this.haze.use(new LineBasicMaterial()),
@@ -247,6 +281,10 @@ export class Vim3DThreeScene {
           object.geometry.dispose();
           object.geometry = next;
           entry.geometry = geometry;
+        }
+        if (object instanceof Mesh && (object.material instanceof MeshPhysicalMaterial) !== physical) {
+          object.material.dispose();
+          object.material = this.haze.use(surfaceMaterial(physical));
         }
         applyMaterial(object.material as SurfaceMaterial | LineBasicMaterial, sample.material, this.textures);
       } else if (object instanceof PerspectiveCamera) {

@@ -228,7 +228,17 @@ export interface MaterialSnapshot {
   readonly shininess?: number;
   /** Linear RGBA radiance the surface gives off itself, when authored. */
   readonly emission?: readonly number[];
+  /** Microfacet roughness, 0 (mirror) to 1 (matte), when authored or driven. */
+  readonly roughness?: number;
+  /** Conductor factor, 0 (dielectric) to 1 (metal), when authored or driven. */
+  readonly metalness?: number;
+  /** Dielectric transmission, 0 (opaque) to 1 (refracting glass), when authored or driven. */
+  readonly transmission?: number;
+  /** Index of refraction (>= 1, default 1.5), when authored, driven, or transmission is set. */
+  readonly ior?: number;
   readonly texture?: TextureSnapshot;
+  readonly normalMap?: TextureSnapshot;
+  readonly roughnessMap?: TextureSnapshot;
 }
 export interface TextureSnapshot {
   /** `builtin:NAME` or a host-resolved URL or path. */

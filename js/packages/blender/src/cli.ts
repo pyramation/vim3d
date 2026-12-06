@@ -66,7 +66,7 @@ async function main(argv: string[]): Promise<number> {
     for (const d of frame.diagnostics) console.error(`${d.code}: ${d.message}`);
     return 1;
   }
-  await renderWithBlender(toRenderScene(compiled.value, frame.value), values.out, {
+  await renderWithBlender(toRenderScene(compiled.value, frame.value, { baseDir: dirname(path) }), values.out, {
     width: integer(values.width, 1280, 'width'), height: integer(values.height, 720, 'height'),
     samples: integer(values.samples, 128, 'samples'), denoise: !values['no-denoise'],
     device: values.gpu ? 'GPU' : 'CPU', beamPower: number(values['beam-power'], 1000, 'beam-power'),

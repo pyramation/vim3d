@@ -123,7 +123,8 @@ export class Vim3DPresentation {
       if (!(object instanceof Mesh)) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       if (materials.some(material => !(material instanceof MeshPhongMaterial || material instanceof MeshPhysicalMaterial) ||
-        material.transparent || !material.depthWrite || material.alphaTest > 0)) {
+        material.transparent || !material.depthWrite || material.alphaTest > 0 ||
+        (material instanceof MeshPhysicalMaterial && material.transmission > 0))) {
         excluded.push(object);
       } else {
         for (const material of materials as SurfaceMaterial[]) active.add(material);

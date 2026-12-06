@@ -4,6 +4,7 @@ import {
   PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
+
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
 import { subtractMeshes } from './difference.js';
 import { type OpeningLayout, planOpenings } from './openings.js';

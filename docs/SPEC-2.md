@@ -189,6 +189,24 @@ snapshot carries `emission` only when any of R, G, B is non-zero.
 Emission glows; it lights other surfaces only in renderers that trace
 indirect light.
 
+#### PBR materials
+
+Geometry objects also accept physically based material edit commands
+(all work in timed events and expose matching scalar ports):
+
+| Command | Meaning |
+| --- | --- |
+| `roughness N` | microfacet roughness, 0 (mirror) to 1 (matte) |
+| `metalness N` | conductor factor, 0 (dielectric, default) to 1 (metal) |
+| `transmission N` | dielectric transmission, 0 (opaque, default) to 1 (refracting glass) |
+| `ior N` | index of refraction, `N ≥ 1` (default 1.5) |
+
+When any of these is authored or driven, the material snapshot carries
+`roughness`, `metalness`, `transmission` and/or `ior` (and `ior` whenever
+`transmission` is set). Scenes that author only `diffuse`, `specular` and
+`shininess` omit these fields; renderers derive roughness from `shininess`
+(`sqrt(2 / (shininess + 2))`) unless `roughness` is set.
+
 #### Ambient occlusion
 
 | Command | Meaning |
@@ -220,15 +238,21 @@ path tracer render the same scene fields.
 
 `texture ASSET` assigns a colour map to the current `geo` object,
 `texture repeat U V` sets positive tile counts (default 1 1), and
-`texture none` removes it. All three are edit commands and work in timed
-events. The object's material snapshot carries `texture: { asset, repeat }`;
-the diffuse colour still multiplies it. `builtin:NAME` names a procedural
+`texture none` removes it. `texture normal ASSET` / `texture normal none`
+and `texture roughness ASSET` / `texture roughness none` assign or clear a
+tangent-space normal map and a linear roughness map (which multiplies the
+scalar roughness, defaulting to 1 when `roughness` is not authored). All
+are edit commands and work in timed events. The object's material snapshot
+carries `texture`, `normalMap` and `roughnessMap` as `{ asset, repeat }`;
+the diffuse colour still multiplies `texture`. `builtin:NAME` names a procedural
 tile every renderer must provide: `asphalt`, `brick`, `concrete`, `grass`,
 `stone`, `water`, `windows` and `wood`. Other assets are host-resolved URLs
-or paths (`@vim3d/threejs` takes a `loadTexture` option); core never reads
-them. An unknown `builtin:` name renders untextured. Renderers also give each builtin a matching tangent-space normal map
-(brick mortar, paving joints, window frames) so lit surfaces show relief;
-host assets get none.
+or paths (`@vim3d/threejs` takes a `loadTexture` option; `@vim3d/blender`
+resolves file paths relative to the scene directory); core never reads
+them. An unknown `builtin:` name renders untextured. Renderers also give each
+builtin a matching tangent-space normal map (brick mortar, paving joints,
+window frames) so lit surfaces show relief unless an explicit `texture normal`
+overrides it; host assets get no automatic normal map.
 
 ### Beams
 
@@ -561,7 +585,7 @@ All transform nodes expose parent-local position `tx ty tz`, Euler angles
 `diffr diffg diffb diffa`, the corresponding `spec*` and `amb*` components,
 and, for materials, `shine`. Camera scalar ports additionally include
 `fovy`, `znear`, and `zfar`; beams have `diff*`, `spec*` and `amb*` plus
-`length`, `width`, `spread`, `intensity` and `haze`; lights also have the lighting ports of §1 Lighting, and materials `emis*`. Reading or writing an unsupported parameter
+`length`, `width`, `spread`, `intensity` and `haze`; lights also have the lighting ports of §1 Lighting, and materials `emis*`, `roughness`, `metalness`, `transmission` and `ior`. Reading or writing an unsupported parameter
 is an error. A stored node definition may expose more scalar ports with
 explicit types; names are not inferred from an expression.
 

@@ -17,6 +17,7 @@ that spot light and shadow surfaces too, at `beamPower` W/sr per unit intensity.
 """
 import json
 import math
+import os
 import sys
 
 import bpy
@@ -117,6 +118,158 @@ def mean(c):
     return (c[0] + c[1] + c[2]) / 3
 
 
+_BUILTIN_SIZE = 64
+_BUILTIN_NAMES = ("asphalt", "brick", "concrete", "grass", "stone", "water", "windows", "wood")
+_BUILTIN_STRENGTH = {
+    "asphalt": 0.6, "brick": 2.5, "concrete": 1.5, "grass": 0.8,
+    "stone": 2.0, "water": 0.5, "windows": 3.0, "wood": 0.8,
+}
+_IMAGE_CACHE = {}
+
+
+def _imul(a, b):
+    return (a * b) & 0xFFFFFFFF
+
+
+def _noise(x, y, seed):
+    h = _imul((x * 374761393 + y * 668265263 + seed * 2147483647) & 0xFFFFFFFF, 1274126177)
+    h = _imul((h ^ (h >> 13)) & 0xFFFFFFFF, 1103515245)
+    return ((h ^ (h >> 16)) & 0xFFFFFFFF) / 4294967295.0
+
+
+def _mix3(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+
+def _shade3(c, k):
+    return (c[0] * k, c[1] * k, c[2] * k)
+
+
+def _builtin_color(name, x, y):
+    if name == "asphalt":
+        return _shade3((70, 72, 76), 0.8 + 0.4 * _noise(x, y, 1))
+    if name == "brick":
+        row = y // 4
+        offset = 4 if row % 2 else 0
+        if y % 4 == 0 or (x + offset) % 8 == 0:
+            return (196, 188, 172)
+        brick = _mix3((150, 62, 45), (178, 88, 60), _noise((x + offset) // 8, row, 2))
+        return _shade3(brick, 0.9 + 0.2 * _noise(x, y, 3))
+    if name == "concrete":
+        joint = -0.15 if (x % 32 == 0 or y % 32 == 0) else 0.0
+        return _shade3((168, 166, 160), 0.88 + 0.2 * _noise(x, y, 4) + joint)
+    if name == "grass":
+        return _mix3((58, 112, 44), (96, 150, 60), _noise(x, y, 5))
+    if name == "stone":
+        if x % 16 == 0 or y % 16 == 0:
+            return (90, 88, 84)
+        cell = _noise(x // 16, y // 16, 6)
+        return _shade3(_mix3((128, 126, 120), (160, 154, 144), cell), 0.9 + 0.15 * _noise(x, y, 7))
+    if name == "water":
+        t = 0.5 + 0.5 * math.sin((x + 2 * math.sin(y / 5.0)) / 3.0) * _noise(x >> 2, y >> 2, 8)
+        return _mix3((28, 74, 120), (52, 112, 160), t)
+    if name == "windows":
+        px = x % 32
+        if px < 5 or px > 26 or y < 14 or y > 54:
+            return _shade3((186, 180, 168), 0.92 + 0.1 * _noise(x, y, 10))
+        if _noise(x // 32, 0, 9) > 0.6:
+            return (236, 210, 140)
+        return _mix3((44, 66, 92), (92, 122, 150), (y - 14) / 40.0)
+    t = 0.5 + 0.5 * math.sin(x / 2.0 + 3 * _noise(x >> 3, y >> 4, 11))
+    return _shade3(_mix3((120, 78, 44), (156, 106, 62), t), 0.9 + 0.1 * _noise(x, y, 12))
+
+
+def _builtin_height(name, x, y):
+    if name == "asphalt":
+        return _noise(x, y, 1)
+    if name == "brick":
+        offset = 4 if (y // 4) % 2 else 0
+        return 0.0 if (y % 4 == 0 or (x + offset) % 8 == 0) else 0.85 + 0.15 * _noise(x, y, 3)
+    if name == "concrete":
+        return 0.2 if (x % 32 == 0 or y % 32 == 0) else 0.8 + 0.2 * _noise(x, y, 4)
+    if name == "grass":
+        return _noise(x, y, 5)
+    if name == "stone":
+        return 0.0 if (x % 16 == 0 or y % 16 == 0) else 0.7 + 0.3 * _noise(x // 16, y // 16, 6)
+    if name == "water":
+        return 0.5 + 0.5 * math.sin((x + 2 * math.sin(y / 5.0)) / 3.0)
+    if name == "windows":
+        px = x % 32
+        return 1.0 if (px < 5 or px > 26 or y < 14 or y > 54) else 0.0
+    return 0.5 + 0.5 * math.sin(x / 2.0 + 3 * _noise(x >> 3, y >> 4, 11))
+
+
+def _builtin_image(name, normal):
+    key = ("builtin_n" if normal else "builtin_c", name)
+    if key in _IMAGE_CACHE:
+        return _IMAGE_CACHE[key]
+    if name not in _BUILTIN_NAMES:
+        return None
+    size = _BUILTIN_SIZE
+    pixels = [0.0] * (size * size * 4)
+    if normal:
+        k = _BUILTIN_STRENGTH[name]
+        for y in range(size):
+            for x in range(size):
+                dx = (_builtin_height(name, (x + 1) % size, y) - _builtin_height(name, (x - 1) % size, y)) * k
+                dy = (_builtin_height(name, x, (y + 1) % size) - _builtin_height(name, x, (y - 1) % size)) * k
+                length = math.hypot(dx, dy, 1.0)
+                idx = (y * size + x) * 4
+                pixels[idx] = (-dx / length) * 0.5 + 0.5
+                pixels[idx + 1] = (-dy / length) * 0.5 + 0.5
+                pixels[idx + 2] = (1.0 / length) * 0.5 + 0.5
+                pixels[idx + 3] = 1.0
+    else:
+        for y in range(size):
+            for x in range(size):
+                r, g, b = _builtin_color(name, x, y)
+                idx = (y * size + x) * 4
+                pixels[idx] = max(0.0, min(1.0, r / 255.0))
+                pixels[idx + 1] = max(0.0, min(1.0, g / 255.0))
+                pixels[idx + 2] = max(0.0, min(1.0, b / 255.0))
+                pixels[idx + 3] = 1.0
+    img = bpy.data.images.new(f"builtin:{name}{'_normal' if normal else ''}", width=size, height=size, alpha=True)
+    img.pixels.foreach_set(pixels)
+    img.colorspace_settings.name = "Non-Color" if normal else "sRGB"
+    img.pack()
+    _IMAGE_CACHE[key] = img
+    return img
+
+
+def load_image(asset, colorspace, kind="color"):
+    if asset.startswith("builtin:"):
+        if kind == "data":
+            return None
+        return _builtin_image(asset[len("builtin:"):], normal=(kind == "normal"))
+    key = (colorspace, asset)
+    if key in _IMAGE_CACHE:
+        return _IMAGE_CACHE[key]
+    if not os.path.isfile(asset):
+        print(f"vim3d-blender: texture not found, skipping: {asset}")
+        _IMAGE_CACHE[key] = None
+        return None
+    img = bpy.data.images.load(asset, check_existing=False)
+    img.colorspace_settings.name = colorspace
+    _IMAGE_CACHE[key] = img
+    return img
+
+
+def tex_node(nodes, links, spec, colorspace, kind="color"):
+    img = load_image(spec["asset"], colorspace, kind)
+    if img is None:
+        return None
+    coords = nodes.new("ShaderNodeTexCoord")
+    mapping = nodes.new("ShaderNodeMapping")
+    repeat = spec.get("repeat", (1.0, 1.0))
+    mapping.inputs["Scale"].default_value = (repeat[0], repeat[1], 1.0)
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.extension = "REPEAT"
+    links.new(coords.outputs["UV"], mapping.inputs["Vector"])
+    links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+    return tex
+
+
 def material(data, fill, ao):
     mat = bpy.data.materials.new(data["name"])
     mat.use_nodes = True
@@ -124,16 +277,81 @@ def material(data, fill, ao):
     bsdf = nodes["Principled BSDF"]
     out = nodes["Material Output"]
     color = (*data["color"], 1.0)
-    bsdf.inputs["Base Color"].default_value = color
-    shine = data.get("shininess", 0)
-    bsdf.inputs["Roughness"].default_value = min(1.0, math.sqrt(2.0 / (shine + 2.0)))
-    bsdf.inputs["Specular IOR Level"].default_value = min(1.0, mean(data.get("specular", (0, 0, 0))))
+    is_pbr = any(k in data for k in ("roughness", "metalness", "transmission", "ior", "roughnessMap"))
+
+    albedo_socket = None
+    if data.get("texture"):
+        ctex = tex_node(nodes, links, data["texture"], "sRGB", "color")
+        if ctex is not None:
+            tinted = nodes.new("ShaderNodeMix")
+            tinted.data_type = "RGBA"
+            tinted.blend_type = "MULTIPLY"
+            tinted.inputs["Factor"].default_value = 1.0
+            links.new(ctex.outputs["Color"], tinted.inputs["A"])
+            tinted.inputs["B"].default_value = color
+            albedo_socket = tinted.outputs["Result"]
+            links.new(albedo_socket, bsdf.inputs["Base Color"])
+        else:
+            bsdf.inputs["Base Color"].default_value = color
+    else:
+        bsdf.inputs["Base Color"].default_value = color
+
+    metalness = max(0.0, min(1.0, data.get("metalness", 0.0)))
+    bsdf.inputs["Metallic"].default_value = metalness
+
+    if "roughness" in data:
+        roughness = max(0.0, min(1.0, data["roughness"]))
+    elif data.get("roughnessMap"):
+        roughness = 1.0
+    else:
+        shine = data.get("shininess", 0)
+        roughness = min(1.0, math.sqrt(2.0 / (shine + 2.0)))
+
+    if data.get("roughnessMap"):
+        rtex = tex_node(nodes, links, data["roughnessMap"], "Non-Color", "data")
+        if rtex is not None:
+            rmul = nodes.new("ShaderNodeMath")
+            rmul.operation = "MULTIPLY"
+            rmul.use_clamp = True
+            links.new(rtex.outputs["Color"], rmul.inputs[0])
+            rmul.inputs[1].default_value = roughness
+            links.new(rmul.outputs[0], bsdf.inputs["Roughness"])
+        else:
+            bsdf.inputs["Roughness"].default_value = roughness
+    else:
+        bsdf.inputs["Roughness"].default_value = roughness
+
+    ior = max(1.0, data.get("ior", 1.5))
+    bsdf.inputs["IOR"].default_value = ior
+    transmission = max(0.0, min(1.0, data.get("transmission", 0.0)))
+    if "Transmission Weight" in bsdf.inputs:
+        bsdf.inputs["Transmission Weight"].default_value = transmission
+    elif "Transmission" in bsdf.inputs:
+        bsdf.inputs["Transmission"].default_value = transmission
+
+    spec = data.get("specular", (0, 0, 0))
+    if not (is_pbr and max(spec) <= 0):
+        bsdf.inputs["Specular IOR Level"].default_value = min(1.0, mean(spec))
+
     bsdf.inputs["Alpha"].default_value = data.get("opacity", 1.0)
     if data.get("emission"):
         bsdf.inputs["Emission Color"].default_value = (*data["emission"], 1.0)
         bsdf.inputs["Emission Strength"].default_value = 1.0
+
+    ntex = None
+    if data.get("normalMap"):
+        ntex = tex_node(nodes, links, data["normalMap"], "Non-Color", "normal")
+    elif data.get("texture") and data["texture"]["asset"].startswith("builtin:"):
+        ntex = tex_node(nodes, links, data["texture"], "Non-Color", "normal")
+    if ntex is not None:
+        nmap = nodes.new("ShaderNodeNormalMap")
+        nmap.space = "TANGENT"
+        links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
     c0, c1 = fill["c0"], fill["c1"]
-    if max(*c0, *[a + b for a, b in zip(c0, c1)]) <= 0:
+    diffuse_factor = (1.0 - metalness) * (1.0 - transmission)
+    if diffuse_factor <= 0 or max(*c0, *[a + b for a, b in zip(c0, c1)]) <= 0:
         return mat
     geometry = nodes.new("ShaderNodeNewGeometry")
     split = nodes.new("ShaderNodeSeparateXYZ")
@@ -146,7 +364,7 @@ def material(data, fill, ao):
     sky = nodes.new("ShaderNodeMix")
     sky.data_type = "RGBA"
     links.new(t.outputs[0], sky.inputs["Factor"])
-    alpha = data.get("opacity", 1.0) / math.pi
+    alpha = data.get("opacity", 1.0) * diffuse_factor / math.pi
     sky.inputs["A"].default_value = (*[v * alpha for v in c0], 1.0)
     sky.inputs["B"].default_value = (*[(a + b) * alpha for a, b in zip(c0, c1)], 1.0)
     albedo = nodes.new("ShaderNodeMix")
@@ -154,7 +372,10 @@ def material(data, fill, ao):
     albedo.blend_type = "MULTIPLY"
     albedo.inputs["Factor"].default_value = 1.0
     links.new(sky.outputs["Result"], albedo.inputs["A"])
-    albedo.inputs["B"].default_value = color
+    if albedo_socket is not None:
+        links.new(albedo_socket, albedo.inputs["B"])
+    else:
+        albedo.inputs["B"].default_value = color
     radiance = albedo.outputs["Result"]
     if ao:
         occlusion = nodes.new("ShaderNodeAmbientOcclusion")
@@ -192,7 +413,24 @@ def mesh(data, fill, ao):
         poly.use_smooth = True
     if n and len(n) == len(p):
         me.normals_split_custom_set_from_vertices([axis(n[i:i + 3]).normalized() for i in range(0, len(n), 3)])
-    me.materials.append(material(data, fill, ao))
+    uvs = data.get("uvs")
+    if uvs and len(uvs) == 2 * len(verts):
+        uv_layer = me.uv_layers.new(name="UVMap")
+        for loop in me.loops:
+            vi = loop.vertex_index
+            uv_layer.data[loop.index].uv = (uvs[2 * vi], uvs[2 * vi + 1])
+    if data.get("materials") and data.get("groups"):
+        for i, mat_data in enumerate(data["materials"]):
+            named = dict(mat_data, name=data["name"] if i == 0 else f"{data['name']}#{i}")
+            me.materials.append(material(named, fill, ao))
+        for group in data["groups"]:
+            start = group["start"] // 3
+            end = min(len(me.polygons), (group["start"] + group["count"]) // 3)
+            mat_index = group["materialIndex"]
+            for poly_idx in range(start, end):
+                me.polygons[poly_idx].material_index = mat_index
+    else:
+        me.materials.append(material(data, fill, ao))
     obj = bpy.data.objects.new(data["name"], me)
     bpy.context.scene.collection.objects.link(obj)
 
@@ -473,9 +711,13 @@ def world(background, lighting_intensity):
     gradient.inputs["A"].default_value = (*background["horizon"], 1.0)
     gradient.inputs["B"].default_value = (*background["zenith"], 1.0)
     path = nodes.new("ShaderNodeLightPath")
+    direct = nodes.new("ShaderNodeMath")
+    direct.operation = "MAXIMUM"
+    links.new(path.outputs["Is Camera Ray"], direct.inputs[0])
+    links.new(path.outputs["Is Transmission Ray"], direct.inputs[1])
     seen = nodes.new("ShaderNodeMath")
     seen.operation = "MULTIPLY_ADD"
-    links.new(path.outputs["Is Camera Ray"], seen.inputs[0])
+    links.new(direct.outputs[0], seen.inputs[0])
     seen.inputs[1].default_value = 1.0 - lighting_intensity
     seen.inputs[2].default_value = lighting_intensity
     links.new(gradient.outputs["Result"], bg.inputs["Color"])

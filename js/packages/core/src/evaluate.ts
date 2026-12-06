@@ -241,9 +241,17 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
   const objects = plan.objects.map(object => {
     const authored = state.get(object);
     const p = authored.parameters;
+    const path = objectPath(object);
     const localMatrix = localMatrices.get(object), worldMatrix = worldMatrices.get(object);
+    const driven = (param: string) => (plan.drivers.get(path + '/' + param) ?? []).some(driver => active(frame, driver));
+    const ranged = (param: string) => Boolean(scene.ranges?.[path + '/' + param]);
+    const hasRoughness = Boolean(authored.pbr?.roughness || driven('roughness') || ranged('roughness'));
+    const hasMetalness = Boolean(authored.pbr?.metalness || driven('metalness') || ranged('metalness'));
+    const hasTransmission = Boolean(authored.pbr?.transmission || driven('transmission') || ranged('transmission'));
+    const hasIor = Boolean(authored.pbr?.ior || driven('ior') || ranged('ior') || hasTransmission);
+    const repeat = authored.textureRepeat ?? [1, 1] as const;
     const snapshot: ObjectSnapshot = {
-      path: objectPath(object), kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),
+      path, kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),
       localMatrix, worldMatrix, parameters: p, visible: authored.visible,
       ...(object.geometry && { geometry: object.geometry }),
       ...(object.geometrySource && { proceduralGeometry: contexts.read(object.geometrySource, frame) }),
@@ -251,7 +259,13 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         diffuse: [p.diffr, p.diffg, p.diffb, p.diffa], ambient: [p.ambr, p.ambg, p.ambb, p.amba],
         specular: [p.specr, p.specg, p.specb, p.speca], ...(p.shine !== undefined && { shininess: p.shine }),
         ...((p.emisr || p.emisg || p.emisb) && { emission: [p.emisr, p.emisg, p.emisb, p.emisa] }),
-        ...(authored.texture && { texture: { asset: authored.texture, repeat: authored.textureRepeat ?? [1, 1] } }),
+        ...(hasRoughness && { roughness: Math.min(Math.max(p.roughness, 0), 1) }),
+        ...(hasMetalness && { metalness: Math.min(Math.max(p.metalness, 0), 1) }),
+        ...(hasTransmission && { transmission: Math.min(Math.max(p.transmission, 0), 1) }),
+        ...(hasIor && { ior: Math.max(1, p.ior) }),
+        ...(authored.texture && { texture: { asset: authored.texture, repeat } }),
+        ...(authored.normalMap && { normalMap: { asset: authored.normalMap, repeat } }),
+        ...(authored.roughnessMap && { roughnessMap: { asset: authored.roughnessMap, repeat } }),
       } }),
       ...(object.kind === 'camera' && { camera: {
         position: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
