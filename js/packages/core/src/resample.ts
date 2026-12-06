@@ -1,5 +1,7 @@
 import { fail, type Vec3 } from './types.js';
 
+const MAX_SAMPLES = 100_000;
+
 const isVertex = (value: unknown): value is Vec3 =>
   Array.isArray(value) && value.length === 3 && Array.from(value).every(Number.isFinite);
 
@@ -38,8 +40,8 @@ export function resampleCurve(curve: unknown, length: number | undefined, count:
   if (segments.length === 0) fail('invalid-geometry', path + ': curve must have nonzero length');
 
   const intervals = count ?? Math.max(1, Math.ceil(total / length!));
-  if (!Number.isSafeInteger(intervals) || intervals + 1 >= 0xffffffff) {
-    fail('invalid-geometry', path + ': too many resample points');
+  if (!Number.isSafeInteger(intervals) || intervals >= MAX_SAMPLES) {
+    fail('invalid-geometry', path + ': too many resample points (maximum ' + MAX_SAMPLES + ')');
   }
 
   const points: Vec3[] = [], tangents: Vec3[] = [], sides: Vec3[] = [];

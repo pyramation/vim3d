@@ -963,7 +963,8 @@ Set exactly one of `count` (a positive integer number of intervals) or
 uses at least one interval, rounding the total length divided by `length`
 up, then spaces the samples evenly rather than leaving a short last
 interval. Both curve endpoints are included, so `count` intervals yield
-`count + 1` samples. A curve closed by repeating its first vertex
+`count + 1` samples. Requests for more than 100,000 samples fail with
+`invalid-geometry`. A curve closed by repeating its first vertex
 therefore includes that position twice.
 
 The immutable output is `{ primitive: 'points', vertices, tangents, sides }`.

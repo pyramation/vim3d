@@ -54,6 +54,8 @@ test.each([
   ['negative length', [curve([[0, 0, 0], [2, 0, 0]]), 'set length -1'], 'length must be positive'],
   ['fractional count', [curve([[0, 0, 0], [2, 0, 0]]), 'set count 1.5'], 'count must be a positive safe integer'],
   ['too many samples', [curve([[0, 0, 0], [2, 0, 0]]), 'set length 1e-20'], 'too many resample points'],
+  ['length above the sample limit', [curve([[0, 0, 0], [1000, 0, 0]]), 'set length 0.01'], 'too many resample points (maximum 100000)'],
+  ['count above the sample limit', [curve([[0, 0, 0], [2, 0, 0]]), 'set count 100000'], 'too many resample points (maximum 100000)'],
 ] as const)('rejects %s', (_, props, message) => {
   expect(evaluateFrame(compile(resample, ...props), 0)).toMatchObject({
     diagnostics: [{ code: 'invalid-geometry', message: expect.stringContaining('/geo/sample: ' + message) }],
