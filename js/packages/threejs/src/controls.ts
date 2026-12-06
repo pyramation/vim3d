@@ -320,7 +320,7 @@ export class Vim3DViewControls {
       const before = Math.hypot(previous.x - other.x, previous.y - other.y);
       const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
       this.pointers.set(id, { x: event.clientX, y: event.clientY });
-      if (!this.takeOver()) return;
+      if ((!this.settings.zoom && !this.settings.pan) || !this.takeOver()) return;
       if (this.settings.zoom && before > 0 && after > 0) this.dolly(before / after);
       if (this.settings.pan) this.pan((event.clientX - previous.x) / 2, (event.clientY - previous.y) / 2);
       this.update();
