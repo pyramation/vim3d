@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.17.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.16.0...@vim3d/threejs@0.17.0) (2026-12-06)
+
+
+### Features
+
+* **threejs:** vi keymap, modes, command palette and overlay ([#141](https://github.com/pyramation/vim3d/issues/141)) ([0bf0124](https://github.com/pyramation/vim3d/commit/0bf0124e63b02724c8586fb8ebaf34adbb152ca6))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+
+
+
+
 # [0.16.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.15.0...@vim3d/threejs@0.16.0) (2026-12-06)
 
 **Note:** Minor bump for package @vim3d/threejs: it now depends on @vim3d/core 0.15, whose `geo:copy` drops the `graph` and `seed` props.

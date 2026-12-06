@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.2.0...@vim3d/blender@0.3.0) (2026-12-06)
+
+
+### Features
+
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+
+
+
+
 # [0.2.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.1.1...@vim3d/blender@0.2.0) (2026-12-06)
 
 
