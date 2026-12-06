@@ -35,6 +35,49 @@ describe('toRenderScene', () => {
     expect(scene.camera).toMatchObject({ position: [5, 3.2, 6], fovy: 40 });
   });
 
+  it('exports authored curves with world-space points and their material', () => {
+    const scene = render(`${camera}begin
+0 0 0
+2 0 0
+2 0 0
+2 0 3
+end
+name centerline
+position 10 1 -4
+diffuse 0.8 0.6 0.1 0.75
+emission 0.2 0.1 0 1
+add curve
+name empty
+`);
+    expect(scene.meshes).toEqual([]);
+    expect(scene.curves).toEqual([expect.objectContaining({
+      name: '/obj/centerline',
+      radius: 0.05,
+      color: [0.8, 0.6, 0.1],
+      opacity: 0.75,
+      emission: [0.2, 0.1, 0],
+      splines: [{ points: [[10, 1, -4], [12, 1, -4], [12, 1, -1]], cyclic: false }],
+    })]);
+  });
+
+  it('closes an authored polyline only when the first vertex is repeated', () => {
+    const scene = render(`${camera}begin
+0 0 0
+1 0 0
+1 0 1
+0 0 0
+end
+`);
+    expect(scene.curves?.[0]?.splines).toEqual([{ points: [[0, 0, 0], [1, 0, 0], [1, 0, 1]], cyclic: true }]);
+  });
+
+  it.each(['circle 0.01 8', 'ellipse 200 100 8'])('closes %s at the origin without a duplicate endpoint', primitive => {
+    const scene = render(`${camera}add ${primitive}\n`);
+    const spline = scene.curves?.[0]?.splines[0];
+    expect(spline?.cyclic).toBe(true);
+    expect(spline?.points).toHaveLength(8);
+  });
+
   it('folds ambient lights into uniform fill and drops disabled lights', () => {
     const scene = render(`${camera}add light\nlight ambient\ndiffuse 0.5 0.5 0.5 1\nlight intensity 2\nadd light\nlight point\nlight off\n`);
     expect(scene.lights).toEqual([]);
