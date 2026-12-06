@@ -2,7 +2,7 @@ import {
   type CompiledScene, type CompileOptions,   compileScene, type Diagnostic, type FrameSnapshot,
   type Result, type SceneSource,
 } from '@vim3d/core';
-import { type FrameRenderer, type ViewControlsOptions, Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
+import { type FrameRenderer, type ViewControlsOptions, type ViewState, Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
 import {
   createElement, type CSSProperties,
   forwardRef, useEffect, useImperativeHandle, useRef, } from 'react';
@@ -93,6 +93,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
+  const savedView = useRef<ViewState>(undefined);
   const controller = useRef<{ player: Vim3DPlayer; controls?: Vim3DViewControls; sync(): void }>(null);
   const { source, compileOptions, compiledScene, createRenderer, camera, width = 640, height = 360, className, style } = props;
 
@@ -146,6 +147,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       navigation?.reset();
       navigation?.dispose();
       navigation = key ? new Vim3DViewControls(player, output, JSON.parse(key)) : undefined;
+      if (navigation && savedView.current) navigation.setView(savedView.current);
       navigationKey = key;
       if (controller.current?.player === player) controller.current.controls = navigation;
     }
@@ -176,6 +178,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
 
     function dispose(): void {
       if (controller.current?.player === player) controller.current = null;
+      savedView.current = navigation?.getView();
       navigation?.dispose();
       resizeObserver?.disconnect();
       if (listenToWindow) window.removeEventListener('resize', onResize);
@@ -219,8 +222,8 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       };
       resize();
       background(settings.background);
-      navigate();
       player.renderFrame(settings.frame ?? 0);
+      navigate();
       if (settings.playing && rendered) player.play();
       if (typeof ResizeObserver !== 'undefined') {
         resizeObserver = new ResizeObserver(onResize);

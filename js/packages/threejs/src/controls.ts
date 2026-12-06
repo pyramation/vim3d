@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three';
+import { Box3, type BufferGeometry, PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three';
 
 import type { FrameScheduler, Vim3DPlayer } from './player.js';
 
@@ -44,6 +44,8 @@ export interface ViewControlsOptions {
 export interface ViewState {
   readonly position: readonly [number, number, number];
   readonly target: readonly [number, number, number];
+  readonly near?: number;
+  readonly far?: number;
 }
 
 export const DEFAULT_VIEW_BINDINGS: { readonly keys: Readonly<Record<ViewAction, readonly string[]>>;
@@ -140,7 +142,8 @@ export class Vim3DViewControls {
   /** The current view, if it has left the scene camera; pass it to {@link setView} to restore it. */
   getView(): ViewState | undefined {
     if (!this.active) return undefined;
-    return { position: this.camera.position.toArray(), target: this.target.toArray() };
+    const { near, far } = this.camera;
+    return { position: this.camera.position.toArray(), target: this.target.toArray(), near, far };
   }
 
   /** Moves the view to look from `position` at `target`. */
@@ -148,6 +151,9 @@ export class Vim3DViewControls {
     if (!this.takeOver()) return;
     this.camera.position.set(...view.position);
     this.target.set(...view.target);
+    if (view.near !== undefined) this.camera.near = view.near;
+    if (view.far !== undefined) this.camera.far = view.far;
+    this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.target);
     this.update();
   }
@@ -155,7 +161,7 @@ export class Vim3DViewControls {
   /** Frames the visible scene from the current view direction. */
   frameScene(): void {
     if (!this.takeOver()) return;
-    const box = this.player.adapter.bounds();
+    const box = this.bounds();
     if (box.isEmpty()) return;
     const sphere = box.getBoundingSphere(new Sphere());
     const radius = Math.max(sphere.radius, EPSILON);
@@ -166,6 +172,7 @@ export class Vim3DViewControls {
     this.target.copy(sphere.center);
     this.camera.position.copy(sphere.center).addScaledVector(forward, -distance);
     if (this.camera.far < distance + radius) this.camera.far = (distance + radius) * 2;
+    if (this.camera.near > (distance - radius) / 2) this.camera.near = Math.max((distance - radius) / 2, distance / 1000);
     this.camera.updateProjectionMatrix();
     this.update();
   }
@@ -215,7 +222,7 @@ export class Vim3DViewControls {
     camera.quaternion.copy(rotation);
     camera.updateProjectionMatrix();
     const forward = new Vector3(0, 0, -1).applyQuaternion(rotation);
-    const box = this.player.adapter.bounds();
+    const box = this.bounds();
     let distance = 0;
     if (!box.isEmpty()) {
       const center = box.getCenter(new Vector3());
@@ -227,6 +234,18 @@ export class Vim3DViewControls {
     this.player.setViewCamera(camera);
     this.active = true;
     return true;
+  }
+
+  /** World bounds of every visible drawable, including lines and curves. */
+  private bounds(): Box3 {
+    const box = new Box3(), part = new Box3();
+    this.player.adapter.scene.traverseVisible(object => {
+      const geometry = (object as { geometry?: BufferGeometry }).geometry;
+      if (!geometry?.attributes?.position) return;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      box.union(part.copy(geometry.boundingBox!).applyMatrix4(object.matrixWorld));
+    });
+    return box;
   }
 
   private update(): void {

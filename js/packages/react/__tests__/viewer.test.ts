@@ -410,6 +410,21 @@ test('navigates with the mouse by default and turns navigation off or down throu
   expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
 });
 
+test('keeps the navigated view when an edited scene replaces the player', () => {
+  const { renderer, render } = harness();
+  render({ source: 'add cube', playing: false });
+  const canvas = host.querySelector('canvas')!;
+  Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+  act(() => {
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 }));
+    }
+  });
+  const navigated = renderer.render.mock.calls.at(-1)![1].position.clone();
+  render({ source: 'add cube\nadd sphere', playing: false });
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(navigated.toArray());
+});
+
 test('a Scene block passes its controls prop to the viewer', () => {
   const compiled = compileScene({ path: 'view.vim3d', text: 'add cube' });
   if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));

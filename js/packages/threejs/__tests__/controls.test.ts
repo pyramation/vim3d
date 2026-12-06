@@ -207,6 +207,24 @@ test('F frames every visible object', () => {
   }
 });
 
+test('F frames line-only scenes, moves the near plane in for small ones, and getView keeps the planes', () => {
+  const lines = compiled('add circle\nname ring\nadd camera\nname far\nexpr /obj/far/tz "50"\nview camera far\n');
+  const renderer = { render: jest.fn(), getSize: (size: { set(x: number, y: number): unknown }) => size.set(800, 400) };
+  const player = new Vim3DPlayer(lines, { renderer, camera: '/obj/far' });
+  const canvas = document.createElement('canvas');
+  const controls = new Vim3DViewControls(player, canvas);
+  player.renderFrame(0);
+  player.adapter.getCamera('/obj/far').near = 45;
+  controls.frameScene();
+  const distance = controls.camera.position.distanceTo(controls.getTarget());
+  expect(distance).toBeLessThan(45);
+  expect(controls.camera.near).toBeLessThan(distance / 2);
+  const saved = controls.getView()!;
+  const next = new Vim3DViewControls(new Vim3DPlayer(lines, { renderer, camera: '/obj/far' }), canvas);
+  next.setView(saved);
+  expect([next.camera.near, next.camera.far]).toEqual([saved.near, saved.far]);
+});
+
 test('leaves playback keys, typing and disabled gestures alone, and dispose removes every binding', () => {
   const { canvas, sceneCamera, view, drag, key, controls } = setup({ orbit: false, frame: false });
   expect(key('keydown', 'Space').defaultPrevented).toBe(false);
