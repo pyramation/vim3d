@@ -157,3 +157,27 @@ test('terrain bounds ignore NoData sentinel heights and other unreferenced verti
   expect(box.max.toArray()).toEqual([1, 0, 1]);
   adapter.dispose();
 });
+
+test('rebasing a projected survey preserves sub-metre terrain and drape coordinates in Three.js', () => {
+  const [easting0, northing0] = [500000, 5000000];
+  const toXZ = (easting: number, northing: number) => [easting - easting0, northing0 - northing];
+  const origin = toXZ(500000, 5000000);
+  const [x, z] = toXZ(500000.25, 4999999.75);
+  const scene = compiled([
+    'node /geo/hill geo:heightfield',
+    'set grid ' + JSON.stringify({ columns: 2, rows: 2, origin, spacing: [0.25, 0.25], heights: [0, 0, 2, 2] }),
+    'add geo', 'name hill', 'connect /geo/hill/geometry /obj/hill/geometry',
+    'node /geo/trail geo:drape',
+    'set feature ' + JSON.stringify({ kind: 'curve', vertices: [[x, 0, 0], [x, 0, z]] }),
+    'connect /geo/hill/heightfield /geo/trail/heightfield',
+    'add geo', 'name trail', 'connect /geo/trail/geometry /obj/trail/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const [hill] = adapter.getObject('/obj/hill').children as Mesh[];
+  const positions = hill.geometry.getAttribute('position');
+  expect(positions.getZ(2) - positions.getZ(0)).toBe(0.25);
+  const [trail] = adapter.getObject('/obj/trail').children as Line[];
+  expect(Array.from(trail.geometry.getAttribute('position').array)).toEqual([0.25, 0, 0, 0.25, 2, 0.25]);
+  adapter.dispose();
+});

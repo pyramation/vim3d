@@ -897,6 +897,15 @@ as `geometry`. The grid contains:
   zero-based indices). Only cells between these samples are rendered and
   queryable. Any samples outside the window are available as a normal halo.
 
+Use local scene coordinates for projected grids. Three.js stores mesh
+positions as 32-bit floats, so nearby samples can collapse if you pass
+large absolute eastings or northings directly. Before building the graph,
+choose one nearby projected origin `[easting0, northing0]` and use
+`x = easting − easting0`, `z = northing0 − northing`. For example, with
+origin `[500000, 5000000]`, the projected point `[500000.25, 4999999.75]`
+becomes scene XZ `[0.25, 0.25]`. Use this same frame for every tile
+origin or extent, draped feature, height query, and camera.
+
 Each cell's diagonal runs from its low-X, low-Z corner to its high-X,
 high-Z corner. Triangles face +Y, normals are normalized area-weighted
 sums of incident valid faces, and UVs use `u = x / 4`, `v = −z / 4`.
