@@ -131,7 +131,7 @@ export interface ParameterRange {
 
 export type Vec3 = readonly [number, number, number];
 export type Matrix4 = readonly number[];
-export type ObjectKind = 'geo' | 'curve' | 'null' | 'camera' | 'light';
+export type ObjectKind = 'geo' | 'curve' | 'null' | 'camera' | 'light' | 'beam';
 export type LightKind = 'point' | 'directional' | 'spot';
 export type ChannelSnapshot = Readonly<Record<string, number>>;
 export interface GeometrySnapshot {
@@ -151,6 +151,20 @@ export interface LightSnapshot {
   readonly kind: LightKind;
   readonly position: Vec3;
   readonly direction: Vec3;
+  readonly enabled: boolean;
+}
+/** A visible, simulation-only light beam (a laser or searchlight shaft); it does not light the scene. */
+export interface BeamSnapshot {
+  readonly origin: Vec3;
+  readonly direction: Vec3;
+  readonly length: number;
+  readonly width: number;
+  /** Half-angle divergence in degrees. */
+  readonly spread: number;
+  readonly color: Vec3;
+  readonly intensity: number;
+  /** 0 keeps full brightness to the end; 1 fades linearly to nothing at the end. */
+  readonly haze: number;
   readonly enabled: boolean;
 }
 export interface MaterialSnapshot {
@@ -178,6 +192,7 @@ export interface ObjectSnapshot {
   readonly material?: MaterialSnapshot;
   readonly camera?: CameraSnapshot;
   readonly light?: LightSnapshot;
+  readonly beam?: BeamSnapshot;
 }
 
 export interface FrameSnapshot {

@@ -7,6 +7,8 @@ export {
 } from './audio.js';
 export type { DragBinding, DragMode, ViewAction, ViewBindings, ViewControlsOptions, ViewState } from './controls.js';
 export { DEFAULT_VIEW_BINDINGS, Vim3DViewControls } from './controls.js';
+export type { BeamMesh } from './beam.js';
+export { applyBeam, createBeam } from './beam.js';
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
 export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions } from './player.js';
 export { Vim3DPlayer } from './player.js';

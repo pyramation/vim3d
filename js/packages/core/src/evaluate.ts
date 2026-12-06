@@ -207,7 +207,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         fail('invalid-lookat-subject', 'Only spotlights may use lookat', binding.source);
       }
       const up = object.kind === 'camera' ? authored.up : worldUp;
-      const forward = object.kind === 'camera' || object.kind === 'light' ? -1 : 1;
+      const forward = object.kind === 'geo' || object.kind === 'curve' || object.kind === 'null' ? 1 : -1;
       axes = aim(parent, worldPositions.get(object), worldPositions.get(binding.target), up, forward, sizes, binding.source) ?? axes;
     }
     const pathBinding = object.pathBindings.find(range => active(frame, range));
@@ -244,6 +244,12 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       ...(object.kind === 'light' && { light: {
         kind: authored.light, enabled: authored.enabled, position: column(worldMatrix, 3),
         direction: normalize(scale(column(worldMatrix, 2), -1)),
+      } }),
+      ...(object.kind === 'beam' && { beam: {
+        origin: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
+        length: Math.max(0, p.length), width: Math.max(0, p.width), spread: Math.min(Math.max(0, p.spread), 89),
+        color: [p.diffr, p.diffg, p.diffb] as Vec3, intensity: Math.max(0, p.intensity),
+        haze: Math.min(Math.max(0, p.haze), 1), enabled: authored.enabled,
       } }),
     };
     return snapshot;
