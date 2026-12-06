@@ -1,6 +1,7 @@
 #!/bin/sh
 # The docs agree with the command table:
 #   - docs/commands.md ends with exactly what `vim3d --commands` prints;
+#   - js/packages/threejs/src/command-table.ts ends with exactly what `vim3d --commands-json` prints;
 #   - every core command, and every alias, is named in docs/SPEC.md;
 #   - every command docs/SPEC.md §11 lists as outside the format is one vim3d knows.
 set -u
@@ -10,6 +11,10 @@ table=$(./src/vim3d --commands)
 lines=$(printf '%s\n' "$table" | wc -l | tr -d ' ')
 if [ "$(tail -n "$lines" docs/commands.md)" != "$table" ]; then
     echo "docs/commands.md is out of date: regenerate its table with ./src/vim3d --commands"
+    failed=1
+fi
+if [ "$(sed '1,/=$/d' js/packages/threejs/src/command-table.ts)" != "$(./src/vim3d --commands-json)" ]; then
+    echo "js/packages/threejs/src/command-table.ts is out of date: regenerate its table with ./src/vim3d --commands-json"
     failed=1
 fi
 core=$(printf '%s\n' "$table" | grep '^| `' | sed -E 's/^\| `([^`]+)` \| ([^|]*)\|.*/\1 \2/' | tr -d '`,')
