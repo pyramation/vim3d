@@ -46,3 +46,48 @@ function renderView(view: TileView) {
   pinned and may exceed that limit. Pass `updateView(undefined)` to clear the
   view, or `dispose()` to abort outstanding work and release the cache. The host
   owns any geometry or other renderer resources it creates.
+
+## Standard sources without a tileset manifest
+
+```ts
+import { socrataGeoJSON, TileLoader } from '@vim3d/tiles';
+
+const reader = socrataGeoJSON('https://example.com/resource/abcd-1234.geojson', {
+  geometryField: 'the_geom',
+  idProperty: 'objectid',
+  properties: zoom => zoom < 14 ? ['name'] : ['name', 'height'],
+  maxFeatures: zoom => zoom < 14 ? 500 : 2500,
+});
+const loader = TileLoader.fromSource(reader, { lon: -122.42, lat: 37.78, elevation: 0 }, {
+  onChange: tiles => { /* Render each tile.data FeatureCollection. */ },
+});
+loader.updateSourceView([{ bbox: [-122.43, 37.77, -122.41, 37.79], zoom: 13 }]);
+```
+
+Pass the current WGS84 `[west, south, east, north]` bbox and zoom, or multiple
+tile bboxes (split views crossing the antimeridian). Each loaded result has its
+`query`; the manifest origin is available for projection, but source views
+don't use the v1 manifest tree or scene-space tile bounds. The loader aborts
+obsolete queries and deduplicates stable IDs across visible results, keeping
+the first copy. Features without IDs are not deduplicated. Pass `[]` to clear
+the view. Readers can also be used directly as `reader({ bbox, zoom }, { signal, fetch })`.
+
+- `flatGeobuf(url)` uses the file's spatial index and HTTP byte ranges. Use an
+  indexed WGS84 file.
+- `pmTiles(url)` decodes MVT from the overlapping XYZ tiles, at the requested
+  zoom clamped to the archive. Tune `maxTiles` (default 64) and optionally
+  select MVT layers for decoding. MVT is tile-granular, so a fetched tile can
+  contain features outside the view. Use IDs stable across tiles within each
+  layer; MVT IDs are namespaced by layer, and duplicate clipped pieces are not
+  merged.
+- `ogcApiFeatures(itemsUrl)` sends `bbox` and follows same-collection `next`
+  links. Use `properties` only if the service supports that parameter.
+- `socrataGeoJSON(resourceUrl)` supports DataSF's spatial `.geojson` datasets.
+  It combines the bbox intersection with any existing `$where` and pages with
+  `$limit` and `$offset`. Pass `idProperty` when the source stores stable IDs
+  in attributes instead of GeoJSON feature IDs.
+
+The two API readers default to 1,000 features per page and at most 10,000 per
+query; set a smaller `maxFeatures` or attribute selection for overview zooms.
+The binary readers require HTTP 206 and `Content-Range` (expose it via CORS
+on cross-origin hosts); they never fall back to downloading the full file.

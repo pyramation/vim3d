@@ -1,0 +1,236 @@
+import { Builder } from 'flatbuffers';
+
+import {
+  flatGeobuf, ogcApiFeatures, pmTiles, socrataGeoJSON, type SourceQuery, TileLoader,
+} from '../dist/index.js';
+
+const url = 'https://example.com/collection/items';
+const view = { bbox: [1, 1, 2, 2], zoom: 12 } satisfies SourceQuery;
+const origin = { lon: 0, lat: 0, elevation: 0 };
+const signal = new AbortController().signal;
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+const feature = (id: string, coordinates = [1.5, 1.5]) => ({
+  type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates }, properties: { key: id },
+});
+const page = (ids: string[], next?: string) => Response.json({
+  type: 'FeatureCollection',
+  features: ids.map(id => feature(id)),
+  ...(next && { links: [{ rel: 'next', href: next }] }),
+});
+
+function ranges(bytes: Uint8Array) {
+  const requests: [number, number][] = [];
+  const fetch: typeof globalThis.fetch = async (_, init) => {
+    const range = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init.headers).get('range'));
+    expect(range).not.toBeNull();
+    const start = Number(range[1]);
+    const end = Number(range[2]);
+    expect(end).toBeLessThan(bytes.length);
+    expect(end - start + 1).toBeLessThan(bytes.length);
+    requests.push([start, end]);
+    return new Response(bytes.slice(start, end + 1) as Uint8Array<ArrayBuffer>, {
+      status: 206, headers: { 'content-range': `bytes ${start}-${end}/${bytes.length}` },
+    });
+  };
+  return { fetch, requests };
+}
+
+async function fgbFixture() {
+  const { magicbytes } = await import('flatgeobuf/lib/mjs/constants.js');
+  const { GeometryType } = await import('flatgeobuf/lib/mjs/flat-geobuf/geometry-type.js');
+  const { Header } = await import('flatgeobuf/lib/mjs/flat-geobuf/header.js');
+  const { buildFeature } = await import('flatgeobuf/lib/mjs/generic/feature.js');
+  const { parseGeometry } = await import('flatgeobuf/lib/mjs/geojson/geometry.js');
+  const meta = {
+    geometryType: GeometryType.Point, columns: null, envelope: null, featuresCount: 2,
+    indexNodeSize: 2, crs: null, title: null, description: null, metadata: null,
+  };
+  const near = buildFeature(parseGeometry(feature('near').geometry), {}, meta);
+  const far = buildFeature(parseGeometry(feature('far', [50, 50]).geometry), {}, meta);
+  const builder = new Builder();
+  Header.startHeader(builder);
+  Header.addGeometryType(builder, meta.geometryType);
+  Header.addFeaturesCount(builder, BigInt(meta.featuresCount));
+  Header.addIndexNodeSize(builder, meta.indexNodeSize);
+  Header.finishSizePrefixedHeaderBuffer(builder, Header.endHeader(builder));
+  const header = builder.asUint8Array();
+  const tree = new DataView(new ArrayBuffer(3 * 40));
+  [[1.5, 1.5, 50, 50, 1], [1.5, 1.5, 1.5, 1.5, 0], [50, 50, 50, 50, near.length]]
+    .forEach(([x0, y0, x1, y1, offset], i) => {
+      [x0, y0, x1, y1].forEach((coordinate, j) => tree.setFloat64(i * 40 + j * 8, coordinate, true));
+      tree.setBigUint64(i * 40 + 32, BigInt(offset), true);
+    });
+  const featureOffset = magicbytes.length + header.length + tree.byteLength;
+  const bytes = Uint8Array.from(Buffer.concat([magicbytes, header, new Uint8Array(tree.buffer), near, far]));
+  return { bytes, featureOffset, farOffset: featureOffset + near.length };
+}
+
+async function pmFixture() {
+  const [{ default: Pbf }, { zxyToTileId }] = await Promise.all([import('pbf'), import('pmtiles')]);
+  const makeTile = (id: number) => {
+    const point = new Pbf();
+    point.writeVarintField(1, id);
+    point.writeVarintField(3, 1);
+    point.writePackedVarint(4, [9, 4096, 4096]);
+    const layer = new Pbf();
+    layer.writeStringField(1, 'places');
+    layer.writeBytesField(2, point.finish());
+    layer.writeVarintField(5, 4096);
+    layer.writeVarintField(15, 2);
+    const tile = new Pbf();
+    tile.writeBytesField(3, layer.finish());
+    return tile.finish();
+  };
+  const entries = [[0, 0, 0, 7], [1, 0, 0, 8], [1, 1, 0, 8]].map(([z, x, y, id]) => ({
+    tileId: zxyToTileId(z, x, y), payload: makeTile(id),
+  })).sort((a, b) => a.tileId - b.tileId);
+  const dir = new Pbf();
+  dir.writeVarint(entries.length);
+  entries.forEach(({ tileId }, i) => dir.writeVarint(tileId - (entries[i - 1]?.tileId ?? 0)));
+  entries.forEach(() => dir.writeVarint(1));
+  entries.forEach(({ payload }) => dir.writeVarint(payload.length));
+  entries.forEach((_, i) => dir.writeVarint(i === 0 ? 1 : 0));
+  const directory = dir.finish();
+  const header = new Uint8Array(127);
+  header.set(Buffer.from('PMTiles\x03'));
+  const meta = new DataView(header.buffer);
+  const start = header.length + directory.length;
+  meta.setBigUint64(8, 127n, true);
+  meta.setBigUint64(16, BigInt(directory.length), true);
+  meta.setBigUint64(56, BigInt(start), true);
+  header.set([1, 1, 1, 0, 1], 97); // Uncompressed directories/tiles, MVT, z0–z1.
+  const tileRanges = new Map<number, [number, number]>();
+  let offset = start;
+  for (const { tileId, payload } of entries) {
+    tileRanges.set(tileId, [offset, offset + payload.length - 1]);
+    offset += payload.length;
+  }
+  const bytes = Uint8Array.from(Buffer.concat([header, directory, ...entries.map(({ payload }) => payload)]));
+  return { bytes, start, tileRanges, zxyToTileId };
+}
+
+test('OGC only requests bounded pages, retaining the bbox and LOD fields on next links', async () => {
+  const requests: URL[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    expect(init.signal).toBe(signal);
+    requests.push(new URL(String(input)));
+    return requests.length === 1 ? page(['a', 'b'], '?cursor=next') : page(['c'], '?cursor=never');
+  };
+  const read = ogcApiFeatures(`${url}?filter=active`, {
+    pageSize: 2, maxFeatures: zoom => zoom < 5 ? 3 : 100, idProperty: 'key',
+    properties: zoom => zoom < 5 ? ['name'] : ['name', 'height'],
+  });
+  const data = await read({ ...view, zoom: 3 }, { fetch, signal });
+  expect(data.features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual([
+    { filter: 'active', bbox: '1,1,2,2', properties: 'name,key', limit: '2' },
+    { filter: 'active', bbox: '1,1,2,2', properties: 'name,key', limit: '1', cursor: 'next' },
+  ]);
+});
+
+test('DataSF preset preserves filters and requests spatial SoQL pages with stable ordering', async () => {
+  const requests: URL[] = [];
+  const endpoint = new URL('https://data.sf.gov/resource/abcd-1234.geojson');
+  endpoint.searchParams.set('$where', 'active = true OR featured = true');
+  const fetch: typeof globalThis.fetch = async input => {
+    requests.push(new URL(String(input)));
+    return requests.length === 1 ? page(['a', 'b']) : page(['c']);
+  };
+  const read = socrataGeoJSON(endpoint, {
+    geometryField: 'shape', pageSize: 2, idProperty: 'key', properties: () => ['name'],
+  });
+  expect((await read(view, { fetch, signal })).features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual(['0', '2'].map(offset => ({
+    $where: "(active = true OR featured = true) AND intersects(shape, 'POLYGON ((1 1,2 1,2 2,1 2,1 1))')",
+    $select: 'shape,name,key', $order: ':id', $limit: '2', $offset: offset,
+  })));
+});
+
+test('FlatGeobuf reads only the indexed bbox hits, not the far feature or a full file', async () => {
+  const { bytes, featureOffset, farOffset } = await fgbFixture();
+  const { fetch, requests } = ranges(bytes);
+  const read = flatGeobuf(url);
+  const result = await read(view, { fetch, signal });
+  expect(result.features.map(({ geometry, id }) => ({ geometry, id }))).toEqual([
+    { geometry: feature('near').geometry, id: 0 },
+  ]);
+  expect(requests).toEqual([
+    [0, 11], [12, featureOffset - 121], [featureOffset - 120, featureOffset - 81],
+    [featureOffset - 80, featureOffset - 1], [featureOffset, featureOffset + 3], [featureOffset + 4, farOffset - 1],
+  ]);
+});
+
+test('PMTiles clamps to archive zoom and requests only the intersecting MVT range', async () => {
+  const { bytes, start, tileRanges, zxyToTileId } = await pmFixture();
+  const { fetch, requests } = ranges(bytes);
+  const read = pmTiles(url);
+  const result = await read(view, { fetch, signal });
+  expect(result.features).toEqual([expect.objectContaining({
+    id: '["places",8]', geometry: { type: 'Point', coordinates: [90, expect.any(Number)] },
+  })]);
+  expect(requests).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(1, 1, 0))]);
+  const coarse = await read({ ...view, zoom: -1 }, { fetch, signal });
+  expect(coarse.features[0].id).toBe('["places",7]');
+  expect(requests.slice(3)).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(0, 0, 0))]);
+});
+
+test('all readers refuse missing bboxes before fetching', async () => {
+  const fetch = jest.fn(() => Promise.reject(new Error('Unexpected fetch')));
+  for (const create of [flatGeobuf, pmTiles, ogcApiFeatures, socrataGeoJSON]) {
+    await expect(create(url)({ zoom: 12 } as SourceQuery, { fetch, signal })).rejects.toThrow('bbox');
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('both binary readers cancel a server response that ignored Range without reading the body', async () => {
+  for (const read of [flatGeobuf(url), pmTiles(url)]) {
+    const cancel = jest.fn();
+    const response = new Response(new ReadableStream({ cancel }));
+    const body = jest.spyOn(response, 'arrayBuffer');
+    const fetch = jest.fn(async (_, init) => {
+      expect(new Headers(init.headers).get('range')).toMatch(/^bytes=0-\d+$/);
+      expect(init.signal).toBe(signal);
+      return response;
+    });
+    await expect(read(view, { fetch, signal })).rejects.toThrow('partial HTTP byte range');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  }
+});
+
+test('source view updates abort obsolete paging and do not dispatch later pages', async () => {
+  const requests: { bbox: string; signal: AbortSignal }[] = [];
+  let finish: (response: Response) => void;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const params = new URL(String(input)).searchParams;
+    requests.push({ bbox: params.get('bbox'), signal: init.signal });
+    if (params.has('cursor')) return new Promise(resolve => { finish = resolve; });
+    return params.get('bbox') === '1,1,2,2' ? page(['obsolete'], '?cursor=page2') : page(['visible']);
+  };
+  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idProperty: 'key' }), origin, { fetch });
+  loader.updateSourceView([view]);
+  await tick();
+  expect(requests).toHaveLength(2);
+  expect(requests[0].signal).toBe(requests[1].signal);
+  loader.updateSourceView([{ ...view, bbox: [2, 1, 3, 2] }]);
+  expect(requests[1].signal.aborted).toBe(true);
+  finish(page(['stale'], '?cursor=page3'));
+  await tick();
+  expect(requests.map(request => request.bbox)).toEqual(['1,1,2,2', '1,1,2,2', '2,1,3,2']);
+  expect(loader.visible.flatMap(entry => entry.data.features.map(({ id }) => id))).toEqual(['visible']);
+});
+
+test('source loader dedupes stable IDs across visible tiles while preserving cached originals', async () => {
+  const fetch = jest.fn(async (input: URL) => page(input.searchParams.get('bbox') === '1,1,2,2'
+    ? ['shared', 'a'] : ['shared', 'b']));
+  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idProperty: 'key' }), origin, { fetch });
+  const neighbor = { ...view, bbox: [2, 1, 3, 2] } satisfies SourceQuery;
+  loader.updateSourceView([view, neighbor]);
+  await tick();
+  const ids = () => loader.visible.map(entry => entry.data.features.map(({ id }) => id));
+  expect(ids()).toEqual([['shared', 'a'], ['b']]);
+  loader.updateSourceView([neighbor]);
+  expect(ids()).toEqual([['shared', 'b']]);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

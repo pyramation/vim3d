@@ -1,4 +1,7 @@
-import { parseTilesetManifest, type TileNode, type TilesetManifest } from './manifest.js';
+import type { FeatureCollection } from '@vim3d/geojson';
+
+import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
+import { defaultFetch, type FeatureSource, type SourceQuery, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
 
 export interface TileDecodeContext {
@@ -12,15 +15,42 @@ export type TileDecoder<T> = (response: Response, context: TileDecodeContext) =>
 export interface LoadedTile<T> {
   readonly tile: TileNode;
   readonly data: T;
+  readonly query?: SourceQuery;
 }
 
-export interface TileLoaderOptions<T> {
-  readonly decode: TileDecoder<T>;
+interface LoaderOptions<T> {
   readonly fetch?: typeof globalThis.fetch;
   readonly maxConcurrent?: number;
   readonly cacheSize?: number;
   readonly onChange?: (visible: readonly LoadedTile<T>[]) => void;
   readonly onError?: (error: unknown, tile: TileNode) => void;
+}
+
+export interface TileLoaderOptions<T> extends LoaderOptions<T> {
+  readonly decode: TileDecoder<T>;
+}
+
+export type SourceTileLoaderOptions = LoaderOptions<FeatureCollection>;
+
+const sourceMode = Symbol('source mode');
+
+interface SourceMode<T> extends LoaderOptions<T> {
+  readonly origin: TileOrigin;
+  readonly read: (query: SourceQuery, options: { signal: AbortSignal; fetch: typeof globalThis.fetch }) => Promise<T>;
+  readonly selectVisible: (visible: readonly LoadedTile<T>[]) => readonly LoadedTile<T>[];
+}
+
+function dedupeVisible(visible: readonly LoadedTile<FeatureCollection>[]): readonly LoadedTile<FeatureCollection>[] {
+  const seen = new Set<string | number>();
+  return visible.map(entry => {
+    const features = entry.data.features.filter(({ id }) => {
+      if (id === undefined) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    return features.length === entry.data.features.length ? entry : { ...entry, data: { ...entry.data, features } };
+  });
 }
 
 function count(value: number, name: string, minimum: number): number {
@@ -36,19 +66,37 @@ export class TileLoader<T> {
   private readonly maxConcurrent: number;
   private readonly cacheSize: number;
   private readonly fetch: typeof globalThis.fetch;
+  private readonly options: LoaderOptions<T>;
+  private readonly decode?: TileDecoder<T>;
+  private readonly source?: SourceMode<T>;
+  private queries = new Map<string, { tile: TileNode; query: SourceQuery }>();
   private plan?: TilePlan;
+  private rawVisible: readonly LoadedTile<T>[] = [];
   private current: readonly LoadedTile<T>[] = [];
   private disposed = false;
 
-  constructor(input: unknown, url: string | URL, private readonly options: TileLoaderOptions<T>) {
-    this.manifest = parseTilesetManifest(input, url);
+  constructor(input: unknown, url: string | URL, options: TileLoaderOptions<T>);
+  constructor(input: typeof sourceMode, url: undefined, options: SourceMode<T>);
+  constructor(input: unknown, url: string | URL | undefined, options: TileLoaderOptions<T> | SourceMode<T>) {
+    if (input === sourceMode && 'read' in options) {
+      this.manifest = { version: 1, origin: options.origin, root: { id: 'source', bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 } };
+      this.source = options;
+    } else {
+      this.manifest = parseTilesetManifest(input, url!);
+      this.decode = (options as TileLoaderOptions<T>).decode;
+    }
+    this.options = options;
     this.maxConcurrent = count(options.maxConcurrent ?? 4, 'maxConcurrent', 1);
     this.cacheSize = count(options.cacheSize ?? 64, 'cacheSize', 0);
-    this.fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.fetch = options.fetch ?? defaultFetch;
+  }
+
+  static fromSource(reader: FeatureSource, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
+    return new TileLoader<FeatureCollection>(sourceMode, undefined, { ...options, origin, read: reader, selectVisible: dedupeVisible });
   }
 
   static async open<T>(url: string | URL, options: TileLoaderOptions<T> & { readonly signal?: AbortSignal }): Promise<TileLoader<T>> {
-    const fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const fetch = options.fetch ?? defaultFetch;
     const response = await fetch(url, { signal: options.signal, headers: { accept: 'application/json' } });
     if (!response.ok) throw new Error(`Tileset request failed: ${response.status} (${url})`);
     return new TileLoader(await response.json(), response.url || url, options);
@@ -60,23 +108,51 @@ export class TileLoader<T> {
 
   updateView(view: TileView | undefined): void {
     if (this.disposed) throw new Error('Tile loader has been disposed');
+    if (this.source) throw new Error('Use updateSourceView for a standard source');
     this.plan = view && planView(this.manifest.root, view);
+    this.refresh();
+  }
+
+  /** Replace the requested WGS84 view or tile bboxes. An empty list clears the view. */
+  updateSourceView(queries: readonly SourceQuery[]): void {
+    if (this.disposed) throw new Error('Tile loader has been disposed');
+    if (!this.source) throw new Error('updateSourceView requires a standard source');
+    const wanted = new Map<string, { tile: TileNode; query: SourceQuery }>();
+    for (const query of queries) {
+      validateQuery(query);
+      const bbox = [...query.bbox] as SourceQuery['bbox'];
+      const id = JSON.stringify([bbox, query.zoom]);
+      const tile: TileNode = { id, bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 };
+      wanted.set(id, { tile, query: { bbox, zoom: query.zoom } });
+    }
+    this.queries = wanted;
     this.refresh();
   }
 
   dispose(): void {
     this.disposed = true;
     this.plan = undefined;
+    this.queries.clear();
     for (const controller of this.active.values()) controller.abort();
     this.active.clear();
     this.failed.clear();
     this.cache.clear();
     this.current = [];
+    this.rawVisible = [];
   }
 
   private refresh(): void {
-    const wanted = new Map<string, TilePlan>();
+    const wanted = new Map<string, { tile: TileNode; depth: number; query?: SourceQuery }>();
     const visible: LoadedTile<T>[] = [];
+
+    const useCached = (id: string): LoadedTile<T> | undefined => {
+      const loaded = this.cache.get(id);
+      if (loaded) {
+        this.cache.delete(id);
+        this.cache.set(id, loaded);
+      }
+      return loaded;
+    };
 
     const resolve = (plan: TilePlan): boolean => {
       const start = visible.length;
@@ -89,15 +165,18 @@ export class TileLoader<T> {
       const { tile } = plan;
       if (!tile.url) return false;
       wanted.set(tile.id, plan);
-      const loaded = this.cache.get(tile.id);
+      const loaded = useCached(tile.id);
       if (!loaded) return false;
-      this.cache.delete(tile.id);
-      this.cache.set(tile.id, loaded);
       visible.length = start;
       visible.push(loaded);
       return true;
     };
     if (this.plan) resolve(this.plan);
+    for (const [id, request] of this.queries) {
+      wanted.set(id, { ...request, depth: 0 });
+      const loaded = useCached(id);
+      if (loaded) visible.push(loaded);
+    }
 
     for (const [id, controller] of this.active) {
       if (!wanted.has(id)) controller.abort();
@@ -115,31 +194,37 @@ export class TileLoader<T> {
       const queue = [...wanted.values()]
         .filter(({ tile }) => !this.cache.has(tile.id) && !this.active.has(tile.id) && !this.failed.has(tile.id))
         .sort((a, b) => a.depth - b.depth);
-      for (const { tile } of queue) {
+      for (const { tile, query } of queue) {
         if (this.active.size >= this.maxConcurrent) break;
         const controller = new AbortController();
         this.active.set(tile.id, controller);
-        void this.request(tile, controller.signal);
+        void this.request(tile, controller.signal, query);
       }
     }
 
-    if (visible.length !== this.current.length || visible.some((entry, i) => entry !== this.current[i])) {
-      this.current = visible;
-      this.options.onChange?.(visible);
+    if (visible.length !== this.rawVisible.length || visible.some((entry, i) => entry !== this.rawVisible[i])) {
+      this.rawVisible = visible;
+      this.current = this.source?.selectVisible(visible) ?? visible;
+      this.options.onChange?.(this.current);
     }
   }
 
-  private async request(tile: TileNode, signal: AbortSignal): Promise<void> {
+  private async request(tile: TileNode, signal: AbortSignal, query?: SourceQuery): Promise<void> {
     let failure: { error: unknown } | undefined;
     try {
       await Promise.resolve();
       signal.throwIfAborted();
-      const response = await this.fetch(tile.url!, { signal });
+      let data: T;
+      if (query) {
+        data = await this.source!.read(query, { signal, fetch: this.fetch });
+      } else {
+        const response = await this.fetch(tile.url!, { signal });
+        signal.throwIfAborted();
+        if (!response.ok) throw new Error(`Tile request failed: ${response.status} (${tile.url})`);
+        data = await this.decode!(response, { tile, manifest: this.manifest, signal });
+      }
       signal.throwIfAborted();
-      if (!response.ok) throw new Error(`Tile request failed: ${response.status} (${tile.url})`);
-      const data = await this.options.decode(response, { tile, manifest: this.manifest, signal });
-      signal.throwIfAborted();
-      this.cache.set(tile.id, { tile, data });
+      this.cache.set(tile.id, { tile, data, ...(query && { query }) });
     } catch (error) {
       if (!signal.aborted) {
         this.failed.add(tile.id);

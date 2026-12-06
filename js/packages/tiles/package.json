@@ -15,10 +15,16 @@
     "clean": "makage clean",
     "prepack": "npm run build",
     "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && cp TILESET.md dist/",
-    "test": "jest"
+    "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js"
   },
   "dependencies": {
-    "@vim3d/geojson": "workspace:^"
+    "@constructive-io/fetch": "^1.2.2",
+    "@mapbox/vector-tile": "^2.0.4",
+    "@vim3d/geojson": "workspace:^",
+    "flatbuffers": "^25.9.23",
+    "flatgeobuf": "^4.6.1",
+    "pbf": "^4.0.1",
+    "pmtiles": "^4.5.0"
   },
   "devDependencies": {
     "makage": "^0.8.0"
