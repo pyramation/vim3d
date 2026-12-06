@@ -205,6 +205,34 @@ test('requires tile-only props on wired custom builders but not on their static 
   ]);
 });
 
+test('keeps a streamed node’s static geometry when another node consumes it', () => {
+  const builders = new TileBuilders();
+  builders.register('geo:box', jest.fn());
+  const contexts = builders.contexts();
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/tiles source:tiles', 'set config {}',
+    'node /geo/streamed geo:box', 'connect /geo/tiles/source /geo/streamed/source',
+    'node /geo/cutter geo:box', 'set width 2',
+    'node /geo/difference geo:difference', 'connect /geo/streamed/geometry /geo/difference/base',
+    'connect /geo/cutter/geometry /geo/difference/cutters',
+    'node /geo/other geo:box', 'connect /geo/tiles/source /geo/other/source',
+    'add geo', 'name visible-box', 'connect /geo/other/geometry /obj/visible-box/geometry',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  const frame = evaluateFrame(restored.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  const geometry = { primitive: 'box', args: [1, 1, 1] };
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/difference',
+    outputs: { geometry: { kind: 'difference', base: geometry, cutters: { primitive: 'box', args: [2, 1, 1] } } },
+  }));
+  expect(frame.value.objects).toContainEqual(expect.objectContaining({
+    path: '/obj/visible-box', proceduralGeometry: geometry,
+  }));
+});
+
 test('accepts perspective and orthographic cameras from another Three.js module instance', async () => {
   let other: typeof import('three');
   jest.isolateModules(() => { other = jest.requireActual('three'); });

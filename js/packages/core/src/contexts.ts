@@ -155,6 +155,7 @@ const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; outputs: 
 
 export class Extensions {
   private readonly types = new Map<string, Map<string, NodeDefinition>>();
+  private readonly streamedOnly = new Set<string>();
   readonly nodes = new Map<string, ExtensionNode>();
 
   readonly resolveGeoNode = (type: string): ExtensionNodeType | undefined => {
@@ -261,7 +262,11 @@ export class Extensions {
     return { node, key };
   }
 
-  isStreamOnly(node: ExtensionNode): boolean {
+  isStreamOnly(path: string): boolean {
+    return this.streamedOnly.has(path);
+  }
+
+  private streamsWithoutStaticInputs(node: ExtensionNode): boolean {
     const source = node.drivers.get('source');
     if (node.stage !== 'geo' || source?.kind !== 'wire' || source.from.port !== 'source' ||
         this.nodes.get(source.from.path)?.definition.type !== 'source:tiles' || node.drivers.size !== 1) return false;
@@ -269,11 +274,18 @@ export class Extensions {
       ![...node.definition.inputs.keys()].some(name => name !== 'source' && node.props.has(name));
   }
 
-  addToGraph(graph: GraphBuilder): void {
+  addToGraph(graph: GraphBuilder, consumed: Set<string>): void {
+    for (const { drivers } of this.nodes.values()) {
+      for (const driver of drivers.values()) {
+        if (driver.kind === 'wire') consumed.add(driver.from.path);
+        else for (const reference of driver.references) consumed.add(reference.path);
+      }
+    }
     for (const node of this.nodes.values()) {
       const { definition, path, context, source } = node;
+      if (!consumed.has(path) && this.streamsWithoutStaticInputs(node)) this.streamedOnly.add(path);
       if (context === 'geo' && (definition.type === 'geo:extrude' || definition.type === 'geo:stack') &&
-          !node.props.has('footprint') && !node.drivers.has('footprint') && !this.isStreamOnly(node)) {
+          !node.props.has('footprint') && !node.drivers.has('footprint') && !this.isStreamOnly(path)) {
         fail('missing-extension-prop', 'Missing required prop or input: ' + path + '/footprint', source);
       }
       for (const [name, prop] of definition.props) {
@@ -372,7 +384,7 @@ export function createContextEvaluation(
         for (const [key, value] of Object.entries(outputs)) values.set(path + '/' + key, value);
         snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
       };
-      if (extensions.isStreamOnly(node)) {
+      if (extensions.isStreamOnly(path)) {
         publish({});
         continue;
       }

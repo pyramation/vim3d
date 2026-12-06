@@ -773,7 +773,7 @@ export function finishScene(
   }
 
   for (const [path, dependencies] of inputs) for (const input of dependencies) graph.depend(path, input);
-  extensions.addToGraph(graph);
+  extensions.addToGraph(graph, new Set(contextWires.map(({ from }) => from.path)));
   for (const { to, input, from } of contextWires) graph.wire(to, input, from.path, from.port);
   const finished = graph.finish();
   const livePorts = new Set<string>();

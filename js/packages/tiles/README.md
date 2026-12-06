@@ -127,8 +127,8 @@ For a scene with `source:tiles`, register tile builders with
 and `fromStorageGraph`. Built-in geo registration supplies `source:tiles`;
 the registry adds the builder's object input `source` without replacing an
 existing static evaluator or its other inputs. A node wired only for streaming
-has no static outputs; its tiles are built by the registered builder. Wire
-the two ports in the scene:
+skips static evaluation unless another node uses its outputs; its tiles are
+built by the registered builder. Wire the two ports in the scene:
 
 ```
 connect /geo/parcels/source /geo/buildings/source
