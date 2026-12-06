@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.6.0...@vim3d/core@0.7.0) (2026-12-06)
+
+
+### Features
+
+* beam object kind (simulation-only laser/searchlight beams) ([#83](https://github.com/pyramation/vim3d/issues/83)) ([867c68e](https://github.com/pyramation/vim3d/commit/867c68e0f05b5e79e926f49e07ef1cfece3f59d5))
+
+
+
+
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.1.0...@vim3d/core@0.6.0) (2026-12-06)
 
 
