@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.4.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.3.0...@vim3d/cli@0.4.0) (2026-12-06)
+
+
+### Features
+
+* **cli:** add vim3d-cli view with Three.js and Blocks renderers ([#71](https://github.com/pyramation/vim3d/issues/71)) ([44601be](https://github.com/pyramation/vim3d/commit/44601be4f931fc9b474db253512c0a153d811ee5))
+
+
+
+
+
 # [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.1.0...@vim3d/cli@0.3.0) (2026-12-05)
 
 
