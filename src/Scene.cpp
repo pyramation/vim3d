@@ -597,8 +597,8 @@ void Scene::keyboard(unsigned char key, int x, int y) {
                   else if (drawMODE&BEZIER_INTERP){drawMODE&=~BEZIER_INTERP;drawMODE|=BSPLINE_INTERP;}
                   else if (drawMODE&BSPLINE_INTERP){drawMODE&=~BSPLINE_INTERP;drawMODE|=NO_INTERP;}
                   break;
-        case 0x1B: //escape
-                  ivMODE&=~COMMAND_MODE;
+        case 0x1B: //escape leaves every mode
+                  ivMODE&=~(COMMAND_MODE|SELECT_MODE|TRANSLATE_MODE|ROTATE_MODE|YAXIS_MODE);
                   Term::buffer.clear();
                   break;
         case 'd': if (curve) curve->points.clear(); break;
@@ -955,6 +955,12 @@ int Scene::go(int argc, char* argv[]) {
     /* vim3d --commands: the command table, as Markdown (docs/commands.md is made from it) */
     if (argc == 2 && !strcmp(argv[1], "--commands")) {
         Commands::markdown(stdout);
+        return 0;
+    }
+
+    /* vim3d --commands-json: the same table as JSON (js/packages/threejs/src/command-table.ts is made from it) */
+    if (argc == 2 && !strcmp(argv[1], "--commands-json")) {
+        Commands::json(stdout);
         return 0;
     }
 

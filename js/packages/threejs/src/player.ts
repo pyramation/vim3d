@@ -122,6 +122,11 @@ export class Vim3DPlayer {
     return this.renderFrame(this.boundFrame(this.frame + delta));
   }
 
+  /** Whether playback is running. */
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
   play(): void {
     this.assertActive();
     if (this.playing) return;

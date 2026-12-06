@@ -56,6 +56,8 @@ namespace Commands {
     String check(const Command &command, const vector<String> &args, bool later);
     /* the table as Markdown, for docs/commands.md */
     void markdown(FILE *out);
+    /* the core commands as JSON, for the web viewer's command palette (js/packages/threejs/src/command-table.ts) */
+    void json(FILE *out);
     /* the words of a line: spaces and tabs between them, a leading : and a trailing CR or LF ignored,
        "double quotes" around a word with spaces, # after a space (or first) starting a comment */
     vector<String> words(const String &line, vector<bool> *quoted = NULL);
