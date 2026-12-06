@@ -1,13 +1,15 @@
 import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
 import { Vim3DPlayer } from '@vim3d/threejs';
-import { WebGLRenderer } from 'three';
+import { Color, WebGLRenderer } from 'three';
 
-import { addStyle, onSceneChange, showDiagnostics } from './shared';
+import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
-type Payload = { name: string; fps: number; frameCount?: number; graph: StorageGraph } | { diagnostics: { message: string }[] };
+type View = { camera?: string; backgroundColor?: [number, number, number] };
+type Payload = { name: string; fps: number; frameCount?: number; view?: View; graph: StorageGraph } | { diagnostics: { message: string }[] };
 
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
+  .vim3d-diagnostics.overlay { position: fixed; top: 0; left: 0; right: 0; background: rgba(11, 13, 18, .85); }
   .hud { position: fixed; left: 12px; bottom: 10px; font: 12px ui-monospace, monospace; opacity: .75; }
 `);
 
@@ -25,13 +27,25 @@ async function load(): Promise<void> {
   const canvas = document.createElement('canvas');
   const hud = document.createElement('div');
   hud.className = 'hud';
-  root.replaceChildren(canvas, hud);
+  const overlay = document.createElement('pre');
+  overlay.setAttribute('role', 'alert');
+  overlay.className = 'vim3d-diagnostics overlay';
+  overlay.hidden = true;
+  root.replaceChildren(canvas, hud, overlay);
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   const player = new Vim3DPlayer(result.value, {
-    renderer, loop: true,
-    onFrame: ({ frame }) => { hud.textContent = `${payload.name} · frame ${frame} · space plays/pauses, ←/→ steps`; },
-    onDiagnostics: diagnostics => showDiagnostics(root, diagnostics),
+    renderer, loop: true, camera: payload.view?.camera,
+    onFrame: ({ frame }) => {
+      overlay.hidden = true;
+      hud.textContent = `${payload.name} · frame ${frame} · space plays/pauses, ←/→ steps`;
+    },
+    onDiagnostics: diagnostics => {
+      overlay.textContent = formatDiagnostics(diagnostics);
+      overlay.hidden = false;
+    },
   });
+  const background = payload.view?.backgroundColor;
+  if (background) player.adapter.scene.background = new Color(...background);
   let playing = true;
   const resize = () => {
     renderer.setPixelRatio(window.devicePixelRatio || 1);

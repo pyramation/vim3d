@@ -6,9 +6,12 @@ export function showDiagnostics(root: HTMLElement, diagnostics: readonly { messa
   const list = document.createElement('pre');
   list.setAttribute('role', 'alert');
   list.className = 'vim3d-diagnostics';
-  list.textContent = diagnostics.map(({ source, message }) =>
-    (source ? `${source.file}:${source.line}: ` : '') + message).join('\n');
+  list.textContent = formatDiagnostics(diagnostics);
   root.replaceChildren(list);
+}
+
+export function formatDiagnostics(diagnostics: readonly { message: string; source?: { file: string; line: number } }[]): string {
+  return diagnostics.map(({ source, message }) => (source ? `${source.file}:${source.line}: ` : '') + message).join('\n');
 }
 
 export const baseStyle = `
