@@ -77,3 +77,13 @@ Light colors use the snapshot's diffuse RGB and default Three.js intensity
 opacity; Phong specular RGB and shininess are mapped directly, and ambient
 RGB is approximated with emissive RGB. Nulls and empty geometry are groups,
 so they do not draw by themselves.
+
+`Vim3DPlayer` accepts `ambientOcclusion: true` for optional GTAO on a
+`WebGLRenderer`, or `ambientOcclusion: { radius, strength, samples, resolutionScale }`.
+Defaults are 1 scene unit, strength 1, 32 samples, and full resolution.
+Set `resolutionScale: 0.5` to reduce GPU work at the cost of sharper contact edges.
+AO shades the ambient light on opaque Phong surfaces, not the sky or
+transparent objects. Sun shadows are enabled by default; set `shadows: false`
+to disable them, or set `shadowMapSize` to a power of two from 256 to 8192
+(default 2048). Snapshot-based hosts can use `Vim3DPresentation` for the
+same options and call `dispose()` when done.

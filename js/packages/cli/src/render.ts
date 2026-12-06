@@ -8,15 +8,10 @@ import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { Diagnostic, FrameSnapshot, Result, Vec3 } from '@vim3d/core';
+import type { Diagnostic, FrameSnapshot, Result } from '@vim3d/core';
 
+import type { RenderData } from './render-data.js';
 import { viewerDirectory } from './view.js';
-
-interface RenderData {
-  camera: string;
-  count: number;
-  background?: Vec3;
-}
 
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex');
 const imageTypes = new Map([

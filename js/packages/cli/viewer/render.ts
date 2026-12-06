@@ -1,17 +1,16 @@
-import type { FrameSnapshot, Vec3 } from '@vim3d/core';
-import { Vim3DThreeScene } from '@vim3d/threejs';
-import { Color, DefaultLoadingManager, PCFSoftShadowMap, WebGLRenderer } from 'three';
+import type { FrameSnapshot } from '@vim3d/core';
+import { Vim3DPresentation, Vim3DThreeScene } from '@vim3d/threejs';
+import { Color, DefaultLoadingManager, WebGLRenderer } from 'three';
+
+import type { RenderData } from '../src/render-data.js';
 
 export async function capturePngs(): Promise<void> {
   try {
-    const { count, camera: path, background }: {
-      count: number; camera: string; background?: Vec3;
-    } = await (await fetch('./render.json')).json();
+    const { count, camera: path, background, ...quality }: RenderData = await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(960, 540);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFSoftShadowMap;
     const adapter = new Vim3DThreeScene();
+    const presentation = new Vim3DPresentation(adapter, renderer, quality);
     if (background) adapter.scene.background = new Color(...background);
     DefaultLoadingManager.setURLModifier(asset => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(asset) ? asset : './assets/' + asset);
     try {
@@ -32,7 +31,7 @@ export async function capturePngs(): Promise<void> {
         if (!camera) throw new Error('No render camera found: ' + path);
         camera.aspect = 960 / 540;
         camera.updateProjectionMatrix();
-        renderer.render(adapter.scene, camera);
+        presentation.render(camera);
         const blob = await new Promise<Blob>((resolve, reject) => renderer.domElement.toBlob(
           value => value ? resolve(value) : reject(new Error('Could not encode PNG')), 'image/png',
         ));
@@ -40,6 +39,7 @@ export async function capturePngs(): Promise<void> {
         if (!response.ok) throw new Error('Could not save capture ' + (index + 1));
       }
     } finally {
+      presentation.dispose();
       adapter.dispose();
       renderer.dispose();
     }

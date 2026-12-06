@@ -13,6 +13,7 @@ export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geome
 export { createIsometricCamera, updateIsometricCameraAspect, type IsometricCameraOptions } from './isometric.js';
 export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions } from './player.js';
 export { Vim3DPlayer } from './player.js';
+export { type AmbientOcclusionOptions, type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation } from './presentation.js';
 export { Vim3DThreeScene } from './scene.js';
 export { TerraformBrushController, TerraformHeightfieldSurface, type TerraformBrush, type TerraformBrushOptions } from './terraform.js';
 export type { BuiltinTexture, TextureLoaderFunction } from './textures.js';

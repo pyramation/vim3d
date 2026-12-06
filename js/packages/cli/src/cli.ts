@@ -17,6 +17,9 @@ const usage = `Usage:
       [--camera <name>] [--frame <n>] [--fps <fps>] [--frame-count <count>] [--browser <executable>]
   vim3d-cli render <scene> --frames <start-end[:step]> --out <dir>
       [--camera <name>] [--fps <fps>] [--frame-count <count>] [--browser <executable>]
+  Render quality (either render form):
+      [--ao] [--ao-radius <units>] [--ao-strength <0..1>] [--ao-samples <1..64>]
+      [--ao-resolution-scale <0..1>] [--shadow-map-size <256..8192>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
       [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]`;
 
@@ -96,6 +99,12 @@ async function run([command, ...args]: string[]): Promise<number> {
         out: { type: 'string' },
         camera: { type: 'string' },
         browser: { type: 'string' },
+        ao: { type: 'boolean' },
+        'ao-radius': { type: 'string' },
+        'ao-strength': { type: 'string' },
+        'ao-samples': { type: 'string' },
+        'ao-resolution-scale': { type: 'string' },
+        'shadow-map-size': { type: 'string' },
       } as const : {}),
       ...(command === 'view' ? {
         blocks: { type: 'boolean' },
@@ -178,8 +187,23 @@ async function run([command, ...args]: string[]): Promise<number> {
       ? evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: progress[index] }, deterministic: true })
       : evaluateFrame(scene.value, start + index * step, { deterministic: true });
     const digits = progress ? 1 : Math.max(4, String(count).length);
+    const quality = (key: keyof typeof values, valid: (value: number) => boolean): number | undefined => {
+      const input = values[key];
+      if (typeof input !== 'string') return;
+      const value = Number(input);
+      if (!input.trim() || !Number.isFinite(value) || !valid(value)) throw new Error('Invalid --' + key + ': ' + input);
+      return value;
+    };
+    const radius = quality('ao-radius', x => x > 0);
+    const strength = quality('ao-strength', x => x >= 0 && x <= 1);
+    const samples = quality('ao-samples', x => Number.isInteger(x) && x >= 1 && x <= 64);
+    const resolutionScale = quality('ao-resolution-scale', x => x > 0 && x <= 1);
+    const shadowMapSize = quality('shadow-map-size', x => Number.isInteger(x) && x >= 256 && x <= 8192 && (x & (x - 1)) === 0);
+    const ambientOcclusion = [radius, strength, samples, resolutionScale].some(x => x !== undefined)
+      ? { radius, strength, samples, resolutionScale } : values.ao;
     const diagnostics = await renderPngs(
-      { count, camera, background: scene.value.view?.backgroundColor }, frameAt, base, values.out, values.browser, digits,
+      { count, camera, background: scene.value.view?.backgroundColor, ambientOcclusion, shadowMapSize },
+      frameAt, base, values.out, values.browser, digits,
     );
     return diagnostics ? report(diagnostics) : 0;
   }
