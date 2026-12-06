@@ -226,7 +226,8 @@ def beam(data, haze, settings):
     lamp.spot_size = max(math.radians(1.0), math.radians(2 * data["spread"]))
     lamp.spot_blend = 0.2
     lamp.shadow_soft_size = start
-    cutoff(lamp, data["length"])
+    # Rays at the cone edge travel length / cos(half-angle) to the shaft's end cap.
+    cutoff(lamp, data["length"] / math.cos(lamp.spot_size / 2))
     spot = bpy.data.objects.new(lamp.name, lamp)
     bpy.context.scene.collection.objects.link(spot)
     place(spot, data["origin"], data["direction"])
