@@ -1,6 +1,6 @@
+import { beamHeight } from '@vim3d/core';
 import { Mesh, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
-import { beamHeight } from '../src/beam-profile.js';
 import { beamPhotoFar } from '../src/photo-fit.js';
 import { retouchPhoto } from '../src/photo-retouch.js';
 import { wideBeamFov, wideBeamView } from '../src/photo-wide.js';
@@ -82,15 +82,38 @@ function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   context.fillText('Illustrative simulation, not surveyed or cleared for operation.', left + 324, height - 24);
 }
 
-function labelWideView(frame: HTMLCanvasElement, camera: PerspectiveCamera, beam: Beam): HTMLCanvasElement {
-  if (!beam.targetLabel && !beam.landmark) return frame;
+function annotateBeamView(frame: HTMLCanvasElement, camera: PerspectiveCamera, beam: Beam, wide: boolean): HTMLCanvasElement {
+  if (!(wide && (beam.targetLabel || beam.landmark)) && !beam.markers?.length) return frame;
   const annotated = document.createElement('canvas');
   annotated.width = frame.width;
   annotated.height = frame.height;
   const context = annotated.getContext('2d')!;
   context.drawImage(frame, 0, 0);
-  if (beam.targetLabel) drawMarker(context, new Vector3(...beam.target).project(camera), beam.targetLabel);
-  if (beam.landmark) drawMarker(context, new Vector3(...beam.landmark.position).project(camera), beam.landmark.label);
+  if (wide && beam.targetLabel) drawMarker(context, new Vector3(...beam.target).project(camera), beam.targetLabel);
+  if (wide && beam.landmark) drawMarker(context, new Vector3(...beam.landmark.position).project(camera), beam.landmark.label);
+  const drawn: number[][] = [];
+  const markers = [...beam.markers ?? []].sort((a, b) => Number(b.hit) - Number(a.hit));
+  for (const { point, hit } of markers) {
+    const projected = new Vector3(...point).project(camera);
+    if (Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) > 1) continue;
+    const x = (1 + projected.x) * frame.width / 2, y = (1 - projected.y) * frame.height / 2;
+    if (drawn.some(([px, py]) => Math.hypot(px - x, py - y) < 12)) continue;
+    drawn.push([x, y]);
+    context.beginPath();
+    context.arc(x, y, 6, 0, 2 * Math.PI);
+    context.strokeStyle = '#ff6565';
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = '#ff3232';
+    if (hit) context.fill();
+  }
+  if (drawn.length) {
+    context.fillStyle = '#111b2c';
+    context.fillRect(12, frame.height - 38, 266, 26);
+    context.font = '14px sans-serif';
+    context.fillStyle = '#fff';
+    context.fillText('● Sampled hit     ○ Near miss (<10 m)', 22, frame.height - 20);
+  }
   return annotated;
 }
 
@@ -140,7 +163,7 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   await capture(renderer.domElement, 0);
   for (const light of lights) light.visible = true;
   renderer.render(scene, beamCamera);
-  await capture(renderer.domElement, 1);
+  await capture(annotateBeamView(renderer.domElement, beamCamera, beam, false), 1);
   unproject();
   const wide = camera.clone();
   const distance = beam.profile[beam.profile.length - 1].distance;
@@ -173,7 +196,7 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   try {
     renderer.setSize(width, height);
     renderer.render(scene, wide);
-    await capture(labelWideView(renderer.domElement, wide, beam), 2);
+    await capture(annotateBeamView(renderer.domElement, wide, beam, true), 2);
   } finally {
     restore.forEach(reset => reset());
     renderer.setSize(size.x, size.y);

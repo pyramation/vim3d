@@ -1,8 +1,6 @@
 import { geodeticToScene, type GeoOrigin, Heightfield, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { PNG } from 'pngjs';
 
-import { beamHeight, sampleBeamTerrain, targetBeamAngle } from './beam-profile.js';
-
 const rad = Math.PI / 180;
 const zoom = 12;
 const tiles = 2 ** zoom;
@@ -117,28 +115,21 @@ export async function loadPhotoTerrain(template: string, origin: GeoOrigin, rout
   return { grid, field, datum, tileCount: indices.size };
 }
 
-export function planBeam(source: Vec3, target: Vec3, height: (x: number, z: number) => number, targetGap: number,
-  obstacle: (x: number, z: number, ground: number) => number = (_, __, ground) => ground): BeamPlan {
-  const dx = target[0] - source[0], dz = target[2] - source[2];
-  const length = Math.hypot(dx, dz);
-  if (length < 10) throw new Error('Beam simulation needs at least a 10 m baseline');
-  const bearing = (Math.atan2(dx, -dz) / rad + 360) % 360;
-  const profile = sampleBeamTerrain(source, bearing, length, height).map(({ distance, x, z, terrain }) =>
-    ({ distance, terrain, obstacle: obstacle(x, z, terrain) }));
-  const angle = targetBeamAngle(source[1], target[1], length, targetGap);
-  return { origin: source, target, bearing, targetGap: beamHeight(source[1], angle, length) - target[1], angle, profile };
-}
-
-export function beamCommands(plan: BeamPlan): string[] {
+export function photoBeamRays(plan: BeamPlan) {
   const colors = [[1, 0.05, 0.08], [1, 0.35, 0.04], [1, 0.9, 0.03], [0.1, 1, 0.2], [0.02, 0.65, 1], [0.35, 0.13, 1]];
   const distance = plan.profile[plan.profile.length - 1].distance;
   const spread = Math.min(0.35, (90 - Math.abs(plan.angle)) / 3);
-  return colors.flatMap(([r, g, b], i) => {
+  return colors.map((color, i) => {
     const yaw = (plan.bearing + (i - 2.5) * 0.085) * rad;
     const pitch = (plan.angle + (i - 2.5) * spread) * rad;
-    return ['add beam', 'name simulatedBeam' + i, `position ${plan.origin.join(' ')}`,
-      `beam aim ${Math.sin(yaw) * Math.cos(pitch)} ${Math.sin(pitch)} ${-Math.cos(yaw) * Math.cos(pitch)}`,
-      `beam length ${distance / Math.cos(pitch)}`, 'beam width 0.075', 'beam spread 0.008',
-      'beam intensity 0.19', 'beam haze 0.18', `diffuse ${r} ${g} ${b} 1`];
+    const direction: Vec3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    return { color, direction, lengthM: distance / Math.cos(pitch), envelope: { radiusM: 0.0375, spreadDeg: 0.008 } };
   });
+}
+
+export function beamCommands(plan: BeamPlan): string[] {
+  return photoBeamRays(plan).flatMap(({ color, direction, lengthM, envelope }, i) =>
+    ['add beam', 'name simulatedBeam' + i, `position ${plan.origin.join(' ')}`, `beam aim ${direction.join(' ')}`,
+      `beam length ${lengthM}`, `beam width ${envelope.radiusM * 2}`, `beam spread ${envelope.spreadDeg}`,
+      'beam intensity 0.19', 'beam haze 0.18', `diffuse ${color.join(' ')} 1`]);
 }

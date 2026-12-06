@@ -1,9 +1,8 @@
 import { PNG } from 'pngjs';
 
-import { minimumTerrainClearance } from '../dist/beam-profile.js';
 import { beamPhotoFar } from '../dist/photo-fit.js';
 import { retouchPhoto } from '../dist/photo-retouch.js';
-import { loadPhotoTerrain, planBeam, terrariumHeight } from '../dist/photo-terrain.js';
+import { loadPhotoTerrain, photoBeamRays, terrariumHeight } from '../dist/photo-terrain.js';
 import { wideBeamFov, wideBeamView } from '../dist/photo-wide.js';
 
 test('frames either corridor bearing from the side, lower and nearer to the source than the target', () => {
@@ -74,22 +73,10 @@ test('retouches saturated pixels inside the selected polygon and leaves the rest
   expect([...cleaned]).toEqual([...sky, ...sky, ...sky, ...streak, ...sky, ...sky]);
 });
 
-test('aims for the requested gap at the target without letting roofs change the angle', () => {
-  const plan = planBeam([0, 2, 0], [1000, 50, 0], x => x / 20, 100, (x, _, ground) =>
-    x === 100 ? ground + 20 : ground);
-  expect(plan.bearing).toBe(90);
-  expect(plan.angle).toBeCloseTo(Math.atan2(148, 1000) * 180 / Math.PI);
-  expect(plan.targetGap).toBeCloseTo(100);
-  expect(plan.profile.find(p => p.distance === 100)).toEqual({ distance: 100, terrain: 5, obstacle: 25 });
-});
-
-test('finds the sampled minimum elevation and reports if the launch cannot meet uniform clearance', () => {
-  const ridge = (x: number) => x === 100 ? 32 : 0;
-  const result = minimumTerrainClearance([0, 12, 0], 90, 1000, ridge, 10);
-  expect(result.angle).toBeCloseTo(Math.atan2(30, 100) * 180 / Math.PI);
-  expect(result.minGap).toMatchObject({ distance: 100, gap: expect.closeTo(10) });
-  expect(result.meetsClearanceAtLaunch).toBe(true);
-  expect(minimumTerrainClearance([0, 2, 0], 90, 1000, () => 0, 10)).toMatchObject({
-    minGap: { distance: 0, gap: 2 }, meetsClearanceAtLaunch: false,
-  });
+test('centers the inspected rays on the requested angle', () => {
+  const rays = photoBeamRays({ origin: [0, 2, 0], target: [1000, 50, 0], bearing: 90, angle: 4, targetGap: 100,
+    profile: [{ distance: 1000, terrain: 50, obstacle: 75 }] });
+  const pitch = (i: number) => Math.asin(rays[i].direction[1]) * 180 / Math.PI;
+  expect(rays).toHaveLength(6);
+  expect((pitch(0) + pitch(5)) / 2).toBeCloseTo(4);
 });

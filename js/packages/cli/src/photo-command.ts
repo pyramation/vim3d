@@ -2,14 +2,14 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { compileScene, type Diagnostic, evaluateFrame, geodeticToScene, sceneToGeodetic, type Vec3 } from '@vim3d/core';
+import { aimForClearance, compileScene, type Diagnostic, evaluateFrame, geodeticToScene, inspectBeam,
+  type InspectBeamResult, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
-import { beamHeight } from './beam-profile.js';
 import { buildPhotoScene, photoBeamObstacles, photoCamera, photoView } from './photo.js';
 import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
-import { beamCommands, type BeamPlan, loadPhotoTerrain, planBeam } from './photo-terrain.js';
+import { beamCommands, type BeamPlan, loadPhotoTerrain, photoBeamRays } from './photo-terrain.js';
 import { renderPngs } from './render.js';
 import type { RenderData } from './render-data.js';
 
@@ -94,6 +94,9 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const terrain = dem && { grid: dem.grid, height: (x: number, z: number) => dem.field.sampleHeight(x, z) };
   let beam: BeamPlan | undefined;
   let landmark: NonNullable<RenderData['beam']>['landmark'];
+  let inspections: InspectBeamResult[] = [];
+  const nearMisses: (NonNullable<InspectBeamResult['samples']>[number] | undefined)[] = [];
+  const markers: NonNullable<RenderData['beam']>['markers'] = [];
   if (terrain && from && to) {
     const height = (x: number, z: number) => {
       const result = terrain.height(x, z);
@@ -104,9 +107,25 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     const sourcePosition: Vec3 = [x, height(x, z) + from[2], z];
     const [endX, , endZ] = geodeticToScene(mapOrigin, to[0], to[1]);
     const destination: Vec3 = [endX, height(endX, endZ), endZ];
-    const obstacles = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context,
+    const { roofAt, objects } = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context, terrain.height,
       options.tileBudget, options.heightField);
-    beam = planBeam(sourcePosition, destination, height, targetGap, obstacles);
+    const aim = aimForClearance({ origin: sourcePosition, target: destination, height: terrain.height, targetClearanceM: targetGap,
+      obstacle: roofAt });
+    if (aim.missingDataRanges.length) console.warn('Centerline DEM has missing coverage; this corridor cannot be classified as clear.');
+    beam = { origin: sourcePosition, target: destination, bearing: aim.bearingDeg, angle: aim.elevationDeg,
+      targetGap: aim.achievedClearanceM, profile: aim.profile.map(({ distanceM, groundM }) => {
+        const t = distanceM / Math.hypot(endX - x, endZ - z);
+        return { distance: distanceM, terrain: groundM, obstacle: roofAt(x + t * (endX - x), z + t * (endZ - z), groundM) };
+      }) };
+    inspections = photoBeamRays(beam).map(ray => inspectBeam({ ...ray, origin: sourcePosition, height: terrain.height,
+      objects, includeSamples: true }));
+    for (const inspection of inspections) {
+      markers.push(...inspection.intersections.map(({ point }) => ({ point, hit: true })));
+      const near = inspection.samples?.reduce<NonNullable<InspectBeamResult['samples']>[number] | undefined>((closest, sample) =>
+        sample.distanceM > 0 && sample.clearanceM > 0 && sample.clearanceM < (closest?.clearanceM ?? 10) ? sample : closest, undefined);
+      nearMisses.push(near);
+      if (near) markers.push({ point: near.point, hit: false });
+    }
     if (values['wide-landmark'] !== undefined) {
       const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
       const label = labelParts.join(',').trim();
@@ -127,7 +146,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   let fit: PhotoFit | undefined;
   const diagnostics = await renderPngs(
     { count: beam ? 4 : 3, camera: photoCamera, background: scene.value.view?.backgroundColor, size, photo: search,
-      beam: beam && { ...beam, mask, targetLabel: values['beam-target-label']?.trim(), landmark } },
+      beam: beam && { ...beam, mask, targetLabel: values['beam-target-label']?.trim(), landmark, markers } },
     () => evaluateFrame(scene.value, 0, { deterministic: true }), resolve('.'), output, values.browser, 1,
     { path: image, onFit: solution => { fit = solution; } },
   );
@@ -143,11 +162,16 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   if (beam) {
     console.log(`Simulation: bearing ${beam.bearing.toFixed(2)}°, centerline elevation ${beam.angle.toFixed(2)}°, ` +
       `target gap ${beam.targetGap.toFixed(1)} m / ${(beam.targetGap / 0.3048).toFixed(0)} ft (not a field measurement)`);
-    for (const surface of ['terrain', 'obstacle'] as const) {
-      const hit = beam.profile.find(p => p.distance > 0 && (surface === 'terrain' || p.obstacle > p.terrain) &&
-        beamHeight(beam.origin[1], beam.angle, p.distance) <= p[surface]);
-      if (hit) console.warn(`Simulated centerline reaches the modeled ${surface === 'terrain' ? 'terrain' : 'roof envelope'} at ${hit.distance.toFixed(0)} m.`);
-    }
+    inspections.forEach(({ intersections, minClearanceM, minClearanceAt, missingDataRanges }, index) => {
+      const gap = Number.isFinite(minClearanceM) ? `${minClearanceM.toFixed(1)} m at ${minClearanceAt.distanceM.toFixed(0)} m` : 'unknown';
+      console.log(`Beam ${index + 1}: sampled minimum gap ${gap}; ${intersections.length} hit(s), ${missingDataRanges.length} missing-data range(s)`);
+      for (const { objectId, kind, distanceM, point } of intersections) {
+        console.log(`  ${kind} ${objectId} at ${distanceM.toFixed(0)} m, scene (${point.map(x => x.toFixed(1)).join(', ')})`);
+      }
+      const near = nearMisses[index];
+      if (near) console.log(`  Near miss: ${near.clearanceM.toFixed(1)} m gap at ${near.distanceM.toFixed(0)} m`);
+      for (const [start, end] of missingDataRanges) console.log(`  DEM unavailable at samples from ${start.toFixed(0)} to ${end.toFixed(0)} m`);
+    });
   }
   return 0;
 }

@@ -1,4 +1,4 @@
-import { geodeticToScene, type GeoOrigin, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
+import { type BeamFootprint, geodeticToScene, type GeoOrigin, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 import polygonClipping, { type MultiPolygon as ClipMultiPolygon } from 'polygon-clipping';
@@ -164,27 +164,52 @@ function insideRing(x: number, z: number, ring: readonly Vec3[]): boolean {
 }
 
 export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3, reader: TileSourceReader,
-  context: SourceReadOptions, budget: number | undefined, heightField?: string) {
-  const points = [from, to].flatMap(([x, , z]) => [-40, 40].flatMap(dx => [-40, 40].map(dz =>
+  context: SourceReadOptions, terrainHeight: (x: number, z: number) => number | null, budget: number | undefined, heightField?: string) {
+  const padding = 0.004 * Math.hypot(to[0] - from[0], to[2] - from[2]) + 20;
+  const points = [from, to].flatMap(([x, , z]) => [-padding, padding].flatMap(dx => [-padding, padding].map(dz =>
     sceneToGeodetic(origin, [x + dx, 0, z + dz]))));
   const west = Math.min(...points.map(p => p.lon)), east = Math.max(...points.map(p => p.lon));
   if (east - west > 180) throw new Error('Beam corridor must not cross the antimeridian');
   const bbox: SourceBBox = [west, Math.min(...points.map(p => p.lat)), east, Math.max(...points.map(p => p.lat))];
   const zoom = budget === undefined ? 15 : photoTileZoom(bbox, 15, budget);
-  const roofs: { rings: Vec3[][]; top: number }[] = [];
+  const roofs: { rings: Vec3[][]; top: number; bounds: SourceBBox }[] = [];
+  const objects: BeamFootprint[] = [];
   for await (const features of reader.query(bbox, { ...context, zoom })) {
-    for (const { geometry, properties } of features) {
+    for (const { id, geometry, properties } of features) {
       if (properties?.is_underground === true) continue;
       const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
       for (const polygon of polygons) {
         if (!polygon[0] || !overlaps(polygon[0], bbox)) continue;
-        roofs.push({ rings: polygon.map(ring => ring.map(([lon, lat]) => geodeticToScene(origin, lat, lon))),
-          top: topHeight(properties, heightField) });
+        const rings = polygon.map(ring => ring.map(([lon, lat]) => geodeticToScene(origin, lat, lon)));
+        let elevation = Infinity;
+        const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const ring of rings) for (const [x, , z] of ring) {
+          const height = terrainHeight(x, z);
+          if (height !== null) elevation = Math.min(elevation, height);
+          bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], z);
+          bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], z);
+        }
+        const base = elevation + (metres(properties?.min_height) ?? 0);
+        const top = elevation + topHeight(properties, heightField);
+        if (top > base) {
+          roofs.push({ rings, top, bounds });
+          objects.push({ objectId: String(id ?? properties?.id ?? 'footprint-' + objects.length),
+            minY: base, maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) });
+        }
       }
     }
   }
-  return (x: number, z: number, ground: number) => ground + roofs.reduce((top, { rings: [outer, ...holes], top: height }) =>
-    height > top && insideRing(x, z, outer) && !holes.some(hole => insideRing(x, z, hole)) ? height : top, 0);
+  return {
+    roofAt: (x: number, z: number, ground: number) => {
+      let highest = ground;
+      for (const { rings: [outer, ...holes], top, bounds: [minX, minZ, maxX, maxZ] } of roofs) {
+        if (top > highest && x >= minX && x <= maxX && z >= minZ && z <= maxZ && insideRing(x, z, outer) &&
+          !holes.some(hole => insideRing(x, z, hole))) highest = top;
+      }
+      return highest;
+    },
+    objects,
+  };
 }
 
 export async function buildPhotoScene(

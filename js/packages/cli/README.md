@@ -35,9 +35,11 @@ Approximate input coordinates, DEM resolution, missing obstacles, and the
 centerline approximation make this an illustration, not a field measurement
 or a plan for operating lasers.
 
-`targetBeamAngle` and `minimumTerrainClearance` are also exported by
-`@vim3d/cli`. The latter solves for uniform clearance at samples up to
-10 m apart and reports separately whether the gap is possible at launch.
+Each authored ray is inspected against the DEM and modeled building footprints
+and the CLI reports sampled hits and gaps. In the beam-on and wide views,
+solid red markers denote sampled hits; outlined markers denote the nearest
+positive sampled gap under 10 m for a ray. Use the renderer-independent
+`aimForClearance` and `inspectBeam` exports of `@vim3d/core` for other scenes.
 
 ### Basic photo reconstruction
 
