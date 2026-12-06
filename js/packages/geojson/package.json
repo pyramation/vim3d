@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/geojson",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Fetch GeoJSON at load time and resample it for Vim3D scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/geojson",
@@ -31,9 +31,11 @@
   },
   "dependencies": {
     "@constructive-io/fetch": "^1.2.2",
-    "@vim3d/core": "workspace:^"
+    "@vim3d/core": "workspace:^",
+    "earcut": "^2.2.4"
   },
   "devDependencies": {
+    "@types/earcut": "^2.1.4",
     "makage": "^0.8.0"
   }
 }

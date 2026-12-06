@@ -1,9 +1,10 @@
 import { geodeticToScene, type GeometrySnapshot, type GeoOrigin, type Vec3 } from '@vim3d/core';
+import earcut from 'earcut';
 
 import type { GeoJSON, Geometry, Position, Properties } from './types.js';
 
 export interface SceneCurve {
-  /** A curve geometry @vim3d/threejs `createGeometry` draws as a line. */
+  /** A curve geometry @vim3d/threejs draws as a line. */
   readonly geometry: GeometrySnapshot;
   readonly properties: Properties;
   readonly id?: string | number;
@@ -15,16 +16,67 @@ export interface SceneCurveOptions {
   elevation?: number;
 }
 
-function lines(geometry: Geometry | null, emit: (line: Position[], closed: boolean) => void): void {
+export interface ScenePoint {
+  readonly position: Vec3;
+  readonly properties: Properties;
+  readonly id?: string | number;
+}
+
+export interface MeshGeometry {
+  readonly primitive: 'mesh';
+  readonly args: readonly number[];
+  /** Flat x, y, z vertices. */
+  readonly positions: number[];
+  /** Vertex triples, wound counter-clockwise seen from above (+y). */
+  readonly indices: number[];
+}
+
+export interface SceneMesh {
+  /** A `mesh` geometry, the same shape the `geo:mesh` node outputs. */
+  readonly geometry: MeshGeometry;
+  readonly properties: Properties;
+  readonly id?: string | number;
+}
+
+export interface SceneRibbonOptions extends SceneCurveOptions {
+  /** Ribbon width in metres; defaults to 1. */
+  width?: number;
+  /** Feature property holding a width in metres, used when it is a positive number. */
+  widthProperty?: string;
+}
+
+type Emit = (geometry: Geometry | null, properties: Properties, id?: string | number) => void;
+
+function eachFeature(input: GeoJSON, emit: Emit): void {
+  if (input.type === 'FeatureCollection') input.features.forEach(feature => emit(feature.geometry, feature.properties, feature.id));
+  else if (input.type === 'Feature') emit(input.geometry, input.properties, input.id);
+  else emit(input, null);
+}
+
+function eachGeometry(geometry: Geometry | null, visit: (geometry: Geometry) => void): void {
   if (!geometry) return;
-  switch (geometry.type) {
-  case 'LineString': emit(geometry.coordinates, false); break;
-  case 'MultiLineString': geometry.coordinates.forEach(line => emit(line, false)); break;
-  case 'Polygon': geometry.coordinates.forEach(ring => emit(ring, true)); break;
-  case 'MultiPolygon': geometry.coordinates.forEach(polygon => polygon.forEach(ring => emit(ring, true))); break;
-  case 'GeometryCollection': geometry.geometries.forEach(child => lines(child, emit)); break;
-  default: break;
-  }
+  if (geometry.type === 'GeometryCollection') geometry.geometries.forEach(child => eachGeometry(child, visit));
+  else visit(geometry);
+}
+
+const finite = ([lon, lat]: Position) => Number.isFinite(lon) && Number.isFinite(lat);
+
+function projector(origin: GeoOrigin, options: SceneCurveOptions) {
+  const elevation = options.elevation ?? origin.elevation;
+  return (positions: Position[]): Vec3[] => positions.filter(finite)
+    .map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, Number.isFinite(height) ? height : elevation));
+}
+
+function lines(geometry: Geometry | null, emit: (line: Position[], closed: boolean) => void): void {
+  eachGeometry(geometry, child => {
+    switch (child.type) {
+    case 'LineString': emit(child.coordinates, false); break;
+    case 'MultiLineString': child.coordinates.forEach(line => emit(line, false)); break;
+    case 'Polygon': child.coordinates.forEach(ring => emit(ring, true)); break;
+    case 'MultiPolygon': child.coordinates.forEach(polygon => polygon.forEach(ring => emit(ring, true))); break;
+    default: break;
+    }
+  });
 }
 
 /**
@@ -34,17 +86,147 @@ function lines(geometry: Geometry | null, emit: (line: Position[], closed: boole
  */
 export function toSceneCurves(input: GeoJSON, origin: GeoOrigin, options: SceneCurveOptions = {}): SceneCurve[] {
   const curves: SceneCurve[] = [];
-  const elevation = options.elevation ?? origin.elevation;
-  const add = (geometry: Geometry | null, properties: Properties, id?: string | number) => lines(geometry, (line, closed) => {
-    const vertices: Vec3[] = line.filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat))
-      .map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, Number.isFinite(height) ? height : elevation));
+  const project = projector(origin, options);
+  eachFeature(input, (geometry, properties, id) => lines(geometry, (line, closed) => {
+    const vertices = project(line);
     if (vertices.length < 2) return;
     const [first, last] = [vertices[0], vertices[vertices.length - 1]];
     if (closed && first.some((v, i) => v !== last[i])) vertices.push(first);
     curves.push({ geometry: { primitive: 'curve', args: [], vertices }, properties, id, closed });
-  });
-  if (input.type === 'FeatureCollection') input.features.forEach(feature => add(feature.geometry, feature.properties, feature.id));
-  else if (input.type === 'Feature') add(input.geometry, input.properties, input.id);
-  else add(input, null);
+  }));
   return curves;
+}
+
+/**
+ * Every `Point` and `MultiPoint` position as a scene-space point with its
+ * feature's `properties` and `id`, for labels, trees and other markers.
+ */
+export function toScenePoints(input: GeoJSON, origin: GeoOrigin, options: SceneCurveOptions = {}): ScenePoint[] {
+  const points: ScenePoint[] = [];
+  const project = projector(origin, options);
+  eachFeature(input, (geometry, properties, id) => eachGeometry(geometry, child => {
+    const positions = child.type === 'Point' ? [child.coordinates] : child.type === 'MultiPoint' ? child.coordinates : [];
+    for (const position of project(positions)) points.push({ position, properties, id });
+  }));
+  return points;
+}
+
+function mesh(positions: number[], indices: number[]): MeshGeometry {
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
+    const up = (positions[b + 2] - positions[a + 2]) * (positions[c] - positions[a])
+      - (positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]);
+    if (up < 0) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+  }
+  return { primitive: 'mesh', args: [], positions, indices };
+}
+
+function openRing(ring: Vec3[]): Vec3[] {
+  const [first, last] = [ring[0], ring[ring.length - 1]];
+  return ring.length > 1 && first[0] === last[0] && first[2] === last[2] ? ring.slice(0, -1) : ring;
+}
+
+/**
+ * Every polygon (each part of a `MultiPolygon` on its own) as a flat,
+ * upward-facing triangle mesh with its holes cut out.
+ */
+export function toSceneFills(input: GeoJSON, origin: GeoOrigin, options: SceneCurveOptions = {}): SceneMesh[] {
+  const meshes: SceneMesh[] = [];
+  const project = projector(origin, options);
+  const fill = (rings: Position[][], properties: Properties, id?: string | number) => {
+    const [outer, ...holes] = rings.map(ring => openRing(project(ring)));
+    if (!outer || outer.length < 3) return;
+    const kept = [outer, ...holes.filter(hole => hole.length >= 3)];
+    const positions: number[] = [];
+    const flat: number[] = [];
+    const starts: number[] = [];
+    for (const ring of kept) {
+      if (ring !== outer) starts.push(positions.length / 3);
+      for (const [x, y, z] of ring) {
+        positions.push(x, y, z);
+        flat.push(x, z);
+      }
+    }
+    const indices = earcut(flat, starts.length ? starts : undefined, 2);
+    if (indices.length) meshes.push({ geometry: mesh(positions, indices), properties, id });
+  };
+  eachFeature(input, (geometry, properties, id) => eachGeometry(geometry, child => {
+    if (child.type === 'Polygon') fill(child.coordinates, properties, id);
+    else if (child.type === 'MultiPolygon') child.coordinates.forEach(polygon => fill(polygon, properties, id));
+  }));
+  return meshes;
+}
+
+const MITER_LIMIT = 2;
+
+function ribbon(line: Vec3[], width: number): MeshGeometry | null {
+  let points = line.filter((p, i) => i === 0 || p[0] !== line[i - 1][0] || p[2] !== line[i - 1][2]);
+  const [first, last] = [points[0], points[points.length - 1]];
+  const closed = points.length > 3 && first[0] === last[0] && first[2] === last[2];
+  if (closed) points = points.slice(0, -1);
+  if (points.length < 2) return null;
+  const count = points.length;
+  const half = width / 2;
+  const segments = closed ? count : count - 1;
+  const normals: [number, number][] = [];
+  const lengths: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const [p, q] = [points[i], points[(i + 1) % count]];
+    const [dx, dz] = [q[0] - p[0], q[2] - p[2]];
+    const length = Math.hypot(dx, dz);
+    normals.push([-dz / length, dx / length]);
+    lengths.push(length);
+  }
+  const sections: [number, number, number, number, number][] = [];
+  const section = ([x, y, z]: Vec3, [nx, nz]: [number, number], scale: number) => sections.push([x, y, z, nx * scale, nz * scale]);
+  points.forEach((point, i) => {
+    const before = closed ? (i + count - 1) % count : i - 1;
+    const after = i < segments ? i : -1;
+    if (before < 0 || after < 0) return section(point, normals[Math.max(before, after)], half);
+    const [a, b] = [normals[before], normals[after]];
+    const [mx, mz] = [a[0] + b[0], a[1] + b[1]];
+    const length = Math.hypot(mx, mz);
+    const cos = length / 2;
+    const reach = cos > 0 ? half * Math.sqrt(Math.max(0, 1 - cos * cos)) / cos : Infinity;
+    if (cos >= 1 / MITER_LIMIT && reach <= Math.min(lengths[before], lengths[after])) {
+      section(point, [mx / length, mz / length], half / cos);
+    } else {
+      section(point, a, half);
+      section(point, b, half);
+    }
+  });
+  if (closed) sections.push(sections[0]);
+  const positions: number[] = [];
+  const indices: number[] = [];
+  sections.forEach(([x, y, z, ox, oz], i) => {
+    positions.push(x + ox, y, z + oz, x - ox, y, z - oz);
+    if (i > 0) {
+      const k = 2 * (i - 1);
+      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  });
+  return mesh(positions, indices);
+}
+
+/**
+ * Every line (not polygon rings) as a flat, upward-facing strip of the given
+ * width around its centerline, for streets and paths. Corners are mitered;
+ * corners sharper than the miter limit, or whose miter would reach past the
+ * next vertex, are beveled. A line that ends where it starts joins up.
+ */
+export function toSceneRibbons(input: GeoJSON, origin: GeoOrigin, options: SceneRibbonOptions = {}): SceneMesh[] {
+  const meshes: SceneMesh[] = [];
+  const project = projector(origin, options);
+  eachFeature(input, (geometry, properties, id) => {
+    const value = options.widthProperty ? properties?.[options.widthProperty] : undefined;
+    const width = typeof value === 'number' && value > 0 && Number.isFinite(value) ? value : options.width ?? 1;
+    eachGeometry(geometry, child => {
+      const parts = child.type === 'LineString' ? [child.coordinates] : child.type === 'MultiLineString' ? child.coordinates : [];
+      for (const part of parts) {
+        const strip = ribbon(project(part), width);
+        if (strip) meshes.push({ geometry: strip, properties, id });
+      }
+    });
+  });
+  return meshes;
 }

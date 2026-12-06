@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# 0.5.0 (2026-12-06)
+
+
+### Features
+
+* **geojson:** `toScenePoints`, `toSceneFills` and `toSceneRibbons` for labels, trees, filled polygons and street ribbons ([#84](https://github.com/pyramation/vim3d/issues/84))
+
 # 0.4.0 (2026-12-06)
 
 
