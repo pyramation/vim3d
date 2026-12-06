@@ -48,7 +48,8 @@ test('the registry includes built-ins and plugins by name, without modifying the
     'audio:file', 'audio:mic', 'audio:fft', 'audio:envelope',
   ]);
   expect(registry.get('geo').nodeTypes.map(node => node.type)).toEqual([
-    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:extrude', 'geo:mesh', 'geo:noise',
+    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:extrude', 'geo:mesh',
+    'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:noise',
   ]);
   expect(registry.get('sim').stage).toBe('reserved');
   expect(registry.get('rig').nodeTypes[0].type).toBe('fixture:lamp');

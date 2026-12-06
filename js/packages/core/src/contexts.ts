@@ -46,6 +46,18 @@ function copyValue(value: unknown, invalid: () => never, seen = new Set<object>(
   return freeze(copy);
 }
 
+const geometryCopies = new WeakMap<object, ContextValue>();
+
+function copyGeometryValue(value: unknown, invalid: () => never): ContextValue {
+  // Frozen built-in geometry values are deep-frozen, unlike arbitrary plugin results.
+  if (!value || typeof value !== 'object' || !Object.isFrozen(value)) return copyValue(value, invalid);
+  if (geometryCopies.has(value)) return geometryCopies.get(value);
+  const copy = copyValue(value, invalid);
+  geometryCopies.set(value, copy);
+  geometryCopies.set(copy as object, copy);
+  return copy;
+}
+
 function definitions<T extends GraphPort | ExtensionPropDefinition>(
   entries: readonly T[], types: Set<string>, kind: string, owner: string,
 ): Map<string, T> {
@@ -356,7 +368,8 @@ export function createContextEvaluation(
           fail('non-finite', address + ' must be finite', source);
         }
         if (!matches(value, type)) invalid();
-        const output = typeof value === 'number' ? applyRange(ranges, address, value) : copyValue(value, invalid);
+        const output = typeof value === 'number' ? applyRange(ranges, address, value)
+          : stage === 'geo' ? copyGeometryValue(value, invalid) : copyValue(value, invalid);
         values.set(address, output);
         return [name, output];
       }));

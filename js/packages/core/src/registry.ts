@@ -1,5 +1,7 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { channelOperators } from './ch-operators.js';
+import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
+import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
@@ -62,6 +64,8 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
   };
 });
 
+const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
+
 const geo: BuiltinNodeType[] = [
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
@@ -87,9 +91,9 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
   },
   {
-    type: 'geo:extrude', inputs: [], outputs: ports('object', 'geometry'),
+    type: 'geo:extrude', inputs: ports('number', 'base'), outputs: ports('object', 'geometry'),
     props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
-    evaluate: ({ path, props }) => {
+    evaluate: ({ path, props, inputs }) => {
       const footprint = props.footprint;
       if (!Array.isArray(footprint) || footprint.length < 3 || !footprint.every(point => Array.isArray(point)
           && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)))) {
@@ -102,7 +106,7 @@ const geo: BuiltinNodeType[] = [
       }, 0);
       if (!(Math.abs(area) > 1e-9)) fail('invalid-geometry', path + ': footprint must enclose an area');
       const height = finite(props.height as number, path + '/height');
-      const base = finite(props.base as number, path + '/base');
+      const base = finite((inputs.base ?? props.base) as number, path + '/base');
       if (!(height > 0)) fail('invalid-geometry', path + ': height must be positive');
       const roof = props.roof;
       if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
@@ -137,6 +141,47 @@ const geo: BuiltinNodeType[] = [
       if (smooth !== undefined && typeof smooth !== 'boolean') fail('invalid-geometry', path + ': smooth must be true or false');
       return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }),
         ...(normals !== undefined && { normals }), ...(smooth === true && { smooth }) } };
+    },
+  },
+  {
+    type: 'geo:heightfield', inputs: ports('object', 'grid'), outputs: ports('object', 'heightfield', 'geometry'),
+    props: [{ name: 'grid', type: 'object' }],
+    evaluate: ({ path, props, inputs }) => {
+      const grid = inputs.grid ?? props.grid;
+      const cacheKey = grid && typeof grid === 'object' && Object.isFrozen(grid) ? grid : undefined;
+      let geometry = cacheKey && terrainMeshes.get(cacheKey);
+      if (!geometry) {
+        geometry = new Heightfield(grid as unknown as HeightGrid, path).mesh();
+        if (cacheKey) terrainMeshes.set(cacheKey, geometry);
+      }
+      return { heightfield: grid, geometry };
+    },
+  },
+  {
+    type: 'geo:height-sample', inputs: [...ports('object', 'heightfield'), ...ports('number', 'x', 'z')],
+    outputs: ports('number', 'height'), props: numeric({ x: 0, z: 0 }),
+    evaluate: ({ path, props, inputs }) => {
+      const field = new Heightfield(inputs.heightfield as unknown as HeightGrid, path);
+      const x = (inputs.x ?? props.x) as number, z = (inputs.z ?? props.z) as number;
+      const height = field.sampleHeight(x, z);
+      if (height === null) fail('missing-height', `${path}: no terrain triangle at [${x}, ${z}]`);
+      return { height };
+    },
+  },
+  {
+    type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature'), outputs: ports('object', 'feature', 'geometry'),
+    props: [{ name: 'feature', type: 'object' }, { name: 'spacing', type: 'number' }, ...numeric({ offset: 0 })],
+    evaluate: ({ path, props, inputs }) => {
+      const field = new Heightfield(inputs.heightfield as unknown as HeightGrid, path);
+      const feature = drapeFeature(field, (inputs.feature ?? props.feature) as unknown as DrapeFeature,
+        { spacing: props.spacing as number | undefined, offset: props.offset as number }, path);
+      // The graph uses strict sampling so a missing feature never silently disappears.
+      if (!feature) fail('missing-height', path + ': no terrain triangle');
+      const geometry = feature.kind === 'ribbon' ? ribbonMesh(feature.sections) : {
+        primitive: feature.kind === 'curve' ? 'curve' : 'points',
+        vertices: feature.kind === 'curve' ? feature.vertices : [feature.position],
+      };
+      return { feature, geometry };
     },
   },
   {

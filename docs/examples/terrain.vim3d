@@ -1,0 +1,53 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 30 24 37
+camera lookat 17 2 10
+fovy 48
+
+add light
+light directional
+rotate -40 1 0 0
+diffuse 1 0.95 0.86 1
+
+# Two tiles use neighboring samples for smooth normals on their shared edge.
+node /geo/west geo:heightfield
+set grid {"columns":4,"rows":3,"origin":[0,0],"spacing":[10,10],"heights":[0,0,0,0,0,8,0,2,0,0,0,0],"window":[0,0,2,2]}
+add geo
+name west
+diffuse 0.32 0.58 0.29 1
+ambient 0.10 0.16 0.08 1
+connect /geo/west/geometry /obj/west/geometry
+
+node /geo/east geo:heightfield
+set grid {"columns":3,"rows":3,"extent":[10,0,30,20],"heights":[0,0,0,8,0,2,0,0,0],"window":[1,0,2,2]}
+add geo
+name east
+diffuse 0.32 0.58 0.29 1
+ambient 0.10 0.16 0.08 1
+connect /geo/east/geometry /obj/east/geometry
+
+node /geo/trail geo:drape
+set feature {"kind":"curve","id":"trail","vertices":[[0,0,10],[20,0,10]]}
+set spacing 7
+set offset 0.13
+connect /geo/west/heightfield /geo/trail/heightfield
+add geo
+name trail
+diffuse 1 0.85 0.32 1
+connect /geo/trail/geometry /obj/trail/geometry
+
+node /geo/ground geo:height-sample
+set x 25
+set z 12
+connect /geo/east/heightfield /geo/ground/heightfield
+node /geo/building geo:extrude
+set footprint [[25,12],[27,12],[27,14],[25,14]]
+set height 3
+connect /geo/ground/height /geo/building/base
+add geo
+name building
+diffuse 0.83 0.65 0.42 1
+ambient 0.18 0.15 0.10 1
+connect /geo/building/geometry /obj/building/geometry

@@ -1,0 +1,145 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import {
+  compileScene, drapeFeature, evaluateFrame, fromStorageGraph, Heightfield, type HeightGrid,
+  type Result, type RibbonSection, toStorageGraph, type Vec3,
+} from '../dist/index.js';
+
+const grid = {
+  columns: 3, rows: 3, origin: [0, 0], spacing: [1, 1], heights: [0, 0, 0, 0, 8, 0, 0, 0, 0],
+} as const satisfies HeightGrid;
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+test('reuses immutable heightfield meshes across playback, including grids received by wire', () => {
+  const scene = value(compileScene({ path: 'terrain', text: [
+    'node /geo/grid geo:heightfield', 'set grid ' + JSON.stringify(grid),
+    'node /geo/wired geo:heightfield', 'connect /geo/grid/heightfield /geo/wired/grid',
+  ].join('\n') }));
+  const build = jest.spyOn(Heightfield.prototype, 'mesh');
+  try {
+    const first = value(evaluateFrame(scene, 0)).contexts.geo;
+    const again = value(evaluateFrame(scene, 0)).contexts.geo;
+    expect(build).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < first.length; i++) {
+      expect(again[i].outputs.geometry).toBe(first[i].outputs.geometry);
+      expect(Object.isFrozen(again[i].outputs.geometry)).toBe(true);
+    }
+  } finally {
+    build.mockRestore();
+  }
+});
+
+test('renders deterministic upward indices and samples its triangles rather than bilinear heights', () => {
+  const field = new Heightfield(grid);
+  const mesh = field.mesh();
+  expect(mesh.indices).toEqual([0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 3, 6, 7, 3, 7, 4, 4, 7, 8, 4, 8, 5]);
+  expect(mesh.normals.slice(12, 15)).toEqual([0, 1, 0]);
+  for (let i = 0; i < mesh.normals.length; i += 3) {
+    expect(mesh.normals[i + 1]).toBeGreaterThan(0);
+    expect(Math.hypot(...mesh.normals.slice(i, i + 3))).toBeCloseTo(1);
+  }
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = mesh.indices.slice(i, i + 3).map(index => mesh.positions.slice(index * 3, index * 3 + 3));
+    const [x, y, z] = a.map((v, j) => v * 0.2 + b[j] * 0.3 + c[j] * 0.5);
+    expect(field.sampleHeight(x, z)).toBeCloseTo(y);
+  }
+  expect(field.sampleHeight(0.25, 0.25)).toBe(2);
+  expect(new Heightfield(grid).mesh()).toEqual(mesh);
+});
+
+test('drapes a low-edge line through the crest, and follows cell diagonals off-axis', () => {
+  const field = new Heightfield(grid);
+  const line = drapeFeature(field, { kind: 'curve', id: 'trail', vertices: [[0, 0, 1], [2, 0, 1]] }, { spacing: 20 });
+  expect(line).toEqual({ kind: 'curve', id: 'trail', vertices: [[0, 0, 1], [1, 8, 1], [2, 0, 1]] });
+  const diagonal = drapeFeature(field, { kind: 'curve', vertices: [[0, 99, 0.25], [1, 98, 0.25]] },
+    { spacing: 0.3, offset: 0.4 })!.vertices;
+  expect(diagonal).toContainEqual([0.25, 2.4, 0.25]);
+  for (let i = 1; i < diagonal.length; i++) {
+    const [x, y, z] = diagonal[i - 1];
+    const [nextX, nextY, nextZ] = diagonal[i];
+    expect(nextX - x).toBeLessThanOrEqual(0.3);
+    expect(y).toBeCloseTo(field.sampleHeight(x, z)! + 0.4);
+    expect((y + nextY) / 2).toBeCloseTo(field.sampleHeight((x + nextX) / 2, (z + nextZ) / 2)! + 0.4);
+  }
+});
+
+test('drapes corresponding ribbon sections on both edges', () => {
+  const field = new Heightfield(grid);
+  const sections: RibbonSection[] = [[[0, 0, 0.25], [0, 0, 0.75]], [[1, 0, 0.25], [1, 0, 0.75]]];
+  const strip = drapeFeature(field, { kind: 'ribbon', properties: { width: 0.5 }, sections }, { spacing: 5 });
+  expect(strip?.properties).toEqual({ width: 0.5 });
+  expect(strip?.sections.map(pair => pair.map(([x]) => x))).toEqual([[0, 0], [0.25, 0.25], [0.75, 0.75], [1, 1]]);
+  for (const [x, y, z] of strip!.sections.flat()) expect(y).toBe(field.sampleHeight(x, z));
+});
+
+test('drapes along a diagonal beside NoData at unequal coordinate magnitudes', () => {
+  const [x, z] = [262144, 524288];
+  const field = new Heightfield({
+    columns: 2, rows: 2, origin: [x, z], spacing: [1, 1],
+    heights: [1, 2, 0, 3], noData: [false, false, true, false],
+  });
+  const result = drapeFeature(field, { kind: 'curve', vertices: [[x, 0, z], [x + 1, 0, z + 1]] }, { spacing: 0.5 });
+  expect(result?.vertices).toHaveLength(4);
+  expect(result?.vertices[1][1]).toBeCloseTo(1 + 2 / 3, 9);
+  expect(result?.vertices[2][1]).toBeCloseTo(1 + 4 / 3, 9);
+  expect(field.sampleHeight(x + 1 / 3, z + 1 / 3 + 1e-6)).toBeNull();
+});
+
+test('distinguishes missing triangles from zero terrain and never bridges holes', () => {
+  const field = new Heightfield({
+    columns: 2, rows: 2, extent: [10, 20, 12, 24], heights: [0, 0, 9, 0], noData: [false, false, true, false],
+  });
+  expect(field.mesh().indices).toEqual([0, 2, 1]);
+  expect(field.sampleHeight(11, 22)).toBe(0);
+  expect(field.sampleHeight(10, 24)).toBeNull();
+  expect(field.sampleHeight(9, 20)).toBeNull();
+  expect(drapeFeature(field, { kind: 'point', position: [11, 90, 22] }, { offset: 1 }))
+    .toEqual({ kind: 'point', position: [11, 1, 22] });
+  expect(drapeFeature(field, { kind: 'point', position: [9, 0, 20] }, { onMissing: 'omit' })).toBeNull();
+
+  const hole = new Heightfield({ ...grid, noData: [false, false, false, false, true, false, false, false, false] });
+  const curve = { kind: 'curve', vertices: [[0, 0, 1], [2, 0, 1]] } as const;
+  expect(hole.sampleHeight(0, 1)).toBe(0);
+  expect(hole.sampleHeight(2, 1)).toBe(0);
+  expect(drapeFeature(hole, curve, { spacing: 10, onMissing: 'omit' })).toBeNull();
+  expect(() => drapeFeature(hole, curve)).toThrow('no terrain triangle');
+});
+
+test.each([
+  { heights: [NaN, ...grid.heights.slice(1)] }, { noData: Array(9).fill(0) }, { spacing: [0, 1] },
+  { extent: [0, 0, 2, 2] }, { window: [0, 0, 3, 3] },
+])('rejects malformed grid input %p', overrides => {
+  expect(() => new Heightfield({ ...grid, ...overrides } as HeightGrid)).toThrow('heightfield:');
+});
+
+test('scene and storage graph wire a shared tile seam, trail and sampled scalar building base', () => {
+  const path = resolve(__dirname, '../../../../docs/examples/terrain.vim3d');
+  const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
+  const frame = value(evaluateFrame(scene, 0));
+  expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
+  const geometry = (name: string) => frame.objects.find(object => object.path === '/obj/' + name)?.proceduralGeometry;
+  const west = geometry('west') as ReturnType<Heightfield['mesh']>;
+  const east = geometry('east') as ReturnType<Heightfield['mesh']>;
+  for (let row = 0; row < 3; row++) {
+    for (const key of ['positions', 'normals'] as const) {
+      expect(west[key].slice(3 * (3 * row + 2), 3 * (3 * row + 3))).toEqual(east[key].slice(6 * row, 6 * row + 3));
+    }
+  }
+  const trail = geometry('trail') as { vertices: Vec3[] };
+  expect(trail.vertices).toContainEqual([10, 8.13, 10]);
+  expect(geometry('building')).toMatchObject({ primitive: 'extrude', height: 3, base: 0.6 });
+});
+
+test('graph sampling reports a missing-height diagnostic', () => {
+  const scene = value(compileScene({ path: 'terrain', text: [
+    'node /geo/hill geo:heightfield', 'set grid ' + JSON.stringify(grid),
+    'node /geo/sample geo:height-sample', 'set x -1',
+    'connect /geo/hill/heightfield /geo/sample/heightfield',
+  ].join('\n') }));
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
+});
