@@ -3,6 +3,7 @@ import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { offsetCurve, offsetDefaults } from './offset.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
@@ -203,6 +204,16 @@ const geo: BuiltinNodeType[] = [
         vertices: feature.kind === 'curve' ? feature.vertices : [feature.position],
       };
       return { feature, geometry };
+    },
+  },
+  {
+    type: 'geo:offset', inputs: [...ports('object', 'curve'), ...ports('number', 'distance')],
+    outputs: ports('object', 'curve', 'geometry'),
+    props: [{ name: 'curve', type: 'object' }, ...numeric(offsetDefaults)],
+    evaluate: ({ path, props, inputs }) => {
+      const curve = offsetCurve(inputs.curve ?? props.curve, (inputs.distance ?? props.distance) as number,
+        props.miterLimit as number, path);
+      return { curve, geometry: { primitive: 'curve', vertices: curve.vertices } };
     },
   },
   {
