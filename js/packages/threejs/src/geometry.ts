@@ -4,6 +4,7 @@ import {
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
 import type { GeometrySnapshot, Vec3 } from '@vim3d/core';
+import { subtractMeshes } from './difference.js';
 
 export function isLine(primitive: string): boolean {
   return primitive === 'curve' || primitive === 'ellipse' || primitive === 'circle';
@@ -124,7 +125,7 @@ const sameNumbers = (a: unknown, b: unknown): boolean => {
   return a.every((value, i) => Array.isArray(value) ? sameNumbers(value, b[i]) : value === b[i]);
 };
 
-/** Walls and a flat roof for a footprint of [x, z] points from `base` up by `height`. Group 0 is the walls, group 1 the roof. */
+/** A closed extrusion of [x, z] points. Material 0 is the walls and bottom, material 1 the roof. */
 export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
   const points = footprint.map(([x, z]) => new Vector2(x, z));
   if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
@@ -139,9 +140,17 @@ export function createExtrudeGeometry(footprint: readonly (readonly number[])[],
     uvs.push(0, v0, u1, v1, u1, v0, 0, v0, 0, v1, u1, v1);
   }
   const walls = positions.length / 3;
-  for (const [i, j, k] of ShapeUtils.triangulateShape(points, [])) {
+  const triangles = ShapeUtils.triangulateShape(points, []);
+  for (const [i, j, k] of triangles) {
     for (const p of [points[i], points[k], points[j]]) {
       positions.push(p.x, top, p.y);
+      uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
+    }
+  }
+  const roof = positions.length / 3 - walls;
+  for (const [i, j, k] of triangles) {
+    for (const p of [points[i], points[j], points[k]]) {
+      positions.push(p.x, base, p.y);
       uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
     }
   }
@@ -149,7 +158,8 @@ export function createExtrudeGeometry(footprint: readonly (readonly number[])[],
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.addGroup(0, walls, 0);
-  geometry.addGroup(walls, positions.length / 3 - walls, 1);
+  geometry.addGroup(walls, roof, 1);
+  geometry.addGroup(walls + roof, roof, 0);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -230,7 +240,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
 
   function update(previous: Object3D | undefined, value: unknown): Object3D | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
-    const { kind, primitive, args, geometry, geometries, translate, scale } = value as Record<string, unknown>;
+    const { kind, primitive, args, geometry, geometries, translate, rotate, scale, base, cutters } = value as Record<string, unknown>;
     if (primitive === 'box' && numbers(args, 3)) {
       const [width, height, depth] = args;
       if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {
@@ -266,7 +276,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       return object;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
-      const { footprint, height, base, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
+      const { footprint, height, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals];
       const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
@@ -285,15 +295,47 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       return;
     }
-    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3);
+    if (kind === 'difference') {
+      const key = Object.isFrozen(value) ? JSON.stringify(value) : undefined;
+      if (key !== undefined && previous instanceof Mesh && previous.userData.differenceKey === key) return previous;
+      const operands = new Group();
+      ancestors.add(value);
+      try {
+        const baseObject = update(undefined, base);
+        const cutterObject = update(undefined, cutters);
+        if (baseObject) operands.add(baseObject);
+        if (cutterObject) operands.add(cutterObject);
+        if (!baseObject || !cutterObject) return;
+        operands.updateMatrixWorld(true);
+        const collect = (object: Object3D) => {
+          const meshes: Mesh[] = [];
+          object.traverse(child => { if (child instanceof Mesh) meshes.push(child); });
+          return meshes;
+        };
+        const bases = collect(baseObject), cuts = collect(cutterObject);
+        if (bases.length !== 1 || !cuts.length ||
+            [bases[0], ...cuts].some(mesh => mesh.matrixWorld.determinant() === 0)) return;
+        const mesh = shadowed(new Mesh(subtractMeshes(bases[0], cuts, material), material));
+        mesh.userData.differenceKey = key;
+        return mesh;
+      } finally {
+        ancestors.delete(value);
+        disposeProceduralGeometry(operands);
+      }
+    }
+    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3)
+      && (rotate === undefined || numbers(rotate, 3));
     const merge = kind === 'merge' && Array.isArray(geometries);
     if (!transform && !merge) return;
     const group = previous instanceof Group ? previous : new Group();
     if (transform) {
       group.position.fromArray(translate);
+      const [rx, ry, rz] = (rotate ?? [0, 0, 0]) as number[];
+      group.rotation.set(rx * Math.PI / 180, ry * Math.PI / 180, rz * Math.PI / 180, 'XYZ');
       group.scale.fromArray(scale);
     } else {
       group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
       group.scale.setScalar(1);
     }
     ancestors.add(value);

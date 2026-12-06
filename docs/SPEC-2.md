@@ -835,8 +835,9 @@ for `add` and at evaluation for `/geo` nodes.
 | --- | --- | --- | --- |
 | `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
-| `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
+| `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -848,22 +849,38 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
 
 Geometry outputs are immutable descriptors: primitives carry `primitive`
-and `args`, transforms wrap a descriptor with `translate` and `scale`
-vectors, and merges group descriptors in input order. Use
+and `args`, transforms wrap a descriptor with `translate`, optional
+`rotate`, and `scale` vectors, and merges group descriptors in input order.
+Transforms use `T · R · S`, with `rotate` in degrees in XYZ Euler order
+(`R = Rx · Ry · Rz`). Use
 `connect /geo/NAME/geometry /obj/NAME/geometry` to instance a descriptor
 on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
 
+`geo:difference` removes one or more closed, consistently outward-wound
+solids from one base solid. For multiple cutters, wire a `geo:merge` (which
+can contain nested merges) to `cutters`. Each solid uses the geometry
+node's local coordinates, including any upstream `geo:transform`; for
+example, use a rotated box for a window opening and make it deeper than
+the wall. Only the result needs an `/obj` consumer, so the cutters are not
+rendered. The snapshot contains `{ kind: 'difference', base, cutters }`;
+the Three.js renderer evaluates the mesh and uses the receiving object's
+material for all faces, including new cut faces. Boolean operands must not
+be open surfaces, have zero thickness, or self-intersect.
+See [the window cutout scene](examples/window-cutouts.vim3d).
+
 `geo:extrude` turns a footprint of at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
 `{ primitive: 'extrude', footprint, height, base, roof? }` (the footprint must
-enclose an area): walls from `base` up `height` metres and a flat roof, in
-either winding, with outward wall normals. Renderers texture walls at one
+be a simple polygon that encloses an area): walls from `base` up `height`
+metres, a flat roof and a bottom cap, with outward normals in either
+footprint winding. Renderers texture walls at one
 tile per 4 metres with `v = y / 4` (so courses line up across buildings and
 storeys) and `u` running 0 to a whole number of tiles along each wall (so
 window columns and bricks never break at a corner), and roofs with
-`u = x / 4`, `v = −z / 4`. `roof` names a texture asset for the roof only
+`u = x / 4`, `v = −z / 4`. The bottom cap uses the wall material and
+the same planar UV projection as the roof. `roof` names a texture asset for the roof only
 (for example `builtin:concrete`); without it the roof uses the object's
 texture. `geo:mesh` carries arbitrary triangles as flat arrays: `positions`
 (x, y, z per vertex), optional `indices` (vertex triples; else consecutive

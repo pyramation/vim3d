@@ -73,20 +73,24 @@ test('every builtin texture is a 64x64 RGBA tile', () => {
 test('extruded footprints get walls, an upward roof and metre-scaled UVs', () => {
   const geometry = createExtrudeGeometry([[0, 0], [8, 0], [8, -4], [0, -4]], 12, 2);
   const position = geometry.getAttribute('position');
-  expect(position.count).toBe(4 * 6 + 2 * 3);
+  expect(position.count).toBe(4 * 6 + 2 * 2 * 3);
   const ys = Array.from({ length: position.count }, (_, i) => position.getY(i));
   expect(Math.min(...ys)).toBe(2);
   expect(Math.max(...ys)).toBe(14);
   const normal = geometry.getAttribute('normal');
-  for (let i = 24; i < position.count; i++) expect(normal.getY(i)).toBeCloseTo(1, 6);
+  for (let i = 24; i < 30; i++) expect(normal.getY(i)).toBeCloseTo(1, 6);
   for (const clockwise of [false, true]) {
     const points = [[0, 0], [8, 0], [8, -4], [0, -4]];
     const walls = createExtrudeGeometry(clockwise ? points.reverse() : points, 12, 2);
     const p = walls.getAttribute('position'), n = walls.getAttribute('normal');
     for (let i = 0; i < 24; i++) expect((p.getX(i) - 4) * n.getX(i) + (p.getZ(i) + 2) * n.getZ(i)).toBeGreaterThan(0);
-    for (let i = 24; i < p.count; i++) expect(n.getY(i)).toBeCloseTo(1, 6);
+    for (let i = 24; i < 30; i++) expect(n.getY(i)).toBeCloseTo(1, 6);
+    for (let i = 30; i < p.count; i++) expect(n.getY(i)).toBeCloseTo(-1, 6);
   }
-  expect(geometry.groups).toEqual([{ start: 0, count: 24, materialIndex: 0 }, { start: 24, count: 6, materialIndex: 1 }]);
+  expect(geometry.groups).toEqual([
+    { start: 0, count: 24, materialIndex: 0 }, { start: 24, count: 6, materialIndex: 1 },
+    { start: 30, count: 6, materialIndex: 0 },
+  ]);
   const uv = geometry.getAttribute('uv');
   const wallU = Array.from({ length: 24 }, (_, i) => uv.getX(i)), wallV = Array.from({ length: 24 }, (_, i) => uv.getY(i));
   expect([Math.min(...wallU), Math.max(...wallU)]).toEqual([0, 2]);
@@ -94,6 +98,25 @@ test('extruded footprints get walls, an upward roof and metre-scaled UVs', () =>
   const mesh = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2], [0, 0, 1, 0, 0, 1], undefined, true);
   expect(Array.from(mesh.getIndex().array)).toEqual([0, 1, 2]);
   expect(mesh.getAttribute('uv').count).toBe(3);
+});
+
+test('a concave extrusion has two oppositely oriented faces at each geometric edge', () => {
+  const geometry = createExtrudeGeometry([[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3], [0, 0]], 2, -1);
+  const position = geometry.getAttribute('position');
+  const key = (i: number) => [position.getX(i), position.getY(i), position.getZ(i)].join(',');
+  const directed = new Map<string, number>();
+  for (let i = 0; i < position.count; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const edge = key(i + j) + '/' + key(i + (j + 1) % 3);
+      directed.set(edge, (directed.get(edge) ?? 0) + 1);
+    }
+  }
+  expect(directed.size).toBeGreaterThan(0);
+  for (const [edge, count] of directed) {
+    expect(count).toBe(1);
+    expect(directed.get(edge.split('/').reverse().join('/'))).toBe(1);
+  }
+  geometry.dispose();
 });
 
 test('meshes default to flat normals and planar metre UVs', () => {
@@ -131,7 +154,7 @@ test('procedural extrude and mesh descriptors render and are reused while unchan
   const root = player.adapter.getObject('/obj/city') as Group;
   const [building, triangle] = root.children[0].children as Mesh<never, MeshPhongMaterial>[];
   const [walls, roof] = building.material as unknown as MeshPhongMaterial[];
-  expect(building.geometry.getAttribute('position').count).toBe(30);
+  expect(building.geometry.getAttribute('position').count).toBe(36);
   expect(triangle.geometry.getAttribute('position').count).toBe(3);
   expect(walls.map.source).toBe(player.adapter.textures.get('builtin:brick', [1, 1]).source);
   expect(roof.map.source).toBe(player.adapter.textures.get('builtin:concrete', [1, 1]).source);
