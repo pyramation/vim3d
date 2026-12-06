@@ -29,6 +29,21 @@ test('decodes Terrarium elevations and reads only unique tiles in the local grid
   expect(fetchTile).toHaveBeenCalledWith(expect.stringMatching(/\/12\/\d+\/\d+\.png$/), expect.anything());
 });
 
+test.each([
+  ['oversized response body', () => new Response(new Uint8Array(1024 * 1024 + 1)), 'Terrarium tile exceeds 1 MiB'],
+  ['invalid dimensions', () => new Response(new Uint8Array(PNG.sync.write(new PNG({ width: 257, height: 256 })))),
+    'Expected non-interlaced 256x256 Terrarium PNG tiles'],
+])('rejects %s before decoding a tile', async (_name, response, error) => {
+  const decode = jest.spyOn(PNG.sync, 'read');
+  try {
+    await expect(loadPhotoTerrain('https://example.com/{z}/{x}/{y}.png', { lat: 0, lon: 0, elevation: 0 },
+      [], new AbortController().signal, async () => response())).rejects.toThrow(error);
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    decode.mockRestore();
+  }
+});
+
 test('retouches saturated pixels inside the selected polygon and leaves the rest untouched', () => {
   const sky = [60, 85, 120, 255], streak = [255, 0, 255, 255];
   const source = new Uint8ClampedArray([...sky, ...sky, ...streak, ...streak, ...sky, ...sky]);

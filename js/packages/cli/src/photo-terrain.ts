@@ -5,6 +5,8 @@ const rad = Math.PI / 180;
 const zoom = 12;
 const tiles = 2 ** zoom;
 const size = 256;
+const maxTileBytes = 1024 * 1024;
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 export type GroundPoint = readonly [lat: number, lon: number];
 export interface BeamPlan {
@@ -23,6 +25,35 @@ export function terrariumHeight(r: number, g: number, b: number): number {
 function pixel(lat: number, lon: number) {
   return [(lon + 180) / 360 * tiles * size - 0.5,
     (1 - Math.asinh(Math.tan(lat * rad)) / Math.PI) / 2 * tiles * size - 0.5];
+}
+
+async function readTerrariumPng(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Terrarium tile has no response body');
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    if (Number(response.headers.get('content-length')) > maxTileBytes) throw new Error('Terrarium tile exceeds 1 MiB');
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > maxTileBytes) throw new Error('Terrarium tile exceeds 1 MiB');
+      chunks.push(chunk.value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = Buffer.concat(chunks, length);
+  if (length < 33 || !bytes.subarray(0, 8).equals(pngSignature) || bytes.readUInt32BE(8) !== 13 ||
+    bytes.toString('ascii', 12, 16) !== 'IHDR' || bytes.readUInt32BE(16) !== size ||
+    bytes.readUInt32BE(20) !== size || bytes[28] !== 0) {
+    throw new Error('Expected non-interlaced 256x256 Terrarium PNG tiles');
+  }
+  return PNG.sync.read(bytes).data;
 }
 
 export async function loadPhotoTerrain(template: string, origin: GeoOrigin, route: readonly GroundPoint[],
@@ -58,9 +89,7 @@ export async function loadPhotoTerrain(template: string, origin: GeoOrigin, rout
     const url = template.replaceAll('{z}', String(zoom)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));
     const response = await fetchTile(url, { signal, redirect: 'error' });
     if (!response.ok) throw new Error('Terrarium tile request failed: ' + response.status + ' ' + key);
-    const decoded = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
-    if (decoded.width !== size || decoded.height !== size) throw new Error('Expected 256x256 Terrarium PNG tiles');
-    return [key, decoded.data] as const;
+    return [key, await readTerrariumPng(response)] as const;
   })));
   const value = (x: number, y: number) => {
     const rgba = sources.get(tileIndex(x, y).join('/'))!;
