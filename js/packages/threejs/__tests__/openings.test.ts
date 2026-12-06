@@ -66,3 +66,26 @@ test.each(['cut', 'inset'])('renders automatic and explicit openings together in
   expect(building.children[0]).toBe(mesh);
   adapter.dispose();
 });
+
+test('cuts both storeys of a setback stack and keeps its bottom and intact walls', () => {
+  const text = [
+    'node /geo/mass geo:stack', 'set footprint [[-3,-0.6],[3,-0.6],[3,0.6],[-3,0.6]]',
+    'set storeys [{"height":3},{"height":3,"inset":0.15}]',
+    'node /geo/windows geo:openings', 'set floors 2', 'set spacing 8', 'set margin 0.5',
+    'connect /geo/mass/geometry /geo/windows/base',
+    'add geo', 'name building', 'connect /geo/windows/geometry /obj/building/geometry',
+  ].join('\n');
+  const scene = value(compileScene({ path: 'memory', text }));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const building = adapter.getObject('/obj/building');
+  expect(building.children).toHaveLength(1);
+  const hits = (x: number, y: number) => new Raycaster(new Vector3(x, y, 5), new Vector3(0, 0, -1)).intersectObject(building, true);
+  expect(hits(0, 1.55)).toHaveLength(0);
+  expect(hits(0, 4.55)).toHaveLength(0);
+  expect(hits(2, 1.55)[0]?.point.z).toBeCloseTo(0.6);
+  expect(hits(2, 4.55)[0]?.point.z).toBeCloseTo(0.45);
+  const underside = new Raycaster(new Vector3(0, -1, 0), new Vector3(0, 1, 0)).intersectObject(building, true);
+  expect(underside[0]?.point.y).toBeCloseTo(0);
+  adapter.dispose();
+});

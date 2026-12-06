@@ -11,9 +11,9 @@ rotate -40 1 0 0
 rotate 25 0 1 0
 diffuse 1 0.91 0.77 1
 
-node /geo/building geo:extrude
+node /geo/building geo:stack
 set footprint [[-4,-2.5],[4,-2.5],[4,2.5],[1.7,2.5],[0.9,3.3],[-0.9,3.3],[-1.7,2.5],[-4,2.5]]
-set height 9
+set storeys [{"height":3},{"height":3},{"height":3,"inset":0.18}]
 
 node /geo/windows geo:openings
 set floors 3

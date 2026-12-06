@@ -50,13 +50,26 @@ test('the registry includes built-ins and plugins by name, without modifying the
   expect(registry.get('geo').nodeTypes.map(node => node.type)).toEqual([
     'geo:sweep',
     'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:openings',
-    'geo:extrude', 'geo:mesh',
+    'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:offset', 'geo:noise',
   ]);
   expect(registry.get('sim').stage).toBe('reserved');
   expect(registry.get('rig').nodeTypes[0].type).toBe('fixture:lamp');
   expect(createContextRegistry().get('rig')).toBeUndefined();
+});
+
+test('a plugin can define geo:extrude without the built-in footprint requirement', () => {
+  const scene = value(compile('node /fixture/extrude geo:extrude', {
+    contexts: [{
+      name: 'fixture', stage: 'evaluate',
+      nodeTypes: [{
+        type: 'geo:extrude', props: [], inputs: [], outputs: [numberPort('value')],
+        evaluate: () => ({ value: 7 }),
+      }],
+    }],
+  }));
+  expect(value(evaluateFrame(scene, 0)).contexts.fixture[0].outputs).toEqual({ value: 7 });
 });
 
 test('live audio flows through channels and objects into rig nodes and guarded output', () => {
