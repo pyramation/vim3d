@@ -99,3 +99,22 @@ test('photo requires a bounded binary source and output directory', () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('Expected a .fgb or .pmtiles source URL');
 });
+
+test('retains distinct tile fragments with the same building ID', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const options = { heading: 0 };
+  const { origin } = photoView(pose, options);
+  const fragment = (start: number): Feature<Polygon> => ({
+    id: 'shared', type: 'Feature', properties: { height: 8 },
+    geometry: { type: 'Polygon', coordinates: [[[start, -50], [start + 4, -50], [start + 4, -60], [start, -50]]
+      .map(([x, z]) => {
+        const { lon, lat } = sceneToGeodetic(origin, [x, 0, z]);
+        return [lon, lat];
+      })] },
+  });
+  const first = fragment(0);
+  const scene = await buildPhotoScene(pose, {
+    async *query() { yield [first]; yield [first, fragment(4)]; },
+  }, { signal: new AbortController().signal }, options);
+  expect(scene.buildings).toBe(2);
+});

@@ -134,17 +134,21 @@ export async function buildPhotoScene(
     `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
     'set height 0.1', 'set base -0.1', 'connect /geo/ground/geometry /obj/ground/geometry',
   ];
-  const seen = new Set<string | number>();
+  const seen = new Set<string>();
   const candidates: Feature<MultiPolygon>[] = [];
   for (const { bbox, zoom } of view.queries) {
     for await (const features of source.query(bbox, { ...context, zoom })) {
       for (const { id, geometry, properties } of features) {
-        if (properties?.is_underground === true || (id !== undefined && seen.has(id))) continue;
+        if (properties?.is_underground === true) continue;
         const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
           : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
         const coordinates = polygons.filter(([outer]) => outer && view.queries.some(query => overlaps(outer, query.bbox)));
         if (!coordinates.length) continue;
-        if (id !== undefined) seen.add(id);
+        if (id !== undefined) {
+          const key = JSON.stringify([id, coordinates]);
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
         candidates.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates }, properties });
       }
     }
