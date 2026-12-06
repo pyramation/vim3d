@@ -248,7 +248,8 @@ export class Extensions {
   addToGraph(graph: GraphBuilder): void {
     for (const node of this.nodes.values()) {
       const { definition, path, context, source } = node;
-      if (context === 'geo' && definition.type === 'geo:extrude' && !node.props.has('footprint') && !node.drivers.has('footprint')) {
+      if (context === 'geo' && (definition.type === 'geo:extrude' || definition.type === 'geo:stack') &&
+          !node.props.has('footprint') && !node.drivers.has('footprint')) {
         fail('missing-extension-prop', 'Missing required prop or input: ' + path + '/footprint', source);
       }
       for (const [name, prop] of definition.props) {
