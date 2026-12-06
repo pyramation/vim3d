@@ -107,6 +107,9 @@ const geo: BuiltinNodeType[] = [
           || !(indices as number[]).every(index => Number.isInteger(index) && index >= 0 && index < count))) {
         fail('invalid-geometry', path + ': indices must be vertex triples within positions');
       }
+      if (indices === undefined && count % 3 !== 0) {
+        fail('invalid-geometry', path + ': without indices, positions must hold whole triangles');
+      }
       if (uvs !== undefined && (!numbers(uvs, 2) || (uvs as number[]).length !== count * 2)) {
         fail('invalid-geometry', path + ': uvs must hold one u, v pair per vertex');
       }

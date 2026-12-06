@@ -748,12 +748,13 @@ descriptor as `proceduralGeometry` and its own object transforms.
 
 `geo:extrude` turns a footprint of at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
-`{ primitive: 'extrude', footprint, height, base }`: walls from `base` up
+`{ primitive: 'extrude', footprint, height, base }` (the footprint must enclose
+an area): walls from `base` up
 `height` metres and a flat roof. Renderers texture walls with `u` along the
 perimeter and `v` up, and roofs with `u = x`, `v = −z`, at one tile per
 4 metres. `geo:mesh` carries arbitrary triangles as flat arrays:
 `positions` (x, y, z per vertex), optional `indices` (vertex triples; else
-consecutive triples) and optional `uvs` (one u, v per vertex), as
+consecutive triples, so the vertex count must be a multiple of 3) and optional `uvs` (one u, v per vertex), as
 `{ primitive: 'mesh', positions, indices?, uvs? }`. Both validate at
 evaluation and fail with `invalid-geometry`. Set them with JSON, for
 example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
