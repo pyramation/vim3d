@@ -63,9 +63,15 @@ export function positiveInteger(value: number, name: string): number {
   return value;
 }
 
+function isFeatureId(value: unknown): value is string | number {
+  return (typeof value === 'string' && value.trim().length > 0)
+    || (typeof value === 'number' && Number.isFinite(value));
+}
+
 export function withId(feature: Feature, field?: string): Feature & { id: string | number } {
-  const id = field === undefined ? feature.id : feature.properties?.[field] ?? feature.id;
-  if ((typeof id !== 'string' || !id.length) && (typeof id !== 'number' || !Number.isFinite(id))) {
+  const preferred = field === undefined ? undefined : feature.properties?.[field];
+  const id = isFeatureId(preferred) ? preferred : feature.id;
+  if (!isFeatureId(id)) {
     throw new Error('Feature has no stable ID; configure idField or use a source with feature IDs');
   }
   return { ...feature, id };

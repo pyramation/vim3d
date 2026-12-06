@@ -325,6 +325,19 @@ test('readers yield a page before requesting the next and honor abort between ba
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test('readers fall back to feature IDs when the configured field is missing or blank', async () => {
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(Response.json({
+    type: 'FeatureCollection',
+    features: [
+      { ...feature('missing'), properties: {} },
+      { ...feature('empty'), id: 0, properties: { key: '' } },
+      { ...feature('whitespace'), properties: { key: '  ' } },
+    ],
+  }));
+  const data = await collect(ogcApiFeatures(url, { idField: 'key' }), view, { fetch, signal });
+  expect(data.features.map(({ id }) => id)).toEqual(['source:missing', 0, 'source:whitespace']);
+});
+
 test('readers do not emit features when neither idField nor a source ID identifies them', async () => {
   const anonymous = { ...feature('unidentified'), id: undefined };
   const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(Response.json({
