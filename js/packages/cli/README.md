@@ -8,6 +8,7 @@ npx --package @vim3d/cli vim3d-cli check path/to/scene.vim3d
 npx --package @vim3d/cli vim3d-cli eval path/to/scene.vim3d --frame 12
 npx --package @vim3d/cli vim3d-cli eval path/to/scene.vim3d --frames 0:12 -o frames.json
 npx --package @vim3d/cli vim3d-cli render path/to/scene.vim3d --t 0,0.25,0.5,1 --out shots
+npx --package @vim3d/cli vim3d-cli render path/to/scene.vim3d --frames 0-240 --out frames
 npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d
 npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d --blocks --tex caption.tex
 ```
@@ -26,13 +27,24 @@ stderr and exit with a nonzero status.
 
 ## render
 
-`render` captures a path-following camera at each `--t` value (normalized
-distance from 0 to 1, in input order), writing 960 × 540 PNGs named
-`shot-1.png`, `shot-2.png`, and so on under `--out`. It uses the scene's
-`view camera` (or `Cam0` if unset); pass `--camera NAME` to override it.
-Each progress value replaces that camera's authored progress expression
-for the capture. The rest of the scene is evaluated at `--frame` (default 0).
-It requires Chrome or Chromium and runs headlessly with software WebGL;
+`render` writes 960 × 540 PNGs under `--out` using the scene's `view camera`
+(or `Cam0` if unset); pass `--camera NAME` to override it. Choose one mode:
+
+- `--frames START-END[:STEP]` captures a sequence for video assembly. Frame
+  numbers are zero-based and the end is inclusive. The step is a positive
+  integer (default 1); for example, `--frames 0-4:2` evaluates the whole
+  scene at frames 0, 2 and 4. Camera progress, lights and other animations
+  all use the authored expressions at each frame's `$F`. Output is numbered
+  in capture order: `shot-0001.png`, `shot-0002.png`, and so on.
+- `--t PROGRESS,...` overrides the selected path-following camera's authored
+  progress with normalized distances from 0 to 1, in input order. The
+  whole scene uses the same `$F` for every capture: `--frame` (default 0).
+  Filenames remain `shot-1.png`, `shot-2.png`, and so on.
+
+If `--out` already contains any `shot-<digits>.png` files, `render` stops
+before capturing. Choose a new directory or remove the old shots yourself.
+
+Rendering requires Chrome or Chromium and runs headlessly with software WebGL;
 pass `--browser PATH` if the executable is not named `google-chrome`.
 Relative texture images load from the scene file's directory or its subdirectories.
 

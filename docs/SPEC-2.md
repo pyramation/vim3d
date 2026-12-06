@@ -547,6 +547,9 @@ writing the same component in overlapping ranges is a compile error.
   ```sh
   npx --package @vim3d/cli vim3d-cli render docs/examples/camera-path.vim3d --t 0.05,0.55 --out shots
   ```
+
+  To evaluate the authored progress and the rest of the scene at each frame,
+  use `--frames 0-240` instead of `--t 0.05,0.55`.
 - **Look-at.** Let `d = normalize(targetWorld - subjectWorld)` where
   the two positions are the corresponding origins. Coincident origins
   leave the subject's unconstrained orientation unchanged. The up hint
