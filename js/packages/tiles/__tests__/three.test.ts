@@ -156,6 +156,29 @@ test('aborts query requests and releases an asynchronous group that resolves aft
   expect(rendered()).toBeUndefined();
 });
 
+test('augments a built-in geo type for streaming without replacing its static geometry evaluator', () => {
+  const build = jest.fn();
+  const builders = new TileBuilders();
+  builders.register('geo:box', build, [{ name: 'detail', type: 'number', default: 3 }]);
+  const contexts = builders.contexts();
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/tiles source:tiles', 'set config {}',
+    'node /geo/streamed geo:box', 'connect /geo/tiles/source /geo/streamed/source',
+    'node /geo/static geo:box', 'set width 2',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  expect(builders.bindings(restored.value)).toEqual([{
+    build, config: {}, props: { width: 1, height: 1, depth: 1, detail: 3 },
+  }]);
+  const frame = evaluateFrame(restored.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/static', outputs: { geometry: { primitive: 'box', args: [2, 1, 1] } },
+  }));
+});
+
 test('accepts perspective and orthographic cameras from another Three.js module instance', async () => {
   let other: typeof import('three');
   jest.isolateModules(() => { other = jest.requireActual('three'); });

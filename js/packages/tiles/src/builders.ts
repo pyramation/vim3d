@@ -1,4 +1,4 @@
-import type { CompiledScene, ContextValues, ExtensionContextDefinition, ExtensionNodeType, ExtensionPropDefinition } from '@vim3d/core';
+import { BUILTIN_CONTEXTS, type CompiledScene, type ContextValues, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition } from '@vim3d/core';
 import type { Feature } from '@vim3d/geojson';
 import type { Object3D } from 'three';
 
@@ -31,10 +31,24 @@ export class TileBuilders {
   contexts(base: readonly ExtensionContextDefinition[] = []): readonly ExtensionContextDefinition[] {
     if (!this.builders.size) return base;
     const geo = base.find(context => context.name === 'geo' && context.stage === 'geo');
+    const builtinGeo = BUILTIN_CONTEXTS.find(context => context.name === 'geo')!;
     const types = new Map(geo?.nodeTypes.map(node => [node.type, node]));
+    const augmentNodeTypes = new Map(geo?.augmentNodeTypes?.map(node => [node.type, node]));
     for (const { type, props } of this.builders.values()) {
       const node = types.get(type);
       const source = { name: 'source', type: 'object' } as const;
+      const builtin = builtinGeo.nodeTypes.find(node => node.type === type);
+      if (builtin) {
+        const extra = augmentNodeTypes.get(type);
+        const inputs = extra?.inputs ?? [];
+        const existingProps = [...builtin.props, ...extra?.props ?? []];
+        augmentNodeTypes.set(type, {
+          type,
+          inputs: [...inputs, ...(![...builtin.inputs, ...inputs].some(input => input.name === source.name) ? [source] : [])],
+          props: [...extra?.props ?? [], ...props.filter(prop => !existingProps.some(existing => existing.name === prop.name))],
+        });
+        continue;
+      }
       types.set(type, {
         type, props: [...(node?.props ?? []), ...props.filter(prop => !node?.props.some(existing => existing.name === prop.name))],
         inputs: [...(node?.inputs.filter(port => port.name !== source.name) ?? []), source],
@@ -42,7 +56,9 @@ export class TileBuilders {
         evaluate: node?.evaluate ?? (() => ({})),
       } satisfies ExtensionNodeType);
     }
-    return [...base.filter(context => context !== geo), { name: 'geo', stage: 'geo', nodeTypes: [...types.values()] }];
+    return [...base.filter(context => context !== geo), {
+      name: 'geo', stage: 'geo', nodeTypes: [...types.values()], augmentNodeTypes: [...augmentNodeTypes.values()],
+    }];
   }
 
   bindings({ graph }: CompiledScene) {

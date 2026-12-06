@@ -402,7 +402,23 @@ export function createContextRegistry(extensions: readonly ExtensionContextDefin
     if ((!augmentsGeo && context.stage !== 'evaluate' && context.stage !== 'output') || !Array.isArray(context.nodeTypes)) {
       fail('invalid-extension-definition', 'Invalid stage or node types for /' + context.name);
     }
-    const nodeTypes = [...(augmentsGeo ? builtinGeo.nodeTypes : []), ...context.nodeTypes];
+    const augmentations = new Map<string, NonNullable<ExtensionContextDefinition['augmentNodeTypes']>[number]>();
+    for (const augmentation of context.augmentNodeTypes ?? []) {
+      if (!augmentsGeo || !builtinGeo.nodeTypes.some(node => node.type === augmentation.type)
+          || augmentations.has(augmentation.type)) {
+        fail('invalid-extension-definition', 'Cannot augment node type: ' + augmentation.type);
+      }
+      augmentations.set(augmentation.type, augmentation);
+    }
+    const builtins = augmentsGeo ? builtinGeo.nodeTypes.map(node => {
+      const extra = augmentations.get(node.type);
+      if (!extra) return node;
+      return { ...node,
+        inputs: [...node.inputs, ...extra.inputs ?? []],
+        props: [...node.props, ...extra.props ?? []],
+      };
+    }) : [];
+    const nodeTypes = [...builtins, ...context.nodeTypes];
     contexts.set(context.name, Object.freeze({ ...context, nodeTypes: Object.freeze(nodeTypes) }));
   }
   return Object.freeze({ contexts: Object.freeze([...contexts.values()]), get: (name: string) => contexts.get(name) });
