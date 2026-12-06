@@ -12,9 +12,10 @@ covered vertices are omitted. DEM heights are relative to the DEM sample at the 
 location, not converted from a vertical datum to WGS84 ellipsoid heights.
 
 With `--beam-origin lat,lon,height` (height in metres above the DEM) and
-`--beam-target lat,lon`, the photo command stages a simulation. It samples
-the terrain and source building footprints along the centerline every 10 m,
-then renders a Spec 2 beam fan above that sampled profile. Use
+`--beam-target lat,lon`, the photo command stages a simulation.
+`--beam-clearance` sets the vertical gap **at the target**, in metres
+(default 152.4 m / 500 ft). The centerline angles toward that height;
+intermediate terrain and buildings do not change the angle. Use
 `--beam-mask x1,y1,x2,y2,x3,y3,...` to select baked-in light in the photo
 with a polygon in normalized displayed image coordinates. The renderer
 retouches saturated pixels in that area at runtime; occluded textures and
@@ -33,6 +34,10 @@ without changing the simulated path or the photo-pose captures. Use
 Approximate input coordinates, DEM resolution, missing obstacles, and the
 centerline approximation make this an illustration, not a field measurement
 or a plan for operating lasers.
+
+`targetBeamAngle` and `minimumTerrainClearance` are also exported by
+`@vim3d/cli`. The latter solves for uniform clearance at samples up to
+10 m apart and reports separately whether the gap is possible at launch.
 
 ### Basic photo reconstruction
 

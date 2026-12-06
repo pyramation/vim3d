@@ -1,5 +1,6 @@
 import { Mesh, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
+import { beamHeight } from '../src/beam-profile.js';
 import { beamPhotoFar } from '../src/photo-fit.js';
 import { retouchPhoto } from '../src/photo-retouch.js';
 import { wideBeamFov, wideBeamView } from '../src/photo-wide.js';
@@ -23,9 +24,9 @@ export function cleanedProjection(image: HTMLImageElement, mask: readonly number
 function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   const context = canvas.getContext('2d')!;
   const { width, height } = canvas;
-  const left = 90, right = width - 34, top = 106, bottom = height - 82;
+  const left = 90, right = width - 66, top = 106, bottom = height - 82;
   const distance = beam.profile[beam.profile.length - 1].distance;
-  const ray = (d: number) => beam.origin[1] + d * Math.tan(beam.angle * Math.PI / 180);
+  const ray = (d: number) => beamHeight(beam.origin[1], beam.angle, d);
   const maximum = Math.max(ray(distance), ...beam.profile.map(p => p.obstacle));
   const minimum = Math.min(0, ...beam.profile.map(p => p.terrain));
   const x = (metres: number) => left + metres / distance * (right - left);
@@ -36,7 +37,8 @@ function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   context.font = 'bold 26px sans-serif';
   context.fillText('Simulated beam corridor • side elevation', left, 47);
   context.font = '16px sans-serif';
-  context.fillText(`Sampled clearance ${beam.clearance.toFixed(2)}°  ·  Rendered centerline ${beam.angle.toFixed(2)}°`, left, 75);
+  const gapLabel = `${(beam.targetGap / 0.3048).toFixed(0)} ft / ${beam.targetGap.toFixed(1)} m`;
+  context.fillText(`Centerline elevation ${beam.angle.toFixed(2)}°  ·  Gap at ${beam.targetLabel ?? 'target'}: ${gapLabel}`, left, 75);
   context.strokeStyle = '#8f9bb0';
   context.beginPath();
   context.moveTo(left, top);
@@ -61,6 +63,15 @@ function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   line('#70d99d', p => p.terrain, 3);
   line('#d9bf98', p => p.obstacle, 2);
   line('#ff73cb', p => ray(p.distance), 3);
+  const endY = y(ray(distance)), groundY = y(beam.target[1]);
+  context.strokeStyle = '#f3f7ff';
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(right + 4, endY);
+  context.lineTo(right + 15, endY);
+  context.lineTo(right + 15, groundY);
+  context.lineTo(right + 4, groundY);
+  context.stroke();
   context.fillStyle = '#70d99d';
   context.fillText('Terrain', left, height - 24);
   context.fillStyle = '#d9bf98';

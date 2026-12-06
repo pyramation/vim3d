@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { compileScene, type Diagnostic, evaluateFrame, geodeticToScene, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
+import { beamHeight } from './beam-profile.js';
 import { buildPhotoScene, photoBeamObstacles, photoCamera, photoView } from './photo.js';
 import { readPhotoPose } from './photo-exif.js';
 import type { PhotoFit, PhotoSearch } from './photo-fit.js';
@@ -30,6 +31,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
       terrain: { type: 'string' },
       'beam-origin': { type: 'string' },
       'beam-target': { type: 'string' },
+      'beam-clearance': { type: 'string' },
       'beam-target-label': { type: 'string' },
       'wide-landmark': { type: 'string' },
       'beam-mask': { type: 'string' },
@@ -71,10 +73,13 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     return values;
   };
   const start = values['beam-origin'], end = values['beam-target'];
-  if ((start || end || values['beam-mask'] || values['beam-target-label'] !== undefined || values['wide-landmark'] !== undefined) &&
+  if ((start || end || values['beam-mask'] || values['beam-target-label'] !== undefined || values['wide-landmark'] !== undefined ||
+    values['beam-clearance'] !== undefined) &&
     (!start || !end || !values.terrain)) {
     throw new Error('Beam simulation requires --terrain, --beam-origin lat,lon,height, and --beam-target lat,lon');
   }
+  const targetGap = numeric(values['beam-clearance']) ?? 152.4;
+  if (!Number.isFinite(targetGap) || targetGap < 0) throw new Error('--beam-clearance must be a nonnegative number of metres');
   const mask = values['beam-mask']?.split(',').map(value => value.trim() ? Number(value) : NaN);
   if (mask && (mask.length < 6 || mask.length % 2 || mask.some(v => !Number.isFinite(v) || v < 0 || v > 1))) {
     throw new Error('--beam-mask needs at least three normalized x,y pairs');
@@ -101,7 +106,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     const destination: Vec3 = [endX, height(endX, endZ), endZ];
     const obstacles = await photoBeamObstacles(mapOrigin, sourcePosition, destination, source, context,
       options.tileBudget, options.heightField);
-    beam = planBeam(sourcePosition, destination, height, obstacles);
+    beam = planBeam(sourcePosition, destination, height, targetGap, obstacles);
     if (values['wide-landmark'] !== undefined) {
       const [lat, lon, ...labelParts] = values['wide-landmark'].split(',');
       const label = labelParts.join(',').trim();
@@ -135,7 +140,14 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     + `silhouette score ${fit.score.toFixed(3)}`);
   console.log('Rendered ' + buildings + ' building meshes: ' + path);
   if (dem) console.log(`Terrain: ${dem.tileCount} Terrarium tiles, vertical reference ${dem.datum.toFixed(1)} m at photo location`);
-  if (beam) console.log(`Simulation: bearing ${beam.bearing.toFixed(2)}°, sampled clearance angle ${beam.clearance.toFixed(2)}°, ` +
-    `rendered beam angle ${beam.angle.toFixed(2)}° (not a field measurement or operating recommendation)`);
+  if (beam) {
+    console.log(`Simulation: bearing ${beam.bearing.toFixed(2)}°, centerline elevation ${beam.angle.toFixed(2)}°, ` +
+      `target gap ${beam.targetGap.toFixed(1)} m / ${(beam.targetGap / 0.3048).toFixed(0)} ft (not a field measurement)`);
+    for (const surface of ['terrain', 'obstacle'] as const) {
+      const hit = beam.profile.find(p => p.distance > 0 && (surface === 'terrain' || p.obstacle > p.terrain) &&
+        beamHeight(beam.origin[1], beam.angle, p.distance) <= p[surface]);
+      if (hit) console.warn(`Simulated centerline reaches the modeled ${surface === 'terrain' ? 'terrain' : 'roof envelope'} at ${hit.distance.toFixed(0)} m.`);
+    }
+  }
   return 0;
 }

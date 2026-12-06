@@ -1,6 +1,8 @@
 import { geodeticToScene, type GeoOrigin, Heightfield, type HeightGrid, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { PNG } from 'pngjs';
 
+import { beamHeight, sampleBeamTerrain, targetBeamAngle } from './beam-profile.js';
+
 const rad = Math.PI / 180;
 const zoom = 12;
 const tiles = 2 ** zoom;
@@ -13,7 +15,7 @@ export interface BeamPlan {
   origin: Vec3;
   target: Vec3;
   bearing: number;
-  clearance: number;
+  targetGap: number;
   angle: number;
   profile: { distance: number; terrain: number; obstacle: number }[];
 }
@@ -115,28 +117,25 @@ export async function loadPhotoTerrain(template: string, origin: GeoOrigin, rout
   return { grid, field, datum, tileCount: indices.size };
 }
 
-export function planBeam(source: Vec3, target: Vec3, height: (x: number, z: number) => number,
+export function planBeam(source: Vec3, target: Vec3, height: (x: number, z: number) => number, targetGap: number,
   obstacle: (x: number, z: number, ground: number) => number = (_, __, ground) => ground): BeamPlan {
   const dx = target[0] - source[0], dz = target[2] - source[2];
   const length = Math.hypot(dx, dz);
   if (length < 10) throw new Error('Beam simulation needs at least a 10 m baseline');
-  const segments = Math.ceil(length / 10);
-  const profile = Array.from({ length: segments + 1 }, (_, i) => {
-    const t = i / segments, x = source[0] + t * dx, z = source[2] + t * dz;
-    const terrain = height(x, z);
-    return { distance: t * length, terrain, obstacle: obstacle(x, z, terrain) };
-  });
-  const clearance = Math.max(0, ...profile.slice(1).map(({ obstacle, distance }) => Math.atan2(obstacle - source[1], distance) / rad));
-  return { origin: source, target, bearing: (Math.atan2(dx, -dz) / rad + 360) % 360, clearance,
-    angle: clearance + 0.5, profile };
+  const bearing = (Math.atan2(dx, -dz) / rad + 360) % 360;
+  const profile = sampleBeamTerrain(source, bearing, length, height).map(({ distance, x, z, terrain }) =>
+    ({ distance, terrain, obstacle: obstacle(x, z, terrain) }));
+  const angle = targetBeamAngle(source[1], target[1], length, targetGap);
+  return { origin: source, target, bearing, targetGap: beamHeight(source[1], angle, length) - target[1], angle, profile };
 }
 
 export function beamCommands(plan: BeamPlan): string[] {
   const colors = [[1, 0.05, 0.08], [1, 0.35, 0.04], [1, 0.9, 0.03], [0.1, 1, 0.2], [0.02, 0.65, 1], [0.35, 0.13, 1]];
   const distance = plan.profile[plan.profile.length - 1].distance;
+  const spread = Math.min(0.35, (90 - Math.abs(plan.angle)) / 3);
   return colors.flatMap(([r, g, b], i) => {
     const yaw = (plan.bearing + (i - 2.5) * 0.085) * rad;
-    const pitch = (plan.angle + i * 0.35) * rad;
+    const pitch = (plan.angle + (i - 2.5) * spread) * rad;
     return ['add beam', 'name simulatedBeam' + i, `position ${plan.origin.join(' ')}`,
       `beam aim ${Math.sin(yaw) * Math.cos(pitch)} ${Math.sin(pitch)} ${-Math.cos(yaw) * Math.cos(pitch)}`,
       `beam length ${distance / Math.cos(pitch)}`, 'beam width 0.075', 'beam spread 0.008',
