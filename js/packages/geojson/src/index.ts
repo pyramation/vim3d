@@ -6,4 +6,5 @@ export { bbox, countPositions, eachPosition, resampleGeoJSON } from './resample.
 export type { SceneCurve, SceneCurveOptions } from './scene.js';
 export { toSceneCurves } from './scene.js';
 export { simplifyLine, simplifyRing } from './simplify.js';
+export { borders } from './topology.js';
 export type * from './types.js';
