@@ -91,7 +91,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const to = end ? coordinates(end, 2, '--beam-target') : undefined;
   const dem = values.terrain && await loadPhotoTerrain(values.terrain, mapOrigin,
     from && to ? [[from[0], from[1]], [to[0], to[1]]] : [], context.signal);
-  const terrain = dem && { grid: dem.grid, height: (x: number, z: number) => dem.field.sampleHeight(x, z) };
+  const terrain = dem && { grid: dem.grid, height: dem.height };
   let beam: BeamPlan | undefined;
   let landmark: NonNullable<RenderData['beam']>['landmark'];
   let inspections: InspectBeamResult[] = [];

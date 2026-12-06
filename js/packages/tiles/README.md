@@ -107,6 +107,70 @@ the reader is configured with a higher `minZoom`.
 The binary readers require HTTP 206 and `Content-Range` (expose it via CORS
 on cross-origin hosts); they never fall back to downloading the full file.
 
+## Terrarium elevation
+
+`readTerrarium(config, { signal, fetch? })` reads the Terrarium XYZ PNG
+tiles needed by a bounded elevation grid:
+
+```ts
+import { readTerrarium } from '@vim3d/tiles';
+
+const dem = await readTerrarium({
+  url: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+  bbox: [-122.43, 37.77, -122.39, 37.80],
+  zoom: 12,
+  origin: { lat: 37.79, lon: -122.41, elevation: 0 },
+}, { signal: AbortSignal.timeout(30_000) });
+const ground = dem.height(100, -50);
+```
+
+`bbox` is a local WGS84 rectangle `[west, south, east, north]`, projected into
+its enclosing metric scene rectangle. Split requests crossing the antimeridian.
+For an existing metric view, supply `sceneBounds` instead. Returned `bounds`
+and input `sceneBounds` use `[minX, minZ, maxX, maxZ]` in metres (+X east,
+−Z north). Grid spacing defaults to at most 40 m, and adjacent pixels are
+bilinearly sampled across tile seams. `height(x, z)` samples the same
+triangles as the returned Vim3D `grid`. It returns `null` outside coverage;
+tile request or decoding failures reject the read rather than inventing heights.
+
+The returned `datum` is the source DEM height sampled at the scene origin.
+Grid and sampler heights are metres **relative to that sample** (+Y up), not
+WGS84 ellipsoid elevations. No vertical datum conversion is performed. The
+origin's ellipsoid elevation is used only in the horizontal coordinate transform.
+
+The reader deduplicates tile requests and rejects a grid that needs more than
+24 tiles (including the datum and interpolation neighbors); use `maxTiles`
+to lower the budget. The grid is limited to 1,000,000 samples. Tile URLs must use
+HTTPS and contain all three XYZ tokens. Redirects are disabled, and responses
+are capped at 1 MiB and checked for a non-interlaced 256×256 PNG header and
+valid chunk framing before decoding.
+
+### Bind elevation in a scene
+
+Declare a `source:tiles` and wire its `source` port as with other tile sources:
+
+```vim3d
+node /geo/dem source:tiles
+set config {"kind":"terrarium","url":"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png","bbox":[-122.43,37.77,-122.39,37.80],"zoom":12,"origin":{"lat":37.79,"lon":-122.41,"elevation":0}}
+node /geo/elevation geo:terrarium
+node /geo/ground geo:heightfield
+add geo
+name terrain
+connect /geo/dem/source /geo/elevation/source
+connect /geo/elevation/grid /geo/ground/grid
+connect /geo/ground/geometry /obj/terrain/geometry
+```
+
+For a custom host, create an `ElevationSources` per scene. Pass
+`{ contexts: elevation.contexts(existingContexts) }` to `compileScene` or
+`fromStorageGraph`, and then await `elevation.load(compiledScene, { signal })`
+before evaluating or starting a player. To combine with feature tile builders,
+pass `builders.contexts(existingContexts)` into `elevation.contexts`.
+The DEM is fetched once per bound source for the declared bbox, not recomputed
+per frame or expanded with camera movement. Its grid also works with
+`geo:height-sample` and `geo:drape`. The CLI supports the binding in
+`eval`, `render`, and the default Three.js `view` (not `view --blocks`).
+
 ## Camera-driven query tiles
 
 `openQueryTiles(config, reader, options)` takes a standard reader and a

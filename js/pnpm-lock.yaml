@@ -76,9 +76,6 @@ importers:
       exifr:
         specifier: ^7.1.3
         version: 7.1.3
-      pngjs:
-        specifier: ^7.0.0
-        version: 7.0.0
       polygon-clipping:
         specifier: ^0.15.7
         version: 0.15.7
@@ -113,6 +110,9 @@ importers:
       makage:
         specifier: ^0.8.0
         version: 0.8.2
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -245,6 +245,9 @@ importers:
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist
+      buffer:
+        specifier: ^5.7.1
+        version: 5.7.1
       flatbuffers:
         specifier: ^25.9.23
         version: 25.9.23
@@ -257,7 +260,13 @@ importers:
       pmtiles:
         specifier: ^4.5.0
         version: 4.5.0
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
     devDependencies:
+      '@types/pngjs':
+        specifier: ^6.0.5
+        version: 6.0.5
       '@types/three':
         specifier: ^0.185.4
         version: 0.185.4

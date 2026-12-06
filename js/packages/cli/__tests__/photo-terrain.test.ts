@@ -1,8 +1,10 @@
+import { Heightfield } from '@vim3d/core';
+import { terrariumHeight } from '@vim3d/tiles';
 import { PNG } from 'pngjs';
 
 import { beamPhotoFar } from '../dist/photo-fit.js';
 import { retouchPhoto } from '../dist/photo-retouch.js';
-import { loadPhotoTerrain, photoBeamRays, terrariumHeight } from '../dist/photo-terrain.js';
+import { loadPhotoTerrain, photoBeamRays } from '../dist/photo-terrain.js';
 import { wideBeamFov, wideBeamRetreat, wideBeamView } from '../dist/photo-wide.js';
 
 test('backs up past a steep beam endpoint behind a short corridor camera', () => {
@@ -46,7 +48,9 @@ test('decodes Terrarium elevations and reads only unique tiles in the local grid
   const terrain = await loadPhotoTerrain('https://example.com/terrarium/{z}/{x}/{y}.png',
     { lat: 37.7947, lon: -122.3946, elevation: 0 }, [], new AbortController().signal, fetchTile);
   expect(terrain.datum).toBe(12.5);
-  expect(terrain.field.sampleHeight(0, 0)).toBe(0);
+  expect(terrain.height(0, 0)).toBe(0);
+  expect(terrain.bounds).toEqual([-2280, -2280, 2280, 2280]);
+  expect(new Heightfield(terrain.grid).spacing).toEqual([40, 40]);
   expect(fetchTile).toHaveBeenCalledTimes(terrain.tileCount);
   expect(terrain.tileCount).toBeLessThan(8);
   expect(fetchTile).toHaveBeenCalledWith(expect.stringMatching(/\/12\/\d+\/\d+\.png$/), expect.anything());
@@ -61,7 +65,7 @@ test.each([
     return new Response(new Uint8Array(Buffer.concat([tile.subarray(0, 33), tile.subarray(8)])));
   }, 'Invalid Terrarium PNG chunk'],
 ])('rejects %s before decoding a tile', async (_name, response, error) => {
-  const decode = jest.spyOn(PNG.sync, 'read');
+  const decode = jest.spyOn(jest.requireActual<typeof import('pngjs')>('pngjs/browser.js').PNG.sync, 'read');
   try {
     await expect(loadPhotoTerrain('https://example.com/{z}/{x}/{y}.png', { lat: 0, lon: 0, elevation: 0 },
       [], new AbortController().signal, async () => response())).rejects.toThrow(error);

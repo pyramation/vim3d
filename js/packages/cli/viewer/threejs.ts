@@ -1,5 +1,6 @@
 import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
 import { type ViewState,Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
+import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { attachTileBuilders } from '@vim3d/tiles/three.js';
 import { Color, WebGLRenderer } from 'three';
@@ -39,8 +40,11 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   if ('diagnostics' in payload) return showDiagnostics(root, payload.diagnostics);
   const builders = new TileBuilders(payload.builders ? (await import(payload.builders)).default : []);
   if (signal.aborted) return;
-  const result = fromStorageGraph(payload.graph, { contexts: builders.contexts() });
+  const elevation = new ElevationSources();
+  const result = fromStorageGraph(payload.graph, { contexts: elevation.contexts(builders.contexts()) });
   if ('diagnostics' in result) return showDiagnostics(root, result.diagnostics);
+  await elevation.load(result.value, { signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) });
+  if (signal.aborted) return;
 
   const canvas = document.createElement('canvas');
   const hud = document.createElement('div');
