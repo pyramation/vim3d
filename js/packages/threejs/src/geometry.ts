@@ -128,7 +128,8 @@ function projectUvs(positions: ArrayLike<number>): number[] {
 
 /**
  * An indexed or triangle-soup mesh from flat position, index, UV and normal arrays. Without `normals`, faces are
- * flat-shaded unless `smooth`; without `uvs`, faces get planar UVs in metres.
+ * flat-shaded unless `smooth` (shared indexed vertices average their faces); without `uvs`, each face gets planar
+ * UVs in metres, so such meshes are de-indexed to keep faces on different planes from sharing UVs.
  */
 export function createMeshGeometry(positions: readonly number[], indices?: readonly number[], uvs?: readonly number[],
     normals?: readonly number[], smooth = false): BufferGeometry {
@@ -137,24 +138,14 @@ export function createMeshGeometry(positions: readonly number[], indices?: reado
   if (uvs) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   if (normals) geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   if (indices) geometry.setIndex([...indices]);
-  if (indices && !smooth && !normals) {
+  if (indices && smooth && !normals) geometry.computeVertexNormals();
+  if (indices && (!uvs || !geometry.getAttribute('normal'))) {
     const soup = geometry.toNonIndexed();
     geometry.dispose();
     geometry = soup;
   }
-  if (!uvs) {
-    const soup = geometry.index ? geometry.toNonIndexed() : geometry;
-    const projected = projectUvs(soup.getAttribute('position').array);
-    if (geometry.index) {
-      const perVertex = new Array<number>(positions.length / 3 * 2).fill(0);
-      geometry.index.array.forEach((vertex, i) => { perVertex[vertex * 2] = projected[i * 2]; perVertex[vertex * 2 + 1] = projected[i * 2 + 1]; });
-      geometry.setAttribute('uv', new Float32BufferAttribute(perVertex, 2));
-      soup.dispose();
-    } else {
-      geometry.setAttribute('uv', new Float32BufferAttribute(projected, 2));
-    }
-  }
-  if (!normals) geometry.computeVertexNormals();
+  if (!uvs) geometry.setAttribute('uv', new Float32BufferAttribute(projectUvs(geometry.getAttribute('position').array), 2));
+  if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
   return geometry;
 }
 

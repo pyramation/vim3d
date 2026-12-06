@@ -109,8 +109,14 @@ test('meshes default to flat normals and planar metre UVs', () => {
   const uv = flat.getAttribute('uv');
   expect([uv.getX(1), uv.getY(1), uv.getX(2), uv.getY(2)]).toEqual([1, 0, 1, 1]);
   const smooth = createMeshGeometry(quad, [0, 1, 2, 0, 2, 3], undefined, undefined, true);
-  expect(smooth.getIndex()?.count).toBe(6);
-  expect(smooth.getAttribute('uv').count).toBe(4);
+  const sn = smooth.getAttribute('normal');
+  expect([sn.getX(0), sn.getY(0), sn.getZ(0)]).toEqual([sn.getX(3), sn.getY(3), sn.getZ(3)]);
+  expect(sn.getZ(0)).toBeLessThan(1);
+  const cube = createMeshGeometry([0, 0, 0, 4, 0, 0, 4, 4, 0, 4, 4, -4], [0, 1, 2, 1, 3, 2], undefined, undefined, true);
+  const cu = cube.getAttribute('uv');
+  expect([cu.getX(2), cu.getY(2), cu.getY(5)]).toEqual([1, 1, 1]);
+  expect(cu.getX(5)).toBeCloseTo(0, 6);
+  expect(createMeshGeometry(quad, [0, 1, 2, 0, 2, 3], [0, 0, 1, 0, 1, 1, 0, 1], undefined, true).getIndex()?.count).toBe(6);
   const given = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], undefined, undefined, [0, 1, 0, 0, 1, 0, 0, 1, 0]);
   expect(given.getAttribute('normal').getY(0)).toBe(1);
 });
@@ -153,7 +159,9 @@ test('the sun casts shadows framed on the scene bounds', () => {
   expect(sun.shadow.camera.right).toBeCloseTo(Math.sqrt(3) * 10, 4);
   expect(sun.position.clone().sub(sun.target.position).normalize().y).toBeGreaterThan(0.9);
   const off = { enabled: false, type: 0 };
-  new Vim3DPlayer(compiled('add cube'), { renderer: { render: jest.fn(), shadowMap: off } as never, shadows: false }).dispose();
-  expect(off.enabled).toBe(false);
+  const enabled = { enabled: true, type: 0 };
+  const quiet = new Vim3DPlayer(compiled('add cube'), { renderer: { render: jest.fn(), shadowMap: enabled } as never, shadows: false });
+  expect(quiet.adapter.world.sun.castShadow).toBe(false);
+  quiet.dispose();
   player.dispose();
 });
