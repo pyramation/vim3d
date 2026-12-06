@@ -1,7 +1,8 @@
 import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
   type LiveChannelInput, type Result } from '@vim3d/core';
-import { type Camera, PCFSoftShadowMap, PerspectiveCamera, Vector2, WebGLRenderer } from 'three';
+import { type Camera, OrthographicCamera, PCFSoftShadowMap, PerspectiveCamera, Vector2, WebGLRenderer } from 'three';
 
+import { isometricTarget } from './isometric.js';
 import { Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
 
@@ -58,7 +59,7 @@ export class Vim3DPlayer {
   private handle?: number;
   private startTime?: number;
   private startFrame = 0;
-  private viewCamera?: PerspectiveCamera;
+  private viewCamera?: PerspectiveCamera | OrthographicCamera;
 
   constructor(private readonly scene: CompiledScene, private readonly options: PlayerOptions) {
     this.fps = options.fps ?? scene.fps;
@@ -158,7 +159,7 @@ export class Vim3DPlayer {
   }
 
   /** Renders through `camera` instead of the scene camera until cleared with `undefined`. */
-  setViewCamera(camera: PerspectiveCamera | undefined): void {
+  setViewCamera(camera: PerspectiveCamera | OrthographicCamera | undefined): void {
     this.assertActive();
     this.viewCamera = camera;
   }
@@ -184,11 +185,23 @@ export class Vim3DPlayer {
   }
 
   private present(camera: Camera): void {
-    if (camera instanceof PerspectiveCamera && camera !== this.options.camera && this.renderer.getSize) {
+    if (this.renderer.getSize && (camera !== this.options.camera ||
+      (camera instanceof OrthographicCamera && isometricTarget(camera)))) {
       const { x, y } = this.renderer.getSize(this.rendererSize);
-      if (x > 0 && y > 0 && camera.aspect !== x / y) {
-        camera.aspect = x / y;
-        camera.updateProjectionMatrix();
+      if (x > 0 && y > 0) {
+        const aspect = x / y;
+        if (camera instanceof PerspectiveCamera && camera.aspect !== aspect) {
+          camera.aspect = aspect;
+          camera.updateProjectionMatrix();
+        } else if (camera instanceof OrthographicCamera) {
+          const width = (camera.top - camera.bottom) * aspect;
+          if (Math.abs(camera.right - camera.left - width) > Number.EPSILON * width) {
+            const center = (camera.right + camera.left) / 2;
+            camera.left = center - width / 2;
+            camera.right = center + width / 2;
+            camera.updateProjectionMatrix();
+          }
+        }
       }
     }
     this.renderer.render(this.adapter.scene, camera);
