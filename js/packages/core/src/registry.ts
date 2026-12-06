@@ -421,7 +421,7 @@ const geo: BuiltinNodeType[] = [
     props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' },
       { name: 'loop', type: 'boolean', default: false }, ...numeric({ phase: 0 })],
     evaluate: ({ path, props, inputs }) => resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
-      props.count as number | undefined, path, props.loop === true, (inputs.phase ?? props.phase) as number),
+      props.count as number | undefined, path, props.loop === true, (inputs.phase ?? props.phase ?? 0) as number),
   },
   {
     type: 'geo:point-tint', inputs: [...ports('object', 'geometry', 'points'), ...ports('number', 'radius')],

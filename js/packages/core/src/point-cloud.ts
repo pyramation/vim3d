@@ -12,10 +12,10 @@ export function instancePointLights(points: unknown, light: LightSnapshot, world
   if (light.kind !== 'point') return invalid('only point lights can be instanced');
   return readPoints(points, invalid).map((sample, index) => {
     const pointColor = readPointAttribute(sample, 'color'), pointIntensity = readPointAttribute(sample, 'intensity');
-    const color = pointColor === undefined ? light.color : pointColor;
+    const color = pointColor === undefined ? light.color : isColor(pointColor) ? pointColor
+      : invalid('point ' + index + ': color must be linear RGB in [0, 1]');
     const intensity = pointIntensity === undefined ? light.intensity : pointIntensity;
     const position = point(world, sample.position);
-    if (!isColor(color)) return invalid('point ' + index + ': color must be linear RGB in [0, 1]');
     if (typeof intensity !== 'number' || !Number.isFinite(intensity) || intensity < 0) {
       return invalid('point ' + index + ': intensity must be finite and nonnegative');
     }

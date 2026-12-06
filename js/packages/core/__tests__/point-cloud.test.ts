@@ -25,9 +25,20 @@ test('instances a point light in object space with point overrides and round-tri
   expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(snapshot);
 });
 
+test('inherits the template color governed by an explicit range', () => {
+  const scene = compile('add light', 'name lamp', 'light point',
+    'expr /obj/lamp/diffr "2"', 'range /obj/lamp/diffr 0 3',
+    'node /geo/cloud geo:attribute-set', 'set points [[0,0,0],{"position":[1,0,0],"color":[0.5,1,0]}]',
+    'set attributes []', 'connect /geo/cloud/points /obj/lamp/points');
+  const [lamp] = value(evaluateFrame(scene, 0)).lights;
+  expect(lamp.light.color[0]).toBe(2);
+  expect(lamp.lightInstances.map(instance => instance.color)).toEqual([lamp.light.color, [0.5, 1, 0]]);
+});
+
 test.each([
   ['spot', '[]', 'only point lights'],
   ['point', '[{"position":[0,0,0],"attributes":{"intensity":-1}}]', 'intensity must be finite and nonnegative'],
+  ['point', '[{"position":[0,0,0],"color":[2,0,0]}]', 'color must be linear RGB'],
 ])('rejects invalid point instances for a %s template', (kind, points, message) => {
   const scene = compile('add light', 'name lamp', 'light ' + kind,
     'node /geo/cloud geo:attribute-set', 'set points ' + points, 'set attributes []',
