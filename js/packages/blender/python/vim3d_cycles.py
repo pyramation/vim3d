@@ -197,6 +197,25 @@ def mesh(data, fill, ao):
     bpy.context.scene.collection.objects.link(obj)
 
 
+def curve(data, fill, ao):
+    cu = bpy.data.curves.new(data["name"], type="CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = data["radius"]
+    cu.bevel_resolution = 3
+    cu.use_fill_caps = True
+    for path in data["splines"]:
+        points = path["points"]
+        spline = cu.splines.new("POLY")
+        spline.points.add(len(points) - 1)
+        for point, position in zip(spline.points, points):
+            point.co = (*axis(position), 1.0)
+        spline.use_cyclic_u = path["cyclic"]
+        spline.use_smooth = True
+    cu.materials.append(material(data, fill, ao))
+    obj = bpy.data.objects.new(data["name"], cu)
+    bpy.context.scene.collection.objects.link(obj)
+
+
 def light(data):
     kind = {"point": "POINT", "spot": "SPOT", "directional": "SUN", "area": "AREA"}[data["kind"]]
     lamp = bpy.data.lights.new(data["name"], kind)
@@ -373,6 +392,9 @@ def bounds(data, reach):
     for m in data["meshes"]:
         p = m["positions"]
         points += [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+    for c in data.get("curves", []):
+        for spline in c["splines"]:
+            points += [axis(p) for p in spline["points"]]
     for b in data.get("beams", []):
         points.append(axis(b["origin"]))
         points.append(axis([o + d * b["length"] for o, d in zip(b["origin"], b["direction"])]))
@@ -483,6 +505,8 @@ def main():
     world(data["background"])
     for m in data["meshes"]:
         mesh(m, data["fill"], ao)
+    for c in data.get("curves", []):
+        curve(c, data["fill"], ao)
     for l in data["lights"]:
         light(l)
     if not data.get("camera"):

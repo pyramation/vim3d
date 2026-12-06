@@ -1,6 +1,6 @@
 import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
-import { type BufferGeometry, Color, type Material, type Mesh, type Object3D, Vector3 } from 'three';
+import { type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
 /** Renderer-neutral frame description a path tracer reads; Y-up scene axes, metres, linear RGB. */
 export interface RenderScene {
@@ -8,6 +8,7 @@ export interface RenderScene {
   readonly frame: number;
   readonly camera?: RenderCamera;
   readonly meshes: readonly RenderMesh[];
+  readonly curves?: readonly RenderCurve[];
   /** Direct lights with shadows; units follow SPEC-2 Lighting. */
   readonly lights: readonly RenderLight[];
   /** Environment fill irradiance for a normal n: `c0 + t × c1`, `t = (n.y + 1) / 2`. */
@@ -42,17 +43,26 @@ export interface RenderCamera {
   readonly znear: number;
   readonly zfar: number;
 }
-export interface RenderMesh {
-  readonly name: string;
-  /** World-space xyz triples. */
-  readonly positions: readonly number[];
-  readonly normals?: readonly number[];
-  readonly indices: readonly number[];
+interface RenderMaterial {
   readonly color: Vec3;
   readonly opacity: number;
   readonly specular: Vec3;
   readonly shininess: number;
   readonly emission?: Vec3;
+}
+export interface RenderMesh extends RenderMaterial {
+  readonly name: string;
+  /** World-space xyz triples. */
+  readonly positions: readonly number[];
+  readonly normals?: readonly number[];
+  readonly indices: readonly number[];
+}
+export interface RenderCurve extends RenderMaterial {
+  readonly name: string;
+  /** Bevel radius in metres. */
+  readonly radius: number;
+  /** World-space polylines. The closing segment of a cyclic spline is implicit. */
+  readonly splines: readonly { readonly points: readonly Vec3[]; readonly cyclic: boolean }[];
 }
 export interface RenderLight {
   readonly name: string;
@@ -123,6 +133,20 @@ function visible(object: Object3D): boolean {
   return true;
 }
 
+function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false): RenderMaterial {
+  const material = (Array.isArray(input) ? input[0] : input) as (Material & { color?: Color }) | undefined;
+  const sample = snapshot.material;
+  const color = material?.color && !(line && sample) ? rgb(material.color)
+    : sample ? [sample.diffuse[0], sample.diffuse[1], sample.diffuse[2]] as Vec3 : [1, 1, 1] as Vec3;
+  const emission = sample?.emission;
+  return {
+    color, opacity: material?.opacity ?? 1,
+    specular: sample ? [sample.specular[0], sample.specular[1], sample.specular[2]] : zero,
+    shininess: sample?.shininess ?? 0,
+    ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
+  };
+}
+
 function meshData(mesh: Mesh, snapshot: ObjectSnapshot): RenderMesh | undefined {
   const geometry = mesh.geometry as BufferGeometry;
   const position = geometry.getAttribute('position');
@@ -146,19 +170,39 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot): RenderMesh | undefined 
   if (mesh.matrixWorld.determinant() < 0) {
     for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
   }
-  const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Material & {
-    color?: Color; specular?: Color; shininess?: number;
-  };
-  const sample = snapshot.material;
-  const color = material?.color ? rgb(material.color) : sample ? [sample.diffuse[0], sample.diffuse[1], sample.diffuse[2]] as Vec3 : [1, 1, 1] as Vec3;
-  const emission = sample?.emission;
   return {
-    name: mesh.name || snapshot.path, positions, ...(normal && { normals }), indices, color,
-    opacity: material?.opacity ?? 1,
-    specular: sample ? [sample.specular[0], sample.specular[1], sample.specular[2]] : zero,
-    shininess: sample?.shininess ?? 0,
-    ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
+    name: mesh.name || snapshot.path, positions, ...(normal && { normals }), indices, ...materialData(mesh.material, snapshot),
   };
+}
+
+function curveData(line: Line, snapshot: ObjectSnapshot): RenderCurve | undefined {
+  const position = line.geometry.getAttribute('position');
+  if (!position) return undefined;
+  line.updateWorldMatrix(true, false);
+  const index = line.geometry.getIndex();
+  const count = index?.count ?? position.count;
+  const v = new Vector3();
+  const pointAt = (i: number): Vec3 => v.fromBufferAttribute(position, index ? index.getX(i) : i)
+    .applyMatrix4(line.matrixWorld).toArray();
+  const samePoint = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+  const splines: { points: Vec3[]; cyclic: boolean }[] = [];
+  if ((line as LineSegments).isLineSegments) {
+    for (let i = 0; i + 1 < count; i += 2) {
+      const a = pointAt(i), b = pointAt(i + 1);
+      if (!samePoint(a, b)) splines.push({ points: [a, b], cyclic: false });
+    }
+  } else {
+    const points: Vec3[] = [];
+    for (let i = 0; i < count; i++) {
+      const point = pointAt(i);
+      if (points.length === 0 || !samePoint(points[points.length - 1], point)) points.push(point);
+    }
+    const closed = points.length > 2 && samePoint(points[0], points[points.length - 1]);
+    if (closed) points.pop();
+    if (points.length > 1) splines.push({ points, cyclic: points.length > 2 && (closed || !!(line as LineLoop).isLineLoop) });
+  }
+  if (!splines.length) return undefined;
+  return { name: line.name || snapshot.path, radius: 0.05, splines, ...materialData(line.material, snapshot, true) };
 }
 
 function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera | undefined {
@@ -175,15 +219,20 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): Re
     three.scene.updateMatrixWorld(true);
     const seen = new Set<Object3D>();
     const meshes: RenderMesh[] = [];
+    const curves: RenderCurve[] = [];
     for (const object of snapshot.objects) {
       if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
       const root = three.getObject(object.path);
       root?.traverse(node => {
-        const mesh = node as Mesh;
-        if (!mesh.isMesh || seen.has(mesh) || !visible(mesh)) return;
-        seen.add(mesh);
-        const data = meshData(mesh, object);
-        if (data) meshes.push(data);
+        if (seen.has(node) || !visible(node)) return;
+        seen.add(node);
+        if ((node as Mesh).isMesh) {
+          const data = meshData(node as Mesh, object);
+          if (data) meshes.push(data);
+        } else if ((node as Line).isLine) {
+          const data = curveData(node as Line, object);
+          if (data) curves.push(data);
+        }
       });
     }
     let c0 = zero, c1 = zero;
@@ -221,6 +270,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): Re
     const haze = snapshot.world?.haze;
     return {
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
+      ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
       ...(snapshot.ambientOcclusion?.enabled && { ambientOcclusion: snapshot.ambientOcclusion }), background: sky,
     };
