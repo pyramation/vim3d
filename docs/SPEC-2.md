@@ -969,6 +969,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
 | `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
+| `geo:point-filter` | `points`, `obstacle` (objects), `clearance` (0), `overlapRadius` (0) | `points`, `obstacle` (objects, override props) | `points` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -1614,6 +1615,26 @@ and the scale factor is `1 + r(6)·scale`. The `geometry` output is
 result can be rendered directly. Invalid points or amounts fail with
 `invalid-jitter`, naming the point index where one applies. See
 [jitter.vim3d](examples/jitter.vim3d).
+
+#### Point filtering
+
+`geo:point-filter` accepts a point array (or an object with a `points` or
+`samples` array), with each point either an XYZ triple or a sample with an
+XYZ `position`. It returns an array of surviving points without changing
+their order or sample fields.
+
+The optional `obstacle` is a curve (either `kind: 'curve'` or
+`primitive: 'curve'` with `vertices`) or a ribbon (`kind: 'ribbon'` with
+paired `sections`, as in `geo:drape`). All tests use XZ distance, ignoring
+height. Points on or inside the ribbon's projected strip are dropped even
+at zero clearance. Otherwise a point is dropped if its distance from the
+obstacle is less than `clearance`. Without an obstacle no clearance test runs.
+
+After clearance, points are considered in input order. With positive
+`overlapRadius`, each point is treated as a disk of that radius and dropped
+if it overlaps a disk already kept. Rejected points do not block later
+points, and disks that just touch are kept. Zero radius disables overlap
+filtering. Both distances must be finite and nonnegative.
 
 #### Procedural noise
 
