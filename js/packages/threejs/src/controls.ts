@@ -883,7 +883,7 @@ export class Vim3DViewControls {
     if (!action || (FLY[action] ? !this.flying() : this.preset === 'vi')) {
       if (binding && this.canRun(binding.id)) {
         event.preventDefault();
-        this.runAction(binding.id);
+        if (!event.repeat || binding.id.startsWith('timeline.')) this.runAction(binding.id);
       }
       return;
     }
