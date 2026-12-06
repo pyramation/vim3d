@@ -314,9 +314,12 @@ export class Vim3DViewControls {
     const { sky } = this.player.adapter.world;
     for (const hit of ray.intersectObject(this.player.adapter.scene, true)) {
       if (hit.object === sky || isDisplayHelper(hit.object)) continue;
+      let path: string | undefined, visible = true;
       for (let node: typeof hit.object | null = hit.object; node; node = node.parent) {
-        if (node.name.startsWith('/obj/')) return node.name;
+        visible &&= node.visible;
+        if (!path && node.name.startsWith('/obj/')) path = node.name;
       }
+      if (path && visible) return path;
     }
     return undefined;
   }
@@ -831,7 +834,7 @@ export class Vim3DViewControls {
     const right = this.right;
     if (right?.id === id) {
       this.right = undefined;
-      if (!right.flew && this.currentMode !== 'fly') this.stopFlying();
+      if (this.currentMode !== 'fly') this.stopFlying();
       if (!right.moved && !right.flew && event.type === 'pointerup') {
         const path = this.pick(event.clientX, event.clientY);
         if (path) this.select(path);
@@ -862,7 +865,10 @@ export class Vim3DViewControls {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabledKeys || event.ctrlKey || event.metaKey || event.altKey || editable(event.target)) return;
     if (event.key === 'Escape') {
-      if (this.currentMode === 'normal') return;
+      if (this.currentMode === 'normal') {
+        this.emit('keys', { open: false });
+        return;
+      }
       event.preventDefault();
       this.runAction('mode.normal');
       return;
