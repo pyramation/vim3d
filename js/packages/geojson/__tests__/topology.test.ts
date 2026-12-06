@@ -95,6 +95,29 @@ describe('resampleGeoJSON with topology', () => {
   });
 });
 
+test('handles arcs longer than the argument limit', () => {
+  const n = 300000;
+  const line: Position[] = Array.from({ length: n }, (_, i) => [i / n, Math.sin(i)]);
+  const out = resampleGeoJSON({ type: 'LineString', coordinates: line }, { topology: true })!;
+  expect(out.coordinates).toHaveLength(n);
+});
+
+test('drops rings that collapse to collinear junctions', () => {
+  // Three squares meet the middle one at (0, 0), (1, 0) and (2, 0) on its flat side.
+  const flat: Position[] = [[0, 0], [1, 0.001], [1, 0], [2, 0], [1, -0.001], [0, 0]];
+  const fc: FeatureCollection = {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: null, geometry: { type: 'Polygon', coordinates: [flat] } },
+      { type: 'Feature', properties: null, geometry: { type: 'LineString', coordinates: [[0, 0], [0, 1]] } },
+      { type: 'Feature', properties: null, geometry: { type: 'LineString', coordinates: [[1, 0], [1, 1]] } },
+      { type: 'Feature', properties: null, geometry: { type: 'LineString', coordinates: [[2, 0], [2, 1]] } },
+    ],
+  };
+  const out = resampleGeoJSON(fc, { tolerance: 0.01, topology: true })!;
+  expect(out.features.map(f => f.geometry!.type)).toEqual(['LineString', 'LineString', 'LineString']);
+});
+
 describe('borders', () => {
   test('returns a shared border once', () => {
     const lines = borders(pair()).coordinates;

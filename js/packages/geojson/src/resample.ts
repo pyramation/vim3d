@@ -24,6 +24,12 @@ interface Simplifier {
   ring(ring: Position[]): Position[] | null;
 }
 
+function area(ring: Position[]): number {
+  let sum = 0;
+  for (let i = 1; i < ring.length; i++) sum += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
+  return sum;
+}
+
 function simplifier(tolerance: number, topology?: Topology): Simplifier {
   if (!topology) return { line: points => simplifyLine(points, tolerance), ring: ring => simplifyRing(ring, tolerance) };
   const rebuild = simplifyTopology(topology, tolerance);
@@ -31,7 +37,7 @@ function simplifier(tolerance: number, topology?: Topology): Simplifier {
     line: points => rebuild(points) ?? points.slice(),
     ring: ring => {
       const out = rebuild(ring);
-      return out && out.length >= 4 ? out : null;
+      return out && out.length >= 4 && area(out) !== 0 ? out : null;
     },
   };
 }
