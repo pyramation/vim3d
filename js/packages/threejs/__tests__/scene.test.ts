@@ -227,6 +227,31 @@ test('spot shadow bias preserves occlusion between surfaces 8 cm apart at 4 m', 
   adapter.dispose();
 });
 
+test('soft spot shadow samples do not self-shadow a grazing floor', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
+    'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone 30', 'light range 12',
+    'light softness 0.05', 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  adapter.configureAuthoredShadows(true, 512);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const light = adapter.getObject('/obj/light1') as SpotLight;
+  const { shadow } = light;
+  shadow.updateMatrices(light);
+  const { camera } = shadow;
+  const receiver = new Vector3(0, shadow.normalBias, 0).project(camera);
+  const eye = camera.position;
+  for (const sign of [-1, 1]) {
+    const tap = receiver.clone();
+    tap.y += sign * 2 * (shadow.radius + 0.5) / shadow.mapSize.y;
+    const ray = tap.unproject(camera).sub(eye);
+    const floor = eye.clone().addScaledVector(ray, -eye.y / ray.y).project(camera);
+    expect(receiver.z * 0.5 + 0.5 + shadow.bias).toBeLessThan(floor.z * 0.5 + 0.5);
+  }
+  adapter.dispose();
+});
+
 test('uses the single circleFace argument as the radius with default detail', () => {
   const scene = value(compileScene({ path: 'memory', text: 'add circleFace 5' }));
   const adapter = new Vim3DThreeScene();
