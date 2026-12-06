@@ -224,6 +224,29 @@ test('orbiting a camera aimed down with lookat keeps the horizon level', () => {
   controls.dispose();
 });
 
+test('a rolled scene camera is levelled on takeover, so a restored view matches the live one', () => {
+  const lines = compiled('add cube\nadd camera\nname shot\nexpr /obj/shot/tz "20"\nexpr /obj/shot/rz "30"\nview camera shot\n');
+  const renderer = { render: jest.fn(), getSize: (size: { set(x: number, y: number): unknown }) => size.set(800, 400) };
+  const canvas = document.createElement('canvas');
+  Object.defineProperty(canvas, 'clientHeight', { value: 400 });
+  document.body.append(canvas);
+  const player = new Vim3DPlayer(lines, { renderer, camera: '/obj/shot' });
+  const controls = new Vim3DViewControls(player, canvas);
+  player.renderFrame(0);
+  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  controls.camera.updateMatrixWorld();
+  expect(new Vector3().setFromMatrixColumn(controls.camera.matrixWorld, 0).y).toBeCloseTo(0);
+  const view = controls.getView()!;
+  const live = controls.camera.quaternion.clone();
+  controls.dispose();
+  const next = new Vim3DPlayer(lines, { renderer, camera: '/obj/shot' });
+  const restored = new Vim3DViewControls(next, canvas);
+  next.renderFrame(0);
+  restored.setView(view);
+  expect(restored.camera.quaternion.angleTo(live)).toBeCloseTo(0);
+  restored.dispose();
+});
+
 test('a custom binding wins over a default that uses the same key or drag', () => {
   const { view, drag, key, tick } = setup({
     bindings: { keys: { forward: ['KeyS'] }, drag: { pan: [{ button: 0 }] } },

@@ -234,6 +234,7 @@ export class Vim3DViewControls {
       if (distance <= EPSILON) distance = center.distanceTo(position);
     }
     this.target.copy(position).addScaledVector(forward, distance > EPSILON ? distance : 10);
+    camera.lookAt(this.target);
     camera.updateMatrixWorld();
     this.player.setViewCamera(camera);
     this.active = true;
