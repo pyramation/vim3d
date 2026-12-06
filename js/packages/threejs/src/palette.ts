@@ -1,4 +1,4 @@
-import type { Camera, Mesh, MeshPhongMaterial } from 'three';
+import { type Camera, Euler, type Mesh, type MeshPhongMaterial, Quaternion, Vector3 } from 'three';
 
 import { VIM3D_COMMANDS } from './command-table.js';
 import type { Vim3DEditResult, Vim3DViewControls } from './controls.js';
@@ -224,12 +224,16 @@ export class Vim3DCommandPalette {
     if (!object) return [`${path}: no such object`];
     const fixed = (values: readonly number[]) => values.map(value => +value.toFixed(3)).join(' ');
     const material = (object as Mesh).material as MeshPhongMaterial | undefined;
+    if (object.matrixAutoUpdate) object.updateMatrix();
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
+    object.matrix.decompose(position, quaternion, scale);
+    const rotation = new Euler().setFromQuaternion(quaternion);
     return [
       `name      ${path}`,
       `type      ${(object as Camera).isCamera ? 'camera' : (object as { isLight?: boolean }).isLight ? 'light' : object.type.toLowerCase()}`,
-      `position  ${fixed(object.position.toArray())}`,
-      `rotation  ${fixed([object.rotation.x, object.rotation.y, object.rotation.z].map(r => r * 180 / Math.PI))}`,
-      `scale     ${fixed(object.scale.toArray())}`,
+      `position  ${fixed(position.toArray())}`,
+      `rotation  ${fixed([rotation.x, rotation.y, rotation.z].map(r => r * 180 / Math.PI))}`,
+      `scale     ${fixed(scale.toArray())}`,
       `visible   ${object.visible && !this.controls.display.state.hidden.includes(path)}`,
       ...material?.color ? [`diffuse   ${fixed(material.color.toArray())}`] : [],
       `children  ${object.children.filter(child => child.name.startsWith('/obj/')).length}`,
