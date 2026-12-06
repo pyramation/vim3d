@@ -46,6 +46,8 @@ export interface RenderLight {
   readonly coneAngle?: number;
   readonly penumbra?: number;
   readonly size?: readonly [number, number];
+  /** Local +Y of an area light, which orients its rectangle. */
+  readonly up?: Vec3;
   readonly shadow: { readonly enabled: boolean; readonly softness: number };
 }
 
@@ -82,13 +84,19 @@ export function worldLighting(world: WorldSnapshot): {
   return { sun: light, sky, ...(background && { background }) };
 }
 
+function axisY(object: ObjectSnapshot): Vec3 {
+  const m = object.worldMatrix, y: Vec3 = [m[4], m[5], m[6]];
+  const length = Math.hypot(...y) || 1;
+  return [y[0] / length, y[1] / length, y[2] / length];
+}
+
 function directLight(object: ObjectSnapshot, light: LightSnapshot): RenderLight | undefined {
   if (light.kind === 'ambient' || light.kind === 'hemisphere') return undefined;
   return {
     name: object.path, kind: light.kind, position: light.position, direction: light.direction, color: light.color,
     intensity: light.intensity, shadow: light.shadow ?? { enabled: false, softness: 0 },
     ...(light.kind === 'spot' && { coneAngle: light.coneAngle ?? 60, penumbra: light.penumbra ?? 0 }),
-    ...(light.kind === 'area' && { size: light.size ?? [1, 1] }),
+    ...(light.kind === 'area' && { size: light.size ?? [1, 1], up: axisY(object) }),
   };
 }
 
