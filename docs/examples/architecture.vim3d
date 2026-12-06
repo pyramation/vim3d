@@ -1,0 +1,66 @@
+vim3d 2
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 15 12 21
+camera lookat 0 2.5 0
+fovy 36
+
+add light
+light directional
+position 3 12 10
+rotate -35 1 0 0
+rotate 28 0 1 0
+diffuse 1 0.95 0.86 1
+
+add geo
+name gabled-house
+position -4 2 0
+diffuse 0.94 0.71 0.42 1
+ambient 0.09 0.07 0.04 1
+node /geo/gabled-house geo:box
+set width 5
+set depth 6
+set height 4
+connect /geo/gabled-house/geometry /obj/gabled-house/geometry
+
+add gable 5 6 2.6 0.25
+name gabled-roof
+position -4 4 0
+diffuse 0.42 0.14 0.17 1
+ambient 0.04 0.01 0.02 1
+
+add geo
+name hipped-house
+position 4 2 0
+diffuse 0.65 0.79 0.67 1
+ambient 0.06 0.08 0.07 1
+node /geo/hipped-house geo:box
+set width 6
+set depth 5
+set height 4
+connect /geo/hipped-house/geometry /obj/hipped-house/geometry
+
+add hip 6 5 2.1 0.25
+name hipped-roof
+position 4 4 0
+diffuse 0.18 0.22 0.28 1
+ambient 0.02 0.02 0.03 1
+
+add geo
+name bay
+position -4 1.2 3
+diffuse 0.17 0.35 0.44 1
+ambient 0.02 0.04 0.05 1
+node /geo/bay geo:baywindow
+set width 3
+set depth 0.85
+set height 2.1
+set angle 55
+connect /geo/bay/geometry /obj/bay/geometry
+
+add baywindow 3 0.9 2.1 55
+position 4 1.2 2.5
+diffuse 0.17 0.35 0.44 1
+ambient 0.02 0.04 0.05 1

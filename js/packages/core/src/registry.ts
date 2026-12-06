@@ -1,3 +1,4 @@
+import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { channelOperators } from './ch-operators.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValues, type ExtensionContextDefinition,
@@ -48,6 +49,16 @@ const audio: BuiltinNodeType[] = [
 
 export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1 });
 
+const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPrimitive).map<BuiltinNodeType>(primitive => {
+  const defaults = architecturalDefaults[primitive];
+  return {
+    type: 'geo:' + primitive, inputs: [], outputs: ports('object', 'geometry'), props: numeric(defaults),
+    evaluate: ({ path, props }) => ({
+      geometry: { ...architecturalGeometry(primitive, Object.keys(defaults).map(name => props[name] as number), path) },
+    }),
+  };
+});
+
 const geo: BuiltinNodeType[] = [
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
@@ -57,6 +68,7 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:sphere', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ radius: 1, segments: 32 }),
     evaluate: ({ props }) => ({ geometry: { primitive: 'sphere', args: [props.radius, props.radius, props.segments] } }),
   },
+  ...architecture,
   {
     type: 'geo:transform',
     inputs: [...ports('object', 'geometry'), ...ports('number', ...Object.keys(geoTransformDefaults))],

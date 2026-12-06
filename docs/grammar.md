@@ -139,7 +139,8 @@ count is `index` (none outside a repeat):
 7. `include`, `repeat` or `define` in a version 1 file is a problem and the line
    is dropped; the lines after it, up to its `end`, are read as plain lines.
    `vim3d` is a problem and is dropped (§3).
-8. A line in Spec 2 (`expr`, `parent`, `add null`, a JSON `load channel`, or a
+8. A line in Spec 2 (`expr`, `parent`, `add null`, `add gable`, `add hip`,
+   `add baywindow`, a JSON `load channel`, or a
    `/obj` or `/ch` path, `ch()`, `chf()`, `cht()` read or expression variable
    in a non-file command's arguments; [SPEC.md](SPEC.md) §1.2) is a problem
    naming Spec 2, and is dropped.

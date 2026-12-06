@@ -21,3 +21,6 @@ path box box 0 0 0 0.5
 path box box 0 0 0 1 0.5
 path box box 0 0 0 "ch('/ch/travel')"
 path box box 0 0 0 -1 +2
+add gable
+add hip 6 4 2 0.25
+at 0 add baywindow

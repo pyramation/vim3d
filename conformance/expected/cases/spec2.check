@@ -13,5 +13,8 @@ spec2.vim3d:19: path (a non-integer frequency or position expression) is Spec 2;
 spec2.vim3d:20: path (a non-integer frequency or position expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 spec2.vim3d:21: path (a non-integer shift) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
 spec2.vim3d:22: path (a non-integer frequency or position expression) is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
-spec2.vim3d: 14 problems
+spec2.vim3d:24: add gable is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:25: add hip is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d:26: add baywindow is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core
+spec2.vim3d: 17 problems
 --- exit 2
