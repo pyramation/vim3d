@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/cli",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Command-line tools for Vim3D: check, evaluate and view scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/cli",

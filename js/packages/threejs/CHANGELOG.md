@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.16.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.15.0...@vim3d/threejs@0.16.0) (2026-12-06)
+
+**Note:** Minor bump for package @vim3d/threejs: it now depends on @vim3d/core 0.15, whose `geo:copy` drops the `graph` and `seed` props.
+
+
+
+
+
 # [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.7.0...@vim3d/threejs@0.15.0) (2026-12-06)
 
 
