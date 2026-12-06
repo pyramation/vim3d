@@ -31,7 +31,7 @@ export async function capturePngs(): Promise<void> {
         if (!camera) throw new Error('No render camera found: ' + path);
         camera.aspect = 960 / 540;
         camera.updateProjectionMatrix();
-        presentation.render(camera);
+        presentation.render(camera, frame.ambientOcclusion);
         const blob = await new Promise<Blob>((resolve, reject) => renderer.domElement.toBlob(
           value => value ? resolve(value) : reject(new Error('Could not encode PNG')), 'image/png',
         ));

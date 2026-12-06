@@ -72,18 +72,23 @@ to a Spec 2 Tier-1 JSON channel table with `toChannelTable()`.
 If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
 render its `scene` yourself. Cameras use the snapshot's evaluated position,
 direction, and up to form a rigid view without rig scale or shear.
-Light colors use the snapshot's diffuse RGB and default Three.js intensity
-(core does not expose an intensity field). Surface diffuse alpha controls
-opacity; Phong specular RGB and shininess are mapped directly, and ambient
-RGB is approximated with emissive RGB. Nulls and empty geometry are groups,
-so they do not draw by themselves.
+Authored lights use linear RGB, intensity, and kind-specific snapshot fields.
+Rectangular emitters use four one-sided light samples on Phong surfaces without
+shadows, or one centered, full-intensity sample with shadows to limit shadow
+sampler use. Shadow softness maps to an approximate PCF filter width around the
+scene bounds, not a physically traced penumbra.
+Surface diffuse alpha controls opacity; Phong specular RGB and shininess are
+mapped directly. Authored emission adds to the legacy ambient-as-emissive RGB;
+it does not illuminate other surfaces. Nulls and empty geometry do not draw.
 
 `Vim3DPlayer` accepts `ambientOcclusion: true` for optional GTAO on a
 `WebGLRenderer`, or `ambientOcclusion: { radius, strength, samples, resolutionScale }`.
 Defaults are 1 scene unit, strength 1, 32 samples, and full resolution.
 Set `resolutionScale: 0.5` to reduce GPU work at the cost of sharper contact edges.
-AO shades the ambient light on opaque Phong surfaces, not the sky or
-transparent objects. Sun shadows are enabled by default; set `shadows: false`
-to disable them, or set `shadowMapSize` to a power of two from 256 to 8192
-(default 2048). Snapshot-based hosts can use `Vim3DPresentation` for the
+Without a host override, the player and CLI use the frame's authored `ao`
+settings. AO shades only ambient, hemisphere, and sky fill on opaque Phong
+surfaces, not direct light, emission, the sky dome, or transparent objects.
+Sun and authored shadows can be disabled with `shadows: false`, and hosts can
+set `shadowMapSize` to a power of two from 256 to 8192.
+Snapshot-based hosts can use `Vim3DPresentation` for the
 same options and call `dispose()` when done.
