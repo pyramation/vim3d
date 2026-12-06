@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CircleGeometry, Group, Mesh, MeshPhongMaterial, Object3D, PlaneGeometry,
-  RingGeometry, SphereGeometry, Vector3,
+  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
 import type { GeometrySnapshot } from '@vim3d/core';
 
@@ -70,6 +70,55 @@ function numbers(value: unknown, count: number): value is number[] {
   return Array.isArray(value) && value.length === count && Array.from(value).every(Number.isFinite);
 }
 
+/** Metres per texture tile on extruded walls and roofs. */
+export const EXTRUDE_TILE = 4;
+
+const sameNumbers = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((value, i) => Array.isArray(value) ? sameNumbers(value, b[i]) : value === b[i]);
+};
+
+/** Walls and a flat roof for a footprint of [x, z] points from `base` up by `height`. */
+export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
+  const points = footprint.map(([x, z]) => new Vector2(x, z));
+  if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
+  const positions: number[] = [], uvs: number[] = [];
+  const top = base + height;
+  let distance = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    const length = a.distanceTo(b);
+    const u0 = distance / EXTRUDE_TILE, u1 = (distance + length) / EXTRUDE_TILE, v1 = height / EXTRUDE_TILE;
+    positions.push(a.x, base, a.y, b.x, base, b.y, b.x, top, b.y, a.x, base, a.y, b.x, top, b.y, a.x, top, a.y);
+    uvs.push(u0, 0, u1, 0, u1, v1, u0, 0, u1, v1, u0, v1);
+    distance += length;
+  }
+  for (const [i, j, k] of ShapeUtils.triangulateShape(points, [])) {
+    const [a, b, c] = [points[i], points[j], points[k]];
+    const upward = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0;
+    for (const p of upward ? [a, b, c] : [a, c, b]) {
+      positions.push(p.x, top, p.y);
+      uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** An indexed or triangle-soup mesh from flat position, index and UV arrays. */
+export function createMeshGeometry(positions: readonly number[], indices?: readonly number[], uvs?: readonly number[]): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  if (uvs) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  if (indices) geometry.setIndex([...indices]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function disposeProceduralGeometry(root: Object3D): void {
   root.traverse(object => {
     if (object instanceof Mesh) object.geometry.dispose();
@@ -114,6 +163,23 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         if (p.radius === radius && p.widthSegments === widthSegments && p.heightSegments === heightSegments) return previous;
       }
       return new Mesh(new SphereGeometry(radius, widthSegments, heightSegments), material);
+    }
+    if (primitive === 'extrude' || primitive === 'mesh') {
+      const { footprint, height, base, positions, indices, uvs } = value as Record<string, unknown>;
+      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs];
+      if (previous instanceof Mesh && previous.userData.primitive === primitive && sameNumbers(previous.userData.key, key)) return previous;
+      if (primitive === 'extrude' && Array.isArray(footprint) && typeof height === 'number') {
+        const mesh = new Mesh(createExtrudeGeometry(footprint, height, typeof base === 'number' ? base : 0), material);
+        mesh.userData = { primitive, key };
+        return mesh;
+      }
+      if (primitive === 'mesh' && Array.isArray(positions)) {
+        const mesh = new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
+          Array.isArray(uvs) ? uvs : undefined), material);
+        mesh.userData = { primitive, key };
+        return mesh;
+      }
+      return;
     }
     const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3);
     const merge = kind === 'merge' && Array.isArray(geometries);

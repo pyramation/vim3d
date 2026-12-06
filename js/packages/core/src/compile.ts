@@ -9,12 +9,13 @@ import {
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { createContextRegistry } from './registry.js';
+import { checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
 import { rampStops } from './ramp.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, isNumberLiteral, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type ContextWire, type Driver, type Event, type Plan,
   type SceneObject } from './model.js';
-import { EvaluationError, fail, freeze, type CompiledScene, type CompileOptions, type GraphProp, type ParameterRange,
+import { EvaluationError, fail, freeze, type CompiledScene, type GeoOrigin, type WorldSettings, type CompileOptions, type GraphProp, type ParameterRange,
   type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
 const aliases: Record<string, string> = {
@@ -220,6 +221,17 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let viewCamera: SceneObject | undefined;
   let backgroundColor: Vec3 | undefined;
   let display: 'none' | undefined;
+  let worldUsed = false, latlonUsed = false, sky = true, sun = true, timescale = 1;
+  let origin: GeoOrigin | undefined, datetime: string | undefined, timezone: string | undefined;
+  const lowerLatLon = (command: string, args: string[], source: SourceLocation): [string, string[]] => {
+    if (command !== 'latlon') return [command, args];
+    checkArity(command, args, [2, 3], source);
+    if (!origin) fail('world-origin-required', 'latlon requires a preceding world origin', source);
+    const [lat, lon, elevation = origin.elevation] = args.map(value => readNumber(value, source));
+    checkOrigin({ lat, lon, elevation }, source);
+    latlonUsed = true;
+    return ['position', geodeticToScene(origin, lat, lon, elevation).map(String)];
+  };
   let curve: { object: SceneObject; points: Vec3[] } | undefined;
   for (const line of lines) {
     const [word, ...args] = line.words;
@@ -301,6 +313,35 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         const [r, g, b] = numbers(args.slice(1));
         backgroundColor = [r, g, b];
       } else fail('invalid-operands', 'Expected view camera NAME or view bgcolor R G B', source);
+    } else if (command === 'world') {
+      const [key, ...values] = args;
+      if (key === 'origin') {
+        checkArity(command, args, [3, 4], source);
+        const [lat, lon, elevation = 0] = numbers(values);
+        const next = { lat, lon, elevation };
+        checkOrigin(next, source);
+        if (latlonUsed && origin && (origin.lat !== lat || origin.lon !== lon || origin.elevation !== elevation)) {
+          fail('world-origin-moved', 'world origin cannot change after latlon', source);
+        }
+        origin = next;
+      } else if (key === 'datetime') {
+        checkArity(command, args, [2], source);
+        parseDatetime(values[0], source);
+        datetime = values[0];
+      } else if (key === 'timezone' || key === 'tz') {
+        checkArity(command, args, [2], source);
+        checkTimezone(values[0], source);
+        timezone = values[0];
+      } else if (key === 'timescale') {
+        checkArity(command, args, [2], source);
+        [timescale] = numbers(values);
+      } else if (key === 'sky' || key === 'sun') {
+        checkArity(command, args, [2], source);
+        if (values[0] !== 'on' && values[0] !== 'off') fail('invalid-operands', 'Expected world ' + key + ' on|off', source);
+        if (key === 'sky') sky = values[0] === 'on';
+        else sun = values[0] === 'on';
+      } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky or sun', source);
+      worldUsed = true;
     } else if (command === 'display') {
       checkArity(command, args, [1], source);
       if (args[0] !== 'none') fail('invalid-operands', 'Expected display none', source);
@@ -321,12 +362,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           fail('event-missing-target', 'Object is not available at the event source: ' + values[0], source);
         }
         timed.push({ frame, source, selection });
-      } else timed.push({ frame, source, command: eventCommand, args: values, objectCount: nextId });
+      } else {
+        const [lowered, loweredArgs] = lowerLatLon(inner, values, source);
+        timed.push({ frame, source, command: lowered === inner ? eventCommand : lowered, args: loweredArgs, objectCount: nextId });
+      }
     } else if (deferred.has(command)) {
       pending.push({ command, args, source, current, text: line.text });
     } else if (editCommands.has(command)) {
       if (!isObject(current)) fail('invalid-subject', command + ' requires an object', source);
-      propertyEdit(command, args, current, source)(current.authored);
+      const [lowered, loweredArgs] = lowerLatLon(command, args, source);
+      propertyEdit(lowered, loweredArgs, current, source)(current.authored);
     } else fail('unsupported-command', 'Unsupported scene command: ' + word, source);
   }
   if (curve) fail('invalid-curve', 'Curve is missing end', curve.object.source);
@@ -580,6 +625,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
   }
 
+  function worldSettings(): WorldSettings {
+    if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
+    return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),
+      ...(timezone !== undefined && { timezone }), timescale, sky, sun });
+  }
   return finishScene({
     fps, frameCount: options.frameCount, ranges,
     ...((viewCamera || backgroundColor || display) && { view: {
@@ -587,15 +637,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       ...(backgroundColor && { backgroundColor }),
       ...(display && { display }),
     } }),
+    ...(worldUsed && { world: worldSettings() }),
   }, { objects, channels, drivers, events, extensions, inputs, contextWires }, offTimeRefs);
 }
 
 export function finishScene(
-  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view'>,
+  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world'>,
   plan: Omit<Plan, 'order' | 'audioChannels'>,
   offTimeRefs: readonly { path: string; source: SourceLocation }[] = [],
 ): CompiledScene {
-  const { fps, frameCount, ranges, view } = metadata;
+  const { fps, frameCount, ranges, view, world } = metadata;
   const { objects, channels, drivers, events, extensions, inputs, contextWires } = plan;
   const graph = new GraphBuilder();
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
@@ -693,6 +744,7 @@ export function finishScene(
     ...(ranges && Object.keys(ranges).length && { ranges }),
     liveChannels,
     ...(view && { view }),
+    ...(world && { world }),
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));

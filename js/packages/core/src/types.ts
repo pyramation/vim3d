@@ -83,6 +83,43 @@ export interface CompiledScene {
     readonly backgroundColor?: Vec3;
     readonly display?: 'none';
   };
+  readonly world?: WorldSettings;
+}
+
+/** WGS84 latitude and longitude in degrees, elevation in metres above the ellipsoid. */
+export interface GeoOrigin {
+  readonly lat: number;
+  readonly lon: number;
+  readonly elevation: number;
+}
+export interface WorldSettings {
+  readonly origin?: GeoOrigin;
+  /** ISO 8601 date-time with Z or a UTC offset, at frame 0. */
+  readonly datetime?: string;
+  readonly timezone?: string;
+  /** World seconds per scene second. */
+  readonly timescale: number;
+  readonly sky: boolean;
+  readonly sun: boolean;
+}
+export interface SunSnapshot {
+  /** Degrees clockwise from north. */
+  readonly azimuth: number;
+  /** Apparent degrees above the horizon, with refraction. */
+  readonly elevation: number;
+  /** Unit vector toward the sun in scene space (+X east, +Y up, -Z north). */
+  readonly direction: Vec3;
+}
+export interface WorldSnapshot {
+  readonly origin?: GeoOrigin;
+  readonly timezone?: string;
+  readonly time?: string;
+  readonly epochMs?: number;
+  readonly sun?: SunSnapshot;
+  /** 1 in daylight, 0 at night, smooth through civil twilight. */
+  readonly daylight: number;
+  readonly sky: boolean;
+  readonly sunLight: boolean;
 }
 
 export interface ParameterRange {
@@ -121,6 +158,12 @@ export interface MaterialSnapshot {
   readonly ambient: readonly number[];
   readonly specular: readonly number[];
   readonly shininess?: number;
+  readonly texture?: TextureSnapshot;
+}
+export interface TextureSnapshot {
+  /** `builtin:NAME` or a host-resolved URL or path. */
+  readonly asset: string;
+  readonly repeat: readonly [number, number];
 }
 export interface ObjectSnapshot {
   readonly path: string;
@@ -146,6 +189,7 @@ export interface FrameSnapshot {
   readonly cameras: readonly ObjectSnapshot[];
   readonly lights: readonly ObjectSnapshot[];
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
+  readonly world?: WorldSnapshot;
 }
 
 export type ExtensionContextStage = 'evaluate' | 'output';

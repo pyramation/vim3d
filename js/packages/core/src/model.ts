@@ -14,6 +14,8 @@ export interface Authored {
   light: LightKind;
   visible: boolean;
   enabled: boolean;
+  texture?: string;
+  textureRepeat?: readonly [number, number];
 }
 
 export interface SceneObject {
@@ -221,6 +223,20 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
         }
       };
     }
+    case 'texture': {
+      if (object.kind !== 'geo') fail('invalid-subject', 'texture requires a geometry object', source);
+      if (args[0] === 'repeat') {
+        checkArity(command, args, [3], source);
+        const [u, v] = args.slice(1).map(s => readNumber(s, source));
+        if (!(u > 0 && v > 0)) fail('invalid-operands', 'texture repeat must be positive', source);
+        return state => { state.textureRepeat = [u, v]; };
+      }
+      checkArity(command, args, [1], source);
+      const [asset] = args;
+      if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V or texture none', source);
+      return state => { state.texture = asset === 'none' ? undefined : asset; };
+    }
+    case 'latlon': return fail('world-origin-required', 'latlon requires a preceding world origin', source);
     case 'light': {
       if (object.kind !== 'light') fail('invalid-subject', 'light requires a light', source);
       const [mode] = args;
@@ -243,5 +259,5 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
-  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light',
+  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'texture', 'latlon',
 ]);

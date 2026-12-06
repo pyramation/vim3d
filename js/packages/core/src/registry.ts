@@ -71,6 +71,42 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:merge', inputs: ports('object', 'a', 'b'), outputs: ports('object', 'geometry'), props: [],
     evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
   },
+  {
+    type: 'geo:extrude', inputs: [], outputs: ports('object', 'geometry'),
+    props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 })],
+    evaluate: ({ path, props }) => {
+      const footprint = props.footprint;
+      if (!Array.isArray(footprint) || footprint.length < 3 || !footprint.every(point => Array.isArray(point)
+          && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)))) {
+        fail('invalid-geometry', path + ': footprint must be at least three [x, z] points');
+      }
+      const height = finite(props.height as number, path + '/height');
+      const base = finite(props.base as number, path + '/base');
+      if (!(height > 0)) fail('invalid-geometry', path + ': height must be positive');
+      return { geometry: { primitive: 'extrude', footprint, height, base } };
+    },
+  },
+  {
+    type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
+    props: [{ name: 'positions', type: 'object', required: true }, { name: 'indices', type: 'object' }, { name: 'uvs', type: 'object' }],
+    evaluate: ({ path, props }) => {
+      const { positions, indices, uvs } = props;
+      const numbers = (value: unknown, multiple: number) => Array.isArray(value) && value.length % multiple === 0
+        && value.every(item => typeof item === 'number' && Number.isFinite(item));
+      if (!numbers(positions, 3) || (positions as number[]).length < 9) {
+        fail('invalid-geometry', path + ': positions must be a flat array of at least three x, y, z vertices');
+      }
+      const count = (positions as number[]).length / 3;
+      if (indices !== undefined && (!numbers(indices, 3)
+          || !(indices as number[]).every(index => Number.isInteger(index) && index >= 0 && index < count))) {
+        fail('invalid-geometry', path + ': indices must be vertex triples within positions');
+      }
+      if (uvs !== undefined && (!numbers(uvs, 2) || (uvs as number[]).length !== count * 2)) {
+        fail('invalid-geometry', path + ': uvs must hold one u, v pair per vertex');
+      }
+      return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }) } };
+    },
+  },
 ];
 
 export type ContextStage = 'audio' | 'ch' | 'geo' | 'obj' | 'evaluate' | 'output' | 'reserved';

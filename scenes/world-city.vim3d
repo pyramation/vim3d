@@ -1,0 +1,49 @@
+# A small city block anchored at a real latitude/longitude, with a sun, sky and textures.
+# +X is east, +Y is up, -Z is north; one unit is one metre.
+world origin 37.779488 -122.417547 16
+world timezone America/Los_Angeles
+world datetime 2026-12-05T15:30:00-08:00
+world timescale 600
+
+add camera
+name eye
+position 90 60 110
+camera lookat 0 10 0
+fovy 50
+zfar 5000
+view camera eye
+
+add grid 400 400 1 1
+name ground
+rotate -90 1 0 0
+texture builtin:asphalt
+texture repeat 40 40
+
+add geo
+name tower
+texture builtin:windows
+node /geo/tower geo:extrude
+set footprint [[-10,10],[10,10],[10,-10],[-10,-10]]
+set height 60
+connect /geo/tower/geometry /obj/tower/geometry
+
+add geo
+name hall
+texture builtin:stone
+node /geo/hall geo:extrude
+set footprint [[25,20],[70,20],[70,-15],[48,-30],[25,-15]]
+set height 18
+connect /geo/hall/geometry /obj/hall/geometry
+
+add geo
+name row
+texture builtin:brick
+node /geo/row geo:extrude
+set footprint [[-60,40],[-25,40],[-25,15],[-60,15]]
+set height 12
+connect /geo/row/geometry /obj/row/geometry
+
+add cube 4
+name marker
+latlon 37.7795 -122.4172
+diffuse 1 0.2 0.1 1

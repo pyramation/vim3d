@@ -2,6 +2,7 @@ import { cyclic, sample } from './channels.js';
 import { createChannelSampler, type ChannelHistory } from './ch-operators.js';
 import { checkAudioFrame, createContextEvaluation } from './contexts.js';
 import { applyRange } from './ranges.js';
+import { worldSnapshot } from './world.js';
 import { sampleRamp } from './ramp.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
@@ -234,6 +235,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       ...(Object.hasOwn(p, 'diffr') && { material: {
         diffuse: [p.diffr, p.diffg, p.diffb, p.diffa], ambient: [p.ambr, p.ambg, p.ambb, p.amba],
         specular: [p.specr, p.specg, p.specb, p.speca], ...(p.shine !== undefined && { shininess: p.shine }),
+        ...(authored.texture && { texture: { asset: authored.texture, repeat: authored.textureRepeat ?? [1, 1] } }),
       } }),
       ...(object.kind === 'camera' && { camera: {
         position: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
@@ -247,6 +249,6 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     return snapshot;
   });
   const snapshot = freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
-    lights: objects.filter(o => o.kind === 'light') });
+    lights: objects.filter(o => o.kind === 'light'), ...(scene.world && { world: worldSnapshot(scene.world, time) }) });
   return contexts.finish(snapshot);
 }

@@ -4,6 +4,8 @@ import {
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
+import { TextureCache, type TextureLoaderFunction } from './textures.js';
+import { Vim3DWorld } from './world.js';
 
 type Surface = Mesh<BufferGeometry, MeshPhongMaterial> | Line<BufferGeometry, LineBasicMaterial>;
 type Light = PointLight | SpotLight | DirectionalLight;
@@ -58,7 +60,7 @@ function applyCamera(camera: PerspectiveCamera, sample: CameraSnapshot): void {
   camera.updateProjectionMatrix();
 }
 
-function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?: MaterialSnapshot): void {
+function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?: MaterialSnapshot, textures?: TextureCache): void {
   const [red, green, blue, alpha] = sample?.diffuse ?? [1, 1, 1, 1];
   material.color.setRGB(red, green, blue);
   material.opacity = alpha;
@@ -70,6 +72,11 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?:
     material.emissive.setRGB(ar, ag, ab);
     material.specular.setRGB(sr, sg, sb);
     material.shininess = sample?.shininess ?? 0;
+    const map = sample?.texture && textures ? textures.get(sample.texture.asset, sample.texture.repeat) ?? null : null;
+    if (material.map !== map) {
+      material.map = map;
+      material.needsUpdate = true;
+    }
   }
 }
 
@@ -89,7 +96,13 @@ function disposeEntry({ object, proceduralMaterial }: Entry): void {
 
 export class Vim3DThreeScene {
   readonly scene: Scene = new Scene();
+  readonly world = new Vim3DWorld();
+  readonly textures = new TextureCache();
   private readonly entries = new Map<string, Entry>();
+
+  constructor(options: { readonly loadTexture?: TextureLoaderFunction } = {}) {
+    if (options.loadTexture) this.textures.load = options.loadTexture;
+  }
 
   getObject(path: string): Object3D | undefined {
     return this.entries.get(path)?.object;
@@ -106,6 +119,8 @@ export class Vim3DThreeScene {
   }
 
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
+    if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
+    this.world.apply(snapshot.world);
     const seen = new Set<string>();
     for (const sample of snapshot.objects) {
       const { path, geometry } = sample;
@@ -134,7 +149,7 @@ export class Vim3DThreeScene {
       object.matrixWorldNeedsUpdate = true;
       object.visible = sample.visible;
       if (entry.proceduralMaterial && object instanceof Group) {
-        applyMaterial(entry.proceduralMaterial, sample.material);
+        applyMaterial(entry.proceduralMaterial, sample.material, this.textures);
         updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial);
       } else if (object instanceof Mesh || object instanceof Line) {
         if (geometry !== entry.geometry) {
@@ -143,7 +158,7 @@ export class Vim3DThreeScene {
           object.geometry = next;
           entry.geometry = geometry;
         }
-        applyMaterial(object.material, sample.material);
+        applyMaterial(object.material, sample.material, this.textures);
       } else if (object instanceof PerspectiveCamera) {
         object.updateMatrixWorld();
       } else if (sample.light && (object instanceof PointLight ||
@@ -170,5 +185,7 @@ export class Vim3DThreeScene {
   dispose(): void {
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
+    this.world.dispose();
+    this.textures.dispose();
   }
 }

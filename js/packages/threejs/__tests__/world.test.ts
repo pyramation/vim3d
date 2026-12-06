@@ -1,0 +1,91 @@
+import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
+import { DataTexture, Group, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
+import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+const compiled = (...lines: string[]) => value(compileScene({ path: 'memory', text: lines.join('\n') }));
+const sf = (time: string) => ['world origin 37.779488 -122.417547 16', 'world timezone America/Los_Angeles', 'world datetime ' + time];
+
+test('sky, sun and ambient follow day and night', () => {
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T13:00:00-07:00')), 0)));
+  expect(adapter.world.group.parent).toBe(adapter.scene);
+  expect(adapter.world.group.visible).toBe(true);
+  expect(adapter.world.sky.visible).toBe(true);
+  const noon = adapter.world.sun.intensity;
+  expect(noon).toBeGreaterThan(2);
+  expect(adapter.world.sun.position.y).toBeGreaterThan(0);
+  expect(adapter.world.sky.material.uniforms.daylight.value).toBe(1);
+
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T01:00:00-07:00'), 'world sky off'), 0)));
+  expect(adapter.world.sky.visible).toBe(false);
+  expect(adapter.world.sky.material.uniforms.daylight.value).toBe(0);
+  expect(adapter.world.sun.intensity).toBeLessThan(noon / 10);
+  expect(adapter.world.ambient.intensity).toBeLessThan(0.3);
+
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled('add cube'), 0)));
+  expect(adapter.world.group.visible).toBe(false);
+  adapter.dispose();
+});
+
+test('builtin textures map onto materials with repeat, and hosts load other assets', () => {
+  const loaded = new Texture();
+  const loadTexture = jest.fn(() => loaded);
+  const player = new Vim3DPlayer(compiled('add cube', 'texture builtin:windows', 'texture repeat 2 5',
+    'add cube', 'texture assets/facade.png', 'add cube', 'texture builtin:none'), { renderer: { render: jest.fn() }, loadTexture });
+  value(player.seek(0));
+  const map = (path: string) => (player.adapter.getObject(path) as Mesh<never, MeshPhongMaterial>).material.map;
+  expect(map('/obj/geo1').source.data).toBeDefined();
+  expect(map('/obj/geo1').wrapS).toBe(RepeatWrapping);
+  expect(map('/obj/geo1').repeat.toArray()).toEqual([2, 5]);
+  expect(loadTexture).toHaveBeenCalledWith('assets/facade.png');
+  expect(map('/obj/geo2').source).toBe(loaded.source);
+  expect(map('/obj/geo3')).toBeNull();
+  player.dispose();
+});
+
+test('every builtin texture is a 64x64 RGBA tile', () => {
+  const adapter = new Vim3DThreeScene();
+  for (const name of BUILTIN_TEXTURES) {
+    const texture = adapter.textures.get('builtin:' + name, [1, 1]);
+    expect(texture.image.width).toBe(64);
+    expect((texture.source.data as DataTexture['image']).data).toHaveLength(64 * 64 * 4);
+  }
+  adapter.dispose();
+});
+
+test('extruded footprints get walls, an upward roof and metre-scaled UVs', () => {
+  const geometry = createExtrudeGeometry([[0, 0], [8, 0], [8, -4], [0, -4]], 12, 2);
+  const position = geometry.getAttribute('position');
+  expect(position.count).toBe(4 * 6 + 2 * 3);
+  const ys = Array.from({ length: position.count }, (_, i) => position.getY(i));
+  expect(Math.min(...ys)).toBe(2);
+  expect(Math.max(...ys)).toBe(14);
+  const normal = geometry.getAttribute('normal');
+  for (let i = 24; i < position.count; i++) expect(normal.getY(i)).toBeCloseTo(1, 6);
+  const uv = geometry.getAttribute('uv');
+  expect(Math.max(...Array.from({ length: 24 }, (_, i) => uv.getX(i)))).toBe(24 / 4);
+  const mesh = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2], [0, 0, 1, 0, 0, 1]);
+  expect(Array.from(mesh.getIndex().array)).toEqual([0, 1, 2]);
+  expect(mesh.getAttribute('uv').count).toBe(3);
+});
+
+test('procedural extrude and mesh descriptors render and are reused while unchanged', () => {
+  const player = new Vim3DPlayer(compiled('add geo', 'name city', 'texture builtin:brick',
+    'node /geo/b geo:extrude', 'set footprint [[0,0],[10,0],[10,-8],[0,-8]]', 'set height 24',
+    'node /geo/m geo:mesh', 'set positions [0,0,0,1,0,0,0,1,0]',
+    'node /geo/all geo:merge', 'connect /geo/b/geometry /geo/all/a', 'connect /geo/m/geometry /geo/all/b',
+    'connect /geo/all/geometry /obj/city/geometry'), { renderer: { render: jest.fn() } });
+  value(player.seek(0));
+  const root = player.adapter.getObject('/obj/city') as Group;
+  const [building, triangle] = root.children[0].children as Mesh<never, MeshPhongMaterial>[];
+  expect(building.geometry.getAttribute('position').count).toBe(30);
+  expect(triangle.geometry.getAttribute('position').count).toBe(3);
+  expect(building.material.map).not.toBeNull();
+  value(player.seek(1));
+  expect((root.children[0].children[0] as Mesh)).toBe(building);
+  player.dispose();
+});
