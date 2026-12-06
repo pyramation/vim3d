@@ -46,7 +46,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   const path = join(output, 'photo.vim3d');
   if (existsSync(path)) throw new Error('Output scene already exists: ' + path);
   const pose = await readPhotoPose(resolve(positionals[0]));
-  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idProperty: 'id', maxTiles: 16 });
+  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: 16 });
   const { text, buildings } = await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });

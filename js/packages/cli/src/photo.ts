@@ -1,6 +1,6 @@
 import { type GeoOrigin, sceneToGeodetic, type Vec3 } from '@vim3d/core';
-import { type MeshGeometry, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
-import { type FeatureSource, type SourceBBox, type SourceQuery, type SourceReadOptions } from '@vim3d/tiles';
+import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
+import { type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 
 import type { PhotoPose } from './photo-exif.js';
 
@@ -113,7 +113,7 @@ function overlaps(ring: Position[], [west, south, east, north]: SourceBBox): boo
 }
 
 export async function buildPhotoScene(
-  pose: PhotoPose, source: FeatureSource, context: SourceReadOptions, options: PhotoViewOptions & { heightField?: string } = {},
+  pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & { heightField?: string } = {},
 ) {
   const view = photoView(pose, options);
   const { lat, lon, elevation } = view.origin;
@@ -134,29 +134,32 @@ export async function buildPhotoScene(
     'set height 0.1', 'set base -0.1', 'connect /geo/ground/geometry /obj/ground/geometry',
   ];
   const seen = new Set<string | number>();
+  const candidates: Feature<MultiPolygon>[] = [];
+  for (const { bbox, zoom } of view.queries) {
+    for await (const features of source.query(bbox, { ...context, zoom })) {
+      for (const { id, geometry, properties } of features) {
+        if (properties?.is_underground === true || (id !== undefined && seen.has(id))) continue;
+        const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+          : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+        const coordinates = polygons.filter(([outer]) => outer && view.queries.some(query => overlaps(outer, query.bbox)));
+        if (!coordinates.length) continue;
+        if (id !== undefined) seen.add(id);
+        candidates.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates }, properties });
+      }
+    }
+  }
+  const parents = new Set(candidates.map(feature => feature.properties?.building_id));
   let buildings = 0;
-  for (const query of view.queries) {
-    const { features } = await source(query, context);
-    const parents = new Set(features.filter(feature => feature.properties?.is_underground !== true)
-      .map(feature => feature.properties?.building_id).filter(id => typeof id === 'string'));
-    for (const { id, geometry, properties } of features) {
-      if (properties?.is_underground === true || (properties?.has_parts === true && parents.has(properties.id as string))) continue;
-      if (id !== undefined) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-      }
-      const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
-        : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
-      const coordinates = polygons.filter(([outer]) => outer && view.queries.some(({ bbox }) => overlaps(outer, bbox)));
-      if (!coordinates.length) continue;
-      for (const { geometry: roof } of toSceneFills({ type: 'MultiPolygon', coordinates }, view.origin)) {
-        const mesh = extrude(roof, properties, options.heightField);
-        if (!mesh || !visible(mesh, view.distances)) continue;
-        const name = 'building' + ++buildings;
-        lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
-          `node /geo/${name} geo:mesh`, 'set positions ' + JSON.stringify(mesh.positions.map(v => Number(v.toFixed(3)))),
-          'set indices ' + JSON.stringify(mesh.indices), `connect /geo/${name}/geometry /obj/${name}/geometry`);
-      }
+  for (const feature of candidates) {
+    const { properties } = feature;
+    if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
+    for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
+      const mesh = extrude(roof, properties, options.heightField);
+      if (!mesh || !visible(mesh, view.distances)) continue;
+      const name = 'building' + ++buildings;
+      lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
+        `node /geo/${name} geo:mesh`, 'set positions ' + JSON.stringify(mesh.positions.map(v => Number(v.toFixed(3)))),
+        'set indices ' + JSON.stringify(mesh.indices), `connect /geo/${name}/geometry /obj/${name}/geometry`);
     }
   }
   return { text: lines.join('\n') + '\n', buildings };

@@ -60,15 +60,13 @@ test('queries only the camera bbox at the requested zoom and drops off-frustum b
     ({ type: 'Feature', geometry: { type: 'Polygon', coordinates }, properties: { height } });
   const queries: SourceQuery[] = [];
   const signal = new AbortController().signal;
-  const result = await buildPhotoScene(pose, async (query, context) => {
-    queries.push(query);
-    expect(context.signal).toBe(signal);
-    return { type: 'FeatureCollection', features: [
-      building([box(0, -50), box(0, -50, 1)], 12),
-      building([box(100, -30)], 20),
-      building([box(0, 25)], 30),
-      building([box(0, -250)], 40),
-    ] };
+  const result = await buildPhotoScene(pose, {
+    async *query(bbox, context) {
+      queries.push({ bbox, zoom: context.zoom });
+      expect(context.signal).toBe(signal);
+      yield [building([box(0, -50), box(0, -50, 1)], 12), building([box(100, -30)], 20)];
+      yield [building([box(0, 25)], 30), building([box(0, -250)], 40)];
+    },
   }, { signal }, options);
   const [west, south, east, north] = queries[0].bbox;
   expect(queries).toHaveLength(1);
