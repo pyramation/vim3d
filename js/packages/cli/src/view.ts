@@ -3,7 +3,7 @@ import { type FSWatcher,readFileSync, watch } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
 
-import { compileScene, type Diagnostic, type StorageGraph, toStorageGraph } from '@vim3d/core';
+import { type CompiledScene, compileScene, type Diagnostic, type StorageGraph, toStorageGraph } from '@vim3d/core';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
 export interface ViewOptions {
@@ -20,7 +20,7 @@ export interface ViewOptions {
 }
 
 export type ViewedScene =
-  | { name: string; fps: number; frameCount?: number; graph: StorageGraph }
+  | { name: string; fps: number; frameCount?: number; view?: CompiledScene['view']; graph: StorageGraph }
   | { diagnostics: readonly Diagnostic[] };
 
 const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
@@ -31,8 +31,8 @@ function loadScene(path: string, options: ViewOptions): ViewedScene {
     fps: options.fps, frameCount: options.frameCount, readFile: options.readFile,
   });
   if ('diagnostics' in result) return result;
-  const { fps, frameCount } = result.value;
-  return { name: basename(path), fps, frameCount, graph: toStorageGraph(result.value) };
+  const { fps, frameCount, view } = result.value;
+  return { name: basename(path), fps, frameCount, ...(view && { view }), graph: toStorageGraph(result.value) };
 }
 
 export function defaultCaption({ name, fps, frameCount }: { name: string; fps: number; frameCount?: number }): string {
@@ -73,6 +73,14 @@ function send(response: ServerResponse, status: number, type: string, body: stri
   response.end(body);
 }
 
+const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function allowedHost(header: string | undefined, host: string): boolean {
+  if (host === '0.0.0.0' || host === '::') return true;
+  const name = header?.toLowerCase().replace(/:\d+$/, '');
+  return name !== undefined && (loopbackHosts.has(name) || name === host.toLowerCase() || name === `[${host.toLowerCase()}]`);
+}
+
 function openBrowser(url: string): void {
   const [command, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
@@ -85,26 +93,64 @@ function openBrowser(url: string): void {
 export function view(options: ViewOptions): Promise<number> {
   const path = resolve(options.scene);
   const texPath = options.tex === undefined ? undefined : resolve(options.tex);
-  const first = loadScene(path, options);
-  if ('diagnostics' in first) return Promise.resolve(options.report(first.diagnostics));
+  const host = options.host ?? '127.0.0.1';
+  const watchers = new Map<string, FSWatcher>();
+  let files = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
+  const clients = new Set<ServerResponse>();
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { for (const client of clients) client.write('data: change\n\n'); }, 50);
+  };
+  const watchFiles = (next: Set<string>) => {
+    files = next;
+    const directories = new Set([...next].map(file => dirname(file)));
+    for (const [directory, watcher] of watchers) {
+      if (!directories.has(directory)) { watcher.close(); watchers.delete(directory); }
+    }
+    for (const directory of directories) {
+      if (watchers.has(directory)) continue;
+      try {
+        watchers.set(directory, watch(directory, (_event, name) => {
+          if (!name || files.has(join(directory, name.toString()))) changed();
+        }));
+      } catch { /* a missing include directory is reported by the compiler */ }
+    }
+  };
+  const load = () => {
+    const read = new Set([path, ...(texPath ? [texPath] : [])]);
+    const scene = loadScene(path, { ...options, readFile: file => {
+      read.add(resolve(dirname(path), file));
+      return options.readFile(file);
+    } });
+    watchFiles(read);
+    return scene;
+  };
+
+  const first = load();
+  const closeWatchers = () => { for (const watcher of watchers.values()) watcher.close(); };
+  if ('diagnostics' in first) {
+    closeWatchers();
+    return Promise.resolve(options.report(first.diagnostics));
+  }
   if (texPath !== undefined) readFileSync(texPath);
 
   const mode = options.blocks ? 'blocks' : 'threejs';
-  const clients = new Set<ServerResponse>();
   const json = (response: ServerResponse, value: unknown) => send(response, 200, 'application/json', JSON.stringify(value));
 
   const server = createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? '/', 'http://localhost');
     try {
+      if (!allowedHost(request.headers.host, host)) return send(response, 403, 'text/plain', 'Forbidden host');
+      const { pathname } = new URL(request.url ?? '/', 'http://localhost');
       if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, 'text/plain', 'Method not allowed');
       if (pathname === '/') return send(response, 200, 'text/html; charset=utf-8', page(basename(path), `${mode}.js`));
       if (pathname === '/favicon.ico') return send(response, 204, 'image/x-icon', '');
       if (pathname === `/${mode}.js`) {
         return send(response, 200, 'text/javascript; charset=utf-8', readFileSync(join(viewerDirectory, `${mode}.js`)));
       }
-      if (pathname === '/scene.json') return json(response, loadScene(path, options));
+      if (pathname === '/scene.json') return json(response, load());
       if (pathname === '/document.json') {
-        const scene = loadScene(path, options);
+        const scene = load();
         if ('diagnostics' in scene) return json(response, scene);
         const caption = texPath === undefined ? undefined : readFileSync(texPath, 'utf8');
         return json(response, { document: sceneDocument(scene, caption) });
@@ -122,19 +168,10 @@ export function view(options: ViewOptions): Promise<number> {
     }
   });
 
-  let timer: NodeJS.Timeout | undefined;
-  const changed = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => { for (const client of clients) client.write('data: change\n\n'); }, 50);
-  };
-  const watchers: FSWatcher[] = [...new Set([dirname(path), ...(texPath ? [dirname(texPath)] : [])])]
-    .map(directory => watch(directory, changed));
-
   return new Promise((done, fail) => {
-    const host = options.host ?? '127.0.0.1';
     const port = options.port ?? 3000;
     server.once('error', (error: NodeJS.ErrnoException) => {
-      for (const watcher of watchers) watcher.close();
+      closeWatchers();
       fail(error.code === 'EADDRINUSE'
         ? new Error(`Port ${port} is in use; pass --port <port> (0 picks a free one)`)
         : error);
@@ -148,7 +185,7 @@ export function view(options: ViewOptions): Promise<number> {
     });
     const stop = () => {
       clearTimeout(timer);
-      for (const watcher of watchers) watcher.close();
+      closeWatchers();
       for (const client of clients) client.end();
       server.close(() => done(0));
       server.closeAllConnections();

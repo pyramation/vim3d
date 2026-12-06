@@ -1,5 +1,7 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -89,6 +91,69 @@ test('tells the page to reload when the scene changes', async () => {
   expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('renamed-cube');
 
   await reader.cancel();
+  expect(await stop()).toBe(0);
+});
+
+function collect(reader: ReadableStreamDefaultReader<Uint8Array>): () => string {
+  let text = '';
+  const decoder = new TextDecoder();
+  void (async () => {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) text += decoder.decode(chunk.value);
+  })().catch(() => undefined);
+  return () => text;
+}
+
+const until = async (condition: () => boolean, ms: number) => {
+  for (const end = Date.now() + ms; !condition() && Date.now() < end;) await new Promise(done => setTimeout(done, 25));
+  return condition();
+};
+
+test('reloads for nested includes but not for unrelated files', async () => {
+  mkdirSync(join(directory, 'parts'));
+  writeFileSync(join(directory, 'parts', 'marker.inc'), 'add cube\nname marker\n');
+  writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8') + 'include parts/marker.inc\n');
+  const url = await serve();
+  expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('marker');
+  const reader = (await fetch(url + 'events')).body!.getReader();
+  const events = collect(reader);
+  expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+
+  writeFileSync(join(directory, 'notes.txt'), 'unrelated');
+  expect(await until(() => events().includes('change'), 500)).toBe(false);
+
+  writeFileSync(join(directory, 'parts', 'marker.inc'), 'add cube\nname nested-marker\n');
+  expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+  expect(JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph)).toContain('nested-marker');
+
+  await reader.cancel();
+  expect(await stop()).toBe(0);
+});
+
+test('sends the authored camera and background to the viewer', async () => {
+  writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
+    + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');
+  const url = await serve();
+  expect((await (await fetch(url + 'scene.json')).json()).view)
+    .toEqual({ camera: '/obj/closeup', backgroundColor: [0.1, 0.2, 0.3] });
+  expect(await stop()).toBe(0);
+});
+
+test('refuses other hostnames and survives malformed requests', async () => {
+  const url = new URL(await serve());
+  const status = (host: string) => new Promise<number | undefined>((done, fail) => {
+    request({ host: url.hostname, port: url.port, path: '/scene.json', headers: { host } }, response => {
+      response.resume();
+      done(response.statusCode);
+    }).on('error', fail).end();
+  });
+  expect(await status('attacker.example:' + url.port)).toBe(403);
+  expect(await status('localhost:' + url.port)).toBe(200);
+
+  await new Promise<void>(done => {
+    const socket = connect(Number(url.port), url.hostname, () => socket.end('GET http://[ HTTP/1.1\r\nHost: localhost\r\n\r\n'));
+    socket.on('data', () => undefined).on('close', () => done());
+  });
+  expect((await fetch(url + 'scene.json')).status).toBe(200);
   expect(await stop()).toBe(0);
 });
 
