@@ -91,7 +91,7 @@ function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds:
     shadow.mapSize.setScalar(mapSize);
   }
   const radius = Math.max(0.01, bounds.radius);
-  shadow.bias = -0.0005;
+  shadow.bias = light instanceof SpotLight ? 0 : -0.0005;
   shadow.normalBias = 0.002 * radius;
   if (light instanceof DirectionalLight) {
     const direction = light.target.position.clone().sub(light.position).normalize();

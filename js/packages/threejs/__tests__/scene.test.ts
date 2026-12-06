@@ -212,6 +212,21 @@ test('maps shared light kinds, emitter controls, shadows and material emission',
   expect(adapter.scene.children).toHaveLength(0);
 });
 
+test('spot shadow bias preserves occlusion between surfaces 8 cm apart at 4 m', () => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -0.5 -0.5 -4.08', 'scale 0.1 0.1 0.008',
+    'add light', 'light spot', 'light range 12', 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const { shadow } = adapter.getObject('/obj/light1') as SpotLight;
+  expect(shadow.camera.far).toBe(12);
+  const depthAt = (distance: number) =>
+    new Vector3(0, 0, -distance).applyMatrix4(shadow.camera.projectionMatrix).z * 0.5 + 0.5;
+  expect(depthAt(4.08 - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(4));
+  adapter.dispose();
+});
+
 test('uses the single circleFace argument as the radius with default detail', () => {
   const scene = value(compileScene({ path: 'memory', text: 'add circleFace 5' }));
   const adapter = new Vim3DThreeScene();
