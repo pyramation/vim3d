@@ -355,12 +355,10 @@ const geo: BuiltinNodeType[] = [
     evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
   },
   {
-    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry', 'points'),
     props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
-    evaluate: ({ path, props, inputs }) => ({
-      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
-        props.count as number | undefined, path),
-    }),
+    evaluate: ({ path, props, inputs }) => resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+      props.count as number | undefined, path),
   },
 ];
 

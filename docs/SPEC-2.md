@@ -966,7 +966,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
-| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
+| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -1509,12 +1509,21 @@ so `count` intervals yield `count + 1` samples. Requests for more than
 100,000 samples fail with `invalid-geometry`. A curve closed by repeating
 its first vertex therefore includes that position twice.
 
-The immutable output is `{ primitive: 'points', vertices, tangents, sides }`.
+The immutable `geometry` output is `{ primitive: 'points', vertices, tangents, sides }`.
 The two vector arrays align with the vertices. The unit tangent follows
 the sampled segment in the direction of the curve; at a bend it uses the
 outgoing segment, except at the last point, which uses the incoming one.
 The unit side is horizontal and points to the right (tangent × scene +Y,
-normalized); a vertical segment uses +X. To render the sampled points:
+normalized); a vertical segment uses +X.
+
+The immutable `points` output is an array of
+`{ position, tangent, side, up, distance, index }` samples in curve order.
+`position`, `tangent`, and `side` match the geometry arrays. The unit
+`up` is the normalized cross product of side × tangent, so tangent,
+up, and side form a right-handed frame for local +X, +Y, and +Z.
+`distance` is the 3D arc length in metres from the first vertex;
+`index` is the zero-based sample index. This array can be wired directly
+to `geo:copy.points`. Use `geometry` to render the sampled points:
 
 ```vim3d
 node /geo/sample geo:resample
