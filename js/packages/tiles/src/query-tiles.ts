@@ -72,9 +72,9 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   function cell(bbox: SourceBBox, id: string, zoom: number): Cell {
     const [w, s, e, n] = bbox;
     const corners = [[w, s], [w, n], [e, s], [e, n]].map(([lon, lat]) => geodeticToScene(origin, lat, lon));
-    // Bound curvature between corners, as well as the horizontal projection of configured height.
+    // Bound curvature between corners; elevationBounds is in scene Y.
     const span = radians * Math.hypot(e - w, n - s);
-    const padding = (7_000_000 + Math.abs(origin.elevation)) * span * span / 4 + Math.max(Math.abs(minY), Math.abs(maxY));
+    const padding = (7_000_000 + Math.abs(origin.elevation)) * span * span / 4;
     const xs = corners.map(point => point[0]), zs = corners.map(point => point[2]);
     const bounds: TileBounds = [Math.min(...xs) - padding, minY, Math.min(...zs) - padding,
       Math.max(...xs) + padding, maxY, Math.max(...zs) + padding];
@@ -85,31 +85,32 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   const root = cell(config.bounds, 'r', baseZoom);
 
   function plan(view: TileView): TilePlan | undefined {
-    const selected: TilePlan[] = [];
-    let visited = 0;
-    let overBudget = false;
-    function visit(tile: Cell): boolean {
-      if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
-      if (++visited > maxTiles * (maxZoom + 1) * 4) {
-        overBudget = true;
-        return false;
+    for (let zoomLimit = maxZoom; zoomLimit >= Math.max(minZoom, baseZoom + 1); zoomLimit--) {
+      const selected: TilePlan[] = [];
+      let visited = 0;
+      let overBudget = false;
+      function visit(tile: Cell): boolean {
+        if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
+        if (++visited > maxTiles * (zoomLimit - baseZoom + 1) * 4) {
+          overBudget = true;
+          return false;
+        }
+        const refine = screenSpaceError(tile, view.projection) > view.maxScreenSpaceError;
+        if ((tile === root || tile.zoom < minZoom) && !refine) return false;
+        if (tile !== root && tile.zoom >= minZoom && (!refine || tile.zoom === zoomLimit)) {
+          if (selected.length === maxTiles) overBudget = true;
+          else selected.push({ tile, depth: tile.zoom, children: [] });
+          return true;
+        }
+        const [w, s, e, n] = tile.bbox;
+        const x = (w + e) / 2, y = (s + n) / 2;
+        if (x === w || x === e || y === s || y === n) return false;
+        const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
+        return boxes.map((box, i) => visit(cell(box, tile.id + i, tile.zoom + 1))).every(Boolean);
       }
-      const refine = screenSpaceError(tile, view.projection) > view.maxScreenSpaceError;
-      if ((tile === root || tile.zoom < minZoom) && !refine) return false;
-      if (tile !== root && tile.zoom >= minZoom && (!refine || tile.zoom === maxZoom)) {
-        if (selected.length === maxTiles) overBudget = true;
-        else selected.push({ tile, depth: tile.zoom, children: [] });
-        return true;
-      }
-      const [w, s, e, n] = tile.bbox;
-      const x = (w + e) / 2, y = (s + n) / 2;
-      if (x === w || x === e || y === s || y === n) return false;
-      const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
-      return boxes.map((box, i) => visit(cell(box, tile.id + i, tile.zoom + 1))).every(Boolean);
+      const fullExtent = visit(root);
+      if (!overBudget) return fullExtent || !selected.length ? undefined : { tile: root, depth: 0, children: selected };
     }
-    const fullExtent = visit(root);
-    if (overBudget || fullExtent || !selected.length) return undefined;
-    return { tile: root, depth: 0, children: selected };
   }
 
   return new TileLoader<QueryTile>(sourceMode, undefined, {

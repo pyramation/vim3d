@@ -114,7 +114,8 @@ serializable `QueryTileSourceConfig` with WGS84 bounds and an origin. Call
 `loader.updateView(view)` to query only visible cells in an implicit quadtree.
 The loader aborts obsolete queries, deduplicates stable feature IDs within
 each tile, and limits pages and features per query. An overview covering the
-entire extent or exceeding the visible-tile budget does not fetch detail.
+entire extent does not fetch detail. If a view exceeds the visible-tile
+budget, the loader tries coarser cells within the configured zoom range.
 `elevationBounds` gives the min/max scene Y in metres for culling.
 
 ## Three.js player

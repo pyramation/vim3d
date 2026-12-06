@@ -60,3 +60,31 @@ test('aborts paging on obsolete views and rejects over-budget tiles', async () =
   expect(onError).toHaveBeenCalledWith(expect.any(RangeError), expect.anything());
   loader.dispose();
 });
+
+test('keeps street-scale bounds tight and falls back to coarser cells under the tile budget', async () => {
+  const config = {
+    kind: 'socrata' as const, url: 'https://example.com/resource/demo.geojson',
+    origin: { lon: -75, lat: 40, elevation: 0 },
+    bounds: [-75.01, 39.99, -74.99, 40.01] as const, minZoom: 14, maxZoom: 20,
+  };
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles(config, { query }, { maxVisibleTiles: 4 });
+  const street: TileView = {
+    frustum: [[1, 0, 0, 310], [-1, 0, 0, -300], [0, 0, 1, 410], [0, 0, -1, -400]],
+    projection: { type: 'orthographic', pixelsPerMetre: 10 }, maxScreenSpaceError: 0.1,
+  };
+  loader.updateView(street);
+  await settle();
+  expect(loader.visible).not.toHaveLength(0);
+  expect(loader.visible.every(entry => entry.data.zoom === 20)).toBe(true);
+  query.mockClear();
+  loader.updateView({
+    ...street,
+    frustum: [[1, 0, 0, 600], [-1, 0, 0, -100], [0, 0, 1, 800], [0, 0, -1, -100]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalled();
+  expect(query.mock.calls.length).toBeLessThanOrEqual(4);
+  expect(loader.visible.every(entry => entry.data.zoom < 20)).toBe(true);
+  loader.dispose();
+});
