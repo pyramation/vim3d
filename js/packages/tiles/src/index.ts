@@ -1,6 +1,14 @@
+export type { SocrataOptions } from './feature-api.js';
+export { ogcApiFeatures, socrataGeoJSON } from './feature-api.js';
+export { flatGeobuf } from './flatgeobuf.js';
 export { geoJSONDecoder } from './geojson.js';
+export type { LoadedTile, SourceTileLoaderOptions, TileDecodeContext, TileDecoder, TileLoaderOptions } from './loader.js';
 export { TileLoader } from './loader.js';
-export type { LoadedTile, TileDecodeContext, TileDecoder, TileLoaderOptions } from './loader.js';
-export { parseTilesetManifest } from './manifest.js';
 export type { TileBounds, TileNode, TileOrigin, TilesetManifest, Vec3 } from './manifest.js';
+export { parseTilesetManifest } from './manifest.js';
+export type { PMTilesOptions } from './pmtiles.js';
+export { pmTiles } from './pmtiles.js';
+export type { FeaturePageOptions, SourceBBox, SourceOptions, SourceQuery, SourceReadOptions, TileSourceReader } from './source.js';
+export type { TileSourceConfig } from './source-config.js';
+export { createReader } from './source-config.js';
 export type { FrustumPlane, TileProjection, TileView } from './view.js';
