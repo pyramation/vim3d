@@ -1,12 +1,12 @@
 import {
-  createElement, forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties,
-} from 'react';
-import {
-  compileScene, type CompiledScene, type CompileOptions, type Diagnostic, type FrameSnapshot,
+  type CompiledScene, type CompileOptions,   compileScene, type Diagnostic, type FrameSnapshot,
   type Result, type SceneSource,
 } from '@vim3d/core';
-import { Vim3DPlayer, type FrameRenderer } from '@vim3d/threejs';
-import { Color, WebGLRenderer, type ColorRepresentation, type Scene } from 'three';
+import { type FrameRenderer,Vim3DPlayer } from '@vim3d/threejs';
+import {
+  createElement, type CSSProperties,
+  forwardRef, useEffect, useImperativeHandle, useRef, } from 'react';
+import { Color, type ColorRepresentation, type Scene,WebGLRenderer } from 'three';
 
 export interface Vim3DRenderTarget extends FrameRenderer {
   setSize(width: number, height: number, updateStyle?: boolean): void;
@@ -23,6 +23,7 @@ interface ViewerPresentationProps {
   width?: number | string;
   height?: number | string;
   pixelRatio?: number;
+  camera?: string;
   backgroundColor?: ColorRepresentation;
   className?: string;
   style?: CSSProperties;
@@ -83,7 +84,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
   const controller = useRef<{ player: Vim3DPlayer; sync(): void }>(null);
-  const { source, compileOptions, compiledScene, createRenderer, width = 640, height = 360, className, style } = props;
+  const { source, compileOptions, compiledScene, createRenderer, camera, width = 640, height = 360, className, style } = props;
 
   useImperativeHandle(ref, () => {
     const call = <T>(run: (player: Vim3DPlayer) => T) => {
@@ -165,7 +166,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
           render: renderer.render.bind(renderer),
           getSize: size => size.set(lastWidth, lastHeight),
         },
-        fps: settings.fps, loop: settings.loop,
+        fps: settings.fps, loop: settings.loop, camera,
         onFrame: snapshot => {
           if (!rendered) output.style.visibility = '';
           rendered = true;
@@ -209,7 +210,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       return;
     }
     return dispose;
-  }, [source, compileOptions, compiledScene, createRenderer]);
+  }, [source, compileOptions, compiledScene, createRenderer, camera]);
 
   useEffect(() => {
     attempt(() => controller.current?.sync(), current.current);
