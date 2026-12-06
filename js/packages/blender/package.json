@@ -26,8 +26,9 @@
   "scripts": {
     "clean": "makage clean",
     "prepack": "npm run build",
-    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
-    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
+    "embed": "node scripts/embed-python.js",
+    "build": "node scripts/embed-python.js && makage build && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
+    "build:dev": "node scripts/embed-python.js && makage build --dev && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
     "lint": "eslint . --fix",
     "test": "jest",
     "test:watch": "jest --watch"
