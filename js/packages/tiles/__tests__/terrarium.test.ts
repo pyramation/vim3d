@@ -22,7 +22,8 @@ test('samples fractional Terrarium elevations on the local metric mesh and retur
   const fetch = jest.fn(async () => new Response(new Uint8Array(tile())));
   const dem = await readTerrarium(config, { fetch, signal });
   const [x, , z] = geodeticToScene(origin, 0.01, 0.01);
-  expect(dem.bounds).toEqual([-x, z, x, -z]);
+  const [equatorX] = geodeticToScene(origin, 0, 0.01);
+  expect(dem.bounds).toEqual([-equatorX, z, equatorX, -z]);
   expect(dem.datum).toBe(-63.5);
   expect(dem.height(0, 0)).toBeCloseTo(0);
   expect(dem.height(x / 2, 0)).toBeCloseTo(0.455, 2);
@@ -32,6 +33,15 @@ test('samples fractional Terrarium elevations on the local metric mesh and retur
   expect(dem.tileCount).toBe(1);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith('https://example.com/0/0/0.png', { signal, redirect: 'error' });
+});
+
+test('covers the southern edge on the origin meridian in a northern scene', async () => {
+  const origin = { lat: 40, lon: -75, elevation: 0 };
+  const dem = await readTerrarium({ ...config, origin, bbox: [-76, 39, -74, 41], spacing: 20_000 },
+    { signal, fetch: async () => new Response(new Uint8Array(tile())) });
+  const [x, , z] = geodeticToScene(origin, 39, -75);
+  expect(dem.bounds[3]).toBe(z);
+  expect(dem.height(x, z)).not.toBeNull();
 });
 
 test('rejects a tile budget overflow before fetching', async () => {

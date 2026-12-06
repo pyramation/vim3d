@@ -82,6 +82,25 @@ function rectangle(bounds: unknown): bounds is ElevationBounds {
     bounds[0] < bounds[2] && bounds[1] < bounds[3];
 }
 
+function projectBounds(origin: GeoOrigin, [west, south, east, north]: SourceBBox): ElevationBounds {
+  const longitudes = [west, east];
+  // East and north are proportional to sin and cos of the longitude offset, respectively.
+  for (let lon = origin.lon + Math.ceil((west - origin.lon) / 90) * 90; lon < east; lon += 90) {
+    if (lon > west) longitudes.push(lon);
+  }
+  const points = longitudes.flatMap(lon => {
+    const latitudes = [south, north];
+    if (south < 0 && north > 0) latitudes.push(0);
+    const stationary = Math.atan2(-Math.cos(origin.lat * rad),
+      Math.sin(origin.lat * rad) * Math.cos((lon - origin.lon) * rad)) / rad;
+    const lat = stationary + Math.ceil((south - stationary) / 180) * 180;
+    if (lat > south && lat < north) latitudes.push(lat);
+    return latitudes.map(latitude => geodeticToScene(origin, latitude, lon));
+  });
+  return [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[2])),
+    Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[2]))];
+}
+
 /** Read a bounded Terrarium XYZ view and sample its triangulated height grid. */
 export async function readTerrarium(config: TerrariumConfig, {
   signal, fetch: fetchTile = globalThis.fetch,
@@ -105,10 +124,7 @@ export async function readTerrarium(config: TerrariumConfig, {
     if (!rectangle(bbox) || bbox[0] < -180 || bbox[2] > 180 || bbox[1] < -maxLatitude || bbox[3] > maxLatitude) {
       throw new RangeError('Expected nonempty WGS84 Terrarium bounds within Web Mercator');
     }
-    const [west, south, east, north] = bbox;
-    const corners = [south, north].flatMap(lat => [west, east].map(lon => geodeticToScene(origin, lat, lon)));
-    bounds = [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[2])),
-      Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[2]))];
+    bounds = projectBounds(origin, bbox);
   }
   if (!rectangle(bounds)) throw new RangeError('Terrarium bounds cannot form a local scene grid');
   const [minX, minZ, maxX, maxZ] = bounds;
