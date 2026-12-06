@@ -51,6 +51,10 @@ test.each([
   ['oversized response body', () => new Response(new Uint8Array(1024 * 1024 + 1)), 'Terrarium tile exceeds 1 MiB'],
   ['invalid dimensions', () => new Response(new Uint8Array(PNG.sync.write(new PNG({ width: 257, height: 256 })))),
     'Expected non-interlaced 256x256 Terrarium PNG tiles'],
+  ['duplicate image header', () => {
+    const tile = PNG.sync.write(new PNG({ width: 256, height: 256 }));
+    return new Response(new Uint8Array(Buffer.concat([tile.subarray(0, 33), tile.subarray(8)])));
+  }, 'Invalid Terrarium PNG chunk'],
 ])('rejects %s before decoding a tile', async (_name, response, error) => {
   const decode = jest.spyOn(PNG.sync, 'read');
   try {

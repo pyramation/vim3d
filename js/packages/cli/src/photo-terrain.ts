@@ -53,6 +53,13 @@ async function readTerrariumPng(response: Response) {
     bytes.readUInt32BE(20) !== size || bytes[28] !== 0) {
     throw new Error('Expected non-interlaced 256x256 Terrarium PNG tiles');
   }
+  for (let offset = 33; offset <= length - 12;) {
+    const chunkLength = bytes.readUInt32BE(offset);
+    const kind = bytes.toString('ascii', offset + 4, offset + 8);
+    if (kind === 'IHDR' || chunkLength > length - offset - 12) throw new Error('Invalid Terrarium PNG chunk');
+    if (kind === 'IEND') break;
+    offset += chunkLength + 12;
+  }
   return PNG.sync.read(bytes).data;
 }
 
