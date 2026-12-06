@@ -838,6 +838,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
+| `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
@@ -876,6 +877,25 @@ each face onto the axis plane nearest its normal at one tile per 4 metres.
 Both validate at
 evaluation and fail with `invalid-geometry`. Set them with JSON, for
 example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
+
+`geo:stack` extrudes a single simple footprint into a tower. Supply the
+same `[x, z]` ring as for `geo:extrude` as a prop or via the `footprint`
+input. Give `storeys` as a nonempty JSON array ordered from bottom to top:
+`set storeys [{"height":4},{"height":3,"inset":1,"material":"builtin:brick"}]`.
+Each `height` is positive; `inset` is a non-negative distance in metres
+(default 0) inward from the preceding ring, or from the input ring for the
+first storey. Corners are mitered; an inset that collapses or crosses the
+ring fails with `invalid-geometry`. Each optional `material` is a texture
+asset for that storey's walls and any ledge at its top, otherwise the
+object's texture is used. The first storey starts at `base`; interior floor
+boundaries have slab lines and any setbacks are covered by horizontal
+ledges, without hidden caps between floors. The top cap uses `roof` or the
+object's texture, as with `geo:extrude`. Walls and flat surfaces use the same
+UV conventions as `geo:extrude`.
+
+The immutable output is `{ primitive: 'stack', storeys, roof? }`. Each output
+storey carries `{ footprint, height, base, material? }` with its resolved
+ring and elevation. See [the stack example](examples/stack.vim3d).
 
 #### Heightfields and draping
 

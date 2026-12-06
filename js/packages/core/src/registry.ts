@@ -3,6 +3,7 @@ import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { stackGeometry } from './stack.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -112,6 +113,13 @@ const geo: BuiltinNodeType[] = [
       if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
       return { geometry: { primitive: 'extrude', footprint, height, base, ...(roof !== undefined && { roof }) } };
     },
+  },
+  {
+    type: 'geo:stack', inputs: [...ports('object', 'footprint'), ...ports('number', 'base')], outputs: ports('object', 'geometry'),
+    props: [{ name: 'footprint', type: 'object' }, { name: 'storeys', type: 'object', required: true },
+      ...numeric({ base: 0 }), { name: 'roof', type: 'string' }],
+    evaluate: ({ path, props, inputs }) => ({ geometry: stackGeometry(inputs.footprint ?? props.footprint, props.storeys,
+      finite((inputs.base ?? props.base) as number, path + '/base'), props.roof, path) }),
   },
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),

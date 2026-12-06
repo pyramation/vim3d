@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  compileScene, daylight, evaluateFrame, fromStorageGraph, geodeticToScene, type Result, sceneToGeodetic, solarPosition,
+  compileScene, createContextRegistry, daylight, evaluateFrame, fromStorageGraph, geodeticToScene, type Result, sceneToGeodetic, solarPosition,
   toStorageGraph,
 } from '../dist/index.js';
 
@@ -119,6 +119,46 @@ test('geo:extrude and geo:mesh emit validated descriptors', () => {
   expect(code(evaluateFrame(loose, 0))).toBe('invalid-geometry');
   const flat = value(compile('node /geo/b geo:extrude', 'set footprint [[0,0],[1,0],[2,0]]'));
   expect(code(evaluateFrame(flat, 0))).toBe('invalid-geometry');
+});
+
+test('geo:stack accepts a wired footprint and base, and resolves concave insets in either winding', () => {
+  const ring = [[0, 0], [8, 0], [8, 4], [4, 4], [4, 8], [0, 8]];
+  const node = createContextRegistry().get('geo').nodeTypes.find(node => node.type === 'geo:stack');
+  const props = {
+    footprint: [[0, 0], [2, 0], [0, 2]], base: -1, roof: 'builtin:concrete',
+    storeys: [{ height: 3 }, { height: 4, inset: 1, material: 'builtin:brick' }, { height: 2, inset: 0.5 }],
+  };
+  for (const footprint of [ring, [...ring].reverse()]) {
+    const outputs = node.evaluate({ path: '/geo/tower', frame: 0, time: 0, fps: 30, inputs: { footprint, base: 2 }, props });
+    expect(outputs?.geometry).toEqual({
+      primitive: 'stack', roof: 'builtin:concrete', storeys: [
+        { footprint: ring, base: 2, height: 3 },
+        { footprint: [[1, 1], [7, 1], [7, 3], [3, 3], [3, 7], [1, 7]], base: 5, height: 4, material: 'builtin:brick' },
+        { footprint: [[1.5, 1.5], [6.5, 1.5], [6.5, 2.5], [2.5, 2.5], [2.5, 6.5], [1.5, 6.5]], base: 9, height: 2 },
+      ],
+    });
+  }
+});
+
+test.each([
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[]'],
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[{"height":0}]'],
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[{"height":3,"inset":-1}]'],
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[{"height":3,"inset":2}]'],
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[{"height":3,"inset":3}]'],
+  ['[[0,0],[4,0],[4,4],[0,4]]', '[{"height":3,"material":7}]'],
+  ['[[0,0],[5,0],[0,4],[4,4]]', '[{"height":3}]'],
+])('geo:stack rejects footprint %s with storeys %s', (footprint, storeys) => {
+  const scene = value(compile('node /geo/tower geo:stack', 'set footprint ' + footprint, 'set storeys ' + storeys));
+  expect(code(evaluateFrame(scene, 0))).toBe('invalid-geometry');
+});
+
+test('the stack example compiles, evaluates and round-trips through storage', () => {
+  const path = join(__dirname, '../../../../docs/examples/stack.vim3d');
+  const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
+  const frame = value(evaluateFrame(scene, 0));
+  expect(frame.objects.find(object => object.path === '/obj/tower')?.proceduralGeometry).toMatchObject({ primitive: 'stack' });
+  expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
 });
 
 test('the world example in docs compiles and evaluates', () => {
