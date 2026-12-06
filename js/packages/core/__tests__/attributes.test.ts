@@ -85,7 +85,7 @@ test('geo:attribute-set writes constants and point expressions that read earlier
     'set attributes ' + json([
       { name: 'zone', value: 'downtown' },
       { name: 'along', expression: '@index / (@total - 1)' },
-      { name: 'height', expression: '@floors * 3 + @position.x / 10 + fit01(@along, 0, 1) + $F' },
+      { name: 'height', expression: '@floors * 3 + @position.x / 10 + fit01(@along, 0, 1) + $PI' },
       { name: 'facing', expression: 'atan2(@side.z, @side.x)' },
     ]),
     'connect /geo/lots/points /geo/set/points',
@@ -96,7 +96,7 @@ test('geo:attribute-set writes constants and point expressions that read earlier
     const floors = lots[index].attributes.floors as number;
     const along = index / 9;
     expect(sample.attributes).toEqual({
-      floors, zone: 'downtown', along, height: floors * 3 + sample.position[0] / 10 + along + 2, facing: Math.PI / 2,
+      floors, zone: 'downtown', along, height: floors * 3 + sample.position[0] / 10 + along + Math.PI, facing: Math.PI / 2,
     });
   });
 });
@@ -134,6 +134,7 @@ test.each([
   ['geo:attribute-set', [{ name: 'a', expression: '@tangent' }], 'use .x, .y or .z'],
   ['geo:attribute-set', [{ name: 'a', expression: "ch('/ch/x/value')" }], 'channel references are not available'],
   ['geo:attribute-set', [{ name: 'a', expression: '1 +' }], 'attributes[0]'],
+  ['geo:attribute-set', [{ name: 'a', expression: 'sin($T * 2)' }], '$T is not available'],
 ])('%s rejects %j', (type, attributes, message) => {
   const result = evaluateFrame(compile(
     'node /geo/sample geo:resample', 'set curve ' + json({ kind: 'curve', vertices: [[0, 0, 0], [1, 0, 0]] }), 'set count 1',

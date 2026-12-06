@@ -1571,9 +1571,11 @@ language with `@name` reading a number attribute (top-level field first,
 then `attributes`) and `@name.x`, `.y` or `.z` reading a component of an
 XYZ vector such as `@position.x` or `@tangent.z`. `@index` is the
 zero-based point index and `@total` the number of points. Attributes
-written by earlier entries are visible to later ones. `$F`, `$T`, `$FPS`
-and the constants are available; channel references are not. Reading a
-missing or non-numeric attribute fails. `@` references are a syntax
+written by earlier entries are visible to later ones. The constants
+`$PI`, `$TAU` and `$E` are available; time variables (`$F`, `$T`, `$FPS`,
+`$NFRAMES`) and channel references are not, because geometry nodes are
+evaluated from their props and inputs alone. Reading a missing or
+non-numeric attribute fails. `@` references are a syntax
 error in other expressions.
 
 ```vim3d

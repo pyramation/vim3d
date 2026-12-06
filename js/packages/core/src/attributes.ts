@@ -70,6 +70,19 @@ function nameHash(name: string): number {
   return hash >>> 0;
 }
 
+const timeVariables = new Set(['$F', '$T', '$FPS', '$NFRAMES']);
+
+function timeVariable(ast: Expression): string | undefined {
+  switch (ast.kind) {
+    case 'variable': return timeVariables.has(ast.name) ? ast.name : undefined;
+    case 'unary': return timeVariable(ast.operand);
+    case 'binary': return timeVariable(ast.left) ?? timeVariable(ast.right);
+    case 'call': return ast.args.map(timeVariable).find(Boolean);
+    case 'reference': return ast.time && timeVariable(ast.time);
+    default: return undefined;
+  }
+}
+
 type Draw = (u: number) => ContextValue;
 
 function distribution(spec: Record<string, unknown>, invalid: Invalid): Draw {
@@ -130,7 +143,7 @@ export function randomAttributes({ path, props, inputs }: ExtensionNodeEvalConte
   return output(samples, () => invalid('points must contain only finite JSON values'));
 }
 
-export function setAttributes({ path, props, inputs, frame, fps }: ExtensionNodeEvalContext): ContextValues {
+export function setAttributes({ path, props, inputs }: ExtensionNodeEvalContext): ContextValues {
   const invalid = (message: string): never => fail('invalid-attribute', path + ': ' + message);
   const source = { file: path, line: 0 };
   const entries = list(props.attributes, invalid).map((entry, i) => {
@@ -150,6 +163,8 @@ export function setAttributes({ path, props, inputs, frame, fps }: ExtensionNode
     } catch (error) {
       return label(error instanceof Error ? error.message : String(error));
     }
+    const time = timeVariable(ast);
+    if (time) return label(time + ' is not available in point expressions; geometry does not depend on the frame');
     return { name: entry.name, ast };
   });
   const points = readPoints(inputs.points ?? props.points, invalid);
@@ -171,7 +186,7 @@ export function setAttributes({ path, props, inputs, frame, fps }: ExtensionNode
     for (const entry of entries) {
       const name = writable(entry.name, sample, at);
       attributes[name] = 'ast' in entry
-        ? evaluateExpression(entry.ast, { frame, fps, source, read: channels, attribute })
+        ? evaluateExpression(entry.ast, { frame: 0, fps: 1, source, read: channels, attribute })
         : entry.value;
     }
     return current;
