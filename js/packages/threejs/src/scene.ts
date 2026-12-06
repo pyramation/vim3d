@@ -76,13 +76,13 @@ function applyCamera(camera: PerspectiveCamera, sample: CameraSnapshot): void {
 function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsMaterial, sample?: MaterialSnapshot,
   textures?: TextureCache): void {
   const [red, green, blue, alpha] = sample?.diffuse ?? [1, 1, 1, 1];
+  const [er, eg, eb] = sample?.emission ?? [0, 0, 0];
   material.color.setRGB(red, green, blue);
   material.opacity = alpha;
   material.transparent = alpha < 1;
   material.depthWrite = !material.transparent;
   if (material instanceof MeshPhongMaterial) {
     const [ar, ag, ab] = sample?.ambient ?? [0, 0, 0];
-    const [er, eg, eb] = sample?.emission ?? [0, 0, 0];
     const [sr, sg, sb] = sample?.specular ?? [0, 0, 0];
     material.emissive.setRGB(ar + er, ag + eg, ab + eb);
     material.specular.setRGB(sr, sg, sb);
@@ -95,6 +95,8 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsM
       material.normalMap = normalMap;
       material.needsUpdate = true;
     }
+  } else {
+    material.color.setRGB(red + er, green + eg, blue + eb);
   }
 }
 
