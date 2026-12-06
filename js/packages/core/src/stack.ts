@@ -6,6 +6,8 @@ const cross = ([ax, az]: Point, [bx, bz]: Point) => ax * bz - az * bx;
 const dot = ([ax, az]: Point, [bx, bz]: Point) => ax * bx + az * bz;
 const sub = ([ax, az]: Point, [bx, bz]: Point): Point => [ax - bx, az - bz];
 const turn = (a: Point, b: Point, c: Point) => cross(sub(b, a), sub(c, a));
+const area2 = (ring: Point[]) => ring.reduce((sum, a, i) => sum + turn(ring[0], a, ring[(i + 1) % ring.length]), 0);
+const minArea2 = 1e-9;
 
 function isSimple(points: Point[]): boolean {
   const edges = points.map((a, i) => {
@@ -41,8 +43,8 @@ export function stackGeometry(footprint: unknown, storeys: unknown, base: number
   const ring = [...footprint] as Point[];
   const last = ring[ring.length - 1];
   if (last[0] === ring[0][0] && last[1] === ring[0][1]) ring.pop();
-  const area = ring.reduce((sum, a, i) => sum + turn(ring[0], a, ring[(i + 1) % ring.length]), 0);
-  if (!Number.isFinite(area) || !(Math.abs(area) > 1e-9)) return invalid('footprint must enclose an area');
+  const area = area2(ring);
+  if (!Number.isFinite(area) || !(Math.abs(area) > minArea2)) return invalid('footprint must enclose an area');
   if (area < 0) ring.reverse();
   const points = ring.filter((p, i) => {
     const a = sub(p, ring[(i + ring.length - 1) % ring.length]), b = sub(ring[(i + 1) % ring.length], p);
@@ -83,6 +85,12 @@ export function stackGeometry(footprint: unknown, storeys: unknown, base: number
       if (!next.every((p, j) => p.every(Number.isFinite) && dot(sub(next[(j + 1) % next.length], p), edges[j]) > 0)
           || (concave && !isSimple(next))) {
         return invalid(label + '.inset collapses or crosses the footprint');
+      }
+      const renderRing = next.map(([x, z]): Point => [Math.fround(x), Math.fround(z)]);
+      const renderArea = area2(renderRing);
+      if (!Number.isFinite(renderArea) || !(renderArea > minArea2) ||
+          !renderRing.every((p, j) => dot(sub(renderRing[(j + 1) % renderRing.length], p), edges[j]) > 0)) {
+        return invalid(label + '.inset collapses the footprint at Float32 precision');
       }
       current = next;
     }
