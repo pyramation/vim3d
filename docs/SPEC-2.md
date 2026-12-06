@@ -838,12 +838,14 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
 | `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
-| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
+| `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
+| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -859,7 +861,7 @@ on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
 
-`geo:extrude` turns a footprint of at least three `[x, z]` points (scene
+`geo:extrude` requires a footprint from either its prop or input. It turns at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
 `{ primitive: 'extrude', footprint, height, base, roof? }` (the footprint must
 enclose an area): walls from `base` up `height` metres and a flat roof, in
@@ -948,6 +950,60 @@ connect /geo/posts/geometry /obj/posts/geometry
 See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for an inner
 graph wired to the per-point seed.
 
+#### L-systems
+
+`geo:lsystem` rewrites its axiom in parallel: each generation replaces
+symbols from left to right, and replacements are not rewritten until the
+next generation. A rule is `A = replacement`; its predecessor is one
+case-sensitive ASCII letter. An empty replacement deletes the symbol. If
+no rule applies, the symbol stays unchanged. Whitespace between symbols
+is ignored.
+
+Rules for the same symbol and arity can be weighted, for example
+`set rules ["A = F : 0.3", "A = +F : 0.7"]`. Among matching alternatives
+the chance of picking a rule is its weight divided by their sum. Weights
+range from 0 (disabled) to 1 (the default). Choices are made in authored
+order. The explicit safe integer `seed` initializes a fresh seeded random
+stream for each evaluation, shared by rewrite choices and random turns.
+
+A symbol can carry one finite numeric argument, for example `F(8)`.
+Its rule binds the argument to a name, as in
+`"F(len) ? len > 2 = F(len/2)+(90)F(len/2)"`. The optional guard compares
+the parameter with a numeric literal using `<`, `<=`, `>`, `>=`, `==`,
+or `!=`. In replacements, arguments can be numeric literals, the
+parameter, or the parameter followed by one of `+`, `-`, `*`, `/` and a
+numeric literal. Rules with and without a parameter match separately.
+
+The turtle starts at the origin, facing +X with +Y up. It interprets the
+final string as follows (other letters are ignored):
+
+| Symbol | Action |
+| --- | --- |
+| `F`, `f` | Move forward, drawing a line only for `F`. Distance is the argument in metres or `step` (positive). |
+| `+`, `-` | Turn left or right about local up. From the initial heading a left turn is toward −Z. |
+| `&`, `^` | Pitch down or up. |
+| `~` | Turn by a uniformly drawn angle between minus and plus the turn angle. |
+| `[`, `]` | Save or restore position and orientation, ending the current polyline. |
+| `{`, `.`, `}` | Start a polygon, record the current position, and close the polygon. Use `f` between vertices to avoid drawing the edges twice. |
+
+Turns take an argument in degrees or use the `angle` prop. A pen-up move
+ends the current polyline. Each polyline and polygon outline is a
+`{ primitive: 'curve', vertices }` descriptor, with vertices as
+`[x, y, z]` triples; polygon outlines repeat the first vertex at the end.
+`geometry` merges these descriptors for instancing. `footprint` supplies
+the first horizontal polygon with nonzero area as open `[x, z]` pairs
+(no repeated endpoint), or an empty array if there is none. Wire it to
+`geo:extrude.footprint` for walls and a roof.
+
+Generations must be integers from 0 (trace the axiom directly) to 16.
+The axiom and combined rules each have a 100,000-character limit, every
+generation is capped at 100,000 symbols, and at most 64 alternatives are
+allowed per predecessor and arity. Invalid rules, limit violations, and
+unbalanced turtle delimiters report `invalid-geometry`.
+
+See [the L-system example](examples/lsystem.vim3d) for a Koch curve and
+a three-facet bay footprint wired into an extrusion.
+
 #### Heightfields and draping
 
 `geo:heightfield` takes a grid as JSON (by prop or input) and emits that
@@ -1020,6 +1076,50 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Profile sweep
+
+`geo:sweep` places the same 2D profile at each sample of a 3D polyline,
+then joins corresponding edges into triangles. Supply `path` and `profile`
+as JSON props or connect them as inputs. The path may be an array of
+`[x, y, z]` points, a `{kind: "curve", vertices: [...]}` feature, or a
+`{primitive: "curve", vertices: [...]}` geometry descriptor (both curve
+forms are available from `geo:drape`). The profile is an array of `[u, v]`
+points. Both use scene metres. For example:
+
+```vim3d
+add geo
+name rail
+node /geo/rail geo:sweep
+set path [[0,1,0],[0,1,4],[2,2,7]]
+set profile [[-0.15,-0.1],[0.15,-0.1],[0.15,0.1],[-0.15,0.1]]
+connect /geo/rail/geometry /obj/rail/geometry
+```
+
+Consecutive duplicates are ignored. A path sample is also treated as a
+duplicate if its distance to the preceding retained sample is at most
+10⁻¹² times the longest input segment. An open path needs at least two
+points; a closed one needs at least three. By default, repeating the first
+point at the end closes the path; `set closed true` joins the last point to
+the first without requiring a repeat. A closed profile (the default) needs
+at least three points and must enclose an area. Either winding works; a
+repeated first point at the end is optional and does not add an edge.
+Use `set profileClosed false` for an open strip with at least two points.
+Angles that reverse the path direction at a vertex are rejected with
+`invalid-geometry`, as are malformed points and insufficient point counts.
+
+The endpoint frames follow the first and last segments; interior frames
+follow the angle bisectors. At the first point, the profile's v-axis is
+scene +Y projected onto the section plane (or +Z for nearly vertical
+paths), and u × v points along the path. Rotation-minimizing frames
+transport the section with double reflection; on a closed path the
+remaining twist is distributed by distance along the loop. The mesh is
+uncapped and does not resolve intersections at tight corners.
+
+The output is an indexed `mesh` descriptor with shared smooth normals.
+UVs follow distance along the profile and the path respectively, at one
+tile per 4 metres, with matching normals on both sides of each UV seam.
+See [sweep.vim3d](examples/sweep.vim3d).
 
 #### Terraforming
 

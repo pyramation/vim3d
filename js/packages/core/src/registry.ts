@@ -3,8 +3,10 @@ import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { lsystem } from './lsystem.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
@@ -72,6 +74,15 @@ const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
 
 const geo: BuiltinNodeType[] = [
   {
+    type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
+      { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: sweepMesh(inputs.path ?? props.path, inputs.profile ?? props.profile,
+        props.closed as boolean | undefined, props.profileClosed === true, path),
+    }),
+  },
+  {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
     evaluate: ({ props }) => ({ geometry: { primitive: 'box', args: [props.width, props.height, props.depth] } }),
   },
@@ -95,10 +106,10 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
   },
   {
-    type: 'geo:extrude', inputs: ports('number', 'base'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
+    type: 'geo:extrude', inputs: [...ports('number', 'base'), ...ports('object', 'footprint')], outputs: ports('object', 'geometry'),
+    props: [{ name: 'footprint', type: 'object' }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
     evaluate: ({ path, props, inputs }) => {
-      const footprint = props.footprint;
+      const footprint = inputs.footprint ?? props.footprint;
       if (!Array.isArray(footprint) || footprint.length < 3 || !footprint.every(point => Array.isArray(point)
           && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)))) {
         fail('invalid-geometry', path + ': footprint must be at least three [x, z] points');
@@ -116,6 +127,12 @@ const geo: BuiltinNodeType[] = [
       if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
       return { geometry: { primitive: 'extrude', footprint, height, base, ...(roof !== undefined && { roof }) } };
     },
+  },
+  {
+    type: 'geo:lsystem', inputs: [], outputs: ports('object', 'geometry', 'polylines', 'polygons', 'footprint'),
+    props: [{ name: 'axiom', type: 'string', required: true }, { name: 'rules', type: 'object', default: [] },
+      { name: 'seed', type: 'number', required: true }, ...numeric({ generations: 1, angle: 90, step: 1 })],
+    evaluate: lsystem,
   },
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
