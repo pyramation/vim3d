@@ -229,6 +229,8 @@ interface BrushStroke {
   readonly brush: TerraformBrush;
   readonly spacing: number;
   readonly edits: TerrainEdit[];
+  clientX: number;
+  clientY: number;
   previous?: Vector3;
   carried: number;
 }
@@ -358,7 +360,7 @@ export class TerraformBrushController {
     this.stroke = { pointer, brush: brush.op === 'level' && brush.targetHeight === undefined
       ? { ...brush, targetHeight: hit.y } : brush,
     spacing: this.options.spacing ?? Math.max(brush.radius * 0.25, this.options.surface.cellSpacing * 0.5),
-    edits: [], carried: 0 };
+    edits: [], carried: 0, clientX: event.clientX, clientY: event.clientY };
     this.extend(this.stroke, hit);
     this.updateCursor(hit);
   };
@@ -369,7 +371,11 @@ export class TerraformBrushController {
     const hit = hasModifiers(event) ? null : this.pick(event);
     if (this.stroke) {
       this.consume(event);
-      this.extend(this.stroke, hit);
+      if (!hit || this.stroke.clientX !== event.clientX || this.stroke.clientY !== event.clientY) {
+        this.stroke.clientX = event.clientX;
+        this.stroke.clientY = event.clientY;
+        this.extend(this.stroke, hit);
+      }
     }
     this.updateCursor(hit);
   };
@@ -378,7 +384,9 @@ export class TerraformBrushController {
     if (!this.stroke || this.stroke.pointer !== (event.pointerId ?? 0)) return;
     this.consume(event);
     const hit = hasModifiers(event) ? null : this.pick(event);
-    if (hit && this.stroke.previous) this.extend(this.stroke, hit);
+    if (hit && this.stroke.previous && (this.stroke.clientX !== event.clientX || this.stroke.clientY !== event.clientY)) {
+      this.extend(this.stroke, hit);
+    }
     this.finish();
     this.updateCursor(hit);
   };

@@ -217,6 +217,23 @@ test('painting emits fixed-distance stamps and locks the starting level target; 
   expect(cursor.parent).toBeNull();
 });
 
+test('a stationary isometric click emits one stamp even when the terrain rises under it', () => {
+  const element = canvas();
+  const camera = createIsometricCamera({ target: [4, 0, 4], frustumSize: 12 });
+  const surface = new TerraformHeightfieldSurface(plane(9));
+  const onEdit = jest.fn(), onCommit = jest.fn();
+  const controller = new TerraformBrushController({ domElement: element, camera, surface, spacing: 0.1,
+    brush: { op: 'raise', radius: 2.5, strength: 3, falloff: 'flat' }, onEdit, onCommit });
+
+  pointer(element, 'pointerdown', 200, 200);
+  expect(surface.sampleHeight(4, 4)).toBe(3);
+  pointer(element, 'pointerup', 200, 200);
+  expect(onEdit).toHaveBeenCalledTimes(1);
+  expect(onCommit).toHaveBeenCalledWith([onEdit.mock.calls[0][0]]);
+  controller.dispose();
+  surface.dispose();
+});
+
 test('the Spec 2 example evaluates to edited terrain with a draped trail', () => {
   const path = resolve(__dirname, '../../../../docs/examples/terraform.vim3d');
   const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
