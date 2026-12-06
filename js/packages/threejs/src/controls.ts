@@ -2,18 +2,41 @@ import { PerspectiveCamera, Quaternion, Sphere, Spherical, Vector3 } from 'three
 
 import type { FrameScheduler, Vim3DPlayer } from './player.js';
 
+export type ViewAction = 'forward' | 'back' | 'left' | 'right' | 'down' | 'up' | 'frame' | 'reset';
+export type DragMode = 'orbit' | 'pan' | 'zoom';
+
+/** A mouse button (0 left, 1 middle, 2 right) with the modifiers that must be held; unlisted modifiers must be up. */
+export interface DragBinding {
+  readonly button: 0 | 1 | 2;
+  readonly shift?: boolean;
+  readonly alt?: boolean;
+  readonly ctrl?: boolean;
+  readonly meta?: boolean;
+}
+
+export interface ViewBindings {
+  /** `KeyboardEvent.code` values per action; `[]` unbinds an action. */
+  readonly keys?: Partial<Record<ViewAction, readonly string[]>>;
+  /** Mouse drags per mode; `[]` unbinds a mode. */
+  readonly drag?: Partial<Record<DragMode, readonly DragBinding[]>>;
+}
+
 export interface ViewControlsOptions {
-  /** Left drag orbits around the focus point. */
+  /** Dragging to orbit around the focus point. */
   readonly orbit?: boolean;
-  /** Right drag, Shift+left drag, middle drag or a two-finger drag pans. */
+  /** Dragging, or a two-finger drag, to pan. */
   readonly pan?: boolean;
-  /** The wheel, trackpad pinch, a two-finger pinch, Option/Alt+drag or Alt+right drag zooms. */
+  /** Dragging, the wheel, a trackpad pinch or a two-finger pinch to zoom. */
   readonly zoom?: boolean;
-  /** W/A/S/D fly forward, left, back and right. */
+  /** Fly keys (W/A/S/D, Q/E). */
   readonly fly?: boolean;
-  /** F frames the visible scene. */
+  /** The frame key (F). */
   readonly frame?: boolean;
-  /** Receives W/A/S/D and F. Defaults to the element, which is made focusable. */
+  /** The reset key (R). */
+  readonly reset?: boolean;
+  /** Replaces the default keys or drags of the listed actions and modes. */
+  readonly bindings?: ViewBindings;
+  /** Receives keys. Defaults to the element, which is made focusable. */
   readonly keyTarget?: EventTarget;
   readonly scheduler?: FrameScheduler;
 }
@@ -23,8 +46,24 @@ export interface ViewState {
   readonly target: readonly [number, number, number];
 }
 
-const FLY_KEYS: Record<string, readonly [number, number]> = {
-  KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1],
+export const DEFAULT_VIEW_BINDINGS: { readonly keys: Readonly<Record<ViewAction, readonly string[]>>;
+  readonly drag: Readonly<Record<DragMode, readonly DragBinding[]>> } = {
+  keys: {
+    forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], down: ['KeyQ'], up: ['KeyE'],
+    frame: ['KeyF'], reset: ['KeyR'],
+  },
+  drag: {
+    orbit: [{ button: 0 }, { button: 0, alt: true }],
+    pan: [{ button: 2 }, { button: 1 }, { button: 0, shift: true }, { button: 0, alt: true, shift: true }],
+    zoom: [{ button: 0, alt: true, meta: true }, { button: 0, alt: true, ctrl: true }],
+  },
+};
+
+const FLY: Partial<Record<ViewAction, readonly [number, number, number]>> = {
+  forward: [1, 0, 0], back: [-1, 0, 0], left: [0, -1, 0], right: [0, 1, 0], down: [0, 0, -1], up: [0, 0, 1],
+};
+const ENABLED_BY: Record<ViewAction, 'fly' | 'frame' | 'reset'> = {
+  forward: 'fly', back: 'fly', left: 'fly', right: 'fly', down: 'fly', up: 'fly', frame: 'frame', reset: 'reset',
 };
 const EPSILON = 1e-6;
 
@@ -50,19 +89,29 @@ export class Vim3DViewControls {
   private readonly target = new Vector3();
   private readonly keyTarget: EventTarget;
   private readonly scheduler: FrameScheduler;
-  private readonly settings: Required<Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame'>>;
+  private readonly settings: Required<Pick<ViewControlsOptions, DragMode | 'fly' | 'frame' | 'reset'>>;
+  private readonly keyMap = new Map<string, ViewAction>();
+  private readonly drags: readonly (readonly [DragMode, DragBinding])[];
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private readonly keys = new Set<string>();
   private readonly removers: (() => void)[] = [];
-  private drag?: { id: number; mode: 'orbit' | 'pan' | 'zoom'; x: number; y: number };
+  private drag?: { id: number; mode: DragMode; x: number; y: number };
   private flyHandle?: number;
   private flyTime?: number;
   private active = false;
   private disposed = false;
 
   constructor(private readonly player: Vim3DPlayer, private readonly element: HTMLElement, options: ViewControlsOptions = {}) {
-    const { orbit = true, pan = true, zoom = true, fly = true, frame = true } = options;
-    this.settings = { orbit, pan, zoom, fly, frame };
+    const { orbit = true, pan = true, zoom = true, fly = true, frame = true, reset = true } = options;
+    this.settings = { orbit, pan, zoom, fly, frame, reset };
+    const keys = { ...DEFAULT_VIEW_BINDINGS.keys, ...options.bindings?.keys };
+    for (const action of Object.keys(keys) as ViewAction[]) {
+      if (!this.settings[ENABLED_BY[action]]) continue;
+      for (const code of keys[action] ?? []) this.keyMap.set(code, action);
+    }
+    const drag = { ...DEFAULT_VIEW_BINDINGS.drag, ...options.bindings?.drag };
+    this.drags = (Object.keys(drag) as DragMode[]).filter(mode => this.settings[mode])
+      .flatMap(mode => (drag[mode] ?? []).map(binding => [mode, binding] as const));
     this.scheduler = options.scheduler ?? browserScheduler;
     this.keyTarget = options.keyTarget ?? element;
     if (!options.keyTarget && !element.hasAttribute('tabindex')) element.tabIndex = 0;
@@ -121,7 +170,7 @@ export class Vim3DViewControls {
     this.update();
   }
 
-  /** Returns to the scene camera. */
+  /** Returns to the scene camera (R). */
   reset(): void {
     this.stopFlying();
     this.drag = undefined;
@@ -226,11 +275,10 @@ export class Vim3DViewControls {
       this.drag = undefined;
       return;
     }
-    const { button, shiftKey, altKey } = event;
-    const zooming = altKey && !shiftKey && (button === 0 || button === 2);
-    const panning = button === 1 || button === 2 || (button === 0 && shiftKey);
-    const mode = zooming ? 'zoom' : panning ? 'pan' : button === 0 ? 'orbit' : undefined;
-    if (!mode || !this.settings[mode]) return;
+    const mode = this.drags.find(([, binding]) => binding.button === event.button
+      && !!binding.shift === event.shiftKey && !!binding.alt === event.altKey
+      && !!binding.ctrl === event.ctrlKey && !!binding.meta === event.metaKey)?.[0];
+    if (!mode) return;
     this.drag = { id, mode, x: event.clientX, y: event.clientY };
     this.element.setPointerCapture?.(id);
     event.preventDefault();
@@ -287,11 +335,12 @@ export class Vim3DViewControls {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.metaKey || event.altKey || editable(event.target)) return;
-    if (event.code === 'KeyF' && this.settings.frame) {
-      event.preventDefault();
-      this.frameScene();
-    } else if (FLY_KEYS[event.code] && this.settings.fly) {
-      event.preventDefault();
+    const action = this.keyMap.get(event.code);
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'frame') this.frameScene();
+    else if (action === 'reset') this.reset();
+    else {
       this.keys.add(event.code);
       if (this.flyHandle === undefined && this.takeOver()) {
         this.flyTime = undefined;
@@ -315,16 +364,19 @@ export class Vim3DViewControls {
     if (!this.keys.size || this.disposed) return;
     const elapsed = this.flyTime === undefined ? 1 / 60 : Math.min((time - this.flyTime) / 1000, 0.1);
     this.flyTime = time;
-    let forward = 0, right = 0;
+    let forward = 0, right = 0, up = 0;
     for (const key of this.keys) {
-      forward += FLY_KEYS[key][0];
-      right += FLY_KEYS[key][1];
+      const [f, r, u] = FLY[this.keyMap.get(key)!] ?? [0, 0, 0];
+      forward += f;
+      right += r;
+      up += u;
     }
-    if (forward || right) {
+    if (forward || right || up) {
       const speed = Math.max(this.camera.position.distanceTo(this.target), 1) * 0.75;
       this.camera.updateMatrix();
       const move = this.camera.getWorldDirection(new Vector3()).multiplyScalar(forward)
         .add(new Vector3().setFromMatrixColumn(this.camera.matrix, 0).multiplyScalar(right))
+        .addScaledVector(this.camera.up, up)
         .setLength(speed * elapsed);
       this.camera.position.add(move);
       this.target.add(move);

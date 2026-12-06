@@ -46,10 +46,11 @@ function ScenePreview({ source }: { source: string }) {
   the canvas. `camera` renders through the camera at that scene path
   instead of the default camera; changing it creates a new player.
   Camera navigation from `@vim3d/threejs` (`Vim3DViewControls`) is on by
-  default: drag orbits, Shift- or right-drag pans, Option-drag, the wheel or a
-  pinch zooms, W/A/S/D fly and F frames the scene once the canvas has focus.
-  `controls={false}` turns it off; `controls={{ fly: false }}` turns off one
-  gesture (`orbit`, `pan`, `zoom`, `fly`, `frame`). The ref's `getControls`
+  default: drag orbits, Shift-drag pans, the wheel, a pinch or Option-Cmd-drag
+  zooms, W/A/S/D and Q/E fly, F frames the scene and R resets, once the canvas
+  has focus. `controls={false}` turns it off; `controls={{ fly: false }}`
+  turns off one group (`orbit`, `pan`, `zoom`, `fly`, `frame`, `reset`), and
+  `controls={{ bindings }}` rebinds keys and drags. The ref's `getControls`
   returns it. The `vim3d:Scene` block takes the same `controls` prop. `className` and `style` apply to its container. The viewer
   creates a WebGL renderer by default, or uses `createRenderer(canvas)`
   and disposes the returned renderer when the player is replaced or unmounted.

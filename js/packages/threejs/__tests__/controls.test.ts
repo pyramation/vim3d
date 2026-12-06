@@ -114,20 +114,54 @@ test('the wheel zooms toward and away from the focus point', () => {
   expect(view().position.distanceTo(controls.getTarget())).toBeGreaterThan(closer);
 });
 
-test('Option/Alt+drag and Alt+right drag zoom; dragging up moves closer', () => {
-  for (const button of [0, 2]) {
-    const { controls, view, drag } = setup();
-    const start = view();
-    drag(0, -60, { button, altKey: true });
-    const after = view();
-    expect(after.direction.dot(start.direction)).toBeCloseTo(1);
-    expect(after.position.distanceTo(controls.getTarget())).toBeLessThan(start.position.distanceTo(controls.getTarget()));
-    drag(0, 120, { button, altKey: true });
-    expect(view().position.distanceTo(controls.getTarget())).toBeGreaterThan(start.position.distanceTo(controls.getTarget()));
-  }
+test('Option-drag orbits, Option-Shift-drag pans and Option-Cmd-drag zooms', () => {
+  const orbit = setup();
+  const start = orbit.view();
+  orbit.drag(100, 0, { altKey: true });
+  expect(orbit.view().direction.dot(start.direction)).toBeLessThan(0.99);
+  expect(orbit.view().position.distanceTo(orbit.controls.getTarget()))
+    .toBeCloseTo(start.position.distanceTo(orbit.controls.getTarget()));
+
+  const pan = setup();
+  pan.drag(50, 0, { altKey: true, shiftKey: true });
+  expect(pan.view().direction.dot(start.direction)).toBeCloseTo(1);
+  expect(pan.view().position.clone().sub(start.position).dot(start.direction)).toBeCloseTo(0);
+  expect(pan.view().position.distanceTo(start.position)).toBeGreaterThan(0.1);
+
+  const zoom = setup();
+  zoom.drag(0, -60, { altKey: true, metaKey: true });
+  expect(zoom.view().direction.dot(start.direction)).toBeCloseTo(1);
+  expect(zoom.view().position.distanceTo(zoom.controls.getTarget()))
+    .toBeLessThan(start.position.distanceTo(zoom.controls.getTarget()));
 });
 
-test('W/A/S/D fly while held and stop on release', () => {
+test('R returns to the scene camera', () => {
+  const { sceneCamera, view, drag, key } = setup();
+  drag(100, 0);
+  expect(view().camera).not.toBe(sceneCamera);
+  expect(key('keydown', 'KeyR').defaultPrevented).toBe(true);
+  expect(view().camera).toBe(sceneCamera);
+});
+
+test('rebinding keys and drags replaces the defaults, and [] unbinds', () => {
+  const { sceneCamera, view, drag, key, tick } = setup({
+    bindings: { keys: { forward: ['ArrowUp'], frame: [] }, drag: { orbit: [{ button: 2 }], pan: [] } },
+  });
+  expect(key('keydown', 'KeyW').defaultPrevented).toBe(false);
+  expect(key('keydown', 'KeyF').defaultPrevented).toBe(false);
+  drag(50, 0, { button: 0, shiftKey: true });
+  expect(view().camera).toBe(sceneCamera);
+  const start = view();
+  drag(100, 0, { button: 2 });
+  expect(view().direction.dot(start.direction)).toBeLessThan(0.99);
+  const turned = view();
+  expect(key('keydown', 'ArrowUp').defaultPrevented).toBe(true);
+  tick(0);
+  tick(100);
+  expect(view().position.clone().sub(turned.position).normalize().dot(turned.direction)).toBeCloseTo(1);
+});
+
+test('W/A/S/D fly and Q/E go down and up while held, and stop on release', () => {
   const { view, key, tick, pending } = setup();
   const start = view();
   expect(key('keydown', 'KeyW').defaultPrevented).toBe(true);
@@ -146,6 +180,17 @@ test('W/A/S/D fly while held and stop on release', () => {
   const right = view().position.clone().sub(stopped);
   expect(right.dot(start.direction)).toBeCloseTo(0);
   expect(right.length()).toBeGreaterThan(0);
+
+  key('keyup', 'KeyD');
+  const level = view().position.clone();
+  key('keydown', 'KeyE');
+  tick(500);
+  tick(600);
+  expect(view().position.y).toBeGreaterThan(level.y);
+  key('keyup', 'KeyE');
+  key('keydown', 'KeyQ');
+  for (const time of [700, 800, 900, 1000]) tick(time);
+  expect(view().position.y).toBeLessThan(level.y);
 });
 
 test('F frames every visible object', () => {

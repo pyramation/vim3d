@@ -14,7 +14,7 @@ export interface Vim3DRenderTarget extends FrameRenderer {
   dispose(): void;
 }
 
-export type Vim3DViewerControls = Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame'>;
+export type Vim3DViewerControls = Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame' | 'reset' | 'bindings'>;
 
 interface ViewerPresentationProps {
   autoPlay?: boolean;
@@ -76,8 +76,8 @@ function playback(props: ViewerProps, scene: CompiledScene) {
 
 function controlsKey(controls: ViewerProps['controls']): string {
   if (controls === false) return '';
-  const { orbit, pan, zoom, fly, frame } = typeof controls === 'object' ? controls : {} as Vim3DViewerControls;
-  return JSON.stringify({ orbit, pan, zoom, fly, frame });
+  const { orbit, pan, zoom, fly, frame, reset, bindings } = typeof controls === 'object' ? controls : {} as Vim3DViewerControls;
+  return JSON.stringify({ orbit, pan, zoom, fly, frame, reset, bindings });
 }
 
 function attempt<T>(run: () => T, props: ViewerProps): T | undefined {

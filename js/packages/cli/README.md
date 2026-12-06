@@ -33,9 +33,10 @@ interactive-paper example. `--tex FILE` replaces the default caption with the
 file's TeX. The page reloads when the scene, its includes or the TeX file
 change.
 
-Both modes have camera navigation: drag orbits; Shift-drag, right-drag or a
-two-finger drag pans; Option/Alt-drag, the wheel or a pinch zooms; W/A/S/D fly;
-F frames the scene. Navigation keeps its view through playback and live
+Both modes have camera navigation: drag or Option-drag orbits; Shift-drag,
+Option-Shift-drag, right-drag or a two-finger drag pans; Option-Cmd-drag, the
+wheel or a pinch zooms; W/A/S/D fly, Q/E go down and up; F frames the scene
+and R resets to the scene camera. Navigation keeps its view through playback and live
 reloads. `--no-controls` turns it off.
 
 Pass `--port PORT` (`0` picks a free port), `--host HOST`, `--no-open` to

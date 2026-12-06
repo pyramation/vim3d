@@ -5,8 +5,8 @@ export type {
 export {
   DEFAULT_AUDIO_BANDS, DEFAULT_AUDIO_FEATURE_PORTS, WebAudioChannelSource,
 } from './audio.js';
-export type { ViewControlsOptions, ViewState } from './controls.js';
-export { Vim3DViewControls } from './controls.js';
+export type { DragBinding, DragMode, ViewAction, ViewBindings, ViewControlsOptions, ViewState } from './controls.js';
+export { DEFAULT_VIEW_BINDINGS, Vim3DViewControls } from './controls.js';
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
 export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions } from './player.js';
 export { Vim3DPlayer } from './player.js';

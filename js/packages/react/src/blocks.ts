@@ -4,7 +4,7 @@ import { Color } from 'three';
 
 import { Vim3DViewer, type Vim3DViewerControls } from './viewer.js';
 
-const controlNames = ['orbit', 'pan', 'zoom', 'fly', 'frame'] as const;
+const controlNames = ['orbit', 'pan', 'zoom', 'fly', 'frame', 'reset'] as const;
 const dimensionSchema = { anyOf: [{ type: 'number' }, { type: 'string' }] };
 const presentation = [
   { name: 'width', schema: dimensionSchema },
@@ -19,9 +19,10 @@ const presentation = [
   ] } },
   { name: 'controls', schema: { anyOf: [
     { type: 'boolean' },
-    { type: 'object', additionalProperties: false, properties: Object.fromEntries(
-      controlNames.map(name => [name, { type: 'boolean' }]),
-    ) },
+    { type: 'object', additionalProperties: false, properties: {
+      ...Object.fromEntries(controlNames.map(name => [name, { type: 'boolean' }])),
+      bindings: { type: 'object' },
+    } },
   ] } },
 ];
 
@@ -44,7 +45,10 @@ function controls(value: unknown): boolean | Vim3DViewerControls | undefined {
   if (typeof value === 'boolean') return value;
   if (!isDefinition(value)) return undefined;
   const record = value as Record<string, unknown>;
-  return Object.fromEntries(controlNames.filter(name => typeof record[name] === 'boolean').map(name => [name, record[name]]));
+  return {
+    ...Object.fromEntries(controlNames.filter(name => typeof record[name] === 'boolean').map(name => [name, record[name]])),
+    ...(isDefinition(record.bindings) && { bindings: record.bindings as Vim3DViewerControls['bindings'] }),
+  };
 }
 
 function backgroundColor(value: unknown) {

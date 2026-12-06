@@ -34,7 +34,7 @@ async function load(): Promise<void> {
   overlay.hidden = true;
   root.replaceChildren(canvas, hud, overlay);
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'option-drag or scroll zooms', 'WASD flies', 'F frames'])
+  const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'scroll or ⌥⌘-drag zooms', 'WASD/QE flies', 'F frames', 'R resets'])
     .concat('space plays/pauses', '←/→ steps').join(' · ');
   const player = new Vim3DPlayer(result.value, {
     renderer, loop: true, camera: payload.view?.camera,
