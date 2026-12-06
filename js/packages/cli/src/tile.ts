@@ -24,8 +24,13 @@ export function tileGeoJSON(input: string, out: string, origin: Origin, limits: 
   if (collection?.type !== 'FeatureCollection' || !Array.isArray(collection.features) || !collection.features.length) {
     throw new Error('Expected a nonempty GeoJSON FeatureCollection');
   }
-  const items = collection.features.map((feature, index): Item => {
-    if (feature?.type !== 'Feature' || !feature.geometry) throw new Error(`Feature ${index} needs a geometry`);
+  let skipped = 0;
+  const items = collection.features.flatMap((feature, index): Item[] => {
+    if (feature?.type !== 'Feature' || feature.geometry === undefined) throw new Error(`Feature ${index} needs a geometry`);
+    if (feature.geometry === null) {
+      skipped++;
+      return [];
+    }
     const bounds = emptyBounds();
     let positions = 0;
     eachPosition(feature, position => {
@@ -40,8 +45,10 @@ export function tileGeoJSON(input: string, out: string, origin: Origin, limits: 
       include(bounds, scene, scene);
     });
     if (!positions || positions > limits.maxPositions) throw new Error(`Feature ${index} is empty or exceeds --max-positions`);
-    return { feature, bounds, positions };
+    return [{ feature, bounds, positions }];
   });
+  if (skipped) console.error(`Skipped ${skipped} feature(s) with null geometry`);
+  if (!items.length) throw new Error('No located features to tile');
   const payloads = new Map<string, Item[]>();
   const center = (bounds: Bounds, axis: number) => bounds[axis] * 0.5 + bounds[axis + 3] * 0.5;
   function split(items: Item[], id: string, depth: number): Tile {

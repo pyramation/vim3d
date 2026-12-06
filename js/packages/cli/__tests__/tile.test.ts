@@ -75,3 +75,19 @@ test('rejects an unsplittable tile before creating the output directory', () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('skips null geometries and reports their count on stderr', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vim3d-tiles-'));
+  try {
+    const input = join(dir, 'input.geojson');
+    const out = join(dir, 'out');
+    const feature = { type: 'Feature', id: 'acme/located', properties: null, geometry: { type: 'Point', coordinates: [-75, 40] } };
+    const unlocated = { type: 'Feature', properties: null, geometry: null };
+    writeFileSync(input, JSON.stringify({ type: 'FeatureCollection', features: [unlocated, feature, unlocated] }));
+    expect(run(input, out)).toMatchObject({ status: 0, stderr: 'Skipped 2 feature(s) with null geometry\n' });
+    const { root } = JSON.parse(readFileSync(join(out, 'tileset.json'), 'utf8'));
+    expect(JSON.parse(readFileSync(join(out, root.url), 'utf8')).features).toEqual([feature]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
