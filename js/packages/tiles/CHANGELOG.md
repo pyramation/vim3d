@@ -3,9 +3,9 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-## [0.3.1](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.3.0...@vim3d/tiles@0.3.1) (2026-12-06)
+# [0.4.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.3.0...@vim3d/tiles@0.4.0) (2026-12-06)
 
-**Note:** Version bump only for package @vim3d/tiles
+**Note:** Minor bump for package @vim3d/tiles: it now depends on @vim3d/core 0.15, whose `geo:copy` drops the `graph` and `seed` props.
 
 
 
