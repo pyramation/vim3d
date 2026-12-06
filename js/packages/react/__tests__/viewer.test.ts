@@ -438,8 +438,11 @@ test('a camera switch or a reset view is not overridden by an earlier navigated 
     }
   });
   const camera = () => renderer.render.mock.calls.at(-1)![1];
-  render({ source, camera: '/obj/a', playing: false });
+  render({ source, playing: false });
   orbit();
+  const navigated = camera().position.toArray();
+  render({ source, camera: '/obj/Cam0', playing: false });
+  expect(camera().position.toArray()).toEqual(navigated);
   render({ source, camera: '/obj/b', playing: false });
   expect(camera().position.z).toBeCloseTo(30);
 

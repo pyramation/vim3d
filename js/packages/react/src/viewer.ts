@@ -145,7 +145,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       const key = controlsKey(current.current.controls);
       if (key === navigationKey) return;
       const previous = savedView.current;
-      const saved = navigation ? navigation.getView() : previous?.camera === camera ? previous?.view : undefined;
+      const saved = navigation ? navigation.getView() : previous?.camera === sceneCamera() ? previous?.view : undefined;
       savedView.current = undefined;
       navigation?.reset();
       navigation?.dispose();
@@ -153,6 +153,10 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       if (navigation && saved) navigation.setView(saved);
       navigationKey = key;
       if (controller.current?.player === player) controller.current.controls = navigation;
+    }
+
+    function sceneCamera(): string | undefined {
+      return player?.adapter.getCamera(camera)?.name;
     }
 
     function resize(): boolean {
@@ -182,7 +186,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     function dispose(): void {
       if (controller.current?.player === player) controller.current = null;
       const view = navigation?.getView();
-      savedView.current = view && { camera, view };
+      savedView.current = view && { camera: sceneCamera(), view };
       navigation?.dispose();
       resizeObserver?.disconnect();
       if (listenToWindow) window.removeEventListener('resize', onResize);
