@@ -99,10 +99,15 @@ export function daylight(elevation: number): number {
   return x * x * (3 - 2 * x);
 }
 
-const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const isoPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function parseDatetime(text: string, source?: SourceLocation): number {
-  const ms = isoPattern.test(text) ? Date.parse(text) : NaN;
+  const match = isoPattern.exec(text);
+  const [year, month, day, hour, minute, second] = match ? match.slice(1, 7).map(Number) : [];
+  const calendar = match ? new Date(Date.UTC(year, month - 1, day)) : undefined;
+  const valid = calendar && calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1
+    && calendar.getUTCDate() === day && hour < 24 && minute < 60 && (Number.isNaN(second) || second < 60);
+  const ms = valid ? Date.parse(text) : NaN;
   if (!Number.isFinite(ms)) fail('invalid-datetime', 'Expected an ISO 8601 date-time with Z or a UTC offset, got ' + JSON.stringify(text), source);
   return ms;
 }

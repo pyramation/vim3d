@@ -91,6 +91,8 @@ test.each([
   [['world datetime 2026-12-05T17:00:00-08:00'], 'world-origin-required'],
   [['world origin 91 0'], 'invalid-origin'],
   [[...sf, 'world datetime 2026-12-05T17:00:00'], 'invalid-datetime'],
+  [[...sf, 'world datetime 2026-02-29T12:00:00Z'], 'invalid-datetime'],
+  [[...sf, 'world datetime 2026-12-05T24:30:00Z'], 'invalid-datetime'],
   [['world timezone Mars/Olympus'], 'invalid-timezone'],
   [['world sky maybe'], 'invalid-operands'],
   [[...sf, 'add cube', 'latlon 37.78 -122.41', 'world origin 37 -122'], 'world-origin-moved'],
