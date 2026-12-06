@@ -71,6 +71,13 @@ end
     expect(scene.curves?.[0]?.splines).toEqual([{ points: [[0, 0, 0], [1, 0, 0], [1, 0, 1]], cyclic: true }]);
   });
 
+  it.each(['circle 0.01 8', 'ellipse 200 100 8'])('closes %s at the origin without a duplicate endpoint', primitive => {
+    const scene = render(`${camera}add ${primitive}\n`);
+    const spline = scene.curves?.[0]?.splines[0];
+    expect(spline?.cyclic).toBe(true);
+    expect(spline?.points).toHaveLength(8);
+  });
+
   it('folds ambient lights into uniform fill and drops disabled lights', () => {
     const scene = render(`${camera}add light\nlight ambient\ndiffuse 0.5 0.5 0.5 1\nlight intensity 2\nadd light\nlight point\nlight off\n`);
     expect(scene.lights).toEqual([]);

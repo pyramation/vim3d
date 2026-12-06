@@ -1,6 +1,6 @@
 import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
-import { type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
 /** Renderer-neutral frame description a path tracer reads; Y-up scene axes, metres, linear RGB. */
 export interface RenderScene {
@@ -193,11 +193,13 @@ function curveData(line: Line, snapshot: ObjectSnapshot): RenderCurve | undefine
     }
   } else {
     const points: Vec3[] = [];
+    const bounds = new Box3();
     for (let i = 0; i < count; i++) {
       const point = pointAt(i);
       if (points.length === 0 || !samePoint(points[points.length - 1], point)) points.push(point);
+      bounds.expandByPoint(v);
     }
-    const closed = points.length > 2 && samePoint(points[0], points[points.length - 1]);
+    const closed = points.length > 2 && v.distanceTo(new Vector3(...points[0])) <= bounds.getSize(new Vector3()).length() * 1e-7;
     if (closed) points.pop();
     if (points.length > 1) splines.push({ points, cyclic: points.length > 2 && (closed || !!(line as LineLoop).isLineLoop) });
   }
