@@ -119,6 +119,7 @@ export class Vim3DDisplay {
         this.unlit.add(light);
       } else if (state.lights && this.unlit.delete(light)) light.visible = true;
     }
+    for (const light of this.unlit) if (!lights.includes(light)) this.unlit.delete(light);
     this.helper('unlit', !state.lights, () => new AmbientLight(0xffffff, 2.5));
     this.helper('axis', state.axis, () => new AxesHelper(this.size()));
     this.helper('grid', state.grid, () => new GridHelper(this.size() * 2, 20));
