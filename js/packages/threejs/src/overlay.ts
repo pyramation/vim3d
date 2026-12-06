@@ -75,7 +75,7 @@ export function mountVim3DOverlay(host: HTMLElement, controls: Vim3DViewControls
 
   const drawMode = () => {
     mode.textContent = '';
-    const name = controls.mode === 'normal' ? '' : `-- ${controls.mode.toUpperCase()} -- `;
+    const name = `-- ${controls.mode.toUpperCase()} -- `;
     mode.append(`${name}${controls.getSelection() ?? ''}`);
     if (message) mode.append(element('span', message.error ? 'vim3d-error' : '', ` ${message.text}`));
     mode.hidden = options.modeLine === false || !mode.textContent;
@@ -101,6 +101,7 @@ export function mountVim3DOverlay(host: HTMLElement, controls: Vim3DViewControls
     panel.hidden = !lines.length;
   };
   const closeMenu = () => { menu.hidden = true; };
+  let refocus: HTMLElement | undefined;
   const submit = async () => {
     const text = input.value.trim() ? input.value : shown[active] && !shown[active].args ? shown[active].name : '';
     if (controls.mode === 'command') controls.setMode('normal');
@@ -148,15 +149,23 @@ export function mountVim3DOverlay(host: HTMLElement, controls: Vim3DViewControls
     controls.on('selection', drawMode),
     controls.on('message', next => { message = next; drawMode(); }),
     controls.on('palette', ({ open, text }) => {
+      if (!open && box.contains(document.activeElement)) refocus?.focus({ preventScroll: true });
       box.hidden = !open;
       if (!open) return;
+      refocus = document.activeElement instanceof HTMLElement && !box.contains(document.activeElement)
+        ? document.activeElement : undefined;
       closeMenu();
       input.value = text;
       active = recall = 0;
       drawList();
       input.focus({ preventScroll: true });
     }),
-    controls.on('keys', () => {
+    controls.on('keys', ({ open }) => {
+      if (!open) {
+        closeMenu();
+        showPanel([]);
+        return;
+      }
       const lines = [...controls.keymap.filter(binding => binding.keys.length).map(binding =>
         `${binding.keys.map(keyName).join(' ').padEnd(10)} ${binding.label}${controls.canRun(binding.id) ? '' : ' (editor)'}`),
       '', ...MOUSE.map(([gesture, what]) => `${gesture.padEnd(22)} ${what}`)];
