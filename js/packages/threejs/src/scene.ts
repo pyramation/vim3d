@@ -120,6 +120,7 @@ export class Vim3DThreeScene {
   readonly world = new Vim3DWorld();
   readonly textures = new TextureCache();
   private readonly entries = new Map<string, Entry>();
+  private readonly boundsObjects = new Set<Object3D>();
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction } = {}) {
     if (options.loadTexture) this.textures.load = options.loadTexture;
@@ -215,7 +216,17 @@ export class Vim3DThreeScene {
         this.entries.delete(path);
       }
     }
-    if (snapshot.world?.sunLight && snapshot.world.sun) this.world.fitShadow(this.bounds());
+    this.refitShadows();
+  }
+
+  /** Includes an externally managed scene object in scene and shadow bounds. */
+  addBoundsObject(object: Object3D): () => void {
+    this.boundsObjects.add(object);
+    return () => { this.boundsObjects.delete(object); };
+  }
+
+  refitShadows(): void {
+    if (this.world.group.visible && this.world.sun.visible) this.world.fitShadow(this.bounds());
   }
 
   /** World-space bounds of the visible meshes, which the sun's shadow camera covers. */
@@ -224,12 +235,16 @@ export class Vim3DThreeScene {
     for (const { object, type } of this.entries.values()) {
       if (type !== 'beam' && object.visible && (object instanceof Mesh || object instanceof Group)) box.expandByObject(object);
     }
+    for (const object of this.boundsObjects) {
+      if (object.visible && object.parent) box.expandByObject(object);
+    }
     return box;
   }
 
   dispose(): void {
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
+    this.boundsObjects.clear();
     this.world.dispose();
     this.textures.dispose();
   }

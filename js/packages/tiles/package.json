@@ -26,7 +26,15 @@
     "pbf": "^4.0.1",
     "pmtiles": "^4.5.0"
   },
+  "peerDependencies": {
+    "three": ">=0.170.0 <1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "three": { "optional": true }
+  },
   "devDependencies": {
-    "makage": "^0.8.0"
+    "@types/three": "^0.185.4",
+    "makage": "^0.8.0",
+    "three": "^0.185.1"
   }
 }
