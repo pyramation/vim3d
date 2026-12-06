@@ -29,6 +29,10 @@
     "test": "jest",
     "test:watch": "jest --watch"
   },
+  "dependencies": {
+    "@constructive-io/fetch": "^1.2.2",
+    "@vim3d/core": "workspace:^"
+  },
   "devDependencies": {
     "makage": "^0.8.0"
   }

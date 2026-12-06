@@ -104,6 +104,13 @@ importers:
     publishDirectory: dist
 
   packages/geojson:
+    dependencies:
+      '@constructive-io/fetch':
+        specifier: ^1.2.2
+        version: 1.2.2
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
     devDependencies:
       makage:
         specifier: ^0.8.0
@@ -367,6 +374,9 @@ packages:
     resolution: {integrity: sha512-TkNQogxTRuLH46qLgDlGuWXCF2nfpgnunIs6yr8nfr4hBFCA9lmpQN/bkDUc6+w4Y3p10wJwd21m/8vleLcqqw==}
     peerDependencies:
       eslint: ^9
+
+  '@constructive-io/fetch@1.2.2':
+    resolution: {integrity: sha512-4hUZvY9BrRSBgfHazkFtU67k00Y9aoh60RS/MedkF2HpdpWmwVYCUo6+Ck24KMSuKIFgNgjfhTtZPkrIGn2KmQ==}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -4258,6 +4268,8 @@ snapshots:
       - '@typescript/native'
       - supports-color
       - typescript
+
+  '@constructive-io/fetch@1.2.2': {}
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
