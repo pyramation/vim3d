@@ -36,6 +36,8 @@ type TileObject = Object3D & {
   geometry?: BufferGeometry;
   material?: Material | Material[];
   isSprite?: boolean;
+  isBatchedMesh?: boolean;
+  isInstancedMesh?: boolean;
   dispose?(): void;
 };
 
@@ -69,7 +71,8 @@ function disposeGroup(group: Group, remaining: Iterable<Group>, pending: Set<Til
     const references: TileResource[] = [];
     visitResources(object, resource => references.push(resource));
     // Object-specific disposers (e.g. HTMLMesh) may release their own resources.
-    if (references.some(resource => liveResources.has(resource))) {
+    if (references.some(resource => liveResources.has(resource) &&
+        !(object.isInstancedMesh || (object.isBatchedMesh && resource !== object.geometry)))) {
       for (const resource of references) retained.add(resource);
     } else {
       pending.delete(object);

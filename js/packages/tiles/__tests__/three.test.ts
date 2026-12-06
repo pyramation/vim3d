@@ -270,3 +270,28 @@ test('eviction preserves resources shared with a detached cached group until its
     expect(dispose).toHaveBeenCalledTimes(1);
   }
 });
+
+test('eviction immediately releases a batch that shares only its material', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const material = new MeshBasicMaterial();
+  const batch = new BatchedMesh(1, 10, 10, material);
+  const disposeBatch = jest.spyOn(batch, 'dispose');
+  const disposeGeometry = jest.spyOn(batch.geometry, 'dispose');
+  const disposeMaterial = jest.spyOn(material, 'dispose');
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, cacheSize: 2,
+    createGroup: ({ tile }) => new Group().add(tile.id === 'root' ? batch : new Mesh(new BoxGeometry(), material)),
+  });
+  await mock.deliver('root');
+  camera.position.z = 2;
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('west', 'east');
+  expect(disposeBatch).toHaveBeenCalledTimes(1);
+  expect(disposeGeometry).toHaveBeenCalledTimes(1);
+  expect(disposeMaterial).not.toHaveBeenCalled();
+  attachment.dispose();
+  expect(disposeMaterial).toHaveBeenCalledTimes(1);
+});
