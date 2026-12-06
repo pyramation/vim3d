@@ -1,5 +1,5 @@
-import { compileScene, evaluateFrame, type ContextValue, type Result } from '@vim3d/core';
-import { BoxGeometry, Group, Mesh, MeshPhongMaterial, SphereGeometry, Vector3 } from 'three';
+import { compileScene, evaluateFrame, sampleNoise2D, type ContextValue, type Result } from '@vim3d/core';
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshPhongMaterial, SphereGeometry, Vector3 } from 'three';
 import { Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -107,5 +107,36 @@ test('ignores malformed and empty branches without discarding valid siblings', (
   expect(empty.children).toHaveLength(0);
   expect(box).toBeInstanceOf(Mesh);
   expect(adapter.getObject(path).children[0].children).toHaveLength(2);
+  adapter.dispose();
+});
+
+test('renders a noise-displaced mesh with normals recomputed from the displaced triangle', () => {
+  const vertices = [0.31, 0, 0.72, -0.27, 0, 1.17, 2.61, 0, -0.63];
+  const options = { seed: 571, frequency: 0.27, amplitude: 4.2 };
+  const scene = compiled([
+    'add geo', 'node /geo/mesh geo:mesh', `set positions ${JSON.stringify(vertices)}`,
+    'set indices [0,1,2]', 'set uvs [0,0,0,1,1,0]', 'set smooth true', 'set normals [0,1,0,0,1,0,0,1,0]',
+    'node /geo/noise geo:noise', ...Object.entries(options).map(([name, setting]) => `set ${name} ${setting}`),
+    'connect /geo/mesh/geometry /geo/noise/geometry', 'connect /geo/noise/geometry /obj/geo1/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const { geometry } = adapter.getObject(path).children[0] as Mesh;
+  expect(geometry).toBeInstanceOf(BufferGeometry);
+  expect(Array.from(geometry.getIndex().array)).toEqual([0, 1, 2]);
+  const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal');
+  for (let i = 0; i < 3; i++) {
+    const [x, , z] = vertices.slice(i * 3, i * 3 + 3);
+    expect(positions.getX(i)).toBe(Math.fround(x));
+    expect(positions.getY(i)).toBe(Math.fround(sampleNoise2D(x, z, options)));
+    expect(positions.getZ(i)).toBe(Math.fround(z));
+  }
+  const [a, b, c] = [0, 1, 2].map(index => new Vector3().fromBufferAttribute(positions, index));
+  const normal = b.sub(a).cross(c.sub(a)).normalize();
+  expect(Math.hypot(normal.x, normal.z)).toBeGreaterThan(0.01);
+  for (let i = 0; i < 3; i++) {
+    const actual = new Vector3().fromBufferAttribute(normals, i);
+    expect(actual.distanceTo(normal)).toBeLessThan(1e-6);
+  }
   adapter.dispose();
 });
