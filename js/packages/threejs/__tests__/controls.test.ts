@@ -207,6 +207,23 @@ test('F frames every visible object', () => {
   }
 });
 
+test('orbiting a camera aimed down with lookat keeps the horizon level', () => {
+  const lines = compiled('add cube\nadd camera\nname shot\nposition 60 580 330\ncamera lookat 10 0 10\nview camera shot\n');
+  const renderer = { render: jest.fn(), getSize: (size: { set(x: number, y: number): unknown }) => size.set(800, 400) };
+  const player = new Vim3DPlayer(lines, { renderer, camera: '/obj/shot' });
+  const canvas = document.createElement('canvas');
+  Object.defineProperty(canvas, 'clientHeight', { value: 400 });
+  document.body.append(canvas);
+  const controls = new Vim3DViewControls(player, canvas);
+  player.renderFrame(0);
+  for (const [type, x] of [['pointerdown', 100], ['pointermove', 300], ['pointerup', 300]] as const) {
+    canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 100 }));
+  }
+  controls.camera.updateMatrixWorld();
+  expect(new Vector3().setFromMatrixColumn(controls.camera.matrixWorld, 0).y).toBeCloseTo(0);
+  controls.dispose();
+});
+
 test('a custom binding wins over a default that uses the same key or drag', () => {
   const { view, drag, key, tick } = setup({
     bindings: { keys: { forward: ['KeyS'] }, drag: { pan: [{ button: 0 }] } },
@@ -220,6 +237,12 @@ test('a custom binding wins over a default that uses the same key or drag', () =
   tick(0);
   tick(100);
   expect(view().position.clone().sub(panned.position).dot(panned.direction)).toBeGreaterThan(0);
+});
+
+test('a disabled group never takes a key from an enabled one', () => {
+  const { sceneCamera, view, key } = setup({ fly: false, bindings: { keys: { forward: ['KeyF'] } } });
+  expect(key('keydown', 'KeyF').defaultPrevented).toBe(true);
+  expect(view().camera).not.toBe(sceneCamera);
 });
 
 test('F ignores the sky dome when framing a model far from the origin', () => {

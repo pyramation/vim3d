@@ -110,10 +110,8 @@ export class Vim3DViewControls {
     const keys = { ...DEFAULT_VIEW_BINDINGS.keys, ...custom.keys };
     const keyOrder = (Object.keys(keys) as ViewAction[]).sort((a, b) => +(a in (custom.keys ?? {})) - +(b in (custom.keys ?? {})));
     for (const action of keyOrder) {
-      for (const code of keys[action] ?? []) {
-        if (this.settings[ENABLED_BY[action]]) this.keyMap.set(code, action);
-        else this.keyMap.delete(code);
-      }
+      if (!this.settings[ENABLED_BY[action]]) continue;
+      for (const code of keys[action] ?? []) this.keyMap.set(code, action);
     }
     const drag = { ...DEFAULT_VIEW_BINDINGS.drag, ...custom.drag };
     this.drags = (Object.keys(drag) as DragMode[])
@@ -223,7 +221,7 @@ export class Vim3DViewControls {
       camera.zoom = source.zoom;
       camera.aspect = source.aspect;
     }
-    camera.up.copy(source.up);
+    camera.up.set(0, 1, 0);
     camera.position.copy(position);
     camera.quaternion.copy(rotation);
     camera.updateProjectionMatrix();
