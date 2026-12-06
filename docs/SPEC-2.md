@@ -837,8 +837,11 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
-| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | — | `geometry` (object) |
+| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
+| `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
+| `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
+| `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -872,3 +875,66 @@ each face onto the axis plane nearest its normal at one tile per 4 metres.
 Both validate at
 evaluation and fail with `invalid-geometry`. Set them with JSON, for
 example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
+
+#### Heightfields and draping
+
+`geo:heightfield` takes a grid as JSON (by prop or input) and emits that
+same serializable grid as `heightfield` plus an indexed `geo:mesh` descriptor
+as `geometry`. The grid contains:
+
+- `columns` and `rows` (integers ≥ 2), and `heights` (one finite scene Y per
+  sample, row-major, with X changing fastest).
+- Either `origin: [x, z]` and `spacing: [dx, dz]` (positive), or
+  `extent: [minX, minZ, maxX, maxZ]` at the first and last sample centres.
+  Columns advance toward +X and rows toward +Z. All coordinates are in
+  the same projected scene frame, in metres. The host fetches, decodes,
+  reprojects, and converts heights to the scene's vertical datum as needed;
+  the node never fetches data or interprets geographic degrees.
+- Optional `noData` (one boolean per sample; `true` marks a missing sample
+  even though its stored height is finite). Any triangle touching a masked
+  vertex is omitted.
+- Optional `window: [firstColumn, firstRow, lastColumn, lastRow]` (inclusive
+  zero-based indices). Only cells between these samples are rendered and
+  queryable. Any samples outside the window are available as a normal halo.
+
+Each cell's diagonal runs from its low-X, low-Z corner to its high-X,
+high-Z corner. Triangles face +Y, normals are normalized area-weighted
+sums of incident valid faces, and UVs use `u = x / 4`, `v = −z / 4`.
+Adjacent tiles must have matching samples (positions, heights and masks)
+along the shared edge. Give both tiles a one-sample halo across that edge
+to make their normals match as well; tiles at different resolutions are
+not stitched. A tiled renderer can drape a feature spanning tiles against
+the corresponding unwindowed grid.
+
+`geo:height-sample` takes scene-space XZ and returns a scalar Y on the
+rendered triangle, not a bilinear grid sample. On an edge shared with a
+hole, any incident rendered triangle supplies the height. A query outside
+the window or without an incident triangle fails with `missing-height`.
+Connect its `height` to `geo:extrude.base` for a building at a sampled scalar
+base, still with vertical walls and a flat roof.
+
+`geo:drape` takes one feature as JSON (by prop or input):
+
+| `kind` | Required field |
+| --- | --- |
+| `point` | `position`: one XYZ vertex |
+| `curve` | `vertices`: two or more ordered XYZ vertices (repeat the first to close) |
+| `ribbon` | `sections`: two or more ordered pairs of XYZ vertices, one pair of corresponding edge points per section |
+
+The output `feature` preserves IDs, other metadata and ordering, with
+each Y replaced by the terrain height plus `offset`. Curves and ribbon
+edges insert samples at grid edges and triangle diagonals as well as
+subdividing to the maximum horizontal `spacing` (positive metres).
+Ribbons share corresponding sample parameters on both edges; their mesh
+interior spans between those edges and does not conform to the terrain.
+Polygon interior draping is not supported. `geometry` can drive an
+`add geo` object as a point marker (`points` descriptor), line (`curve`),
+or strip (`mesh`). A missing sample along a point, curve or ribbon edge
+fails with `missing-height`; paths are never bridged over holes.
+
+In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
+`sampleHeight(x, z)` (returns `null` on a miss). The host helper
+`drapeFeature(field, feature, { spacing, offset, onMissing })` shares the
+same sampling; `onMissing: 'omit'` returns `null` for the affected feature
+instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
+scene wiring.

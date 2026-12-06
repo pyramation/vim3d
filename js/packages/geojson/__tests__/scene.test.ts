@@ -1,6 +1,6 @@
-import { geodeticToScene } from '@vim3d/core';
+import { geodeticToScene, Heightfield } from '@vim3d/core';
 
-import { toSceneCurves } from '../dist/index.js';
+import { toSceneCurves, toScenePoints, toSceneRibbons, type Feature } from '../dist/index.js';
 
 const origin = { lat: 37.7749, lon: -122.4194, elevation: 0 };
 
@@ -51,4 +51,32 @@ test('a ring whose repeated endpoint is skipped is closed again', () => {
   const vertices = curve.geometry.vertices!;
   expect(vertices).toHaveLength(4);
   expect(vertices[3]).toEqual(vertices[0]);
+});
+
+test('drapes GeoJSON points, curves and ribbons in scene coordinates without changing feature identity', () => {
+  const local = { lat: 0, lon: 0, elevation: 0 };
+  const heightfield = new Heightfield({
+    columns: 3, rows: 3, extent: [-15, -15, 15, 15], heights: [0, 0, 0, 0, 8, 0, 0, 0, 0],
+  });
+  const drape = { heightfield, offset: 0.25, spacing: 3 };
+  const id = 'trail', properties = { name: 'Upland' };
+  const line: Feature = { type: 'Feature', id, properties,
+    geometry: { type: 'LineString', coordinates: [[-0.0001, 0, 20], [0.0001, 0, 22]] },
+  };
+  const [curve] = toSceneCurves(line, local, { drape });
+  expect(curve).toMatchObject({ id, properties, closed: false });
+  expect(curve.geometry.vertices).toContainEqual([0, 8.25, 0]);
+  const [ribbon] = toSceneRibbons(line, local, { drape, width: 2 });
+  expect(ribbon).toMatchObject({ id, properties });
+  const { positions } = ribbon.geometry;
+  expect(positions.length).toBeGreaterThan(12);
+  for (let i = 0; i < positions.length; i += 3) {
+    const [x, y, z] = positions.slice(i, i + 3);
+    expect(y).toBeCloseTo(heightfield.sampleHeight(x, z)! + 0.25);
+  }
+  expect(toScenePoints({ type: 'Feature', id, properties, geometry: { type: 'Point', coordinates: [0, 0, 20] } },
+    local, { drape })).toEqual([{ id, properties, position: [0, 8.25, 0] }]);
+  const outside = { type: 'Point', coordinates: [1, 0] } as const;
+  expect(toScenePoints({ ...outside, coordinates: [...outside.coordinates] }, local,
+    { drape: { ...drape, onMissing: 'omit' } })).toEqual([]);
 });

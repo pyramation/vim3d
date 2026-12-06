@@ -1,5 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Group, Mesh, MeshPhongMaterial, Object3D, PlaneGeometry,
+  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, Mesh, MeshPhongMaterial, Object3D,
+  PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
 import type { GeometrySnapshot, Vec3 } from '@vim3d/core';
@@ -195,7 +196,7 @@ export function createMeshGeometry(positions: readonly number[], indices?: reado
 
 export function disposeProceduralGeometry(root: Object3D): void {
   root.traverse(object => {
-    if (object instanceof Mesh) object.geometry.dispose();
+    if (object instanceof Mesh || object instanceof Line || object instanceof Points) object.geometry.dispose();
   });
   root.clear();
 }
@@ -209,7 +210,7 @@ function shadowed<T extends Mesh>(mesh: T): T {
 }
 
 export function updateProceduralGeometry(root: Group, descriptor: unknown, material: MeshPhongMaterial,
-    roofMaterial: RoofMaterial = () => material): void {
+  roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial }): void {
   const ancestors = new Set<object>();
 
   function updateChildren(group: Group, descriptors: readonly unknown[]): void {
@@ -253,6 +254,16 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const mesh = shadowed(new Mesh(architecture(primitive, args), material));
       mesh.userData = { primitive, key: [...args] };
       return mesh;
+    }
+    if (primitive === 'curve' || primitive === 'points') {
+      const { vertices } = value as Record<string, unknown>;
+      if (!Array.isArray(vertices) || !vertices.length || !vertices.every(vertex => numbers(vertex, 3))) return;
+      if ((previous instanceof Line || previous instanceof Points) && previous.userData.primitive === primitive &&
+          sameNumbers(previous.userData.key, vertices)) return previous;
+      const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices.flat(), 3));
+      const object = primitive === 'curve' ? new Line(geometry, materials.line()) : new Points(geometry, materials.points());
+      object.userData = { primitive, key: vertices };
+      return object;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
       const { footprint, height, base, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;

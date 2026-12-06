@@ -1,4 +1,5 @@
-import { geodeticToScene, type GeometrySnapshot, type GeoOrigin, type Vec3 } from '@vim3d/core';
+import { drapeFeature, geodeticToScene, ribbonMesh, type DrapeOptions, type GeometrySnapshot, type GeoOrigin,
+  type Heightfield, type RibbonSection, type Vec3 } from '@vim3d/core';
 import earcut from 'earcut';
 
 import type { GeoJSON, Geometry, Position, Properties } from './types.js';
@@ -11,9 +12,14 @@ export interface SceneCurve {
   readonly closed: boolean;
 }
 
-export interface SceneCurveOptions {
+interface ProjectionOptions {
   /** Elevation in metres for positions without one; defaults to the origin's. */
   elevation?: number;
+}
+
+export interface SceneCurveOptions extends ProjectionOptions {
+  /** Drape projected XZ positions; replaces their Y with sampled terrain plus offset. */
+  drape?: DrapeOptions & { readonly heightfield: Heightfield };
 }
 
 export interface ScenePoint {
@@ -61,7 +67,7 @@ function eachGeometry(geometry: Geometry | null, visit: (geometry: Geometry) => 
 
 const finite = ([lon, lat]: Position) => Number.isFinite(lon) && Number.isFinite(lat);
 
-function projector(origin: GeoOrigin, options: SceneCurveOptions) {
+function projector(origin: GeoOrigin, options: ProjectionOptions) {
   const elevation = options.elevation ?? origin.elevation;
   return (positions: Position[]): Vec3[] => positions.filter(finite)
     .map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, Number.isFinite(height) ? height : elevation));
@@ -92,7 +98,9 @@ export function toSceneCurves(input: GeoJSON, origin: GeoOrigin, options: SceneC
     if (vertices.length < 2) return;
     const [first, last] = [vertices[0], vertices[vertices.length - 1]];
     if (closed && first.some((v, i) => v !== last[i])) vertices.push(first);
-    curves.push({ geometry: { primitive: 'curve', args: [], vertices }, properties, id, closed });
+    const { drape } = options;
+    const sampled = drape ? drapeFeature(drape.heightfield, { kind: 'curve', vertices }, drape)?.vertices : vertices;
+    if (sampled) curves.push({ geometry: { primitive: 'curve', args: [], vertices: sampled }, properties, id, closed });
   }));
   return curves;
 }
@@ -106,7 +114,11 @@ export function toScenePoints(input: GeoJSON, origin: GeoOrigin, options: SceneC
   const project = projector(origin, options);
   eachFeature(input, (geometry, properties, id) => eachGeometry(geometry, child => {
     const positions = child.type === 'Point' ? [child.coordinates] : child.type === 'MultiPoint' ? child.coordinates : [];
-    for (const position of project(positions)) points.push({ position, properties, id });
+    for (const position of project(positions)) {
+      const { drape } = options;
+      const sampled = drape ? drapeFeature(drape.heightfield, { kind: 'point', position }, drape)?.position : position;
+      if (sampled) points.push({ position: sampled, properties, id });
+    }
   }));
   return points;
 }
@@ -130,7 +142,7 @@ function openRing(ring: Vec3[]): Vec3[] {
  * Every polygon (each part of a `MultiPolygon` on its own) as a flat,
  * upward-facing triangle mesh with its holes cut out.
  */
-export function toSceneFills(input: GeoJSON, origin: GeoOrigin, options: SceneCurveOptions = {}): SceneMesh[] {
+export function toSceneFills(input: GeoJSON, origin: GeoOrigin, options: ProjectionOptions = {}): SceneMesh[] {
   const meshes: SceneMesh[] = [];
   const project = projector(origin, options);
   const fill = (rings: Position[][], properties: Properties, id?: string | number) => {
@@ -159,7 +171,7 @@ export function toSceneFills(input: GeoJSON, origin: GeoOrigin, options: SceneCu
 
 const MITER_LIMIT = 2;
 
-function ribbon(line: Vec3[], width: number): MeshGeometry | null {
+function ribbon(line: Vec3[], width: number): RibbonSection[] | null {
   let points = line.filter((p, i) => i === 0 || p[0] !== line[i - 1][0] || p[2] !== line[i - 1][2]);
   const [first, last] = [points[0], points[points.length - 1]];
   const closed = points.length > 3 && first[0] === last[0] && first[2] === last[2];
@@ -177,8 +189,9 @@ function ribbon(line: Vec3[], width: number): MeshGeometry | null {
     normals.push([-dz / length, dx / length]);
     lengths.push(length);
   }
-  const sections: [number, number, number, number, number][] = [];
-  const section = ([x, y, z]: Vec3, [nx, nz]: [number, number], scale: number) => sections.push([x, y, z, nx * scale, nz * scale]);
+  const sections: RibbonSection[] = [];
+  const section = ([x, y, z]: Vec3, [nx, nz]: [number, number], scale: number) =>
+    sections.push([[x + nx * scale, y, z + nz * scale], [x - nx * scale, y, z - nz * scale]]);
   points.forEach((point, i) => {
     const before = closed ? (i + count - 1) % count : i - 1;
     const after = i < segments ? i : -1;
@@ -196,16 +209,7 @@ function ribbon(line: Vec3[], width: number): MeshGeometry | null {
     }
   });
   if (closed) sections.push(sections[0]);
-  const positions: number[] = [];
-  const indices: number[] = [];
-  sections.forEach(([x, y, z, ox, oz], i) => {
-    positions.push(x + ox, y, z + oz, x - ox, y, z - oz);
-    if (i > 0) {
-      const k = 2 * (i - 1);
-      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-    }
-  });
-  return mesh(positions, indices);
+  return sections;
 }
 
 /**
@@ -223,8 +227,11 @@ export function toSceneRibbons(input: GeoJSON, origin: GeoOrigin, options: Scene
     eachGeometry(geometry, child => {
       const parts = child.type === 'LineString' ? [child.coordinates] : child.type === 'MultiLineString' ? child.coordinates : [];
       for (const part of parts) {
-        const strip = ribbon(project(part), width);
-        if (strip) meshes.push({ geometry: strip, properties, id });
+        const sections = ribbon(project(part), width);
+        if (!sections) continue;
+        const { drape } = options;
+        const sampled = drape ? drapeFeature(drape.heightfield, { kind: 'ribbon', sections }, drape)?.sections : sections;
+        if (sampled) meshes.push({ geometry: ribbonMesh(sampled), properties, id });
       }
     });
   });

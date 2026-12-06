@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type ContextValue, type Result } from '@vim3d/core';
-import { BoxGeometry, Group, Mesh, MeshPhongMaterial, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, Group, Line, Mesh, MeshPhongMaterial, Points, SphereGeometry, Vector3 } from 'three';
 import { Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -108,4 +108,37 @@ test('ignores malformed and empty branches without discarding valid siblings', (
   expect(box).toBeInstanceOf(Mesh);
   expect(adapter.getObject(path).children[0].children).toHaveLength(2);
   adapter.dispose();
+});
+
+test('renders indexed terrain with normals, a draped line and a draped marker', () => {
+  const scene = compiled([
+    'node /geo/hill geo:heightfield',
+    'set grid {"columns":3,"rows":3,"origin":[0,0],"spacing":[1,1],"heights":[0,0,0,0,8,0,0,0,0]}',
+    'node /geo/trail geo:drape',
+    'set feature {"kind":"curve","vertices":[[0,0,1],[2,0,1]]}',
+    'connect /geo/hill/heightfield /geo/trail/heightfield',
+    'node /geo/marker geo:drape',
+    'set feature {"kind":"point","position":[1,0,1]}',
+    'connect /geo/hill/heightfield /geo/marker/heightfield',
+    'add geo', 'name hill', 'connect /geo/hill/geometry /obj/hill/geometry',
+    'add geo', 'name trail', 'diffuse 1 0.5 0.25 1', 'connect /geo/trail/geometry /obj/trail/geometry',
+    'add geo', 'name marker', 'connect /geo/marker/geometry /obj/marker/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const [hill] = adapter.getObject('/obj/hill').children as Mesh[];
+  expect(hill.geometry.index.count).toBe(24);
+  expect(hill.geometry.getAttribute('position').count).toBe(9);
+  expect(hill.geometry.getAttribute('normal').getY(4)).toBe(1);
+  const [trail] = adapter.getObject('/obj/trail').children as Line[];
+  expect(trail).toBeInstanceOf(Line);
+  expect(Array.from(trail.geometry.getAttribute('position').array)).toEqual([0, 0, 1, 1, 8, 1, 2, 0, 1]);
+  const [marker] = adapter.getObject('/obj/marker').children as Points[];
+  expect(marker).toBeInstanceOf(Points);
+  expect(Array.from(marker.geometry.getAttribute('position').array)).toEqual([1, 8, 1]);
+  const dispose = jest.spyOn(trail.geometry, 'dispose');
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  expect(dispose).not.toHaveBeenCalled();
+  adapter.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });

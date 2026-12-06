@@ -1,6 +1,6 @@
 import {
   Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, Line, LineBasicMaterial,
-  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3,
+  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, PointsMaterial, Scene, SpotLight, Vector3,
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import { applyBeam, type BeamMesh, createBeam } from './beam.js';
@@ -16,6 +16,8 @@ interface Entry {
   type: string;
   geometry?: GeometrySnapshot;
   proceduralMaterial?: MeshPhongMaterial;
+  proceduralLine?: LineBasicMaterial;
+  proceduralPoints?: PointsMaterial;
   roofMaterials?: Map<string, MeshPhongMaterial>;
 }
 
@@ -68,7 +70,8 @@ function applyCamera(camera: PerspectiveCamera, sample: CameraSnapshot): void {
   camera.updateProjectionMatrix();
 }
 
-function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?: MaterialSnapshot, textures?: TextureCache): void {
+function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsMaterial, sample?: MaterialSnapshot,
+  textures?: TextureCache): void {
   const [red, green, blue, alpha] = sample?.diffuse ?? [1, 1, 1, 1];
   material.color.setRGB(red, green, blue);
   material.opacity = alpha;
@@ -95,11 +98,13 @@ function roofSample(sample: MaterialSnapshot | undefined, asset: string): Materi
   return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
 }
 
-function disposeEntry({ object, proceduralMaterial, roofMaterials }: Entry): void {
+function disposeEntry({ object, proceduralMaterial, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
   object.removeFromParent();
   if (proceduralMaterial) {
     disposeProceduralGeometry(object);
     proceduralMaterial.dispose();
+    proceduralLine?.dispose();
+    proceduralPoints?.dispose();
     for (const material of roofMaterials?.values() ?? []) material.dispose();
   } else if (object instanceof Mesh || object instanceof Line) {
     object.geometry.dispose();
@@ -174,7 +179,12 @@ export class Vim3DThreeScene {
           let material = roofs.get(asset ?? '');
           if (!material) roofs.set(asset ?? '', material = new MeshPhongMaterial({ side: DoubleSide }));
           return material;
+        }, {
+          line: () => entry.proceduralLine ??= new LineBasicMaterial(),
+          points: () => entry.proceduralPoints ??= new PointsMaterial({ size: 4, sizeAttenuation: false }),
         });
+        if (entry.proceduralLine) applyMaterial(entry.proceduralLine, sample.material);
+        if (entry.proceduralPoints) applyMaterial(entry.proceduralPoints, sample.material);
         for (const [asset, material] of roofs) applyMaterial(material, roofSample(sample.material, asset), this.textures);
       } else if (object instanceof Mesh || object instanceof Line) {
         if (geometry !== entry.geometry) {

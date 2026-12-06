@@ -63,3 +63,17 @@ comes out of `maxPositions: 5000` with all 41 polygons kept.
   width and beveled past that, or when a short segment would make the strip
   fold. A line that ends where it starts joins up.
 - `simplifyLine`, `simplifyRing`, `countPositions`, `bbox`, `eachPosition`.
+
+### Drape points, curves, and ribbons
+
+Pass `{ drape: { heightfield, spacing, offset, onMissing } }` to
+`toScenePoints`, `toSceneCurves`, or `toSceneRibbons`. Build
+`heightfield` with `new Heightfield(grid)` from `@vim3d/core`; the grid
+must already be in the projected scene frame used by the GeoJSON
+conversion. Draping replaces projected Y (including input altitudes)
+with the sampled Y plus `offset` (default 0). `spacing` is the maximum
+horizontal step in metres and defaults to the smaller grid spacing.
+It inserts additional samples at terrain triangle boundaries and keeps
+the feature's properties and ID. Missing terrain throws by default; use
+`onMissing: 'omit'` to omit the affected point, curve or ribbon without
+bridging holes. Only ribbon edges conform; `toSceneFills` does not drape.
