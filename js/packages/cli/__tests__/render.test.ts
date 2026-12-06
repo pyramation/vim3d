@@ -1,0 +1,72 @@
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const cli = resolve(__dirname, '../dist/cli.js');
+const example = resolve(__dirname, '../../../../docs/examples/camera-path.vim3d');
+
+test('rejects invalid progress and a camera with no follow constraint before launching Chrome', () => {
+  const args = [cli, 'render', example, '--out', 'unused'];
+  const invalid = spawnSync(process.execPath, [...args, '--t', '0,1.1'], { encoding: 'utf8' });
+  expect(invalid.status).toBe(1);
+  expect(invalid.stderr).toContain('Invalid camera path progress');
+  const missing = spawnSync(process.execPath, [...args, '--t', '0', '--camera', 'Cam0'], { encoding: 'utf8' });
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toContain('[missing-camera-path]');
+});
+
+const browserTest = process.platform === 'win32' ? test.skip : test;
+browserTest('sends the selected camera poses to Chrome and writes PNGs in progress order', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vim3d-render-test-'));
+  const browser = join(dir, 'browser');
+  const out = join(dir, 'shots');
+  const sceneDir = join(dir, 'scene');
+  const scene = join(sceneDir, 'camera.vim3d');
+  const png = '89504e470d0a1a0a';
+  try {
+    mkdirSync(sceneDir);
+    copyFileSync(example, scene);
+    writeFileSync(join(sceneDir, 'texture.png'), Buffer.from(png, 'hex'));
+    writeFileSync(join(dir, 'outside.png'), Buffer.from(png, 'hex'));
+    symlinkSync(join(dir, 'outside.png'), join(sceneDir, 'linked.png'));
+    writeFileSync(browser, `#!${process.execPath}
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const launch = new URL(process.argv.at(-1));
+assert.equal(launch.protocol, 'file:');
+const url = new URL(JSON.parse(fs.readFileSync(launch, 'utf8').split('location.replace(')[1].split(')</script>')[0]));
+const origin = url.origin;
+const route = path => new URL(path, url);
+(async () => {
+  assert.equal((await fetch(origin + '/render.json')).status, 404);
+  assert.equal((await fetch(origin + '/threejs.js')).status, 404);
+  assert.equal((await fetch(origin + '/capture/0', { method: 'POST', headers: { Origin: origin } })).status, 404);
+  const texture = await fetch(route('assets/texture.png'));
+  assert.equal(texture.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await texture.arrayBuffer()).toString('hex'), '${png}');
+  assert.equal((await fetch(route('assets/..%2Foutside.png'))).status, 404);
+  assert.equal((await fetch(route('assets/linked.png'))).status, 404);
+  const data = await (await fetch(route('render.json'))).json();
+  assert.equal(data.camera, '/obj/Tour');
+  assert.deepEqual(data.frames.map(frame => frame.frame), [7, 7]);
+  assert.deepEqual(data.frames.map(frame => frame.cameras[1].camera.position), [[12, 1.7, 0], [0, 1.7, 6]]);
+  for (let i = 0; i < data.frames.length; i++) {
+    const response = await fetch(route('capture/' + i), {
+      method: 'POST', headers: { Origin: origin },
+      body: Buffer.concat([Buffer.from('${png}', 'hex'), Buffer.of(i)]),
+    });
+    assert.equal(response.status, 204);
+  }
+})().catch(() => process.exit(1));`, { mode: 0o755 });
+    const result = spawnSync(process.execPath, [
+      cli, 'render', scene, '--t', '1,0.25', '--frame', '7', '--out', out, '--browser', browser,
+    ], { encoding: 'utf8', timeout: 5000 });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(out, 'shot-1.png')).toString('hex')).toBe(png + '00');
+    expect(readFileSync(join(out, 'shot-2.png')).toString('hex')).toBe(png + '01');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

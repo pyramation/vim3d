@@ -24,7 +24,7 @@ export type ViewedScene =
   | { name: string; fps: number; frameCount?: number; view?: CompiledScene['view']; graph: StorageGraph }
   | { diagnostics: readonly Diagnostic[] };
 
-const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
+export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
 
 function loadScene(path: string, options: ViewOptions): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));

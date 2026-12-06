@@ -450,6 +450,14 @@ test('a camera switch or a reset view is not overridden by an earlier navigated 
   act(() => rootRef.current!.getControls()!.reset());
   render({ source, camera: '/obj/b', playing: false, controls: { fly: false } });
   expect(camera().position.z).toBeCloseTo(30);
+
+  render({ source: source + '\nview camera a', playing: false });
+  expect(camera().position.z).toBeCloseTo(10);
+  orbit();
+  expect(camera().position.x).not.toBeCloseTo(0);
+  render({ source: source + '\nview camera b', playing: false });
+  expect(camera().position.z).toBeCloseTo(30);
+  expect(rootRef.current!.getControls()!.isActive).toBe(false);
 });
 
 test('a Scene block passes its controls prop to the viewer', () => {

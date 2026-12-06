@@ -1,11 +1,12 @@
 # @vim3d/cli
 
-Check, evaluate and view Spec 2 scenes:
+Check, evaluate, render and view Spec 2 scenes:
 
 ```sh
 npx --package @vim3d/cli vim3d-cli check path/to/scene.vim3d
 npx --package @vim3d/cli vim3d-cli eval path/to/scene.vim3d --frame 12
 npx --package @vim3d/cli vim3d-cli eval path/to/scene.vim3d --frames 0:12 -o frames.json
+npx --package @vim3d/cli vim3d-cli render path/to/scene.vim3d --t 0,0.25,0.5,1 --out shots
 npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d
 npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d --blocks --tex caption.tex
 ```
@@ -16,11 +17,23 @@ npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d --blocks --tex capti
 (`-o FILE`). A range is written frame by frame only after all frames evaluate
 successfully.
 
-Both commands accept `--fps FPS` (default 30) and `--frame-count COUNT` to
+All commands accept `--fps FPS` (default 30) and `--frame-count COUNT` to
 configure the clip length. Frames are zero-based and must be below the clip
 length when set. Includes resolve relative to the including file; relative
 channel asset paths resolve from the root scene's directory. Diagnostics go to
 stderr and exit with a nonzero status.
+
+## render
+
+`render` captures a path-following camera at each `--t` value (normalized
+distance from 0 to 1, in input order), writing 960 × 540 PNGs named
+`shot-1.png`, `shot-2.png`, and so on under `--out`. It uses the scene's
+`view camera` (or `Cam0` if unset); pass `--camera NAME` to override it.
+Each progress value replaces that camera's authored progress expression
+for the capture. The rest of the scene is evaluated at `--frame` (default 0).
+It requires Chrome or Chromium and runs headlessly with software WebGL;
+pass `--browser PATH` if the executable is not named `google-chrome`.
+Relative texture images load from the scene file's directory or its subdirectories.
 
 ## view
 

@@ -1154,6 +1154,8 @@ String spec2(const vector<String> &w, const vector<bool> &quoted) {
     String command = found ? String(found->name) : w[first];
     if (command == "expr") return String("expr (an expression)");
     if (command == "parent") return String("parent");
+    if (command == "camera" && first + 1 < w.size() && w[first + 1] == "follow")
+        return String("camera follow");
     if (command == "add" && first + 1 < w.size()) {
         const String &kind = w[first + 1];
         if (kind == "null" || kind == "gable" || kind == "hip" || kind == "baywindow")

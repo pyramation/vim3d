@@ -71,6 +71,7 @@ export type PathBinding = ActiveRange & {
   curve: SceneObject;
   shift: number;
   offset: Vec3;
+  follow?: true;
 } & ({ freq: number; position?: never } | { freq?: never; position: Expression });
 export interface AimBinding extends ActiveRange {
   target: SceneObject;

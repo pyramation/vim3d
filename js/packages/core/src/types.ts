@@ -244,6 +244,8 @@ export interface EvaluateFrameOptions {
   readonly audio?: Readonly<Record<string, AudioFrameData>>;
   readonly liveChannels?: Readonly<Record<string, LiveChannelInput>>;
   readonly deterministic?: boolean;
+  /** Override the progress expression on the specified camera (canonical object path). */
+  readonly cameraProgress?: { readonly camera: string; readonly progress: number };
 }
 
 export type EvaluateOptions = EvaluateFrameOptions;

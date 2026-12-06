@@ -6,12 +6,15 @@ import { parseArgs } from 'node:util';
 
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
 
+import { renderPngs } from './render.js';
 import { view } from './view.js';
 
 const usage = `Usage:
   vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
   vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
       [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
+  vim3d-cli render <scene> --t <progress,...> --out <dir>
+      [--camera <name>] [--frame <n>] [--fps <fps>] [--frame-count <count>] [--browser <executable>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
       [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]`;
 
@@ -70,7 +73,7 @@ async function run([command, ...args]: string[]): Promise<number> {
     console.log(usage);
     return 0;
   }
-  if (command !== 'check' && command !== 'eval' && command !== 'view') throw new Error(usage);
+  if (command !== 'check' && command !== 'eval' && command !== 'view' && command !== 'render') throw new Error(usage);
 
   const { values, positionals } = parseArgs({
     args,
@@ -83,6 +86,13 @@ async function run([command, ...args]: string[]): Promise<number> {
         frame: { type: 'string' },
         frames: { type: 'string' },
         output: { type: 'string', short: 'o' },
+      } as const : {}),
+      ...(command === 'render' ? {
+        frame: { type: 'string' },
+        t: { type: 'string' },
+        out: { type: 'string' },
+        camera: { type: 'string' },
+        browser: { type: 'string' },
       } as const : {}),
       ...(command === 'view' ? {
         blocks: { type: 'boolean' },
@@ -133,6 +143,26 @@ async function run([command, ...args]: string[]): Promise<number> {
   const scene = compileScene({ path, text }, { fps, frameCount, readFile });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
+  if (command === 'render') {
+    if (!values.t || !values.out) throw new Error('render requires --t <progress,...> and --out <dir>');
+    const progress = values.t.split(',').map(text => {
+      const value = Number(text);
+      if (!text.trim() || !Number.isFinite(value) || value < 0 || value > 1) {
+        throw new Error('Invalid camera path progress (expected 0 to 1): ' + text);
+      }
+      return value;
+    });
+    const name = values.camera ?? scene.value.view?.camera ?? 'Cam0';
+    const camera = name.startsWith('/') ? name : '/obj/' + name;
+    const frames = [];
+    for (const t of progress) {
+      const result = evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: t }, deterministic: true });
+      if ('diagnostics' in result) return report(result.diagnostics);
+      frames.push(result.value);
+    }
+    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, base, values.out, values.browser);
+    return 0;
+  }
 
   const clipLength = scene.value.frameCount;
   const snapshot = evaluateFrame(scene.value, clipLength !== undefined && end >= clipLength ? end : start);
