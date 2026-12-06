@@ -50,16 +50,16 @@ export interface ViewState {
 
 export const DEFAULT_VIEW_BINDINGS: { readonly keys: Readonly<Record<ViewAction, readonly string[]>>;
   readonly drag: Readonly<Record<DragMode, readonly DragBinding[]>> } = {
-  keys: {
-    forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], down: ['KeyQ'], up: ['KeyE'],
-    frame: ['KeyF'], reset: ['KeyR'],
-  },
-  drag: {
-    orbit: [{ button: 0 }, { button: 0, alt: true }],
-    pan: [{ button: 2 }, { button: 1 }, { button: 0, shift: true }, { button: 0, alt: true, shift: true }],
-    zoom: [{ button: 0, alt: true, meta: true }, { button: 0, alt: true, ctrl: true }],
-  },
-};
+    keys: {
+      forward: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], down: ['KeyQ'], up: ['KeyE'],
+      frame: ['KeyF'], reset: ['KeyR'],
+    },
+    drag: {
+      orbit: [{ button: 0 }, { button: 0, alt: true }],
+      pan: [{ button: 2 }, { button: 1 }, { button: 0, shift: true }, { button: 0, alt: true, shift: true }],
+      zoom: [{ button: 0, alt: true, meta: true }, { button: 0, alt: true, ctrl: true }],
+    },
+  };
 
 const FLY: Partial<Record<ViewAction, readonly [number, number, number]>> = {
   forward: [1, 0, 0], back: [-1, 0, 0], left: [0, -1, 0], right: [0, 1, 0], down: [0, 0, -1], up: [0, 0, 1],
@@ -106,13 +106,19 @@ export class Vim3DViewControls {
   constructor(private readonly player: Vim3DPlayer, private readonly element: HTMLElement, options: ViewControlsOptions = {}) {
     const { orbit = true, pan = true, zoom = true, fly = true, frame = true, reset = true } = options;
     this.settings = { orbit, pan, zoom, fly, frame, reset };
-    const keys = { ...DEFAULT_VIEW_BINDINGS.keys, ...options.bindings?.keys };
-    for (const action of Object.keys(keys) as ViewAction[]) {
-      if (!this.settings[ENABLED_BY[action]]) continue;
-      for (const code of keys[action] ?? []) this.keyMap.set(code, action);
+    const custom = options.bindings ?? {};
+    const keys = { ...DEFAULT_VIEW_BINDINGS.keys, ...custom.keys };
+    const keyOrder = (Object.keys(keys) as ViewAction[]).sort((a, b) => +(a in (custom.keys ?? {})) - +(b in (custom.keys ?? {})));
+    for (const action of keyOrder) {
+      for (const code of keys[action] ?? []) {
+        if (this.settings[ENABLED_BY[action]]) this.keyMap.set(code, action);
+        else this.keyMap.delete(code);
+      }
     }
-    const drag = { ...DEFAULT_VIEW_BINDINGS.drag, ...options.bindings?.drag };
-    this.drags = (Object.keys(drag) as DragMode[]).filter(mode => this.settings[mode])
+    const drag = { ...DEFAULT_VIEW_BINDINGS.drag, ...custom.drag };
+    this.drags = (Object.keys(drag) as DragMode[])
+      .sort((a, b) => +(b in (custom.drag ?? {})) - +(a in (custom.drag ?? {})))
+      .filter(mode => this.settings[mode])
       .flatMap(mode => (drag[mode] ?? []).map(binding => [mode, binding] as const));
     this.scheduler = options.scheduler ?? browserScheduler;
     this.keyTarget = options.keyTarget ?? element;
@@ -239,7 +245,9 @@ export class Vim3DViewControls {
   /** World bounds of every visible drawable, including lines and curves. */
   private bounds(): Box3 {
     const box = new Box3(), part = new Box3();
+    const { sky } = this.player.adapter.world;
     this.player.adapter.scene.traverseVisible(object => {
+      if (object === sky) return;
       const geometry = (object as { geometry?: BufferGeometry }).geometry;
       if (!geometry?.attributes?.position) return;
       if (!geometry.boundingBox) geometry.computeBoundingBox();

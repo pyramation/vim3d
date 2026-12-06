@@ -207,6 +207,32 @@ test('F frames every visible object', () => {
   }
 });
 
+test('a custom binding wins over a default that uses the same key or drag', () => {
+  const { view, drag, key, tick } = setup({
+    bindings: { keys: { forward: ['KeyS'] }, drag: { pan: [{ button: 0 }] } },
+  });
+  const start = view();
+  drag(50, 0);
+  expect(view().direction.dot(start.direction)).toBeCloseTo(1);
+  expect(view().position.distanceTo(start.position)).toBeGreaterThan(0.1);
+  const panned = view();
+  key('keydown', 'KeyS');
+  tick(0);
+  tick(100);
+  expect(view().position.clone().sub(panned.position).dot(panned.direction)).toBeGreaterThan(0);
+});
+
+test('F ignores the sky dome when framing a model far from the origin', () => {
+  const lines = compiled('world sky on\nadd cube\nname far\nposition 500 0 0\nadd camera\nname shot\nexpr /obj/shot/tz "20"\nview camera shot\n');
+  const renderer = { render: jest.fn(), getSize: (size: { set(x: number, y: number): unknown }) => size.set(800, 400) };
+  const player = new Vim3DPlayer(lines, { renderer, camera: '/obj/shot' });
+  const controls = new Vim3DViewControls(player, document.createElement('canvas'));
+  player.renderFrame(0);
+  controls.frameScene();
+  expect(controls.getTarget().x).toBeGreaterThan(490);
+  expect(controls.camera.position.distanceTo(controls.getTarget())).toBeLessThan(100);
+});
+
 test('F frames line-only scenes, moves the near plane in for small ones, and getView keeps the planes', () => {
   const lines = compiled('add circle\nname ring\nadd camera\nname far\nexpr /obj/far/tz "50"\nview camera far\n');
   const renderer = { render: jest.fn(), getSize: (size: { set(x: number, y: number): unknown }) => size.set(800, 400) };
