@@ -301,6 +301,23 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
+    type: 'geo:project', inputs: ports('object', 'target', 'drawing'), outputs: ports('object', 'feature', 'geometry'),
+    props: [{ name: 'drawing', type: 'object' }, { name: 'plane', type: 'object', required: true }, ...drapeProps],
+    evaluate: ({ path, props, inputs }) => {
+      const { target } = inputs;
+      const drawing = (inputs.drawing ?? props.drawing) as { kind?: unknown } | undefined;
+      const origin = (props.plane as { origin?: unknown }).origin;
+      if (!target || typeof target !== 'object' || Array.isArray(target)) {
+        fail('invalid-geometry', path + ': connect a geometry target');
+      }
+      if (!Array.isArray(origin) || origin.length !== 3) {
+        fail('invalid-geometry', path + ': plane needs XYZ origin, u and v triples');
+      }
+      if (drawing?.kind !== 'curve') fail('invalid-geometry', path + ': drawing must be a curve');
+      return projectMesh(target, props.plane, drawing, props.spacing as number | undefined, props.offset as number, path);
+    },
+  },
+  {
     type: 'geo:offset', inputs: [...ports('object', 'curve'), ...ports('number', 'distance')],
     outputs: ports('object', 'curve', 'geometry'),
     props: [{ name: 'curve', type: 'object' }, ...numeric(offsetDefaults)],

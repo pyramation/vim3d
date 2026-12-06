@@ -849,6 +849,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:project` | `plane` (object, required), `drawing` (object), `spacing` (optional), `offset` (0) | `target` (object, required), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
@@ -1208,6 +1209,26 @@ can drive an `add geo` object. The node projects line and ribbon edges,
 not filled polygon interiors. See
 [projection-map.vim3d](examples/projection-map.vim3d) for shared terrain
 and mesh target wiring.
+
+#### Facade projection
+
+`geo:project` uses the same mesh projection as `geo:projection-map`
+with an explicit 3D plane and a curve drawing. Connect the massing's
+`geometry` to `target`. Set `plane` to finite XYZ triples `origin`, `u`
+and `v`; the axes must be independent. Place the origin in front of
+the facade and orient `u × v` toward it. The drawing is a
+`{"kind":"curve","vertices":[[a,b],…]}` object with at least two finite
+pairs, supplied via `drawing` or its input. Repeat the first vertex to
+close a polyline; use one node per separate polyline.
+
+The nearest forward surface wins. The output follows facade facets,
+including changes in depth, and reports `missing-height` instead of
+bridging a hole. Optional `spacing` subdivides the line in the drawing
+plane; a positive `offset` displaces it toward the ray origin so it can
+be drawn over the surface. Both are in scene units. The resulting XYZ
+`feature` preserves drawing metadata and `geometry` is a `curve`
+descriptor. See [facade-projection.vim3d](examples/facade-projection.vim3d)
+for a line wrapping a bay.
 
 #### Profile sweep
 
