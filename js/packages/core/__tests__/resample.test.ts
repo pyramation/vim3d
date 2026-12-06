@@ -31,6 +31,39 @@ test('uses the outgoing frame when the computed sample distance rounds below a b
   expect(sides[15]).toEqual([-1, 0, 0]);
 });
 
+test('outputs immutable placement samples with arc length and feeds them directly into geo:copy', () => {
+  const scene = compile(
+    resample, curve([[0, 0, 0], [3, 4, 0], [3, 4, 0], [3, 9, 0]]), 'set length 2.5',
+    'node /geo/template geo:box',
+    'node /geo/copies geo:copy', 'set seed 0',
+    'connect /geo/sample/points /geo/copies/points',
+    'connect /geo/template/geometry /geo/copies/geometry',
+  );
+  const frame = value(evaluateFrame(scene, 0));
+  const points = frame.contexts.geo.find(node => node.path === '/geo/sample').outputs.points as {
+    position: number[]; tangent: number[]; side: number[]; up: number[]; distance: number; index: number;
+  }[];
+  const positions = [[0, 0, 0], [1.5, 2, 0], [3, 4, 0], [3, 6.5, 0], [3, 9, 0]];
+  expect(points).toEqual(positions.map((position, index) => ({
+    position, index, distance: index * 2.5,
+    ...(index < 2
+      ? { tangent: [0.6, 0.8, 0], side: [0, 0, 1], up: [-0.8, 0.6, 0] }
+      : { tangent: [0, 1, 0], side: [1, 0, 0], up: [0, 0, 1] }),
+  })));
+  expect(Object.isFrozen(points)).toBe(true);
+  for (const point of points) {
+    expect(Object.isFrozen(point)).toBe(true);
+    for (const axis of [point.position, point.tangent, point.side, point.up]) {
+      expect(Object.isFrozen(axis)).toBe(true);
+    }
+  }
+  const geometry = frame.contexts.geo.find(node => node.path === '/geo/copies').outputs.geometry as {
+    geometries: { translate: number[] }[];
+  };
+  expect(geometry.geometries.map(copy => copy.translate)).toEqual(positions);
+  expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
+});
+
 test('length divides the whole curve evenly and a wired draped descriptor overrides the prop', () => {
   const scene = compile(
     'node /geo/grid geo:heightfield',

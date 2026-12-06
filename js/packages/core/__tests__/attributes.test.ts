@@ -77,6 +77,10 @@ test('geo:attribute-random keeps existing attributes and accepts sample arrays a
   expect(geo(lines(input), '/geo/lots').points).toEqual(expected);
   expect(geo(lines({ samples: input }), '/geo/lots').points).toEqual(expected);
   expect(geo(lines([]), '/geo/lots').points).toEqual([]);
+  expect(geo(lines({ primitive: 'points', vertices: [[0, 0, 0], [1, 0, 0]], scales: [2, [1, 2, 3]] }), '/geo/lots').points).toEqual([
+    { position: [0, 0, 0], scale: 2, attributes: { kind: { roof: 'gable' } } },
+    { position: [1, 0, 0], scale: [1, 2, 3], attributes: { kind: { roof: 'gable' } } },
+  ]);
 });
 
 test('geo:attribute-set writes constants and point expressions that read earlier attributes', () => {
@@ -85,18 +89,20 @@ test('geo:attribute-set writes constants and point expressions that read earlier
     'set attributes ' + json([
       { name: 'zone', value: 'downtown' },
       { name: 'along', expression: '@index / (@total - 1)' },
+      { name: 'far', expression: '@distance / 40' },
       { name: 'height', expression: '@floors * 3 + @position.x / 10 + fit01(@along, 0, 1) + $PI' },
       { name: 'facing', expression: 'atan2(@side.z, @side.x)' },
     ]),
     'connect /geo/lots/points /geo/set/points',
   ]);
+  lines[lines.indexOf('connect /geo/sample/geometry /geo/lots/points')] = 'connect /geo/sample/points /geo/lots/points';
   const lots = geo(lines, '/geo/lots').points as Sample[];
   const points = geo(lines, '/geo/set', 2).points as Sample[];
   points.forEach((sample, index) => {
     const floors = lots[index].attributes.floors as number;
     const along = index / 9;
     expect(sample.attributes).toEqual({
-      floors, zone: 'downtown', along, height: floors * 3 + sample.position[0] / 10 + along + Math.PI, facing: Math.PI / 2,
+      floors, zone: 'downtown', along, far: expect.closeTo(along), height: floors * 3 + sample.position[0] / 10 + along + Math.PI, facing: Math.PI / 2,
     });
   });
 });

@@ -8,7 +8,7 @@ type Invalid = (message: string) => never;
 const NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const RESERVED = new Set(['position', 'attributes', 'index', 'total']);
 const STRIDE = 0x9e3779b1;
-const frames = { tangents: 'tangent', sides: 'side', normals: 'normal' } as const;
+const frames = { tangents: 'tangent', sides: 'side', normals: 'normal', scales: 'scale' } as const;
 
 export function readPoints(points: unknown, invalid: Invalid): Sample[] {
   const vertexArrays = isRecord(points) && points.primitive === 'points' && Array.isArray(points.vertices);
@@ -26,8 +26,9 @@ export function readPoints(points: unknown, invalid: Invalid): Sample[] {
         for (const [plural, singular] of Object.entries(frames)) {
           const values = (points as Record<string, unknown>)[plural];
           if (values === undefined) continue;
-          if (!Array.isArray(values) || !matches(values[index], 'vector3')) {
-            return invalid(at + plural + ' must align with vertices as finite XYZ vectors');
+          const valid = (value: unknown) => matches(value, 'vector3') || (plural === 'scales' && matches(value, 'number'));
+          if (!Array.isArray(values) || values.length !== items.length || !valid(values[index])) {
+            return invalid(at + plural + ' must align with vertices as finite ' + (plural === 'scales' ? 'numbers or ' : '') + 'XYZ vectors');
           }
           sample[singular] = values[index];
         }

@@ -2,8 +2,9 @@ import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive 
 import { randomAttributes, setAttributes } from './attributes.js';
 import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
-import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
+import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { jitterDefaults, jitterPoints } from './jitter.js';
 import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
@@ -143,8 +144,22 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
-    type: 'geo:merge', inputs: ports('object', 'a', 'b'), outputs: ports('object', 'geometry'), props: [],
-    evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
+    type: 'geo:merge', inputs: ports('object', 'a', 'b', 'items'), outputs: ports('object', 'geometry'), props: [],
+    evaluate: ({ path, inputs }) => {
+      const geometries = [inputs.a, inputs.b].filter(value => value !== undefined);
+      const { items } = inputs;
+      if (items !== undefined) {
+        if (!Array.isArray(items)) fail('invalid-geometry', path + ': merge items must be an array of geometries');
+        function append(list: readonly ContextValue[]): void {
+          for (const item of list) {
+            if (Array.isArray(item)) append(item);
+            else geometries.push(item);
+          }
+        }
+        append(items);
+      }
+      return { geometry: { kind: 'merge', geometries } };
+    },
   },
   {
     type: 'geo:difference', inputs: ports('object', 'base', 'cutters'), outputs: ports('object', 'geometry'), props: [],
@@ -174,6 +189,31 @@ const geo: BuiltinNodeType[] = [
         floors, floor_height, width, height, sill, spacing, margin, min_facet_width, mode,
         ...(depth !== undefined && { depth }),
       } };
+    },
+  },
+  {
+    type: 'geo:footprint', inputs: [], outputs: ports('object', 'geometry', 'footprint'),
+    props: [{ name: 'plan', type: 'string', default: 'rect' }, ...numeric({ width: 1, depth: 1 }),
+      { name: 'wingWidth', type: 'number' }, { name: 'wingDepth', type: 'number' }],
+    evaluate: ({ path, props }) => {
+      const { plan, width, depth } = props;
+      if (plan !== 'rect' && plan !== 'L') fail('invalid-geometry', path + ': plan must be rect or L');
+      const dimension = (name: string, value: unknown, max?: number): number => {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || (max !== undefined && value >= max)) {
+          fail('invalid-geometry', path + ': ' + name + ' must be positive and finite' +
+            (max === undefined ? '' : ' and smaller than the overall dimension'));
+        }
+        return value;
+      };
+      const w = dimension('width', width), d = dimension('depth', depth);
+      const footprint = [[0, 0], [w, 0]];
+      if (plan === 'L') {
+        const x = dimension('wingWidth', props.wingWidth ?? w / 2, w);
+        const z = dimension('wingDepth', props.wingDepth ?? d / 2, d);
+        footprint.push([w, z], [x, z], [x, d]);
+      } else footprint.push([w, d]);
+      footprint.push([0, d]);
+      return { footprint, geometry: { primitive: 'curve', vertices: [...footprint, footprint[0]].map(([x, z]) => [x, 0, z]) } };
     },
   },
   {
@@ -287,10 +327,21 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
-    type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature'), outputs: ports('object', 'feature', 'geometry'),
-    props: [{ name: 'feature', type: 'object' }, ...drapeProps],
-    evaluate: ({ path, props, inputs }) => terrainDrape(terrainField(inputs.heightfield, path),
-      (inputs.feature ?? props.feature) as unknown as DrapeFeature, props, path),
+    type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature', 'points'),
+    outputs: ports('object', 'feature', 'geometry', 'points'),
+    props: [{ name: 'feature', type: 'object' }, { name: 'points', type: 'object' },
+      ...drapeProps, ...numeric({ footprintRadius: 0 })],
+    evaluate: ({ path, props, inputs }) => {
+      const feature = inputs.feature ?? props.feature;
+      const points = inputs.points ?? props.points;
+      if ((feature === undefined) === (points === undefined)) {
+        fail('invalid-geometry', path + ': provide exactly one of feature or points');
+      }
+      const field = terrainField(inputs.heightfield, path);
+      return points !== undefined
+        ? drapePoints(field, points, props.footprintRadius as number, props.offset as number, path)
+        : { ...terrainDrape(field, feature as unknown as DrapeFeature, props, path), points: [] };
+    },
   },
   {
     type: 'geo:projection-map', inputs: ports('object', 'heightfield', 'target', 'drawing'), outputs: ports('object', 'feature', 'geometry'),
@@ -356,12 +407,19 @@ const geo: BuiltinNodeType[] = [
     evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
   },
   {
-    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry', 'points'),
     props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
-    evaluate: ({ path, props, inputs }) => ({
-      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
-        props.count as number | undefined, path),
-    }),
+    evaluate: ({ path, props, inputs }) => resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+      props.count as number | undefined, path),
+  },
+  {
+    type: 'geo:jitter', inputs: [...ports('object', 'points'), ...ports('number', ...Object.keys(jitterDefaults))],
+    outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' }, ...numeric(jitterDefaults)],
+    evaluate: ({ path, props, inputs }) => {
+      const { points, seed, ...amounts } = { ...props, ...inputs };
+      return jitterPoints(points, seed, amounts as Record<keyof typeof jitterDefaults, number>, path);
+    },
   },
   {
     type: 'geo:attribute-random', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),

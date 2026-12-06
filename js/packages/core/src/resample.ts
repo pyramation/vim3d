@@ -1,3 +1,4 @@
+import { cross, normalize } from './math.js';
 import { fail, type Vec3 } from './types.js';
 
 const MAX_SAMPLES = 100_000;
@@ -48,7 +49,7 @@ export function resampleCurve(curve: unknown, length: number | undefined, count:
     fail('invalid-geometry', path + ': too many resample points (maximum ' + MAX_SAMPLES + ')');
   }
 
-  const points: Vec3[] = [], tangents: Vec3[] = [], sides: Vec3[] = [];
+  const points: { position: Vec3; tangent: Vec3; side: Vec3; up: Vec3; distance: number; index: number }[] = [];
   const epsilon = Number.EPSILON * total;
   let segment = 0;
   for (let i = 0; i <= intervals; i++) {
@@ -57,10 +58,19 @@ export function resampleCurve(curve: unknown, length: number | undefined, count:
     const { from, to, delta: [dx, dy, dz], length: span } = segments[segment];
     const start = segment === 0 ? 0 : segments[segment - 1].end;
     const t = Math.max(0, (distance - start) / span);
-    points.push(i === 0 ? from : i === intervals ? to : [from[0] + t * dx, from[1] + t * dy, from[2] + t * dz]);
-    tangents.push([dx / span, dy / span, dz / span]);
+    const position: Vec3 = i === 0 ? from : i === intervals ? to : [from[0] + t * dx, from[1] + t * dy, from[2] + t * dz];
+    const tangent: Vec3 = [dx / span, dy / span, dz / span];
     const horizontal = Math.hypot(dx, dz);
-    sides.push(horizontal === 0 ? [1, 0, 0] : [dz === 0 ? 0 : -dz / horizontal, 0, dx / horizontal]);
+    const side: Vec3 = horizontal === 0 ? [1, 0, 0] : [dz === 0 ? 0 : -dz / horizontal, 0, dx / horizontal];
+    points.push({ position, tangent, side, up: normalize(cross(side, tangent)), distance, index: i });
   }
-  return { primitive: 'points', vertices: points, tangents, sides };
+  return {
+    geometry: {
+      primitive: 'points',
+      vertices: points.map(point => point.position),
+      tangents: points.map(point => point.tangent),
+      sides: points.map(point => point.side),
+    },
+    points,
+  };
 }
