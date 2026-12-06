@@ -895,6 +895,19 @@ matching type.
 
 ### Geometry nodes
 
+`source:tiles` publishes a serializable reader descriptor on its object
+output `source`. Compilation and evaluation do not fetch data:
+
+```
+node /geo/buildings-data source:tiles
+set config {"kind":"socrata","url":"https://example.com/resource/demo.geojson","bounds":[-75.1,40,-75,40.1],"origin":{"lat":40,"lon":-75,"elevation":0},"minZoom":12,"maxZoom":17,"idField":"id","geomField":"shape"}
+```
+
+The required object prop `config` and its output edges round-trip in the
+storage graph. A host supplies the reader for `kind` and connects this
+output to a tile-aware geometry builder's `source` input. Bounds are WGS84
+`[west,south,east,north]`; the origin defines the local scene frame.
+
 #### Architectural primitives
 
 Use `add gable [WIDTH [DEPTH [HEIGHT [OVERHANG]]]]`,

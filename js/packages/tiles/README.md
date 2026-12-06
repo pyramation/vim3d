@@ -107,6 +107,16 @@ the reader is configured with a higher `minZoom`.
 The binary readers require HTTP 206 and `Content-Range` (expose it via CORS
 on cross-origin hosts); they never fall back to downloading the full file.
 
+## Camera-driven query tiles
+
+`openQueryTiles(config, reader, options)` takes a standard reader and a
+serializable `QueryTileSourceConfig` with WGS84 bounds and an origin. Call
+`loader.updateView(view)` to query only visible cells in an implicit quadtree.
+The loader aborts obsolete queries, deduplicates stable feature IDs within
+each tile, and limits pages and features per query. An overview covering the
+entire extent or exceeding the visible-tile budget does not fetch detail.
+`elevationBounds` gives the min/max scene Y in metres for culling.
+
 ## Three.js player
 
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:

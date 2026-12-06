@@ -1,0 +1,141 @@
+import { geodeticToScene } from '@vim3d/core';
+import type { Feature, FeatureCollection } from '@vim3d/geojson';
+
+import { sourceMode, TileLoader, type LoaderOptions } from './loader.js';
+import type { TileBounds, TileNode, TileOrigin } from './manifest.js';
+import type { TileSourceConfig } from './source-config.js';
+import type { SourceBBox, TileSourceReader } from './source.js';
+import { intersects, screenSpaceError, type TilePlan, type TileView } from './view.js';
+
+export type QueryTileSourceConfig = TileSourceConfig & {
+  readonly bounds: SourceBBox;
+  readonly origin: TileOrigin;
+  readonly elevationBounds?: readonly [number, number];
+};
+
+export type CreateTileSourceReader = (config: QueryTileSourceConfig) => TileSourceReader | Promise<TileSourceReader>;
+export interface QueryTile extends FeatureCollection {
+  readonly sourceId: string;
+  readonly attribution?: string;
+  readonly bbox: SourceBBox;
+  readonly zoom: number;
+}
+
+export interface QueryLoaderOptions extends LoaderOptions<QueryTile> {
+  readonly maxVisibleTiles?: number;
+  readonly maxFeaturesPerTile?: number;
+  readonly maxPagesPerTile?: number;
+}
+
+const radians = Math.PI / 180;
+type Cell = TileNode & { readonly bbox: SourceBBox; readonly zoom: number };
+
+function boundedInteger(value: number, name: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError(`Invalid ${name}`);
+  return value;
+}
+
+export function validateTileSource(config: unknown): asserts config is QueryTileSourceConfig {
+  const candidate = config as QueryTileSourceConfig;
+  if (!candidate || !['flatgeobuf', 'pmtiles', 'ogc-features', 'socrata'].includes(candidate.kind)) {
+    throw new TypeError('Invalid tile source kind');
+  }
+  if (typeof candidate.url !== 'string' || !['http:', 'https:'].includes(new URL(candidate.url).protocol)) {
+    throw new TypeError('Expected an HTTP(S) tile source URL');
+  }
+  const { bounds, origin, elevationBounds } = candidate;
+  const minZoom = boundedInteger(candidate.minZoom ?? 1, 'minZoom', 1, 24);
+  boundedInteger(candidate.maxZoom ?? 16, 'maxZoom', minZoom, 24);
+  const [w, s, e, n] = Array.isArray(bounds) ? bounds : [];
+  if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
+      w < -180 || e > 180 || s < -90 || n > 90 || w >= e || s >= n) throw new RangeError('Invalid tile source bounds');
+  if (!origin || ![origin.lat, origin.lon, origin.elevation].every(Number.isFinite) ||
+      Math.abs(origin.lat) > 90 || Math.abs(origin.lon) > 180) throw new RangeError('Invalid tile source origin');
+  if (elevationBounds !== undefined && (!Array.isArray(elevationBounds) || elevationBounds.length !== 2 ||
+      !elevationBounds.every(Number.isFinite) || elevationBounds[0] > elevationBounds[1])) {
+    throw new RangeError('Invalid tile source elevationBounds');
+  }
+}
+
+export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSourceReader, options: QueryLoaderOptions = {}): TileLoader<QueryTile> {
+  validateTileSource(config);
+  const minZoom = boundedInteger(config.minZoom ?? 1, 'minZoom', 1, 24);
+  const maxZoom = boundedInteger(config.maxZoom ?? 16, 'maxZoom', minZoom, 24);
+  const maxTiles = boundedInteger(options.maxVisibleTiles ?? 64, 'maxVisibleTiles', 1);
+  const maxFeatures = boundedInteger(options.maxFeaturesPerTile ?? 10_000, 'maxFeaturesPerTile', 1);
+  const maxPages = boundedInteger(options.maxPagesPerTile ?? 32, 'maxPagesPerTile', 1);
+  const { origin } = config;
+  const [minY, maxY] = config.elevationBounds ?? [-100, 1000];
+  const sourceId = config.url;
+  const attribution = config.attribution ?? reader.attribution;
+
+  function cell(bbox: SourceBBox, id: string, zoom: number): Cell {
+    const [w, s, e, n] = bbox;
+    const corners = [[w, s], [w, n], [e, s], [e, n]].map(([lon, lat]) => geodeticToScene(origin, lat, lon));
+    // Bound curvature between corners, as well as the horizontal projection of configured height.
+    const span = radians * Math.hypot(e - w, n - s);
+    const padding = (7_000_000 + Math.abs(origin.elevation)) * span * span / 4 + Math.max(Math.abs(minY), Math.abs(maxY));
+    const xs = corners.map(point => point[0]), zs = corners.map(point => point[2]);
+    const bounds: TileBounds = [Math.min(...xs) - padding, minY, Math.min(...zs) - padding,
+      Math.max(...xs) + padding, maxY, Math.max(...zs) + padding];
+    return { id, bbox, zoom, bounds, geometricError: span * 6_378_137 / 8 };
+  }
+  const [west, south, east, north] = config.bounds;
+  const baseZoom = Math.max(0, Math.min(maxZoom - 1, Math.floor(Math.log2(360 / Math.max(east - west, north - south)))));
+  const root = cell(config.bounds, 'r', baseZoom);
+
+  function plan(view: TileView): TilePlan | undefined {
+    const selected: TilePlan[] = [];
+    let visited = 0;
+    let overBudget = false;
+    function visit(tile: Cell): boolean {
+      if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
+      if (++visited > maxTiles * (maxZoom + 1) * 4) {
+        overBudget = true;
+        return false;
+      }
+      const refine = screenSpaceError(tile, view.projection) > view.maxScreenSpaceError;
+      if ((tile === root || tile.zoom < minZoom) && !refine) return false;
+      if (tile !== root && tile.zoom >= minZoom && (!refine || tile.zoom === maxZoom)) {
+        if (selected.length === maxTiles) overBudget = true;
+        else selected.push({ tile, depth: tile.zoom, children: [] });
+        return true;
+      }
+      const [w, s, e, n] = tile.bbox;
+      const x = (w + e) / 2, y = (s + n) / 2;
+      if (x === w || x === e || y === s || y === n) return false;
+      const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
+      return boxes.map((box, i) => visit(cell(box, tile.id + i, tile.zoom + 1))).every(Boolean);
+    }
+    const fullExtent = visit(root);
+    if (overBudget || fullExtent || !selected.length) return undefined;
+    return { tile: root, depth: 0, children: selected };
+  }
+
+  return new TileLoader<QueryTile>(sourceMode, undefined, {
+    ...options, origin, root,
+    plan: view => plan(view)?.children.map(({ tile }) => {
+      const { bbox, zoom } = tile as Cell;
+      return { tile, query: { bbox, zoom } };
+    }) ?? [],
+    selectVisible: visible => visible,
+    async read({ bbox, zoom = minZoom }, { signal, fetch }) {
+      const features: Feature[] = [];
+      const seen = new Set<string | number>();
+      let pages = 0, count = 0;
+      for await (const page of reader.query(bbox, { signal, zoom, fetch })) {
+        signal.throwIfAborted();
+        if (++pages > maxPages || (count += page.length) > maxFeatures) throw new RangeError('Tile query exceeded its budget');
+        for (const feature of page) {
+          const id = feature.id ?? (config.idField ? feature.properties?.[config.idField] : undefined);
+          if (typeof id === 'string' || typeof id === 'number') {
+            if (seen.has(id)) continue;
+            seen.add(id);
+            features.push(feature.id === undefined ? { ...feature, id } : feature);
+          } else features.push(feature);
+        }
+      }
+      return { type: 'FeatureCollection', features, bbox, zoom, sourceId, attribution };
+    },
+  });
+}

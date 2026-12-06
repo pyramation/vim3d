@@ -221,6 +221,9 @@ importers:
       '@mapbox/vector-tile':
         specifier: ^2.0.4
         version: 2.0.5
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist

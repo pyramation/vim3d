@@ -8,6 +8,8 @@ export type { TileBounds, TileNode, TileOrigin, TilesetManifest, Vec3 } from './
 export { parseTilesetManifest } from './manifest.js';
 export type { PMTilesOptions } from './pmtiles.js';
 export { pmTiles } from './pmtiles.js';
+export type { CreateTileSourceReader, QueryLoaderOptions, QueryTile, QueryTileSourceConfig } from './query-tiles.js';
+export { openQueryTiles, validateTileSource } from './query-tiles.js';
 export type { FeaturePageOptions, SourceBBox, SourceOptions, SourceQuery, SourceReadOptions, TileSourceReader } from './source.js';
 export type { TileSourceConfig } from './source-config.js';
 export { createReader } from './source-config.js';
