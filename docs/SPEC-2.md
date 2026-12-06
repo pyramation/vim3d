@@ -953,6 +953,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
+| `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
@@ -1041,7 +1042,24 @@ Lengths must be positive, except `sill`, `margin` and
 `min_facet_width` can be zero. See the
 [three-storey bay example](examples/facade-openings.vim3d).
 
-#### Extruded and explicit meshes
+#### Footprints, extruded and explicit meshes
+
+`geo:footprint` generates a rectangle (`plan rect`) or an L (`plan L`) in
+the horizontal plane. The lower corner is at `[0, 0]` in XZ, and the overall
+dimensions extend along +X by `width` and +Z by `depth`, in scene metres.
+For an L, the +X/+Z corner is removed: `wingWidth` is the remaining width
+of the arm running along Z, and `wingDepth` is the remaining depth of
+the arm running along X. Each defaults to half its corresponding overall
+dimension and must be smaller than it. Rectangles ignore wing dimensions.
+Unsupported plans and non-positive or non-finite dimensions fail with
+`invalid-geometry` at evaluation.
+
+The `footprint` output is an implicitly closed ring of `[x, z]` points,
+without a duplicated endpoint. Connect it directly to the `footprint`
+input of `geo:extrude` or `geo:stack`. As with a polygon from `geo:lsystem`,
+the outline is a curve with its first vertex repeated at the end; it is
+available on `geometry` as `{ primitive: 'curve', vertices }` at Y=0.
+See the [footprint example](examples/footprint.vim3d).
 
 `geo:extrude` requires a footprint from either its prop or input. It turns at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
@@ -1069,7 +1087,7 @@ example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
 
 `geo:stack` extrudes a single simple footprint into a tower. Supply the
 same `[x, z]` ring as for `geo:extrude` as a prop or via the `footprint`
-input (for example, from `geo:lsystem.footprint`). Give `storeys` as a
+input (for example, from `geo:footprint.footprint` or `geo:lsystem.footprint`). Give `storeys` as a
 nonempty JSON array ordered from bottom to top:
 `set storeys [{"height":4},{"height":3,"inset":1,"material":"builtin:brick"}]`.
 Each `height` is positive; `inset` is a non-negative distance in metres
