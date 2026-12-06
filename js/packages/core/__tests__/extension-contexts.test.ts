@@ -48,6 +48,7 @@ test('the registry includes built-ins and plugins by name, without modifying the
     'audio:file', 'audio:mic', 'audio:fft', 'audio:envelope',
   ]);
   expect(registry.get('geo').nodeTypes.map(node => node.type)).toEqual([
+    'geo:sweep',
     'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:extrude', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:offset', 'geo:noise',

@@ -843,6 +843,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -951,6 +952,50 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Profile sweep
+
+`geo:sweep` places the same 2D profile at each sample of a 3D polyline,
+then joins corresponding edges into triangles. Supply `path` and `profile`
+as JSON props or connect them as inputs. The path may be an array of
+`[x, y, z]` points, a `{kind: "curve", vertices: [...]}` feature, or a
+`{primitive: "curve", vertices: [...]}` geometry descriptor (both curve
+forms are available from `geo:drape`). The profile is an array of `[u, v]`
+points. Both use scene metres. For example:
+
+```vim3d
+add geo
+name rail
+node /geo/rail geo:sweep
+set path [[0,1,0],[0,1,4],[2,2,7]]
+set profile [[-0.15,-0.1],[0.15,-0.1],[0.15,0.1],[-0.15,0.1]]
+connect /geo/rail/geometry /obj/rail/geometry
+```
+
+Consecutive duplicates are ignored. A path sample is also treated as a
+duplicate if its distance to the preceding retained sample is at most
+10⁻¹² times the longest input segment. An open path needs at least two
+points; a closed one needs at least three. By default, repeating the first
+point at the end closes the path; `set closed true` joins the last point to
+the first without requiring a repeat. A closed profile (the default) needs
+at least three points and must enclose an area. Either winding works; a
+repeated first point at the end is optional and does not add an edge.
+Use `set profileClosed false` for an open strip with at least two points.
+Angles that reverse the path direction at a vertex are rejected with
+`invalid-geometry`, as are malformed points and insufficient point counts.
+
+The endpoint frames follow the first and last segments; interior frames
+follow the angle bisectors. At the first point, the profile's v-axis is
+scene +Y projected onto the section plane (or +Z for nearly vertical
+paths), and u × v points along the path. Rotation-minimizing frames
+transport the section with double reflection; on a closed path the
+remaining twist is distributed by distance along the loop. The mesh is
+uncapped and does not resolve intersections at tight corners.
+
+The output is an indexed `mesh` descriptor with shared smooth normals.
+UVs follow distance along the profile and the path respectively, at one
+tile per 4 metres, with matching normals on both sides of each UV seam.
+See [sweep.vim3d](examples/sweep.vim3d).
 
 #### Terraforming
 
