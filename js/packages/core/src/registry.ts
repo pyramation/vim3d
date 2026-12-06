@@ -7,6 +7,7 @@ import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
 import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
@@ -360,6 +361,15 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ path, props, inputs }) => ({
       geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
         props.count as number | undefined, path),
+    }),
+  },
+  {
+    type: 'geo:point-filter', inputs: ports('object', 'points', 'obstacle'), outputs: ports('object', 'points'),
+    props: [{ name: 'points', type: 'object' }, { name: 'obstacle', type: 'object' },
+      ...numeric({ clearance: 0, overlapRadius: 0 })],
+    evaluate: ({ path, props, inputs }) => ({
+      points: filterPoints(inputs.points ?? props.points, inputs.obstacle ?? props.obstacle,
+        props.clearance as number, props.overlapRadius as number, path),
     }),
   },
 ];
