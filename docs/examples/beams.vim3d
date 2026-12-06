@@ -1,0 +1,93 @@
+vim3d 2
+# Laser beams fired from five frame structures at night, with animated colour.
+# +X is east, +Y is up, -Z is north; one unit is one metre.
+world origin 37.779488 -122.417547 16
+world timezone America/Los_Angeles
+world datetime 2026-12-05T21:00:00-08:00
+
+add camera
+name eye
+position 0 25 90
+camera lookat 0 20 -40
+fovy 55
+zfar 5000
+view camera eye
+
+add geo
+name ground
+texture builtin:concrete
+node /geo/ground geo:extrude
+set footprint [[-150,150],[150,150],[150,-150],[-150,-150]]
+set height 0.1
+set base -0.1
+connect /geo/ground/geometry /obj/ground/geometry
+
+add cube
+name frame1
+position -40.5 0 -0.5
+scale 0.1 1.2 0.1
+add cube
+name frame2
+position -20.5 0 -0.5
+scale 0.1 1.2 0.1
+add cube
+name frame3
+position -0.5 0 -0.5
+scale 0.1 1.2 0.1
+add cube
+name frame4
+position 19.5 0 -0.5
+scale 0.1 1.2 0.1
+add cube
+name frame5
+position 39.5 0 -0.5
+scale 0.1 1.2 0.1
+
+add null
+name head1
+position -40 12 0
+add null
+name head2
+position -20 12 0
+add null
+name head3
+position 0 12 0
+add null
+name head4
+position 20 12 0
+add null
+name head5
+position 40 12 0
+
+add beam
+name laser1
+parent laser1 head1
+beam aim 0.3 1 -1
+diffuse 1 0 0.2 1
+add beam
+name laser2
+parent laser2 head2
+beam aim 0.1 0.8 -1
+diffuse 0 1 0.3 1
+add beam
+name laser3
+parent laser3 head3
+beam aim 0 1 -0.6
+beam width 0.2
+beam spread 0.3
+diffuse 0.2 0.4 1 1
+add beam
+name laser4
+parent laser4 head4
+beam aim -0.1 0.8 -1
+diffuse 0 1 0.3 1
+add beam
+name laser5
+parent laser5 head5
+beam aim -0.3 1 -1
+diffuse 1 0 0.2 1
+
+expr /obj/laser3/diffr "0.5 + 0.5 * sin($T * 2)"
+expr /obj/laser3/intensity "1.5 + sin($T * 3)"
+expr /obj/head1/ry "20 * sin($T)"
+expr /obj/head5/ry "-20 * sin($T)"
