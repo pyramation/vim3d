@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.11.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.10.0...@vim3d/cli@0.11.0) (2026-12-06)
+
+### Features
+
+* Add ambient occlusion and shadow map size options to `vim3d render` ([#109](https://github.com/pyramation/vim3d/pull/109)).
+
+
+
+
+
 # [0.10.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.9.0...@vim3d/cli@0.10.0) (2026-12-06)
 
 ### Features
