@@ -70,3 +70,30 @@ test('applies the authored spread to footprint edges without treating a courtyar
   expect(inspectBeam({ ...options, envelope: { radiusM: 0.2, spreadDeg: 1.2 } }).intersections)
     .toContainEqual({ objectId: 'courtyard', kind: 'object', distanceM: 90, point: [90, 5, 0] });
 });
+
+test.each([
+  { direction: [0, -2, 0] as const, clearance: 1 },
+  { direction: [0, 2, 0] as const, clearance: 9 },
+  { direction: [3, -4, 0] as const, clearance: 0.8 },
+])('uses the cross-section perpendicular to $direction for terrain clearance', ({ direction, clearance }) => {
+  const result = inspectBeam({ origin: [0, 9, 0], direction, lengthM: 8, envelope: { radiusM: 3 }, height: () => 0 });
+  expect(result.intersections).toEqual([]);
+  expect(result.minClearanceM).toBeCloseTo(clearance);
+});
+
+test('probes terrain at the horizontal position of the tilted lower rim', () => {
+  const result = inspectBeam({ origin: [0, 9, 0], direction: [3, -4, 0], lengthM: 5, envelope: { radiusM: 2 },
+    height: x => x > 1 && x < 2 ? 4 : 0 });
+  expect(result.intersections).toEqual([{ objectId: 'terrain', kind: 'terrain', distanceM: 5, point: [3, 5, 0] }]);
+  expect(result.minClearanceM).toBeCloseTo(-0.2);
+});
+
+test('keeps observed near misses at partially covered stations without treating the corridor as clear', () => {
+  const result = inspectBeam({ origin: [0, 10, 0], direction: [1, 0, 0], lengthM: 20, envelope: { radiusM: 2 },
+    includeSamples: true, height: (x, z) => x === 20 || (x === 10 && z === 0) ? null : x === 10 && z > 1.9 ? 9 : 0 });
+  expect(result.intersections).toEqual([]);
+  expect(result.missingDataRanges).toEqual([[10, 20]]);
+  expect(result.minClearanceM).toBeNaN();
+  expect(result.minClearanceAt).toEqual({ distanceM: 10, point: [10, 10, 0] });
+  expect(result.samples?.map(sample => sample.clearanceM)).toEqual([8, 1, NaN]);
+});

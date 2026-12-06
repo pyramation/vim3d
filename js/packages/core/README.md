@@ -24,7 +24,9 @@ may share an ID for multipart objects. Intersections report the beam-axis
 sample on entry, with distance in metres **along the beam**, not the exact
 contact point. Negative clearance means penetration in the modeled scene.
 `includeSamples: true` also returns per-station clearance for near-miss
-thresholds chosen by the caller.
+thresholds chosen by the caller. A station reports the minimum observed
+clearance even when some terrain probes are missing, or `NaN` if there is
+no clearance measurement.
 
 Use local metric world coordinates: +X east, +Y up, −Z north. Bearings are
 degrees clockwise from north. Terrain and all object/emitter heights must
@@ -36,10 +38,11 @@ corridor-wide minimum of `NaN` if any terrain sample is unknown. If the
 target's terrain is missing, aiming also returns `NaN` for elevation,
 direction components, achieved gap, and heights along the beam.
 
-The optional inspection envelope is a set of sampled spheres of radius
-`radiusM + distanceM × tan(spreadDeg)`, with `spreadDeg` the authored
-half-angle in degrees. Objects are tested against the footprint volume;
-terrain uses axis and eight rim probes. This is an illustrated envelope,
+The optional inspection envelope has radius
+`radiusM + distanceM × tan(spreadDeg)` at each station, with `spreadDeg`
+the authored half-angle in degrees. Object checks use a sphere against
+the footprint volume; terrain uses the axis and eight rim probes in the
+cross-section perpendicular to the beam. This is an illustrated envelope,
 not a model of physical divergence, optics, or airspace. Default axial
 sampling is at most 10 m apart; narrower features and unsupplied geometry can
 be missed. These queries provide scene evidence, not safety certification.

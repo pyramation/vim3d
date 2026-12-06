@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.13.1](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.13.0...@vim3d/core@0.13.1) (2026-12-06)
+
+### Bug Fixes
+
+* **core:** Sample terrain against the direction-aware beam envelope to avoid false intersections on steep beams.
+* **core:** Retain observed station clearances when some terrain probes are missing.
+
 # [0.13.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.12.0...@vim3d/core@0.13.0) (2026-12-06)
 
 ### Features

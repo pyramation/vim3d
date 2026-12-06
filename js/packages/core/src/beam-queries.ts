@@ -163,6 +163,8 @@ InspectBeamOptions): InspectBeamResult {
   if (!Number.isFinite(norm) || norm === 0 || !Number.isFinite(radiusM) || radiusM < 0 ||
     !Number.isFinite(spreadDeg) || spreadDeg < 0 || spreadDeg >= 90) throw new Error('Invalid beam direction or envelope');
   const [dx, dy, dz] = direction.map(n => n / norm);
+  const horizontalLength = Math.hypot(dx, dz);
+  const [headingX, headingZ] = horizontalLength > 0 ? [dx / horizontalLength, dz / horizontalLength] : [1, 0];
   const slope = Math.tan(spreadDeg * radians);
   const footprints = objects.map(object => {
     const bounds = [Infinity, Infinity, -Infinity, -Infinity];
@@ -182,15 +184,17 @@ InspectBeamOptions): InspectBeamResult {
     const [x, y, z] = [origin[0] + dx * distanceM, origin[1] + dy * distanceM, origin[2] + dz * distanceM];
     const point: Vec3 = [x, y, z];
     let missing = false, terrainGap = Infinity;
-    const probe = (px: number, pz: number, drop: number) => {
+    const probe = (px: number, py: number, pz: number) => {
       const ground = height(px, pz);
       if (ground === null || !Number.isFinite(ground)) missing = true;
-      else terrainGap = Math.min(terrainGap, y - drop - ground);
+      else terrainGap = Math.min(terrainGap, py - ground);
     };
-    probe(x, z, radius);
+    probe(x, y, z);
     if (radius > 0) for (let j = 0; j < 8; j++) {
       const angle = j * Math.PI / 4;
-      probe(x + radius * Math.cos(angle), z + radius * Math.sin(angle), 0);
+      const side = radius * Math.cos(angle), down = radius * Math.sin(angle);
+      probe(x - headingZ * side + headingX * dy * down, y - horizontalLength * down,
+        z + headingX * side + headingZ * dy * down);
     }
     trackMissing(result.missingDataRanges, missing, distanceM, previousMissing);
     previousMissing = missing;
@@ -217,7 +221,7 @@ InspectBeamOptions): InspectBeamResult {
       minimum = clearanceM;
       result.minClearanceAt = { distanceM, point };
     }
-    result.samples?.push({ distanceM, point, clearanceM: missing ? NaN : clearanceM });
+    result.samples?.push({ distanceM, point, clearanceM: Number.isFinite(clearanceM) ? clearanceM : NaN });
   }
   if (result.missingDataRanges.length === 0 && Number.isFinite(minimum)) result.minClearanceM = minimum;
   return result;
