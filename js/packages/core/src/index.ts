@@ -3,6 +3,7 @@ export { architecturalPositions } from './architectural-geometry.js';
 export { aimForClearance, type AimForClearanceOptions, type AimForClearanceResult, type BeamFootprint, beamHeight,
   inspectBeam, type InspectBeamOptions, type InspectBeamResult, minimumTerrainClearance, targetBeamAngle } from './beam-queries.js';
 export { compileScene } from './compile.js';
+export { applySceneCommand, type SceneEdit } from './edit.js';
 export { type DrapeFeature, drapeFeature, type DrapeOptions, ribbonMesh, type RibbonSection } from './drape.js';
 export { evaluateFrame } from './evaluate.js';
 export type { BinaryOperator, Expression, MathFunction, ReferenceFunction, UnaryOperator, Variable } from './expression.js';
