@@ -8,7 +8,6 @@ type PointTest = (point: Vec3) => boolean;
 type ObstaclePiece = { bounds: Bounds; hits: PointTest };
 
 const isPoint = (value: unknown): value is Vec3 => matches(value, 'vector3');
-const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const side = (a: Vec3, b: Vec3, p: Vec3) =>
   (b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]);
 
@@ -94,11 +93,20 @@ function obstacleTest(obstacle: unknown, clearance: number, path: string): Point
 function overlapTest(radius: number): (point: Vec3) => boolean {
   if (radius === 0) return () => false;
   const diameter = 2 * radius, cells = new Map<string, Vec3[]>();
+  const squaredDiameter = diameter * diameter;
+  const rescale = !Number.isFinite(squaredDiameter) || squaredDiameter < 2 ** -1022;
+  const scaledDelta = (a: number, b: number, delta: number) =>
+    Number.isFinite(delta) ? delta / radius : a / radius - b / radius;
   const all: Vec3[] = [], unindexed: Vec3[] = [];
   return point => {
     const x = Math.floor(point[0] / diameter), z = Math.floor(point[2] / diameter);
     const indexed = Number.isFinite(diameter) && Number.isSafeInteger(x) && Number.isSafeInteger(z);
-    const overlaps = (other: Vec3) => distance(point, other) < diameter;
+    const overlaps = (other: Vec3) => {
+      const dx = point[0] - other[0], dz = point[2] - other[2];
+      if (!rescale) return dx * dx + dz * dz < squaredDiameter;
+      const sx = scaledDelta(point[0], other[0], dx), sz = scaledDelta(point[2], other[2], dz);
+      return sx * sx + sz * sz < 4;
+    };
     if ((indexed ? unindexed : all).some(overlaps)) return true;
     if (indexed) {
       for (let dx = -1; dx <= 1; dx++) {

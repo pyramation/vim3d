@@ -81,6 +81,21 @@ test('overlap is greedy across neighboring cells and only considers retained poi
   expect(read(evaluateFrame(scene, 0))).toEqual([[-4.25, 0, 0], [-0.75, 30, 0], [1.25, -30, 0]]);
 });
 
+test('keeps diagonally touching disks even when hypot rounds down', () => {
+  const first = [0, 0, 0], touching = [20, 0, 99];
+  const scene = compile(filter, points([first, touching, [20, 0, 98]]), 'set overlapRadius 50.5');
+  expect(read(evaluateFrame(scene, 0))).toEqual([first, touching]);
+});
+
+test.each([
+  [1e-200, 0, 1e-200, 2e-200],
+  [1e308, -1e308, 0, 1e308],
+])('compares disks when squaring the diameter for radius %p would underflow or overflow', (radius, a, b, c) => {
+  const first = [a, 0, 0], touching = [c, 0, 0];
+  const scene = compile(filter, points([first, [b, 0, 0], touching]), 'set overlapRadius ' + radius);
+  expect(read(evaluateFrame(scene, 0))).toEqual([first, touching]);
+});
+
 test('wires an offset curve into the filter and survivors into copy', () => {
   const scene = compile(
     'node /geo/road geo:offset', 'set curve {"kind":"curve","vertices":[[0,0,0],[4,0,0]]}', 'set distance 0',
