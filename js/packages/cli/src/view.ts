@@ -46,6 +46,8 @@ export function sceneDocument(scene: Extract<ViewedScene, { graph: StorageGraph 
       { key: 'caption', type: 'latex2js:Tex', props: { content: caption }, children: [] },
       { key: 'scene', type: 'vim3d:Scene', children: [], props: {
         scene: scene.graph, width: '100%', height: '100%', loop: true,
+        ...(scene.view?.camera && { camera: scene.view.camera }),
+        ...(scene.view?.backgroundColor && { backgroundColor: scene.view.backgroundColor }),
       } },
     ],
   }, { id: 'vim3d-cli-view', meta: { title: scene.name } });

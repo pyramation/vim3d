@@ -2,10 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TextDecoder, TextEncoder } from 'node:util';
+
+import type { ExtensionContextDefinition, FrameSnapshot } from '@vim3d/core';
 import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { ExtensionContextDefinition, FrameSnapshot } from '@vim3d/core';
 import { Color, PerspectiveCamera, type Scene, type Vector2 } from 'three';
+
 import type { Vim3DViewerHandle, Vim3DViewerProps } from '../dist/index.js';
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
@@ -113,6 +115,26 @@ test('renders an authored scene with extension contexts supplied by the host', (
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(evaluate).toHaveBeenCalled();
   expect(draw).toHaveBeenCalledTimes(1);
+});
+
+test('renders a Scene block through its authored camera and background', () => {
+  const compiled = compileScene({
+    path: 'view.vim3d', text: 'add cube\nadd camera\nname closeup\nposition 0 0 9\nview camera closeup\nview bgcolor 0.1 0.2 0.3',
+  });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const draw = jest.fn((_scene: Scene, _camera: PerspectiveCamera) => {});
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({
+    render: draw, setSize: jest.fn(), dispose: jest.fn(),
+  }));
+  const { camera, backgroundColor } = compiled.value.view!;
+  act(() => root.render(createElement(blockRegistry['vim3d:Scene'], {
+    props: { scene: toStorageGraph(compiled.value), playing: false, camera, backgroundColor },
+  })));
+
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  const [scene, view] = draw.mock.calls[0];
+  expect(view.position.z).toBe(9);
+  expect((scene.background as Color).getHexString()).toBe(new Color(0.1, 0.2, 0.3).getHexString());
 });
 
 test('reports malformed scene storage instead of mounting a canvas', () => {

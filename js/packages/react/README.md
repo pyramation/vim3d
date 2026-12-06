@@ -4,7 +4,10 @@
 `scene` prop is the result of `toStorageGraph` from `@vim3d/core`.
 For a named scene (`scene:<name>`), store that same payload as the
 definition's `graph` and pass the resolved definition as `props.definition`
-to the renderer, not as an instance prop in the stored graph. Compose
+to the renderer, not as an instance prop in the stored graph. Its optional
+`camera` (an authored camera path) and `backgroundColor` (a CSS color or a
+linear `[r, g, b]` triple, as in `CompiledScene.view`) props carry a scene's
+`view camera` and `view bgcolor`. Compose
 `blockRegistry` into your Blocks renderer to support both forms.
 For scenes that use host plugins, compose `createBlockRegistry({ contexts })`
 instead, passing the extension context definitions used to compile the scene.
@@ -40,7 +43,8 @@ function ScenePreview({ source }: { source: string }) {
   The ref also exposes `play`, `pause`, `stop`, `seek`, `step`,
   `getFrame`, `getPlayer`, and `getScene`.
 - Set `width`, `height`, `pixelRatio`, and `backgroundColor` to control
-  the canvas. `className` and `style` apply to its container. The viewer
+  the canvas. `camera` renders through the camera at that scene path
+  instead of the default camera; changing it creates a new player. `className` and `style` apply to its container. The viewer
   creates a WebGL renderer by default, or uses `createRenderer(canvas)`
   and disposes the returned renderer when the player is replaced or unmounted.
 - `onCompile` receives core's compile result. `onDiagnostics` receives

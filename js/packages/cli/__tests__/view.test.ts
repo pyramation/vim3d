@@ -136,6 +136,11 @@ test('sends the authored camera and background to the viewer', async () => {
   expect((await (await fetch(url + 'scene.json')).json()).view)
     .toEqual({ camera: '/obj/closeup', backgroundColor: [0.1, 0.2, 0.3] });
   expect(await stop()).toBe(0);
+
+  const blocks = await serve('--blocks');
+  const { document } = await (await fetch(blocks + 'document.json')).json();
+  expect(document.page.children[1].props).toMatchObject({ camera: '/obj/closeup', backgroundColor: [0.1, 0.2, 0.3] });
+  expect(await stop()).toBe(0);
 });
 
 test('refuses other hostnames and survives malformed requests', async () => {

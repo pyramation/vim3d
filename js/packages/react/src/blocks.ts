@@ -1,5 +1,6 @@
-import { fromStorageGraph, type CompileOptions, type StorageGraph } from '@vim3d/core';
+import { type CompileOptions, fromStorageGraph, type StorageGraph } from '@vim3d/core';
 import { createElement, Fragment, useMemo, useState } from 'react';
+import { Color } from 'three';
 
 import { Vim3DViewer } from './viewer.js';
 
@@ -10,6 +11,11 @@ const presentation = [
   { name: 'playing', type: 'boolean' },
   { name: 'loop', type: 'boolean' },
   { name: 'frame', type: 'number' },
+  { name: 'camera', type: 'string' },
+  { name: 'backgroundColor', schema: { anyOf: [
+    { type: 'string' },
+    { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 },
+  ] } },
 ];
 
 export const blockDefinitions = [{
@@ -25,6 +31,13 @@ function isDefinition(value: unknown): value is { graph?: StorageGraph } {
 
 function dimension(value: unknown) {
   return typeof value === 'string' || typeof value === 'number' ? value : undefined;
+}
+
+function backgroundColor(value: unknown) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.length === 3 && value.every(channel => typeof channel === 'number')) {
+    return '#' + new Color(value[0], value[1], value[2]).getHexString();
+  }
 }
 
 export function createBlockRegistry({ contexts }: Pick<CompileOptions, 'contexts'> = {}) {
@@ -53,6 +66,8 @@ export function createBlockRegistry({ contexts }: Pick<CompileOptions, 'contexts
       playing: typeof props.playing === 'boolean' ? props.playing : undefined,
       loop: typeof props.loop === 'boolean' ? props.loop : undefined,
       frame: typeof props.frame === 'number' ? props.frame : undefined,
+      camera: typeof props.camera === 'string' ? props.camera : undefined,
+      backgroundColor: backgroundColor(props.backgroundColor),
     });
     return createElement(Fragment, null, viewer, frameDiagnostics?.result === result
       ? createElement('div', { role: 'alert' }, frameDiagnostics.message)
