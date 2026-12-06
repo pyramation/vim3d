@@ -19,7 +19,7 @@ export interface ThreeTilePlayer {
   redraw(): void;
 }
 
-export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict'> {
+export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> {
   /** The attachment owns the returned group's geometry and materials. */
   readonly createGroup: (entry: LoadedTile<T>, origin: TileOrigin) => Group;
   readonly maxScreenSpaceError?: number;
@@ -95,6 +95,7 @@ export async function attachThreeTiles<T>(
       groups.delete(entry);
       disposeGroup(group);
     },
+    onDispose: () => detach(true),
   });
 
   const size = new Vector2();

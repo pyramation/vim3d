@@ -21,6 +21,7 @@ export interface TileLoaderOptions<T> {
   readonly cacheSize?: number;
   readonly onChange?: (visible: readonly LoadedTile<T>[]) => void;
   readonly onEvict?: (entry: LoadedTile<T>) => void;
+  readonly onDispose?: () => void;
   readonly onError?: (error: unknown, tile: TileNode) => void;
 }
 
@@ -66,6 +67,7 @@ export class TileLoader<T> {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     this.plan = undefined;
     for (const controller of this.active.values()) controller.abort();
@@ -75,6 +77,7 @@ export class TileLoader<T> {
     this.cache.clear();
     this.current = [];
     for (const entry of entries) this.options.onEvict?.(entry);
+    this.options.onDispose?.();
   }
 
   private refresh(): void {

@@ -149,3 +149,20 @@ test('orthographic zoom and pan cull tiles, keep cached groups reusable, and abo
   expect(mock.createGroup).toHaveBeenCalledTimes(2);
   expect(mock.player.adapter.scene.children).toEqual([]);
 });
+
+test('disposing the exposed loader detaches the render hook and scene group once', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const attachment = await attachThreeTiles(mock.player, url, { decode, fetch: mock.fetch, createGroup: mock.createGroup });
+  await mock.deliver('root');
+  expect(mock.rendered()).toEqual(['root']);
+  attachment.loader.dispose();
+  camera.position.z = 2;
+  expect(() => mock.player.redraw()).not.toThrow();
+  attachment.loader.dispose();
+  attachment.dispose();
+  expect(mock.removeBounds).toHaveBeenCalledTimes(1);
+  expect(mock.player.adapter.scene.children).toEqual([]);
+  expect(mock.disposal.get('root')).toHaveBeenCalledTimes(2);
+});
