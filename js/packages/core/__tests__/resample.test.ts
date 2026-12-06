@@ -56,6 +56,17 @@ test('length divides the whole curve evenly and a wired draped descriptor overri
 });
 
 test.each([
+  [0.3, 4],
+  [0.1 + 0.2, 4],
+  [0.300000000001, 5],
+])('resamples length %p at 0.1 metres into %i points', (total, samples) => {
+  const scene = compile(resample, curve([[0, 0, 0], [total, 0, 0]]), 'set length 0.1');
+  const { vertices } = value(evaluateFrame(scene, 0)).contexts.geo[0].outputs.geometry as { vertices: number[][] };
+  expect(vertices).toHaveLength(samples);
+  expect(vertices.at(-1)).toEqual([total, 0, 0]);
+});
+
+test.each([
   ['missing curve', ['set count 2'], 'expected a curve'],
   ['non-XYZ vertices', [curve([[0, 0], [2, 0]]), 'set count 2'], 'curve needs finite XYZ vertices'],
   ['zero-length curve', [curve([[0, 0, 0], [0, 0, 0]]), 'set length 1'], 'curve must have nonzero length'],

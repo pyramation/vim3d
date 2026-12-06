@@ -39,7 +39,11 @@ export function resampleCurve(curve: unknown, length: number | undefined, count:
   }
   if (segments.length === 0) fail('invalid-geometry', path + ': curve must have nonzero length');
 
-  const intervals = count ?? Math.max(1, Math.ceil(total / length!));
+  let intervals = count ?? 1;
+  if (length !== undefined) {
+    const ratio = total / length;
+    intervals = Math.max(1, Math.ceil(ratio * (1 - Number.EPSILON)));
+  }
   if (!Number.isSafeInteger(intervals) || intervals >= MAX_SAMPLES) {
     fail('invalid-geometry', path + ': too many resample points (maximum ' + MAX_SAMPLES + ')');
   }
