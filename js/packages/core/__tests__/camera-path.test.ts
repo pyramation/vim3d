@@ -35,6 +35,17 @@ test('follows an open curve by final world distance with a tangent and up hint',
     .toMatchObject({ diagnostics: [{ code: 'missing-camera-path' }] });
 });
 
+test('uses the outgoing tangent when normalized distance rounds just below a corner', () => {
+  const compiled = value(scene([
+    'begin', '0 0 0', '13 0 0', '13 0 -10', 'end', 'name Rail',
+    'camera follow Cam0 Rail "13 / 23"',
+  ].join('\n')));
+  const shot = value(evaluateFrame(compiled, 0)).cameras[0].camera!;
+  expect(shot.position).toEqual([13, 0, 0]);
+  expect(shot.direction[0]).toBeCloseTo(0);
+  expect(shot.direction[2]).toBeCloseTo(-1);
+});
+
 test.each([
   ['camera follow Rig Rail 0', 'invalid-target'],
   ['camera follow Tour Rig 0', 'invalid-path-curve'],

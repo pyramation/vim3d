@@ -106,8 +106,10 @@ export function sampleOpenPath(
   }
   if (!segments.length) fail('invalid-path-curve', 'Camera follow requires a nonzero world-space path length', source);
   const distance = Math.max(0, Math.min(1, progress)) * total;
-  const segment = segments.find(({ end }) => distance < end) ?? segments[segments.length - 1];
-  const fraction = 1 - (segment.end - distance) / segment.length;
+  const epsilon = Number.EPSILON * total;
+  const segment = distance === 0 ? segments[0]
+    : segments.find(({ end }) => distance < end - epsilon) ?? segments[segments.length - 1];
+  const fraction = Math.max(0, 1 - (segment.end - distance) / segment.length);
   return { position: add(point(transform, segment.start), scale(segment.delta, fraction)), tangent: segment.delta };
 }
 
