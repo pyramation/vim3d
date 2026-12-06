@@ -56,6 +56,41 @@ test('plays a compiled merge of a box and an animated, scaled sphere', () => {
   expect(dispose).toHaveBeenCalledTimes(1);
 });
 
+test('renders framed copies and clears rotation when an unframed copy reuses the group', () => {
+  const sample = { position: [2, 3, 4], tangent: [0, 1, 1], up: [0, 1, 0], scale: [2, 1, 3] };
+  const frame = (point: object, orient = 'full') => value(evaluateFrame(compiled([
+    'add geo', 'position 1 0 0',
+    'node /geo/block geo:box', 'node /geo/copies geo:copy',
+    'set seed 42', 'set orient ' + orient, 'set points ' + JSON.stringify([point, [7, 8, 9]]),
+    'connect /geo/block/geometry /geo/copies/geometry', 'connect /geo/copies/geometry /obj/geo1/geometry',
+  ].join('\n')), 0));
+  const adapter = new Vim3DThreeScene();
+  const firstFrame = frame(sample);
+  expect(firstFrame.objects.find(object => object.path === path).proceduralGeometry).toMatchObject({
+    kind: 'merge', geometries: [expect.objectContaining({ kind: 'transform' }), expect.objectContaining({ kind: 'transform' })],
+  });
+  adapter.applyFrameSnapshot(firstFrame);
+  const root = adapter.getObject(path) as Group;
+  const [first, second] = root.children[0].children as [Group, Group];
+  expect(first.children[0]).toBeInstanceOf(Mesh);
+  expect(first.getWorldPosition(new Vector3()).toArray()).toEqual([3, 3, 4]);
+  expect(first.scale.toArray()).toEqual([2, 1, 3]);
+  expect(second.position.toArray()).toEqual([7, 8, 9]);
+  const axis = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(first.quaternion);
+  expect(axis(1, 0, 0).distanceTo(new Vector3(0, 1, 1).normalize())).toBeLessThan(1e-12);
+  expect(axis(0, 0, 1).distanceTo(new Vector3(-1, 0, 0))).toBeLessThan(1e-12);
+
+  adapter.applyFrameSnapshot(frame(sample, 'horizontal'));
+  expect(axis(0, 1, 0).distanceTo(new Vector3(0, 1, 0))).toBeLessThan(1e-12);
+  expect(axis(1, 0, 0).distanceTo(new Vector3(0, 0, 1))).toBeLessThan(1e-12);
+  adapter.applyFrameSnapshot(frame([4, 5, 6]));
+  expect(root.children[0].children[0]).toBe(first);
+  expect(first.position.toArray()).toEqual([4, 5, 6]);
+  expect([first.rotation.x, first.rotation.y, first.rotation.z]).toEqual([0, 0, 0]);
+  expect(first.scale.toArray()).toEqual([1, 1, 1]);
+  adapter.dispose();
+});
+
 test('prefers procedural geometry and releases replaced meshes and shared material exactly once', () => {
   const adapter = new Vim3DThreeScene();
   const regular = value(evaluateFrame(compiled('add cube'), 0));

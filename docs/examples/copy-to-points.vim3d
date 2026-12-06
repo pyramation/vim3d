@@ -1,0 +1,24 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 14 12 22
+camera lookat 0 1 0
+fovy 42
+
+add light
+light directional
+rotate -35 1 0 0
+rotate 28 0 1 0
+diffuse 1 0.95 0.86 1
+
+add geo
+name posts
+diffuse 0.86 0.48 0.24 1
+ambient 0.22 0.12 0.06 1
+node /geo/posts geo:copy
+set seed 42
+set orient horizontal
+set points {"samples":[{"position":[-8,0,0],"tangent":[1,0,0]},{"position":[-4,0,0],"tangent":[1,0,0.2]},{"position":[0,0,0.8],"tangent":[1,0,0.4]},{"position":[4,0,2.4],"tangent":[1,0,0.7]},{"position":[8,0,5.2],"tangent":[1,0,0.7]}]}
+set graph {"nodes":[{"name":"seed","type":"core:graphInput","props":[{"name":"portName","value":"seed"},{"name":"dataType","value":"number"}]},{"name":"box","type":"geo:box","props":[{"name":"width","value":2},{"name":"height","value":3},{"name":"depth","value":1}]},{"name":"noise","type":"geo:noise","props":[{"name":"x","value":0.31},{"name":"z","value":0.72},{"name":"amplitude","value":0.35}]},{"name":"size","type":"geo:transform"},{"name":"out","type":"core:graphOutput","props":[{"name":"portName","value":"geometry"},{"name":"dataType","value":"object"}]}],"edges":[{"src":{"node":"seed","port":"value"},"dst":{"node":"noise","port":"seed"}},{"src":{"node":"noise","port":"value"},"dst":{"node":"size","port":"ty"}},{"src":{"node":"box","port":"geometry"},"dst":{"node":"size","port":"geometry"}},{"src":{"node":"size","port":"geometry"},"dst":{"node":"out","port":"value"}}]}
+connect /geo/posts/geometry /obj/posts/geometry

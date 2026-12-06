@@ -1,5 +1,6 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { channelOperators } from './ch-operators.js';
+import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { lsystem } from './lsystem.js';
@@ -324,6 +325,12 @@ const geo: BuiltinNodeType[] = [
         : { ...displaceMeshWithNoise(geometry as unknown as NoiseMesh, options) };
       return { value: sampleNoise2D(x as number, z as number, options), geometry: displaced };
     },
+  },
+  {
+    type: 'geo:copy', inputs: ports('object', 'points', 'geometry', 'graph'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
+      { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    evaluate: context => ({ geometry: evaluateCopy(context, type => geo.find(node => node.type === type)) }),
   },
   {
     type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
