@@ -1,6 +1,7 @@
 import { geodeticToScene } from '@vim3d/core';
 
 import { openQueryTiles, type QueryTileSourceConfig, type TileSourceReader, type TileView } from '../dist/index.js';
+import { withId } from '../dist/source.js';
 
 const config: QueryTileSourceConfig = {
   kind: 'socrata', url: 'https://example.com/resource/demo.geojson', bounds: [-76, 39, -74, 41],
@@ -129,6 +130,20 @@ test('truncates by feature count rather than the number of batches', async () =>
   expect(onError).not.toHaveBeenCalled();
   expect(closed).toHaveBeenCalledTimes(1);
   expect(loader.visible[0].data.features.map(feature => feature.id)).toEqual(Array.from({ length: 37 }, (_, id) => id));
+  loader.dispose();
+});
+
+test('deduplicates native and property IDs in separate namespaces', async () => {
+  const feature = { type: 'Feature' as const, geometry: null, properties: {} };
+  const native = { ...feature, id: 7 };
+  const property = { ...feature, properties: { id: 7 } };
+  const query = jest.fn(async function* () {
+    yield [native, withId(property, 'id'), native, property];
+  });
+  const loader = openQueryTiles(config, { query });
+  loader.updateView(view);
+  await settle();
+  expect(loader.visible[0].data.features).toEqual([native, { ...property, id: 7 }]);
   loader.dispose();
 });
 

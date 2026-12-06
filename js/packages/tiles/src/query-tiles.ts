@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from '@vim3d/geojson';
 import { sourceMode, TileLoader, type LoaderOptions } from './loader.js';
 import type { TileBounds, TileNode, TileOrigin } from './manifest.js';
 import type { TileSourceConfig } from './source-config.js';
-import type { SourceBBox, TileSourceReader } from './source.js';
+import { featureKey, withId, type SourceBBox, type TileSourceReader } from './source.js';
 import { intersects, screenSpaceError, type TileView } from './view.js';
 
 export type QueryTileSourceConfig = TileSourceConfig & {
@@ -130,19 +130,23 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
     selectVisible: visible => visible,
     async read({ bbox, zoom = minZoom }, { signal, fetch }) {
       const features: Feature[] = [];
-      const seen = new Set<string | number>();
+      const seen = new Set<string>();
       let count = 0;
       for await (const page of reader.query(bbox, { signal, zoom, fetch })) {
         signal.throwIfAborted();
         for (const feature of page) {
           count++;
-          const id = feature.id ?? (config.idField ? feature.properties?.[config.idField] : undefined);
-          if (typeof id === 'string' || typeof id === 'number') {
-            if (!seen.has(id)) {
-              seen.add(id);
-              features.push(feature.id === undefined ? { ...feature, id } : feature);
+          const propertyId = config.idField ? feature.properties?.[config.idField] : undefined;
+          const identified = feature.id === undefined
+            && ((typeof propertyId === 'string' && propertyId.trim()) || Number.isFinite(propertyId))
+            ? withId(feature, config.idField) : feature;
+          if (identified.id !== undefined) {
+            const key = featureKey(identified);
+            if (!seen.has(key)) {
+              seen.add(key);
+              features.push(identified);
             }
-          } else features.push(feature);
+          } else features.push(identified);
           if (count === maxFeatures) break;
         }
         if (count === maxFeatures) break;
