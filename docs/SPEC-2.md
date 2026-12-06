@@ -969,7 +969,9 @@ set profile [[-0.15,-0.1],[0.15,-0.1],[0.15,0.1],[-0.15,0.1]]
 connect /geo/rail/geometry /obj/rail/geometry
 ```
 
-Consecutive duplicates are ignored. An open path needs at least two
+Consecutive duplicates are ignored. A path sample is also treated as a
+duplicate if its distance to the preceding retained sample is at most
+10⁻¹² times the longest input segment. An open path needs at least two
 points; a closed one needs at least three. By default, repeating the first
 point at the end closes the path; `set closed true` joins the last point to
 the first without requiring a repeat. A closed profile (the default) needs

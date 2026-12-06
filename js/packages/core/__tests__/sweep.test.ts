@@ -68,6 +68,17 @@ test.each(['feature', 'geometry'])('consumes the %s curve output from geo:drape'
   expect(geometry).toEqual(mesh(square, 'set path [[1,1,0],[1,1,1],[1,1,4]]'));
 });
 
+test('ignores rounding-sized backtracks introduced when draping a turn across a grid edge', () => {
+  const geometry = mesh(square,
+    'node /geo/ground geo:heightfield',
+    'set grid {"columns":3,"rows":2,"origin":[0,2],"spacing":[1,1],"heights":[0,0,0,0,0,0]}',
+    'node /geo/route geo:drape',
+    'set feature {"kind":"curve","vertices":[[0.5,0,2],[1.0000000000000002,0,2],[0.5,0,2.5]]}',
+    'connect /geo/ground/heightfield /geo/route/heightfield',
+    'connect /geo/route/feature /geo/sweep/path');
+  expect(geometry).toEqual(mesh(square, 'set path [[0.5,0,2],[1,0,2],[0.5,0,2.5]]'));
+});
+
 test.each([
   ['set path [[0,0,0],[0,0,0]]', square],
   ['set path [[0,0],[0,1]]', square],

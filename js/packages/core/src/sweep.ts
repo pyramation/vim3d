@@ -12,6 +12,7 @@ const unit = (v: Vec3): Vec3 => {
 };
 const reflect = (v: Vec3, axis: Vec3): Vec3 => sub(v, scale(axis, 2 * dot(v, axis)));
 const equal = (a: readonly number[], b: readonly number[]) => a.every((value, i) => value === b[i]);
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 function points<T extends readonly number[]>(value: unknown, dimension: number, name: string, node: string): T[] {
   if (!Array.isArray(value)) fail('invalid-geometry', `${node}: ${name} must provide ${dimension}D points`);
@@ -25,6 +26,21 @@ function points<T extends readonly number[]>(value: unknown, dimension: number, 
     if (!last || !equal(last, point)) result.push(point as unknown as T);
   }
   return result;
+}
+
+function mergeCloseSamples(centers: Vec3[], loop: boolean, node: string): void {
+  const edges = loop ? centers.length : centers.length - 1;
+  let longest = 0;
+  for (let i = 0; i < edges; i++) {
+    longest = Math.max(longest, distance(centers[i], centers[(i + 1) % centers.length]));
+  }
+  const tolerance = finite(longest, node + '/path length') * 1e-12;
+  let count = 1;
+  for (let i = 1; i < centers.length; i++) {
+    if (distance(centers[i], centers[count - 1]) > tolerance) centers[count++] = centers[i];
+  }
+  while (loop && count > 1 && distance(centers[count - 1], centers[0]) <= tolerance) count--;
+  centers.length = count;
 }
 
 // Double reflection transports a rotation-minimizing frame between consecutive samples.
@@ -46,7 +62,7 @@ export function sweepMesh(
   const profile = points<readonly [number, number]>(shape, 2, 'profile', node);
   const repeatsStart = centers.length > 1 && equal(centers[0], centers[centers.length - 1]);
   const loop = closed ?? repeatsStart;
-  if (loop && repeatsStart) centers.pop();
+  if (centers.length > 1) mergeCloseSamples(centers, loop, node);
   if (profileClosed && profile.length > 1 && equal(profile[0], profile[profile.length - 1])) profile.pop();
   const count = centers.length, width = profile.length;
   if (count < (loop ? 3 : 2)) fail('invalid-geometry', node + ': path has too few points');
