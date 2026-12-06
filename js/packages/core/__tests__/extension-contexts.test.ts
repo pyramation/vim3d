@@ -52,7 +52,7 @@ test('the registry includes built-ins and plugins by name, without modifying the
     'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:openings',
     'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
     'geo:terraform',
-    'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:projection-map', 'geo:offset', 'geo:noise', 'geo:copy',
+    'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:projection-map', 'geo:project', 'geo:offset', 'geo:noise', 'geo:copy',
   ]);
   expect(registry.get('sim').stage).toBe('reserved');
   expect(registry.get('rig').nodeTypes[0].type).toBe('fixture:lamp');
