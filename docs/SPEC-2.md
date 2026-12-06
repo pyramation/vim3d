@@ -840,9 +840,11 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
+| `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -915,6 +917,7 @@ as `geometry`. The grid contains:
 - Optional `noData` (one boolean per sample; `true` marks a missing sample
   even though its stored height is finite). Any triangle touching a masked
   sample is omitted, as are samples not used by any rendered triangle.
+  `nodata` is also accepted; if both masks are present, either can mark a sample missing.
 - Optional `window: [firstColumn, firstRow, lastColumn, lastRow]` (inclusive
   zero-based indices). Only cells between these samples are rendered and
   queryable. Any samples outside the window are available as a normal halo.
@@ -969,6 +972,91 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Profile sweep
+
+`geo:sweep` places the same 2D profile at each sample of a 3D polyline,
+then joins corresponding edges into triangles. Supply `path` and `profile`
+as JSON props or connect them as inputs. The path may be an array of
+`[x, y, z]` points, a `{kind: "curve", vertices: [...]}` feature, or a
+`{primitive: "curve", vertices: [...]}` geometry descriptor (both curve
+forms are available from `geo:drape`). The profile is an array of `[u, v]`
+points. Both use scene metres. For example:
+
+```vim3d
+add geo
+name rail
+node /geo/rail geo:sweep
+set path [[0,1,0],[0,1,4],[2,2,7]]
+set profile [[-0.15,-0.1],[0.15,-0.1],[0.15,0.1],[-0.15,0.1]]
+connect /geo/rail/geometry /obj/rail/geometry
+```
+
+Consecutive duplicates are ignored. A path sample is also treated as a
+duplicate if its distance to the preceding retained sample is at most
+10⁻¹² times the longest input segment. An open path needs at least two
+points; a closed one needs at least three. By default, repeating the first
+point at the end closes the path; `set closed true` joins the last point to
+the first without requiring a repeat. A closed profile (the default) needs
+at least three points and must enclose an area. Either winding works; a
+repeated first point at the end is optional and does not add an edge.
+Use `set profileClosed false` for an open strip with at least two points.
+Angles that reverse the path direction at a vertex are rejected with
+`invalid-geometry`, as are malformed points and insufficient point counts.
+
+The endpoint frames follow the first and last segments; interior frames
+follow the angle bisectors. At the first point, the profile's v-axis is
+scene +Y projected onto the section plane (or +Z for nearly vertical
+paths), and u × v points along the path. Rotation-minimizing frames
+transport the section with double reflection; on a closed path the
+remaining twist is distributed by distance along the loop. The mesh is
+uncapped and does not resolve intersections at tight corners.
+
+The output is an indexed `mesh` descriptor with shared smooth normals.
+UVs follow distance along the profile and the path respectively, at one
+tile per 4 metres, with matching normals on both sides of each UV seam.
+See [sweep.vim3d](examples/sweep.vim3d).
+
+#### Terraforming
+
+`geo:terraform` applies an ordered array of edits to a height grid and
+outputs a new `grid` without changing the source. Wire that output to
+`geo:heightfield.grid` for rendering and wire the resulting `heightfield`
+output to `geo:height-sample` or `geo:drape`. The same grid can also feed
+another `geo:terraform` node. See [terraform.vim3d](examples/terraform.vim3d)
+for a terrain with a draped trail.
+
+Each edit has `op`, `x`, `z`, and `radius` (the brush center and radius
+in scene metres), plus optional `strength`, `targetHeight` (scene Y in metres),
+`shape`, and `falloff`. For example:
+
+```text
+node /geo/sculpt geo:terraform
+set edits [{"op":"raise","x":10,"z":20,"radius":8,"strength":2},{"op":"level","x":12,"z":20,"radius":3,"targetHeight":5,"falloff":"flat"}]
+```
+
+| Operation | Effect at a valid sample |
+| --- | --- |
+| `raise`, `lower` | Add or subtract `strength × weight`; the default strength is 1 metre. |
+| `level` | Blend toward `targetHeight`, or the nearest valid sample in the footprint (ties go to the first sample in row-major order). Default strength is 1. |
+| `flatten` | Blend toward `targetHeight`, or the unweighted mean of valid samples in the footprint. Default strength is 0.5. |
+| `smooth` | Blend toward the mean of each sample's valid 3×3 neighborhood, including itself, using heights from before the edit. Default strength is 0.5. |
+
+Blend operations clamp strength to [0, 1] before multiplying by the weight.
+The default `circle` shape uses Euclidean distance; `square` uses the larger
+of the absolute X and Z offsets. For normalized distance `t = distance / radius`
+within the brush, falloff is `smooth` (default, `(1 − t)²(1 + 2t)`), `linear`
+(`1 − t`), `flat` (1), or `gaussian` (`exp(−4.5t²)`). Samples outside the
+brush or marked NoData never change. Nonpositive radii and footprints with
+no valid samples are no-ops. Edits can affect halo samples; the window,
+placement, and masks are preserved.
+
+In `@vim3d/core`, `applyTerrainEdit` and `applyTerrainEdits` return the
+transformed grid. Their `WithBounds` variants also return the inclusive grid
+indices changed by any edit, or `null` if none changed. The host helpers
+leave non-finite source elevations untouched; use finite masked samples in
+scene JSON. `applyTerrainEditInPlace` updates a host-owned elevation buffer
+for interactive previews and returns just the changed bounds.
 
 #### Curve offset
 
