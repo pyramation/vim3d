@@ -5,6 +5,7 @@ import { Heightfield, type HeightGrid } from './heightfield.js';
 import { lsystem } from './lsystem.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
@@ -71,6 +72,15 @@ const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
 const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
 
 const geo: BuiltinNodeType[] = [
+  {
+    type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
+      { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: sweepMesh(inputs.path ?? props.path, inputs.profile ?? props.profile,
+        props.closed as boolean | undefined, props.profileClosed === true, path),
+    }),
+  },
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
     evaluate: ({ props }) => ({ geometry: { primitive: 'box', args: [props.width, props.height, props.depth] } }),
