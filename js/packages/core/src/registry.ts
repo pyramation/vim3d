@@ -1,7 +1,6 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { randomAttributes, setAttributes } from './attributes.js';
 import { channelOperators } from './ch-operators.js';
-import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { jitterDefaults, jitterPoints } from './jitter.js';
@@ -9,7 +8,7 @@ import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
-import { evaluatePlace } from './place.js';
+import { evaluateCopy, evaluatePlace } from './place.js';
 import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
 import { resampleCurve } from './resample.js';
@@ -403,10 +402,9 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
-    type: 'geo:copy', inputs: ports('object', 'points', 'geometry', 'graph'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
-      { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
-    evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
+    type: 'geo:copy', inputs: ports('object', 'points', 'geometry'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    evaluate: context => ({ geometry: evaluateCopy(context) }),
   },
   {
     type: 'geo:place', inputs: ports('object', 'geometry', 'point'), outputs: ports('object', 'geometry'),
@@ -449,8 +447,6 @@ const geo: BuiltinNodeType[] = [
     }),
   },
 ];
-
-const resolveBuiltinGeoNode = (type: string) => geo.find(node => node.type === type);
 
 export type ContextStage = 'audio' | 'ch' | 'geo' | 'obj' | 'evaluate' | 'output' | 'reserved';
 

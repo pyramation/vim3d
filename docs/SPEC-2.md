@@ -950,7 +950,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects), `items` (array of geometries) | `geometry` (object) |
-| `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
+| `geo:copy` | `points` (object), `orient` (`full`) | `points` (object, overrides prop), `geometry` (object, required) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
@@ -1109,10 +1109,10 @@ The immutable output is `{ primitive: 'stack', storeys, roof? }`. Each output
 storey carries `{ footprint, height, base, material? }` with its resolved
 ring and elevation. See [the stack example](examples/stack.vim3d).
 
-#### Seeded copy to points
+#### Copy to points
 
-`geo:copy` requires `seed` even when the template is identical at each
-point. It takes `points` as a JSON array, or as an object with a `points`
+`geo:copy` places one `geometry` input at every point and merges the
+copies. It takes `points` as a JSON array, or as an object with a `points`
 or `samples` array. Each item is a finite `[x, y, z]` or a sample with
 `position: [x, y, z]` and optional XYZ vectors `tangent`, `side`, `normal`
 and `up`. Samples can also supply `scale` as a finite number or an XYZ
@@ -1134,67 +1134,16 @@ receiving object.
 - `none` ignores the orientation vectors. A bare XYZ point just
   translates in every mode; scaling is applied when specified on a sample.
 
-Supply exactly one of `geometry` (an input for identical copies) or
-`graph` (a JSON prop or input). The graph contains FBP `nodes` and
-`edges`, with nodes from the `geo` context, prop entries `{name, value}`,
-and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
-declare `portName` and `dataType` props and connect through their `value`
-port. The graph must connect one `core:graphOutput` named `geometry`
-(`object`). These `core:graphInput` port names are reserved:
+It is a shortcut for the FBP pattern `core:forEach(items = points)` whose
+subnet runs `geo:place` on the shared `geometry` and the `item`, followed
+by `geo:merge` over the collected list, and returns the same value.
+To vary the copies per point (a building whose floors come from a point
+attribute, a seeded size), write that pattern out: put the template's
+nodes inside `core:forEach`, read point fields through promoted
+`core:graphProp` parameters (direct field, then `attributes`, then the
+default) and the per-item `seed` graph input, then end the subnet in
+`geo:place` and merge its output.
 
-| Boundary port | Type | Value |
-| --- | --- | --- |
-| `index` | `number` | Zero-based point index in input order |
-| `seed` | `number` | Unsigned 32-bit hash derived from the authored seed and point index |
-| `count` | `number` | Total number of points |
-| `position` | `object` | Point's untransformed XYZ position |
-
-Other `core:graphInput` ports stamp custom point attributes. Each must
-have a unique, valid path-segment `portName` and a `dataType` of
-`number`, `string`, `boolean`, `object`, `vector3`, or `matrix4`.
-The value comes from a field on the sample, then from the sample's
-`attributes` object, then from the boundary's optional `default` prop.
-For example, `{"position":[0,0,0],"floors":3,"attributes":{"style":"brick"}}`
-can supply numeric `floors` and string `style` inputs. A bare XYZ tuple
-has no custom attributes and uses defaults. A missing attribute without
-a default, or a value of the wrong type, is an error identifying the
-point and attribute. Defaults must match the declared type. Object and
-array values are immutable, and all numbers must be finite.
-
-This example stamps `floors` into the template's Y scale, using a direct
-field, the `attributes` object, and a default for the bare tuple:
-
-```text
-add geo
-name posts
-node /geo/posts geo:copy
-set seed 42
-set points [{"position":[0,0,0],"floors":3},{"position":[5,0,0],"attributes":{"floors":4}},[10,0,0]]
-set graph {"nodes":[{"name":"floors","type":"core:graphInput","props":[{"name":"portName","value":"floors"},{"name":"dataType","value":"number"},{"name":"default","value":2}]},{"name":"box","type":"geo:box"},{"name":"scaled","type":"geo:transform"},{"name":"geometry","type":"core:graphOutput","props":[{"name":"portName","value":"geometry"},{"name":"dataType","value":"object"}]}],"edges":[{"src":{"node":"floors","port":"value"},"dst":{"node":"scaled","port":"sy"}},{"src":{"node":"box","port":"geometry"},"dst":{"node":"scaled","port":"geometry"}},{"src":{"node":"scaled","port":"geometry"},"dst":{"node":"geometry","port":"value"}}]}
-connect /geo/posts/geometry /obj/posts/geometry
-```
-
-Inner graphs can use built-in types and host-registered geometry types
-such as `custom:building`. The host can wrap a subnet evaluator as an
-`ExtensionNodeType` with its promoted ports and props and supply it to
-`compileScene(source, { contexts: [{ name: 'geo', stage: 'geo', nodeTypes: [building] }] })`.
-Supply the same registration when loading stored scenes with
-`fromStorageGraph(graph, { contexts })`; scene data stores the graph, not
-the evaluator. Use `"type":"custom:building"` in the copy graph, wire stamp
-`value` ports to the corresponding declared inputs (for example `seed`
-and `index`), then connect `custom:building`'s object-valued `geometry`
-output to the `core:graphOutput` node's `value` input.
-
-For the stamped seed, let `low = seed >>> 0` and
-`high = floor(seed / 2³²) >>> 0`. The hash is
-`mix32((low ^ imul(high, 0x9e3779b1)) + imul(index, 0x9e3779b1))`,
-where `imul` is 32-bit integer multiplication and `mix32` is the integer
-mix used by `rand` before normalization.
-
-The inner graph must be acyclic and cannot contain another `geo:copy`.
-It is scheduled once; nodes independent of `index`, `seed`,
-`position`, and custom attributes run once per evaluation and share
-their immutable outputs.
 The result is `{kind: "merge", geometries: [...]}`, with one transform per
 point in input order. Empty points produce an empty `geometries` array.
 
@@ -1204,14 +1153,13 @@ name posts
 node /geo/post geo:box
 set height 3
 node /geo/posts geo:copy
-set seed 42
 set points [[0,0,0],[5,0,0],[10,0,0]]
 connect /geo/post/geometry /geo/posts/geometry
 connect /geo/posts/geometry /obj/posts/geometry
 ```
 
-See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for an inner
-graph wired to the per-point seed.
+See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for copies
+along a curve with per-point scale.
 
 #### Placing geometry at a point
 
@@ -1224,9 +1172,8 @@ frame and scale rules as `geo:copy`, with the same errors.
 
 The immutable output is one `{ kind: 'transform', geometry, translate,
 scale, rotate? }`, the same entry `geo:copy` emits for that point, so
-`geo:place` at each point followed by a merge reproduces `geo:copy` with
-a `geometry` input. Inside a copy graph, wire the `position` stamp to
-`point`. This example stands a box at one sample with its local +X along +Z:
+`geo:place` at each point followed by a merge reproduces `geo:copy`.
+Inside `core:forEach`, wire the `item` graph input to `point`. This example stands a box at one sample with its local +X along +Z:
 
 ```text
 add geo
@@ -1634,7 +1581,11 @@ when `scale` is nonzero. Other sample fields, such as `attributes` or
 frames, are kept unchanged.
 
 Each point's jitter depends only on `seed` and its zero-based index.
-Let `h` be the stamped seed hash of `geo:copy` for that index, and for
+Let `h` be the `core:forEach` item seed for `seed` and that index:
+with `low = seed >>> 0` and `high = floor(seed / 2³²) >>> 0`,
+`h = mix32((low ^ imul(high, 0x9e3779b1)) + imul(index, 0x9e3779b1))`,
+where `imul` is 32-bit integer multiplication and `mix32` is the integer
+mix used by `rand` before normalization. For
 channel `c` (`x` = 1, `y` = 2, `z` = 3, `along` = 4, `side` = 5,
 `scale` = 6) let `r(c) = 2 * mix32(h + imul(c, 0x85ebca6b)) / 2³² - 1`,
 a value in `[-1, 1)`. The new position is
@@ -1680,8 +1631,8 @@ attribute of the same name. Invalid props or points fail with
 with a positive sum, and a zero-weight choice is never picked. The draw
 `u` in [0, 1) depends only on `seed`, the point index and the attribute
 name, so reordering entries or adding another attribute leaves existing
-draws unchanged. The point key `p` is the `geo:copy` stamped seed hash
-for the point index, the name hash `h` is 32-bit FNV-1a over the name's
+draws unchanged. The point key `p` is the `core:forEach` item seed for
+`seed` and the point index, the name hash `h` is 32-bit FNV-1a over the name's
 UTF-16 code units, and `u = mix32(p ^ h) / 2³²`.
 
 `geo:attribute-set` entries are `{"name","value"}`, which writes the same

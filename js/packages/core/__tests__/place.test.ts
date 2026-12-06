@@ -26,7 +26,7 @@ test.each(['full', 'horizontal', 'none'])('places a sample with scale and the %s
   const sample = { position: [1, 2, 3], tangent: [0, 1, 1], side: [-1, 0, 0], scale: 2 };
   const scene = compile(
     box, place, set('orient', orient), set('point', sample), wire,
-    'node /geo/copy geo:copy', 'set seed 0', set('orient', orient), set('points', [sample]),
+    'node /geo/copy geo:copy', set('orient', orient), set('points', [sample]),
     'connect /geo/box/geometry /geo/copy/geometry',
   );
   const placed = outputs(scene, '/geo/place').geometry as { rotate?: number[] };
@@ -35,30 +35,6 @@ test.each(['full', 'horizontal', 'none'])('places a sample with scale and the %s
   if (orient === 'horizontal') expect(placed.rotate).toEqual([0, -90, 0]);
   if (orient === 'none') expect(placed.rotate).toBeUndefined();
   expect(outputs(scene, '/geo/copy').geometry).toEqual({ kind: 'merge', geometries: [placed] });
-});
-
-test('a wired point overrides the prop, so a copy graph can place by its position stamp', () => {
-  const props = (pairs: Record<string, unknown>) => Object.entries(pairs).map(([name, value]) => ({ name, value }));
-  const graph = {
-    nodes: [
-      { name: 'position', type: 'core:graphInput', props: props({ portName: 'position', dataType: 'object' }) },
-      { name: 'geometry', type: 'core:graphOutput', props: props({ portName: 'geometry', dataType: 'object' }) },
-      { name: 'box', type: 'geo:box' },
-      { name: 'place', type: 'geo:place', props: props({ point: [9, 9, 9] }) },
-    ],
-    edges: [
-      { src: { node: 'box', port: 'geometry' }, dst: { node: 'place', port: 'geometry' } },
-      { src: { node: 'position', port: 'value' }, dst: { node: 'place', port: 'point' } },
-      { src: { node: 'place', port: 'geometry' }, dst: { node: 'geometry', port: 'value' } },
-    ],
-  };
-  const scene = compile('node /geo/copy geo:copy', 'set seed 1', set('points', [[1, 0, 0], [2, 0, 0]]), set('graph', graph));
-  const { geometries } = outputs(scene, '/geo/copy').geometry as {
-    geometries: { translate: number[]; geometry: { translate: number[] } }[];
-  };
-  expect(geometries.map(item => [item.translate, item.geometry.translate])).toEqual([
-    [[1, 0, 0], [1, 0, 0]], [[2, 0, 0], [2, 0, 0]],
-  ]);
 });
 
 test('round-trips through storage', () => {

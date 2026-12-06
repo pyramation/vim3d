@@ -102,7 +102,7 @@ test('wires an offset curve into the filter and survivors into copy', () => {
     filter, points([[2, 0, 0], [2, 0, 2]]), 'set clearance 1',
     obstacle({ kind: 'curve', vertices: [[0, 0, 2], [4, 0, 2]] }),
     'connect /geo/road/curve /geo/filter/obstacle',
-    'node /geo/box geo:box', 'node /geo/copy geo:copy', 'set seed 0',
+    'node /geo/box geo:box', 'node /geo/copy geo:copy',
     'connect /geo/box/geometry /geo/copy/geometry', 'connect /geo/filter/points /geo/copy/points',
   );
   const frame = evaluateFrame(scene, 0);

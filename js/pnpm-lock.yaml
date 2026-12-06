@@ -133,9 +133,12 @@ importers:
         specifier: ^2.2.4
         version: 2.2.4
     devDependencies:
+      '@fbp/evaluator':
+        specifier: ^2.2.0
+        version: 2.2.0
       '@fbp/spec':
-        specifier: ^2.1.0
-        version: 2.1.0
+        specifier: ^2.2.0
+        version: 2.2.0
       '@types/earcut':
         specifier: ^2.1.4
         version: 2.1.4
@@ -725,8 +728,11 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fbp/spec@2.1.0':
-    resolution: {integrity: sha512-HYFR73LDrS3KWe/StLfjliH0S+sHs/zuJtJJ2vyeah+PTK1tBQmMCD6+Eq2TgRR41vwLhkSRQJr4yeMBN+VGtQ==}
+  '@fbp/evaluator@2.2.0':
+    resolution: {integrity: sha512-yy16ycGRwKQfG9lpliScGqeN5UrypoKX3HZZXJkkDvnLn2W6mRB5+Ld0Tvoe4hL0q2JZcFOP/3NpVlGpUkS+jA==}
+
+  '@fbp/spec@2.2.0':
+    resolution: {integrity: sha512-uCF/M6tTPYsy1eOEmoc2MgJLG8knUVYztSn9UhcliX5dMqILxnWd75eTIvoCuta1d+wn5ogseDQ5kX9bIO+WzA==}
 
   '@fbp/tree@0.3.0':
     resolution: {integrity: sha512-rSaoTJro3TqgUS3oKJotW/iZ+N1FxOX+0pwVLZAK4IB8sVoWDAlkYFyMeoqWz2c+l3Q051naSi4hEkpt589JIA==}
@@ -2930,9 +2936,6 @@ packages:
     resolution: {integrity: sha512-dcS1ul+9tmeD95T+x28/ehLgd9mENa3LsvDTtzm3vyBEO7RPptvAD+t44WVXaUjTBRcrpFeFlC8WCruUR456hw==}
     engines: {node: '>=0.10.0'}
 
-  komoji@0.9.3:
-    resolution: {integrity: sha512-+X5iBR2Ou92rE+myGboZdeSr6HzN7d661FD7W2jXmhBiebqTdvHFi/VdHsIOVmj7Hk9hFlUIDbjaUSiYvWuIvw==}
-
   latex2js@4.6.0:
     resolution: {integrity: sha512-h9rYMG+2hLs4aVv2RFcBg80O9NNySilit/ncBQOTSX9sBqoWbXninvQo6ggIEHGJvQSUGxqLgsvlXBBeKy/pkg==}
 
@@ -3720,9 +3723,6 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
-
-  schema-typescript@0.14.6:
-    resolution: {integrity: sha512-b0GECjX9THW7fZPN6o6mB9ckv0u3jQuGSg1ocMbgYVLT2g37d+0qyWVU3VFJEKt5xWIrGX/dHAvQbCamh0xIZQ==}
 
   semver@5.7.3:
     resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
@@ -4680,10 +4680,13 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fbp/spec@2.1.0':
+  '@fbp/evaluator@2.2.0':
+    dependencies:
+      '@fbp/spec': 2.2.0
+
+  '@fbp/spec@2.2.0':
     dependencies:
       '@fbp/tree': 0.3.0
-      schema-typescript: 0.14.6
 
   '@fbp/tree@0.3.0':
     dependencies:
@@ -7330,8 +7333,6 @@ snapshots:
 
   kind-of@6.0.3: {}
 
-  komoji@0.9.3: {}
-
   latex2js@4.6.0:
     dependencies:
       '@latex2js/pstricks': 4.3.0
@@ -8295,14 +8296,6 @@ snapshots:
       xmlchars: 2.2.0
 
   scheduler@0.28.0: {}
-
-  schema-typescript@0.14.6:
-    dependencies:
-      '@babel/generator': 7.29.17
-      '@babel/types': 7.29.17
-      deepmerge: 4.3.1
-      komoji: 0.9.3
-      minimatch: 10.2.6
 
   semver@5.7.3: {}
 

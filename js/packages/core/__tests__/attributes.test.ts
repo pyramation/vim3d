@@ -107,28 +107,6 @@ test('geo:attribute-set writes constants and point expressions that read earlier
   });
 });
 
-test('random attributes stamp geo:copy graph inputs', () => {
-  const graph = {
-    nodes: [
-      { name: 'floors', type: 'core:graphInput', props: [{ name: 'portName', value: 'floors' }, { name: 'dataType', value: 'number' }] },
-      { name: 'box', type: 'geo:box' },
-      { name: 'tall', type: 'geo:transform' },
-      { name: 'geometry', type: 'core:graphOutput', props: [{ name: 'portName', value: 'geometry' }, { name: 'dataType', value: 'object' }] },
-    ],
-    edges: [
-      { src: { node: 'floors', port: 'value' }, dst: { node: 'tall', port: 'sy' } },
-      { src: { node: 'box', port: 'geometry' }, dst: { node: 'tall', port: 'geometry' } },
-      { src: { node: 'tall', port: 'geometry' }, dst: { node: 'geometry', port: 'value' } },
-    ],
-  };
-  const outputs = geo(random(3, [{ name: 'floors', type: 'integer', min: 1, max: 6 }], [
-    'node /geo/city geo:copy', 'set seed 1', 'set graph ' + json(graph), 'connect /geo/lots/points /geo/city/points',
-  ]), '/geo/city');
-  const lots = geo(random(3, [{ name: 'floors', type: 'integer', min: 1, max: 6 }]), '/geo/lots').points as Sample[];
-  const { geometries } = outputs.geometry as { geometries: { geometry: { scale: number[] } }[] };
-  expect(geometries.map(copy => copy.geometry.scale[1])).toEqual(lots.map(sample => sample.attributes.floors));
-});
-
 test.each([
   ['geo:attribute-random', [{ name: 'position', type: 'number', min: 0, max: 1 }], 'reserved attribute name'],
   ['geo:attribute-random', [{ name: 'tangent', type: 'number', min: 0, max: 1 }], 'shadowed by a sample field'],
