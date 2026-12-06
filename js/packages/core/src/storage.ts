@@ -7,7 +7,7 @@ import {
 import { bindExpression, type Expression, type ReferenceFunction } from './expression.js';
 import { comparePaths } from './graph.js';
 import {
-  type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, type Driver,
+  type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, defaults, type Driver,
   objectPath, type PathBinding, plans, positionStep, propertyEdit, type SceneObject, worldStep,
 } from './model.js';
 import { createContextRegistry } from './registry.js';
@@ -478,7 +478,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     const name = memberOf(path);
     if (context === 'obj') {
       const data = prop<ObjectData>(path, dataProp);
-      const parameters: Record<string, number> = Object.create(null);
+      const parameters: Record<string, number> = Object.assign(Object.create(null), defaults(data.kind).parameters);
       for (const { name: param, type } of def.outputs ?? []) {
         if (type !== 'number') continue;
         const info = prop<Parameter>(path, param);
@@ -488,7 +488,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
           : loadSpan({ ...driver, input: timedInput(path, param, driver) })));
       }
       objects.set(path, {
-        id: objects.size, name, kind: data.kind, source: data.source, authored: { ...data.authored, parameters },
+        id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, ...data.authored, parameters },
         geometry: data.geometry, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
         pathBindings: [], aimBindings: [],
       });
