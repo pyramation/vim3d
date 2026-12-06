@@ -84,6 +84,7 @@ export interface CompiledScene {
     readonly display?: 'none';
   };
   readonly world?: WorldSettings;
+  readonly ambientOcclusion?: AmbientOcclusionSettings;
 }
 
 /** WGS84 latitude and longitude in degrees, elevation in metres above the ellipsoid. */
@@ -101,6 +102,10 @@ export interface WorldSettings {
   readonly timescale: number;
   readonly sky: boolean;
   readonly sun: boolean;
+  /** Sky fill multiplier (default 1); 0 keeps the sky visible but unlit. */
+  readonly skyLightIntensity?: number;
+  /** Sun and moon multiplier (default 1). */
+  readonly sunIntensity?: number;
 }
 export interface SunSnapshot {
   /** Degrees clockwise from north. */
@@ -120,6 +125,8 @@ export interface WorldSnapshot {
   readonly daylight: number;
   readonly sky: boolean;
   readonly sunLight: boolean;
+  readonly skyLightIntensity: number;
+  readonly sunIntensity: number;
 }
 
 export interface ParameterRange {
@@ -132,7 +139,7 @@ export interface ParameterRange {
 export type Vec3 = readonly [number, number, number];
 export type Matrix4 = readonly number[];
 export type ObjectKind = 'geo' | 'curve' | 'null' | 'camera' | 'light' | 'beam';
-export type LightKind = 'point' | 'directional' | 'spot';
+export type LightKind = 'point' | 'directional' | 'spot' | 'area' | 'ambient' | 'hemisphere';
 export type ChannelSnapshot = Readonly<Record<string, number>>;
 export interface GeometrySnapshot {
   readonly primitive: string;
@@ -152,6 +159,35 @@ export interface LightSnapshot {
   readonly position: Vec3;
   readonly direction: Vec3;
   readonly enabled: boolean;
+  /** Linear RGB from `diffuse`; the sky colour of a hemisphere light. */
+  readonly color: Vec3;
+  /** Directional, ambient, hemisphere: irradiance. Point, spot: radiant intensity. Area: radiance of the front face. */
+  readonly intensity: number;
+  /** Hemisphere only. */
+  readonly groundColor?: Vec3;
+  /** Point and spot: distance where a renderer may cut the light to zero; 0 is unlimited. */
+  readonly range?: number;
+  /** Spot only: half-angle in degrees. */
+  readonly coneAngle?: number;
+  /** Spot only: 0 is a hard cone edge, 1 fades from the axis to the edge. */
+  readonly penumbra?: number;
+  /** Area only: width and height in metres. */
+  readonly size?: readonly [number, number];
+  /** Point, spot, directional and area lights. */
+  readonly shadow?: LightShadowSnapshot;
+}
+export interface LightShadowSnapshot {
+  readonly enabled: boolean;
+  /** Point, spot: emitter radius in metres. Directional: angular diameter in degrees. Area: unused (its size). */
+  readonly softness: number;
+}
+/** Ambient occlusion of environment light (ambient, hemisphere and sky fill); direct lights are never occluded by it. */
+export interface AmbientOcclusionSettings {
+  readonly enabled: boolean;
+  /** Metres: only geometry closer than this occludes. */
+  readonly radius: number;
+  /** 0 to 1: how much fully occluded fill is removed. */
+  readonly strength: number;
 }
 /** A visible, simulation-only light beam (a laser or searchlight shaft); it does not light the scene. */
 export interface BeamSnapshot {
@@ -172,6 +208,8 @@ export interface MaterialSnapshot {
   readonly ambient: readonly number[];
   readonly specular: readonly number[];
   readonly shininess?: number;
+  /** Linear RGBA radiance the surface gives off itself, when authored. */
+  readonly emission?: readonly number[];
   readonly texture?: TextureSnapshot;
 }
 export interface TextureSnapshot {
@@ -205,6 +243,7 @@ export interface FrameSnapshot {
   readonly lights: readonly ObjectSnapshot[];
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
   readonly world?: WorldSnapshot;
+  readonly ambientOcclusion?: AmbientOcclusionSettings;
 }
 
 export type ExtensionContextStage = 'evaluate' | 'output';

@@ -14,6 +14,7 @@ export interface Authored {
   light: LightKind;
   visible: boolean;
   enabled: boolean;
+  shadow: boolean;
   texture?: string;
   textureRepeat?: readonly [number, number];
 }
@@ -114,7 +115,7 @@ export const vector = (p: Record<string, number>, keys: readonly [string, string
   [p[keys[0]], p[keys[1]], p[keys[2]]];
 export const copyState = (state: Authored): Authored => ({ ...state, parameters: { ...state.parameters } });
 export const active = (f: number, range: ActiveRange) => f >= range.start && f <= range.end;
-export const isColor = (param: string) => /^(diff|amb|spec)[rgba]$/.test(param);
+export const isColor = (param: string) => /^(diff|amb|spec)[rgba]$|^ground[rgb]$/.test(param);
 
 export function defaults(kind: ObjectKind): Authored {
   const parameters: Record<string, number> = {
@@ -123,12 +124,21 @@ export function defaults(kind: ObjectKind): Authored {
   if (kind === 'geo' || kind === 'curve' || kind === 'light' || kind === 'beam') {
     Object.assign(parameters, { diffr: 1, diffg: 1, diffb: 1, diffa: 1,
       ambr: 0, ambg: 0, ambb: 0, amba: 1, specr: 0, specg: 0, specb: 0, speca: 1 });
-    if (kind === 'geo' || kind === 'curve') parameters.shine = 0;
+    if (kind === 'geo' || kind === 'curve') Object.assign(parameters, { shine: 0, emisr: 0, emisg: 0, emisb: 0, emisa: 1 });
   }
+  if (kind === 'light') Object.assign(parameters, lightDefaults);
   if (kind === 'beam') Object.assign(parameters, beamDefaults);
   if (kind === 'camera') Object.assign(parameters, { fovy: 45, znear: 0.1, zfar: 1000 });
-  return { parameters, up: worldUp, light: 'point', visible: true, enabled: true };
+  return { parameters, up: worldUp, light: 'point', visible: true, enabled: true, shadow: false };
 }
+
+export const lightDefaults = {
+  intensity: 1, range: 0, cone: 60, penumbra: 0, softness: 0, width: 1, height: 1, groundr: 0, groundg: 0, groundb: 0,
+};
+const lightLimits: Record<string, (v: number) => boolean> = {
+  intensity: v => v >= 0, range: v => v >= 0, cone: v => v > 0 && v <= 90, penumbra: v => v >= 0 && v <= 1, softness: v => v >= 0,
+};
+const lightModes = ['point', 'dir', 'directional', 'spot', 'area', 'ambient', 'hemisphere', 'on', 'off'];
 
 export const beamDefaults = { length: 100, width: 0.1, spread: 0.1, intensity: 1, haze: 0.5 };
 const beamLimits: Record<string, (v: number) => boolean> = {
@@ -205,6 +215,11 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
         scales.forEach((key, i) => { state.parameters[key] = trs?.scale[i] ?? Math.hypot(...column(m, i)); });
       };
     }
+    case 'emission': {
+      if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', 'emission requires a geometry object', source);
+      const values = numbers(4);
+      return state => { [...'rgba'].forEach((c, i) => { state.parameters['emis' + c] = values[i]; }); };
+    }
     case 'diffuse': case 'ambient': case 'specular': case 'shininess':
     case 'fovy': case 'znear': case 'zfar': {
       const prefix = command === 'diffuse' ? 'diff' : command === 'ambient' ? 'amb' : command === 'specular' ? 'spec' : undefined;
@@ -271,16 +286,34 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
     case 'light': {
       if (object.kind !== 'light') fail('invalid-subject', 'light requires a light', source);
       const [mode] = args;
-      checkArity(command, args, mode === 'spot' ? [1, 4] : [1], source);
-      const direction = args.slice(1).map(s => readNumber(s, source));
-      if (!['point', 'dir', 'directional', 'spot', 'on', 'off'].includes(mode)) {
+      if (mode === 'shadow') {
+        checkArity(command, args, [2], source);
+        if (args[1] !== 'on' && args[1] !== 'off') fail('invalid-operands', 'Expected light shadow on|off', source);
+        return state => { state.shadow = args[1] === 'on'; };
+      }
+      if (mode === 'ground') {
+        checkArity(command, args, [4], source);
+        const [r, g, b] = args.slice(1).map(s => readNumber(s, source));
+        return state => { Object.assign(state.parameters, { groundr: r, groundg: g, groundb: b }); };
+      }
+      if (Object.hasOwn(lightLimits, mode)) {
+        checkArity(command, args, [2], source);
+        const value = readNumber(args[1], source);
+        if (!lightLimits[mode](value)) fail('invalid-operands', 'light ' + mode + ' out of range: ' + args[1], source);
+        return state => { state.parameters[mode] = value; };
+      }
+      if (!lightModes.includes(mode)) {
         fail('invalid-operands', 'Unsupported light mode: ' + mode, source);
       }
+      checkArity(command, args, mode === 'spot' ? [1, 4] : mode === 'area' ? [1, 3] : [1], source);
+      const values = args.slice(1).map(s => readNumber(s, source));
+      if (mode === 'area' && values.some(v => !(v > 0))) fail('invalid-operands', 'light area size must be positive', source);
       return state => {
         if (mode === 'on' || mode === 'off') state.enabled = mode === 'on';
         else state.light = mode === 'dir' ? 'directional' : mode as LightKind;
-        if (direction.length) {
-          const axes = aim(identity, [0, 0, 0], [direction[0], direction[1], direction[2]], worldUp, -1, [1, 1, 1], source);
+        if (mode === 'area' && values.length) [state.parameters.width, state.parameters.height] = values;
+        if (mode === 'spot' && values.length) {
+          const axes = aim(identity, [0, 0, 0], [values[0], values[1], values[2]], worldUp, -1, [1, 1, 1], source);
           if (axes) setRotation(state, axes);
         }
       };
@@ -290,5 +323,5 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
-  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
+  'shininess', 'emission', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
 ]);

@@ -223,6 +223,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let backgroundColor: Vec3 | undefined;
   let display: 'none' | undefined;
   let worldUsed = false, latlonUsed = false, sky = true, sun = true, timescale = 1;
+  let skyLightIntensity: number | undefined, sunIntensity: number | undefined;
+  let ambientOcclusion: { enabled: boolean; radius: number; strength: number } | undefined;
   let origin: GeoOrigin | undefined, datetime: string | undefined, timezone: string | undefined;
   const lowerLatLon = (command: string, args: string[], source: SourceLocation): [string, string[]] => {
     if (command !== 'latlon') return [command, args];
@@ -340,13 +342,31 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       } else if (key === 'timescale') {
         checkArity(command, args, [2], source);
         [timescale] = numbers(values);
+      } else if ((key === 'sky' || key === 'sun') && values[0] === 'intensity') {
+        checkArity(command, args, [3], source);
+        const [value] = numbers(values.slice(1));
+        if (!(value >= 0)) fail('invalid-operands', 'world ' + key + ' intensity must be >= 0', source);
+        if (key === 'sky') skyLightIntensity = value;
+        else sunIntensity = value;
       } else if (key === 'sky' || key === 'sun') {
         checkArity(command, args, [2], source);
-        if (values[0] !== 'on' && values[0] !== 'off') fail('invalid-operands', 'Expected world ' + key + ' on|off', source);
+        if (values[0] !== 'on' && values[0] !== 'off') fail('invalid-operands', 'Expected world ' + key + ' on|off or world ' + key + ' intensity N', source);
         if (key === 'sky') sky = values[0] === 'on';
         else sun = values[0] === 'on';
       } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky or sun', source);
       worldUsed = true;
+    } else if (command === 'ao') {
+      const [key] = args;
+      const next = ambientOcclusion ?? { enabled: false, radius: 1, strength: 1 };
+      if (key === 'on' || key === 'off') {
+        checkArity(command, args, [1], source);
+        ambientOcclusion = { ...next, enabled: key === 'on' };
+      } else if (key === 'radius' || key === 'strength') {
+        checkArity(command, args, [2], source);
+        const [value] = numbers(args.slice(1));
+        if (key === 'radius' ? !(value > 0) : !(value >= 0 && value <= 1)) fail('invalid-operands', 'ao ' + key + ' out of range: ' + args[1], source);
+        ambientOcclusion = { ...next, [key]: value };
+      } else fail('invalid-operands', 'Expected ao on|off, ao radius N or ao strength N', source);
     } else if (command === 'display') {
       checkArity(command, args, [1], source);
       if (args[0] !== 'none') fail('invalid-operands', 'Expected display none', source);
@@ -633,20 +653,20 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     events.push({ frame, object: selected, command, args, source, edit });
     if (selected.kind === 'light' && command === 'light') {
       if (!lightChanges.has(selected)) lightChanges.set(selected, new Map());
-      lightChanges.get(selected).set(frame, state.get(selected).light === 'spot');
+      lightChanges.get(selected).set(frame, ['spot', 'area'].includes(state.get(selected).light));
     }
   }
   for (const object of objects) {
     if (object.kind !== 'light' || !object.aimBindings.length) continue;
     const changes = lightChanges.get(object) ?? new Map<number, boolean>();
     for (const binding of object.aimBindings) {
-      let spot = object.authored.light === 'spot';
+      let spot = ['spot', 'area'].includes(object.authored.light);
       for (const [frame, isSpot] of changes) {
         if (frame > binding.start) break;
         spot = isSpot;
       }
       if (!spot || [...changes].some(([frame, isSpot]) => frame > binding.start && frame <= binding.end && !isSpot)) {
-        fail('invalid-lookat-subject', 'Only spotlights may use lookat', binding.source);
+        fail('invalid-lookat-subject', 'Only spot and area lights may use lookat', binding.source);
       }
     }
   }
@@ -654,7 +674,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   function worldSettings(): WorldSettings {
     if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
     return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),
-      ...(timezone !== undefined && { timezone }), timescale, sky, sun });
+      ...(timezone !== undefined && { timezone }), timescale, sky, sun,
+      ...(skyLightIntensity !== undefined && { skyLightIntensity }), ...(sunIntensity !== undefined && { sunIntensity }) });
   }
   return finishScene({
     fps, frameCount: options.frameCount, ranges,
@@ -664,15 +685,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       ...(display && { display }),
     } }),
     ...(worldUsed && { world: worldSettings() }),
+    ...(ambientOcclusion && { ambientOcclusion: freeze(ambientOcclusion) }),
   }, { objects, channels, drivers, events, extensions, inputs, contextWires }, offTimeRefs);
 }
 
 export function finishScene(
-  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world'>,
+  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world' | 'ambientOcclusion'>,
   plan: Omit<Plan, 'order' | 'audioChannels'>,
   offTimeRefs: readonly { path: string; source: SourceLocation }[] = [],
 ): CompiledScene {
-  const { fps, frameCount, ranges, view, world } = metadata;
+  const { fps, frameCount, ranges, view, world, ambientOcclusion } = metadata;
   const { objects, channels, drivers, events, extensions, inputs, contextWires } = plan;
   const graph = new GraphBuilder();
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
@@ -772,6 +794,7 @@ export function finishScene(
     liveChannels,
     ...(view && { view }),
     ...(world && { world }),
+    ...(ambientOcclusion && { ambientOcclusion }),
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));

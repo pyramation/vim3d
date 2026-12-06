@@ -7,7 +7,7 @@ import {
 import { bindExpression, type Expression, type ReferenceFunction } from './expression.js';
 import { comparePaths } from './graph.js';
 import {
-  type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, type Driver,
+  type ActiveRange, type AimBinding, type Channel, channelPath, type ChannelPort, type ContextWire, defaults, type Driver,
   objectPath, type PathBinding, plans, positionStep, propertyEdit, type SceneObject, worldStep,
 } from './model.js';
 import { createContextRegistry } from './registry.js';
@@ -59,7 +59,7 @@ export interface StorageGraph extends StorageSubgraph {
   readonly definitions: readonly StorageDefinition[];
 }
 
-type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world'>;
+type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion'>;
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
 type StoredDriver = Span<Driver>;
 type StoredPath<T = PathBinding> = T extends PathBinding ? Span<Omit<T, 'curve'> & { curve: string }> : never;
@@ -146,7 +146,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     return bindExpression(ast, entry.route);
   }
   const sceneData: SceneData = {
-    fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, world: scene.world,
+    fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, world: scene.world, ambientOcclusion: scene.ambientOcclusion,
     contexts: plan.extensions.registry.contexts
       .filter(({ stage }) => stage === 'evaluate' || stage === 'output').map(({ name }) => name).sort(comparePaths),
     events: plan.events.map(({ object, frame, command, args, source }) => ({
@@ -325,7 +325,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const settings = graph.nodes.find(node => node.name === '@scene');
   if (!settings) invalid('Missing @scene settings');
   const metadata = propsOf(settings).get(dataProp)?.value as SceneData;
-  const { contexts, events, fps, frameCount, ranges, world } = metadata;
+  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion } = metadata;
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
@@ -478,7 +478,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     const name = memberOf(path);
     if (context === 'obj') {
       const data = prop<ObjectData>(path, dataProp);
-      const parameters: Record<string, number> = Object.create(null);
+      const parameters: Record<string, number> = Object.assign(Object.create(null), defaults(data.kind).parameters);
       for (const { name: param, type } of def.outputs ?? []) {
         if (type !== 'number') continue;
         const info = prop<Parameter>(path, param);
@@ -488,7 +488,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
           : loadSpan({ ...driver, input: timedInput(path, param, driver) })));
       }
       objects.set(path, {
-        id: objects.size, name, kind: data.kind, source: data.source, authored: { ...data.authored, parameters },
+        id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, ...data.authored, parameters },
         geometry: data.geometry, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
         pathBindings: [], aimBindings: [],
       });
@@ -597,7 +597,11 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       invalid('Invalid world settings');
     }
   }
-  return finishScene({ fps, frameCount, ranges, ...(world && { world }) }, {
+    if (ambientOcclusion !== undefined) {
+    const { enabled, radius, strength } = ambientOcclusion;
+    if (typeof enabled !== 'boolean' || !(radius > 0) || !(strength >= 0 && strength <= 1)) invalid('Invalid ambient occlusion settings');
+  }
+  return finishScene({ fps, frameCount, ranges, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }) }, {
     objects: [...objects.values()], channels: [...channels.values()], drivers, events: loadedEvents, extensions, inputs, contextWires,
   }, offTimeRefs);
 }

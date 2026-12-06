@@ -11,7 +11,7 @@ import { active, channelPath, copyState, isColor, objectPath, plans, positionSte
   scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
 import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot,
   type LiveChannelInput, type LiveChannelSample, type Matrix4, type ObjectSnapshot, type Result,
-  type SourceLocation, type Vec3 } from './types.js';
+  type LightKind, type SourceLocation, type Vec3 } from './types.js';
 
 const channelHistories = new WeakMap<CompiledScene, Map<string, ChannelHistory>>();
 
@@ -214,8 +214,8 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     const binding = object.aimBindings.find(range => active(frame, range));
     let axes = euler(vector(authored.parameters, rotations));
     if (binding) {
-      if (object.kind === 'light' && authored.light !== 'spot') {
-        fail('invalid-lookat-subject', 'Only spotlights may use lookat', binding.source);
+      if (object.kind === 'light' && authored.light !== 'spot' && authored.light !== 'area') {
+        fail('invalid-lookat-subject', 'Only spot and area lights may use lookat', binding.source);
       }
       const up = object.kind === 'camera' ? authored.up : worldUp;
       const forward = object.kind === 'geo' || object.kind === 'curve' || object.kind === 'null' ? 1 : -1;
@@ -250,6 +250,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       ...(Object.hasOwn(p, 'diffr') && { material: {
         diffuse: [p.diffr, p.diffg, p.diffb, p.diffa], ambient: [p.ambr, p.ambg, p.ambb, p.amba],
         specular: [p.specr, p.specg, p.specb, p.speca], ...(p.shine !== undefined && { shininess: p.shine }),
+        ...((p.emisr || p.emisg || p.emisb) && { emission: [p.emisr, p.emisg, p.emisb, p.emisa] }),
         ...(authored.texture && { texture: { asset: authored.texture, repeat: authored.textureRepeat ?? [1, 1] } }),
       } }),
       ...(object.kind === 'camera' && { camera: {
@@ -258,7 +259,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       } }),
       ...(object.kind === 'light' && { light: {
         kind: authored.light, enabled: authored.enabled, position: column(worldMatrix, 3),
-        direction: normalize(scale(column(worldMatrix, 2), -1)),
+        direction: normalize(scale(column(worldMatrix, 2), -1)), ...lightSnapshot(authored.light, p, authored.shadow),
       } }),
       ...(object.kind === 'beam' && { beam: {
         origin: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
@@ -270,6 +271,21 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     return snapshot;
   });
   const snapshot = freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
-    lights: objects.filter(o => o.kind === 'light'), ...(scene.world && { world: worldSnapshot(scene.world, time) }) });
+    lights: objects.filter(o => o.kind === 'light'), ...(scene.world && { world: worldSnapshot(scene.world, time) }),
+    ...(scene.ambientOcclusion && { ambientOcclusion: scene.ambientOcclusion }) });
   return contexts.finish(snapshot);
+}
+
+const minimumExtent = 1e-3;
+
+function lightSnapshot(kind: LightKind, p: Record<string, number>, shadow: boolean) {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+  return {
+    color: [p.diffr, p.diffg, p.diffb] as Vec3, intensity: Math.max(0, p.intensity),
+    ...(kind === 'hemisphere' && { groundColor: [p.groundr, p.groundg, p.groundb] as Vec3 }),
+    ...((kind === 'point' || kind === 'spot') && { range: Math.max(0, p.range) }),
+    ...(kind === 'spot' && { coneAngle: clamp(p.cone, minimumExtent, 90), penumbra: clamp(p.penumbra, 0, 1) }),
+    ...(kind === 'area' && { size: [Math.max(minimumExtent, p.width), Math.max(minimumExtent, p.height)] as const }),
+    ...(kind !== 'ambient' && kind !== 'hemisphere' && { shadow: { enabled: shadow, softness: Math.max(0, p.softness) } }),
+  };
 }
