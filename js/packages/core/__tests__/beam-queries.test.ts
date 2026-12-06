@@ -27,6 +27,13 @@ test('reports consecutive missing samples without treating them as clear or gues
   expect(noTarget.direction).toEqual([NaN, NaN, NaN]);
 });
 
+test('reports exact target contact when the requested gap is zero', () => {
+  const result = aimForClearance({ origin: [0, 10, 0], target: { x: 100, z: 0 }, targetClearanceM: 0,
+    height: x => x === 100 ? 0.1 : 0 });
+  expect(result.achievedClearanceM).toBe(0);
+  expect(result.obstruction).toEqual({ x: 100, z: 0, distanceM: 100, heightM: 0.1 });
+});
+
 test('finds the minimum sampled terrain angle and reports if the launch cannot meet uniform clearance', () => {
   const result = minimumTerrainClearance([0, 12, 0], 90, 1000, x => x === 100 ? 32 : 0, 10);
   expect(result.angle).toBeCloseTo(Math.atan2(30, 100) * 180 / Math.PI);

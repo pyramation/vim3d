@@ -130,7 +130,7 @@ AimForClearanceOptions): AimForClearanceResult {
     trackMissing(missingDataRanges, missing, distanceM, previousMissing);
     previousMissing = missing;
     if (missing) continue;
-    const beamM = origin[1] + t * rise;
+    const beamM = i === count ? groundM + targetClearanceM : origin[1] + t * rise;
     profile.push({ distanceM, groundM, beamM });
     const roof = obstacle?.(x, z, groundM);
     const heightM = Math.max(groundM, roof ?? groundM);
@@ -138,7 +138,7 @@ AimForClearanceOptions): AimForClearanceResult {
     min = Math.min(min, gap);
     if (!obstruction && gap <= 0) obstruction = { x, z, distanceM, heightM };
   }
-  return { direction, bearingDeg, elevationDeg: angle, achievedClearanceM: knownTarget ? rise + origin[1] - targetGround : NaN,
+  return { direction, bearingDeg, elevationDeg: angle, achievedClearanceM: knownTarget ? targetClearanceM : NaN,
     minCorridorClearanceM: missingDataRanges.length ? NaN : min, ...(obstruction && { obstruction }), missingDataRanges, profile };
 }
 
