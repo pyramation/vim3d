@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 
 import type { Diagnostic, FrameSnapshot, Result } from '@vim3d/core';
 
+import type { PhotoFit } from './photo-fit.js';
 import type { RenderData } from './render-data.js';
 import { viewerDirectory } from './view.js';
 
@@ -55,6 +56,7 @@ function checkOutput(output: string): void {
 export async function renderPngs(
   data: RenderData, frameAt: (index: number) => Result<FrameSnapshot>,
   sceneDirectory: string, output: string, browser = 'google-chrome', digits = 1,
+  photo?: { path: string; onFit: (fit: PhotoFit) => void },
 ): Promise<readonly Diagnostic[] | undefined> {
   let first: Result<FrameSnapshot> | undefined = frameAt(0);
   if ('diagnostics' in first) return first.diagnostics;
@@ -62,10 +64,14 @@ export async function renderPngs(
   const assets = realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
+  const photoType = photo && imageTypes.get(extname(photo.path).toLowerCase());
+  if (photo && !photoType) throw new Error('Photo must be an image supported by Chrome (for example JPEG or PNG)');
+  const photoImage = photo && readFileSync(photo.path);
   const profile = mkdtempSync(join(tmpdir(), 'vim3d-render-'));
   const prefix = '/' + randomBytes(32).toString('hex');
   const shotName = (index: number) => 'shot-' + String(index + 1).padStart(digits, '0') + '.png';
   let captured = 0;
+  let fitted = false;
   let origin: string;
   let finish: (diagnostics?: readonly Diagnostic[]) => void;
   let fail: (error: Error) => void;
@@ -83,6 +89,7 @@ export async function renderPngs(
       if (path === '/render') return send(200, 'text/html', '<!doctype html><title>Vim3D render</title><script defer src="./threejs.js"></script>');
       if (path === '/threejs.js') return send(200, 'text/javascript', bundle);
       if (path === '/render.json') return send(200, 'application/json', payload);
+      if (path === '/photo' && photoImage) return send(200, photoType, photoImage);
       if (captured < data.count && path === '/frames/' + captured + '.json') {
         try {
           const result = first ?? frameAt(captured);
@@ -104,18 +111,28 @@ export async function renderPngs(
         return image ? send(200, image.type, image.body) : send(404);
       }
     }
+    const fit = path === '/photo-fit' && photo && !fitted;
     if (request.method !== 'POST' || request.headers.origin !== origin ||
-      (path !== '/error' && (captured >= data.count || path !== '/capture/' + captured))) return send(404);
+      (!fit && path !== '/error' && (captured >= data.count || path !== '/capture/' + captured))) return send(404);
     try {
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const chunk of request) {
         size += chunk.length;
-        if (size > 8 * 1024 * 1024) throw new Error('Chrome returned an oversized capture');
+        if (size > (fit ? 1024 : 8 * 1024 * 1024)) throw new Error('Chrome returned an oversized capture');
         chunks.push(chunk);
       }
       const body = Buffer.concat(chunks);
       if (path === '/error') throw new Error('Chrome render failed: ' + body.toString());
+      if (fit) {
+        const { heading, pitch, east, north, score } = JSON.parse(body.toString()) as PhotoFit;
+        if (![heading, pitch, east, north, score].every(Number.isFinite) || heading < 0 || heading >= 360 || Math.abs(pitch) >= 90) {
+          throw new Error('Chrome returned an invalid photo pose');
+        }
+        fitted = true;
+        photo.onFit({ heading, pitch, east, north, score });
+        return send(204);
+      }
       if (!body.subarray(0, pngHeader.length).equals(pngHeader)) throw new Error('Chrome did not return a PNG');
       writeFileSync(join(profile, shotName(captured)), body);
       captured++;

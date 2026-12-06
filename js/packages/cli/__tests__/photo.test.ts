@@ -7,9 +7,10 @@ import type { SourceQuery } from '@vim3d/tiles';
 
 import { buildPhotoScene, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
+import { fitPhotoSkyline, photoSkyline, skylineRenderer } from '../dist/photo-fit.js';
 
 function exifFixture(ref = 'T', orientation = 1): Buffer {
-  const tiff = Buffer.alloc(258);
+  const tiff = Buffer.alloc(278);
   tiff.write('II');
   tiff.writeUInt16LE(42, 2);
   tiff.writeUInt32LE(8, 4);
@@ -26,11 +27,11 @@ function exifFixture(ref = 'T', orientation = 1): Buffer {
   ifd(8, [[0x112, 3, 1, orientation], [0x8769, 4, 1, 50], [0x8825, 4, 1, 92]]);
   ifd(50, [[0xa002, 4, 1, 4000], [0xa003, 4, 1, 3000], [0xa405, 3, 1, 24]]);
   ifd(92, [
-    [1, 2, 2, 83], [2, 5, 3, 210], [3, 2, 2, 87], [4, 5, 3, 234],
-    [5, 1, 1, 1], [6, 5, 1, 194], [16, 2, 2, ref.charCodeAt(0)], [17, 5, 1, 202],
+    [1, 2, 2, 83], [2, 5, 3, 222], [3, 2, 2, 87], [4, 5, 3, 246],
+    [5, 1, 1, 1], [6, 5, 1, 206], [16, 2, 2, ref.charCodeAt(0)], [17, 5, 1, 214], [31, 5, 1, 270],
   ]);
-  [12, 2, 35, 2, 37, 1, 30, 1, 0, 1, 122, 1, 18, 1, 0, 1]
-    .forEach((value, i) => tiff.writeUInt32LE(value, 194 + i * 4));
+  [12, 2, 35, 2, 37, 1, 30, 1, 0, 1, 122, 1, 18, 1, 0, 1, 37, 2]
+    .forEach((value, i) => tiff.writeUInt32LE(value, 206 + i * 4));
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 0]);
   jpeg.writeUInt16BE(tiff.length + 8, 4);
   return Buffer.concat([jpeg, Buffer.from('Exif\0\0'), tiff, Buffer.from([0xff, 0xd9])]);
@@ -40,6 +41,7 @@ test('reads standard JPEG EXIF GPS and derives both FOVs from diagonal equivalen
   const pose = await readPhotoPose(exifFixture());
   expect(pose).toMatchObject({ lat: -37.5, lon: -122.3, altitude: -6, heading: 17.5, width: 4000, height: 3000 });
   expect(pose.horizontalFov).toBeCloseTo(71.59, 1);
+  expect(pose.positionError).toBe(18.5);
   expect(pose.verticalFov).toBeCloseTo(56.82, 1);
   const portrait = await readPhotoPose(exifFixture('T', 6));
   expect(portrait).toMatchObject({ width: 3000, height: 4000, verticalFov: pose.horizontalFov });
@@ -47,6 +49,31 @@ test('reads standard JPEG EXIF GPS and derives both FOVs from diagonal equivalen
   expect(magnetic.heading).toBeUndefined();
   expect(() => photoView(magnetic)).toThrow('true-north');
   expect(photoView(magnetic, { heading: 90 }).forward[0]).toBeCloseTo(1);
+});
+
+test('matches an image silhouette to a rendered mesh and respects angular overrides', () => {
+  const width = 120, height = 90;
+  const render = skylineRenderer([{
+    positions: [-22, 0, -50, 27, 0, -50, 27, 17, -50, 10, 17, -50, 10, 9, -50, -22, 9, -50],
+    indices: [0, 1, 4, 1, 2, 4, 2, 3, 4, 0, 4, 5],
+  }], { aspect: width / height, fovy: 55, eye: 1.6, near: 0.1, far: 400 }, width, height);
+  const target = { heading: 12, pitch: 10, east: 0, north: 0 };
+  const predicted = render(target);
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      rgba.set(y < predicted[x] ? [155, 187, 210, 255] : [69, 61, 52, 255], (y * width + x) * 4);
+    }
+  }
+  const observed = photoSkyline(rgba, width, height);
+  expect(observed[width / 2]).toBe(Math.ceil(predicted[width / 2]));
+  const search = { ...target, heading: 0, pitch: 0, headingSpan: 30, pitchSpan: 20, positionRadius: 0 };
+  const fit = fitPhotoSkyline(observed, height, render, search);
+  expect(Math.abs(fit.heading - target.heading)).toBeLessThan(1);
+  expect(Math.abs(fit.pitch - target.pitch)).toBeLessThan(1);
+  const locked = fitPhotoSkyline(observed, height, render, { ...search, headingSpan: 0, pitchSpan: 0 });
+  expect(locked).toMatchObject({ heading: 0, pitch: 0, east: 0, north: 0 });
+  expect(fit.score).toBeGreaterThan(locked.score);
 });
 
 test('queries only the camera bbox at the requested zoom and drops off-frustum buildings', async () => {

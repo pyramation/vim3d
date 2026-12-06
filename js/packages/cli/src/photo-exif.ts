@@ -5,6 +5,7 @@ export interface PhotoPose {
   readonly lon: number;
   readonly altitude?: number;
   readonly heading?: number;
+  readonly positionError?: number;
   readonly width: number;
   readonly height: number;
   readonly horizontalFov: number;
@@ -27,7 +28,7 @@ export async function readPhotoPose(input: string | Uint8Array): Promise<PhotoPo
     pick: [
       'GPSLatitude', 'GPSLatitudeRef', 'GPSLongitude', 'GPSLongitudeRef', 'GPSAltitude', 'GPSAltitudeRef',
       'GPSImgDirection', 'GPSImgDirectionRef', 'FocalLengthIn35mmFormat', 'ExifImageWidth', 'ExifImageHeight',
-      'ImageWidth', 'ImageHeight', 'Orientation',
+      'ImageWidth', 'ImageHeight', 'Orientation', 'GPSHPositioningError',
     ],
   });
   if (!tags) throw new Error('Photo has no EXIF metadata');
@@ -47,7 +48,9 @@ export async function readPhotoPose(input: string | Uint8Array): Promise<PhotoPo
   const altitudeRef = tags.GPSAltitudeRef instanceof Uint8Array ? tags.GPSAltitudeRef[0] : tags.GPSAltitudeRef;
   const altitude = Number.isFinite(tags.GPSAltitude) && tags.GPSAltitude >= 0 && (altitudeRef === 0 || altitudeRef === 1)
     ? tags.GPSAltitude * (altitudeRef === 1 ? -1 : 1) : undefined;
+  const error: number = tags.GPSHPositioningError;
+  const positionError = Number.isFinite(error) && error >= 0 ? error : undefined;
   const diagonal = Math.hypot(width, height);
   const fov = (size: number) => 2 * Math.atan(Math.hypot(36, 24) * (size / diagonal) / (2 * focal)) * 180 / Math.PI;
-  return { lat, lon, altitude, heading, width, height, horizontalFov: fov(width), verticalFov: fov(height) };
+  return { lat, lon, altitude, heading, positionError, width, height, horizontalFov: fov(width), verticalFov: fov(height) };
 }

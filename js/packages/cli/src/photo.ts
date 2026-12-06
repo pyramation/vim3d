@@ -3,6 +3,7 @@ import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type
 import { type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 
 import type { PhotoPose } from './photo-exif.js';
+import { cameraBasis, type PhotoCameraPose, type PhotoSearch } from './photo-fit.js';
 
 export const photoCamera = '/obj/photoEye';
 const eye = 1.6;
@@ -16,6 +17,7 @@ interface PhotoViewOptions {
   range?: number;
   zoom?: number;
   tileBudget?: number;
+  search?: PhotoSearch;
 }
 
 export function photoTileZoom([west, south, east, north]: SourceBBox, preferred: number, budget: number): number {
@@ -38,18 +40,29 @@ export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
   if (!Number.isFinite(pitch) || Math.abs(pitch) >= 90) throw new Error('Pitch must be between -90 and 90 degrees');
   if (!Number.isFinite(range) || range <= near || range > 2000) throw new Error('Range must be greater than 0.1 and at most 2000 metres');
   if (!Number.isInteger(zoom) || zoom < 0 || zoom > 26) throw new Error('Zoom must be an integer in [0, 26]');
-  const yaw = heading * radians;
-  const tilt = pitch * radians;
-  const east = Math.sin(yaw), north = Math.cos(yaw);
-  const forward: Vec3 = [east * Math.cos(tilt), Math.sin(tilt), -north * Math.cos(tilt)];
-  const right: Vec3 = [north, 0, east];
-  const up: Vec3 = [-east * Math.sin(tilt), Math.cos(tilt), north * Math.sin(tilt)];
+  const { forward, right, up } = cameraBasis({ heading, pitch });
   const x = Math.tan(pose.horizontalFov * radians / 2), y = Math.tan(pose.verticalFov * radians / 2);
   const origin: GeoOrigin = { lat: pose.lat, lon: pose.lon, elevation: pose.altitude === undefined ? 0 : pose.altitude - eye };
-  const corners = [-1, 1].flatMap(u => [-1, 1].map(v => {
+  let offsets: Vec3[] = [-1, 1].flatMap(u => [-1, 1].map(v => {
     const offset = (axis: 0 | 2) => range * (forward[axis] + u * x * right[axis] + v * y * up[axis]);
-    return sceneToGeodetic(origin, [offset(0), 0, offset(2)]);
+    return [offset(0), 0, offset(2)] as const;
   }));
+  if (options.search) {
+    const { headingSpan, pitchSpan, positionRadius } = options.search;
+    const maxTilt = Math.min(90, Math.abs(pitch) + pitchSpan) * radians;
+    const forwardMin = Math.cos(maxTilt) - y * Math.sin(maxTilt);
+    const half = forwardMin > 0 ? headingSpan * radians + Math.atan(x / forwardMin) : Math.PI;
+    const yaw = heading * radians;
+    const arc = [yaw - half, yaw + half];
+    for (let angle = -2 * Math.PI; angle <= 4 * Math.PI; angle += Math.PI / 2) {
+      if (angle >= yaw - half && angle <= yaw + half) arc.push(angle);
+    }
+    const radius = range * Math.hypot(1, x, y);
+    offsets = [[0, 0, 0], ...arc.map(angle => [radius * Math.sin(angle), 0, -radius * Math.cos(angle)] as const)]
+      .flatMap(([east, , south]) => [-positionRadius, positionRadius].flatMap(dx =>
+        [-positionRadius, positionRadius].map(dz => [east + dx, 0, south + dz] as const)));
+  }
+  const corners = offsets.map(offset => sceneToGeodetic(origin, offset));
   const lons = [pose.lon, ...corners.map(p => pose.lon + ((p.lon - pose.lon + 540) % 360 - 180))];
   const lats = [pose.lat, ...corners.map(p => p.lat)];
   const west = Math.min(...lons), eastBound = Math.max(...lons);
@@ -134,16 +147,10 @@ export async function buildPhotoScene(
 ) {
   const view = photoView(pose, options);
   const { lat, lon, elevation } = view.origin;
-  const [x, y, z] = view.forward;
   const n = (value: number) => Number(value.toFixed(9)).toString();
   const ground = Math.ceil(view.range * Math.hypot(1, Math.tan(pose.horizontalFov * radians / 2),
     Math.tan(pose.verticalFov * radians / 2)));
   const lines = [
-    `world origin ${n(lat)} ${n(lon)} ${n(elevation)}`,
-    'view bgcolor 0.45 0.58 0.75',
-    'add camera', 'name photoEye', `position 0 ${eye} 0`,
-    `camera lookat ${n(x)} ${n(eye + y)} ${n(z)}`, `fovy ${n(pose.verticalFov)}`,
-    `znear ${near}`, `zfar ${n(view.range)}`, 'view camera photoEye',
     'add light', 'light directional', 'rotate -40 1 0 0', 'rotate 24 0 1 0', 'diffuse 1 0.92 0.8 1',
     'add geo', 'name ground', 'diffuse 0.37 0.41 0.46 1',
     'node /geo/ground geo:extrude',
@@ -176,12 +183,22 @@ export async function buildPhotoScene(
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
     for (const { geometry: roof } of toSceneFills(feature, view.origin)) {
       const mesh = extrude(roof, properties, options.heightField);
-      if (!mesh || !visible(mesh, view.distances)) continue;
+      if (!mesh || (!options.search && !visible(mesh, view.distances))) continue;
       const name = 'building' + ++buildings;
       lines.push('add geo', 'name ' + name, 'diffuse 0.76 0.67 0.54 1',
         `node /geo/${name} geo:mesh`, 'set positions ' + JSON.stringify(mesh.positions.map(v => Number(v.toFixed(3)))),
         'set indices ' + JSON.stringify(mesh.indices), `connect /geo/${name}/geometry /obj/${name}/geometry`);
     }
   }
-  return { text: lines.join('\n') + '\n', buildings };
+  const sceneText = (camera: PhotoCameraPose) => {
+    const [x, y, z] = cameraBasis(camera).forward;
+    return [
+      `world origin ${n(lat)} ${n(lon)} ${n(elevation)}`, 'view bgcolor 0.45 0.58 0.75',
+      'add camera', 'name photoEye', `position ${n(camera.east)} ${eye} ${n(-camera.north)}`,
+      `camera lookat ${n(camera.east + x)} ${n(eye + y)} ${n(-camera.north + z)}`, `fovy ${n(pose.verticalFov)}`,
+      `znear ${near}`, `zfar ${n(view.range)}`, 'view camera photoEye', ...lines,
+    ].join('\n') + '\n';
+  };
+  return { text: sceneText({ heading: options.heading ?? pose.heading!, pitch: options.pitch ?? 0, east: 0, north: 0 }),
+    sceneText, buildings, origin: view.origin };
 }

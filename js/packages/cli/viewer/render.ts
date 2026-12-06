@@ -3,10 +3,19 @@ import { Vim3DPresentation, Vim3DThreeScene } from '@vim3d/threejs';
 import { Color, DefaultLoadingManager, WebGLRenderer } from 'three';
 
 import type { RenderData } from '../src/render-data.js';
+import { capturePhoto } from './photo.js';
+
+async function capture(canvas: HTMLCanvasElement, index: number): Promise<void> {
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+    value => value ? resolve(value) : reject(new Error('Could not encode PNG')), 'image/png',
+  ));
+  const response = await fetch('./capture/' + index, { method: 'POST', body: blob });
+  if (!response.ok) throw new Error('Could not save capture ' + (index + 1));
+}
 
 export async function capturePngs(): Promise<void> {
   try {
-    const { count, camera: path, background, size: [width, height] = [960, 540], ...quality }: RenderData =
+    const { count, camera: path, background, size: [width, height] = [960, 540], photo, ...quality }: RenderData =
       await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
@@ -32,12 +41,12 @@ export async function capturePngs(): Promise<void> {
         if (!camera) throw new Error('No render camera found: ' + path);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
+        if (photo) {
+          await capturePhoto(renderer, adapter.scene, camera, photo, capture);
+          break;
+        }
         presentation.render(camera);
-        const blob = await new Promise<Blob>((resolve, reject) => renderer.domElement.toBlob(
-          value => value ? resolve(value) : reject(new Error('Could not encode PNG')), 'image/png',
-        ));
-        const response = await fetch('./capture/' + index, { method: 'POST', body: blob });
-        if (!response.ok) throw new Error('Could not save capture ' + (index + 1));
+        await capture(renderer.domElement, index);
       }
     } finally {
       presentation.dispose();

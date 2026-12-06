@@ -11,29 +11,42 @@ vim3d-cli photo input.jpg \
   --source https://example.com/data/buildings.pmtiles --out preview
 ```
 
-The output directory contains a reusable Spec 2 scene (`photo.vim3d`) and a
-Three.js render (`shot-1.png`) at the photo's displayed aspect ratio. The scene
-contains the photo's coordinates; only share it if the location may be shared.
-The image itself stays local.
+The output directory contains a reusable Spec 2 massing scene with the refined
+camera (`photo.vim3d`) and three PNGs:
+
+- `shot-1.png`: the photo projected onto the geometry from the refined pose.
+- `shot-2.png`: the same projection viewed from a camera moved sideways and up.
+- `shot-3.png`: the source photo and refined render side by side, with the
+  detected photo skyline in cyan and the rendered silhouette in yellow.
+
+The projection is applied by the Three.js renderer, not stored in the scene.
+Surfaces outside the photo frustum or occluded in its depth map use flat
+colors. The scene contains the photo's coordinates, and the PNGs contain
+photo pixels; only share them where appropriate. The source image stays local.
 
 The camera uses EXIF GPS latitude/longitude, true-north image direction, image
 dimensions/orientation and 35 mm-equivalent focal length. Altitude, if present,
 anchors the world origin beneath the 1.6 m eye; no terrain or vertical datum
-conversion is available. The lens is approximated as rectilinear. Pitch
-defaults to level and roll is not inferred; `--heading` and `--pitch` allow
-explicit adjustments. This is map-assisted reconstruction, not single-image
-photogrammetry: unmapped objects, textures, and transient activity are not
-recovered from the image.
+conversion is available. The lens is approximated as rectilinear. A
+coarse-to-fine search compares the detected sky boundary to building silhouettes
+rendered from candidate poses. It searches heading within 30° of true-north
+EXIF (or all headings if missing), pitch within 20° of level, and horizontal
+offsets within the reported GPS error, capped at 20 m. The command prints the
+refined pose, offset, and silhouette score. `--heading` and `--pitch` lock
+those axes; roll is not inferred. Alignment can be unreliable where the
+skyline is obscured or inaccurate. Objects missing from the map do not gain
+3D geometry, and may appear painted on visible surfaces.
 
-The camera frustum is projected to a geographic bounding box (400 m forward
+The pose search envelope is projected to a geographic bounding box (400 m forward
 depth by default, adjustable with `--range`). The readers in
 `@vim3d/tiles` use a FlatGeobuf packed R-tree or a PMTiles quadtree/zoom
 directory and HTTP range requests; they never download the entire archive.
-PMTiles reads only the overlapping tiles at `--zoom` (default 15, clamped by
-the archive), decoding `building,building_part` layers by default. FlatGeobuf
+PMTiles reads only the overlapping tiles at `--zoom` (default 15, reduced when
+needed to fit the tile budget and clamped by the archive), decoding
+`building,building_part` layers by default. FlatGeobuf
 must be indexed and in WGS84. Tile requests are tile-granular; the prototype
-filters candidate polygons by bounds and culls extruded geometry against all
-six frustum planes before exporting it. Surviving footprints use the
+filters candidate polygons by bounds, retaining the search envelope so the
+moved camera has geometry beyond the photo frustum. Footprints use the
 `height` and `min_height` properties in metres; use `--height-field` for a
 different top-height property. Missing heights fall back to 3 m per mapped
 floor or 9 m.
