@@ -88,3 +88,23 @@ test('keeps street-scale bounds tight and falls back to coarser cells under the 
   expect(loader.visible.every(entry => entry.data.zoom < 20)).toBe(true);
   loader.dispose();
 });
+
+test('queries a close-up at a four-cell junction but not a view containing the source', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles(config, { query });
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 1], [-1, 0, 0, 1], [0, 0, 1, 1], [0, 0, -1, 1]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  expect(loader.visible).toHaveLength(4);
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 200_000], [-1, 0, 0, 200_000], [0, 0, 1, 200_000], [0, 0, -1, 200_000]],
+  });
+  expect(loader.visible).toHaveLength(0);
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  loader.dispose();
+});

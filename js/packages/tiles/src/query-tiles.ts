@@ -85,31 +85,35 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   const root = cell(config.bounds, 'r', baseZoom);
 
   function plan(view: TileView): TilePlan | undefined {
+    const bounds = root.bounds;
+    const coversExtent = view.frustum.every(([a, b, c, d]) =>
+      a * bounds[a < 0 ? 3 : 0] + b * bounds[b < 0 ? 4 : 1] + c * bounds[c < 0 ? 5 : 2] + d >= 0);
+    if (coversExtent || screenSpaceError(root, view.projection) <= view.maxScreenSpaceError) return undefined;
     for (let zoomLimit = maxZoom; zoomLimit >= Math.max(minZoom, baseZoom + 1); zoomLimit--) {
       const selected: TilePlan[] = [];
       let visited = 0;
       let overBudget = false;
-      function visit(tile: Cell): boolean {
-        if (overBudget || !intersects(tile.bounds, view.frustum)) return false;
+      function visit(tile: Cell): void {
+        if (overBudget || !intersects(tile.bounds, view.frustum)) return;
         if (++visited > maxTiles * (zoomLimit - baseZoom + 1) * 4) {
           overBudget = true;
-          return false;
+          return;
         }
         const refine = screenSpaceError(tile, view.projection) > view.maxScreenSpaceError;
-        if ((tile === root || tile.zoom < minZoom) && !refine) return false;
+        if (tile.zoom < minZoom && !refine) return;
         if (tile !== root && tile.zoom >= minZoom && (!refine || tile.zoom === zoomLimit)) {
           if (selected.length === maxTiles) overBudget = true;
           else selected.push({ tile, depth: tile.zoom, children: [] });
-          return true;
+          return;
         }
         const [w, s, e, n] = tile.bbox;
         const x = (w + e) / 2, y = (s + n) / 2;
-        if (x === w || x === e || y === s || y === n) return false;
+        if (x === w || x === e || y === s || y === n) return;
         const boxes: SourceBBox[] = [[w, s, x, y], [x, s, e, y], [w, y, x, n], [x, y, e, n]];
-        return boxes.map((box, i) => visit(cell(box, tile.id + i, tile.zoom + 1))).every(Boolean);
+        for (const [i, box] of boxes.entries()) visit(cell(box, tile.id + i, tile.zoom + 1));
       }
-      const fullExtent = visit(root);
-      if (!overBudget) return fullExtent || !selected.length ? undefined : { tile: root, depth: 0, children: selected };
+      visit(root);
+      if (!overBudget) return selected.length ? { tile: root, depth: 0, children: selected } : undefined;
     }
   }
 
