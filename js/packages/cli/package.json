@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@vim3d/core": "workspace:^",
+    "@vim3d/geojson": "workspace:^",
     "blocks-schema": "^0.5.7"
   },
   "devDependencies": {

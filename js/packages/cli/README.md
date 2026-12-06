@@ -19,11 +19,27 @@ npx --package @vim3d/cli vim3d-cli view path/to/scene.vim3d --blocks --tex capti
 (`-o FILE`). A range is written frame by frame only after all frames evaluate
 successfully.
 
-All commands accept `--fps FPS` (default 30) and `--frame-count COUNT` to
+Scene commands accept `--fps FPS` (default 30) and `--frame-count COUNT` to
 configure the clip length. Frames are zero-based and must be below the clip
 length when set. Includes resolve relative to the including file; relative
 channel asset paths resolve from the root scene's directory. Diagnostics go to
 stderr and exit with a nonzero status.
+
+## tile
+
+```sh
+vim3d-cli tile input.geojson --out ./tiles --origin 40,-75,0
+```
+
+Convert a local WGS84 GeoJSON FeatureCollection into a v1 tileset. Point
+the loader at `tileset.json` in the new output directory. Features are
+assigned whole to one leaf, with IDs and properties intact, and tile bounds
+enclose their projected geometry. Overview tiles sample representative
+features rather than repeating the full detail. Adjust `--max-features`
+(500), `--max-positions` (50000), or `--max-depth` (16) to fit the input.
+Coincident features or a single oversized feature that cannot fit the
+limits fail rather than creating an oversized payload. Bounds cover input
+geometry, not later styling such as extrusion or widened roads.
 
 ## render
 
