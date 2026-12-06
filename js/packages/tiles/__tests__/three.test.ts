@@ -1,0 +1,131 @@
+import {
+  BoxGeometry, type Camera, Group, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Scene, Vector2,
+} from 'three';
+
+import { attachThreeTiles, type ThreeTilePlayer } from '../dist/three.js';
+import type { LoadedTile } from '../dist/index.js';
+
+const url = 'https://example.com/acme/tileset.json';
+const manifest = {
+  version: 1,
+  origin: { lat: 40, lon: -75, elevation: 0 },
+  root: { id: 'root', url: 'root', bounds: [-2, -1, -7, 2, 1, -3], geometricError: 1, children: [
+    { id: 'west', url: 'west', bounds: [-2, -1, -7, 0, 1, -3], geometricError: 0 },
+    { id: 'east', url: 'east', bounds: [0, -1, -7, 2, 1, -3], geometricError: 0 },
+  ] },
+};
+
+function mockScene(camera: Camera) {
+  let hook: Parameters<ThreeTilePlayer['addRenderHook']>[0] | undefined;
+  const removeBounds = jest.fn();
+  const player: ThreeTilePlayer = {
+    adapter: { scene: new Scene(), addBoundsObject: jest.fn(() => removeBounds), refitShadows: jest.fn() },
+    renderer: { getSize: (target: Vector2) => target.set(400, 400) },
+    getRenderCamera: () => camera,
+    addRenderHook: value => {
+      hook = value;
+      return () => { hook = undefined; };
+    },
+    redraw: jest.fn(() => hook?.beforeRender()),
+  };
+  const pending = new Map<string, { signal: AbortSignal; finish(): void }>();
+  const requests: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input, options) => {
+    if (input === url) return Response.json(manifest);
+    const id = String(input).split('/').pop()!;
+    requests.push(id);
+    return new Promise(resolve => pending.set(id, { signal: options.signal, finish: () => resolve(new Response(id)) }));
+  };
+  const disposal = new Map<string, jest.Mock>();
+  const createGroup = jest.fn(({ tile }: LoadedTile<string>) => {
+    const group = new Group();
+    group.name = tile.id;
+    const geometry = new BoxGeometry();
+    const material = new MeshBasicMaterial();
+    const dispose = jest.fn();
+    geometry.addEventListener('dispose', dispose);
+    material.addEventListener('dispose', dispose);
+    disposal.set(tile.id, dispose);
+    group.add(new Mesh(geometry, [material, material]), new Mesh(geometry, material));
+    return group;
+  });
+  const rendered = () => player.adapter.scene.getObjectByName('@tiles')?.children.map(child => child.name);
+  const finish = () => new Promise<void>(resolve => setImmediate(resolve));
+  const deliver = async (...ids: string[]) => {
+    for (const id of ids) pending.get(id).finish();
+    await finish();
+  };
+  return { player, removeBounds, pending, requests, fetch, disposal, createGroup, rendered, finish, deliver,
+    disposePlayer: () => hook?.dispose() };
+}
+
+const decode = (response: Response) => response.text();
+
+test('moves from coarse to detail on perspective redraw, disposes on cache eviction, and cleans up with the player', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, createGroup: mock.createGroup, cacheSize: 2,
+  });
+  expect(mock.requests).toEqual(['root']);
+  expect(mock.player.adapter.addBoundsObject).toHaveBeenCalledWith(mock.player.adapter.scene.children[0]);
+  await mock.deliver('root');
+  expect(mock.rendered()).toEqual(['root']);
+  camera.position.z = 2;
+  mock.player.redraw();
+  await mock.finish();
+  expect(mock.requests).toEqual(['root', 'west', 'east']);
+  await mock.deliver('west');
+  expect(mock.rendered()).toEqual(['root']);
+  await mock.deliver('east');
+  expect(mock.rendered()).toEqual(['west', 'east']);
+  expect(mock.disposal.get('root')).toHaveBeenCalledTimes(2);
+  expect(mock.disposal.get('west')).not.toHaveBeenCalled();
+  expect(mock.player.redraw).toHaveBeenCalledTimes(4);
+  expect(mock.player.adapter.refitShadows).toHaveBeenCalledTimes(2);
+  mock.disposePlayer();
+  expect(mock.player.adapter.scene.children).toEqual([]);
+  expect(mock.removeBounds).toHaveBeenCalledTimes(1);
+  expect(mock.disposal.get('west')).toHaveBeenCalledTimes(2);
+  expect(mock.disposal.get('east')).toHaveBeenCalledTimes(2);
+  expect(attachment.loader.visible).toEqual([]);
+  expect(mock.player.redraw).toHaveBeenCalledTimes(4);
+  attachment.dispose();
+  expect(mock.disposal.get('east')).toHaveBeenCalledTimes(2);
+});
+
+test('orthographic zoom and pan cull tiles, keep cached groups reusable, and abort on explicit disposal', async () => {
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 300);
+  camera.zoom = 0.2;
+  camera.updateProjectionMatrix();
+  const mock = mockScene(camera);
+  const attachment = await attachThreeTiles(mock.player, url, { decode, fetch: mock.fetch, createGroup: mock.createGroup });
+  await mock.deliver('root');
+  camera.zoom = 4;
+  camera.position.x = -1.5;
+  camera.updateProjectionMatrix();
+  mock.player.redraw();
+  await mock.finish();
+  expect(mock.requests).toEqual(['root', 'west']);
+  await mock.deliver('west');
+  expect(mock.rendered()).toEqual(['west']);
+  expect(mock.disposal.get('root')).not.toHaveBeenCalled();
+  camera.zoom = 0.2;
+  camera.updateProjectionMatrix();
+  mock.player.redraw();
+  await mock.finish();
+  expect(mock.rendered()).toEqual(['root']);
+  expect(mock.createGroup).toHaveBeenCalledTimes(2);
+  camera.zoom = 4;
+  camera.position.x = 1.5;
+  camera.updateProjectionMatrix();
+  mock.player.redraw();
+  await mock.finish();
+  expect(mock.requests).toEqual(['root', 'west', 'east']);
+  attachment.dispose();
+  expect(mock.pending.get('east').signal.aborted).toBe(true);
+  await mock.deliver('east');
+  expect(mock.createGroup).toHaveBeenCalledTimes(2);
+  expect(mock.player.adapter.scene.children).toEqual([]);
+});

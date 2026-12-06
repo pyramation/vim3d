@@ -199,9 +199,15 @@ importers:
         specifier: workspace:^
         version: link:../geojson/dist
     devDependencies:
+      '@types/three':
+        specifier: ^0.185.4
+        version: 0.185.4
       makage:
         specifier: ^0.8.0
         version: 0.8.2
+      three:
+        specifier: ^0.185.1
+        version: 0.185.1
     publishDirectory: dist
 
   packages/vim3d:

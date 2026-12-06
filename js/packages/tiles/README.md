@@ -46,3 +46,25 @@ function renderView(view: TileView) {
   pinned and may exceed that limit. Pass `updateView(undefined)` to clear the
   view, or `dispose()` to abort outstanding work and release the cache. The host
   owns any geometry or other renderer resources it creates.
+
+## Three.js player
+
+Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:
+`@vim3d/tiles/esm/three.js`). This optional entry uses the player's render
+camera and viewport, including camera-only redraws. Install `three` when
+using this entry; the main entry does not import it.
+
+```ts
+const attachment = await attachThreeTiles(player, manifestUrl, {
+  decode: geoJSONDecoder(),
+  createGroup: ({ data }, origin) => buildTileGroup(data, origin),
+});
+```
+
+Return a fresh Three.js group per tile from `createGroup`. The attachment
+mounts visible groups, keeps cached groups detached, and disposes their
+geometry and materials on eviction; do not share those resources across
+tiles. Textures stay host-owned. Visible tile groups participate in player
+bounds and shadow fitting. If a custom renderer does not implement
+`getSize`, pass `getViewportHeight` in pixels. Call `attachment.dispose()`
+to detach early; disposing the player also cleans it up.

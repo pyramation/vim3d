@@ -20,6 +20,7 @@ export interface TileLoaderOptions<T> {
   readonly maxConcurrent?: number;
   readonly cacheSize?: number;
   readonly onChange?: (visible: readonly LoadedTile<T>[]) => void;
+  readonly onEvict?: (entry: LoadedTile<T>) => void;
   readonly onError?: (error: unknown, tile: TileNode) => void;
 }
 
@@ -70,8 +71,10 @@ export class TileLoader<T> {
     for (const controller of this.active.values()) controller.abort();
     this.active.clear();
     this.failed.clear();
+    const entries = [...this.cache.values()];
     this.cache.clear();
     this.current = [];
+    for (const entry of entries) this.options.onEvict?.(entry);
   }
 
   private refresh(): void {
@@ -105,9 +108,13 @@ export class TileLoader<T> {
     for (const id of this.failed) {
       if (!wanted.has(id)) this.failed.delete(id);
     }
+    const evicted: LoadedTile<T>[] = [];
     if (this.cache.size > this.cacheSize) {
-      for (const id of this.cache.keys()) {
-        if (!wanted.has(id)) this.cache.delete(id);
+      for (const [id, entry] of this.cache) {
+        if (!wanted.has(id)) {
+          this.cache.delete(id);
+          evicted.push(entry);
+        }
         if (this.cache.size <= this.cacheSize) break;
       }
     }
@@ -127,6 +134,7 @@ export class TileLoader<T> {
       this.current = visible;
       this.options.onChange?.(visible);
     }
+    for (const entry of evicted) this.options.onEvict?.(entry);
   }
 
   private async request(tile: TileNode, signal: AbortSignal): Promise<void> {
