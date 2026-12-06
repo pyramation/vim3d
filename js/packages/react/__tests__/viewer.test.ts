@@ -396,12 +396,14 @@ test('navigates with the mouse by default and turns navigation off or down throu
   expect(orbiting.position.x).not.toBeCloseTo(0);
   expect(rootRef.current!.getControls()?.isActive).toBe(true);
 
+  const orbited = orbiting.position.toArray();
   render({ ...base, controls: { orbit: false } });
-  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  const kept = renderer.render.mock.calls.at(-1)![1];
+  expect(kept.position.toArray()).toEqual(orbited);
   drag();
-  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(orbited);
   drag({ button: 2 });
-  expect(renderer.render.mock.calls.at(-1)![1]).not.toBe(sceneCamera);
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).not.toEqual(orbited);
 
   render({ ...base, controls: false });
   expect(rootRef.current!.getControls()).toBeUndefined();
@@ -423,6 +425,28 @@ test('keeps the navigated view when an edited scene replaces the player', () => 
   const navigated = renderer.render.mock.calls.at(-1)![1].position.clone();
   render({ source: 'add cube\nadd sphere', playing: false });
   expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(navigated.toArray());
+});
+
+test('a camera switch or a reset view is not overridden by an earlier navigated view', () => {
+  const { renderer, rootRef, render } = harness();
+  const source = 'add camera\nname a\nexpr /obj/a/tz "10"\nadd camera\nname b\nexpr /obj/b/tz "30"\nadd cube';
+  const orbit = () => act(() => {
+    const canvas = host.querySelector('canvas')!;
+    if (!canvas.clientHeight) Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 }));
+    }
+  });
+  const camera = () => renderer.render.mock.calls.at(-1)![1];
+  render({ source, camera: '/obj/a', playing: false });
+  orbit();
+  render({ source, camera: '/obj/b', playing: false });
+  expect(camera().position.z).toBeCloseTo(30);
+
+  orbit();
+  act(() => rootRef.current!.getControls()!.reset());
+  render({ source, camera: '/obj/b', playing: false, controls: { fly: false } });
+  expect(camera().position.z).toBeCloseTo(30);
 });
 
 test('a Scene block passes its controls prop to the viewer', () => {

@@ -93,7 +93,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(props);
-  const savedView = useRef<ViewState>(undefined);
+  const savedView = useRef<{ camera: string | undefined; view: ViewState }>(undefined);
   const controller = useRef<{ player: Vim3DPlayer; controls?: Vim3DViewControls; sync(): void }>(null);
   const { source, compileOptions, compiledScene, createRenderer, camera, width = 640, height = 360, className, style } = props;
 
@@ -144,10 +144,13 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     function navigate(): void {
       const key = controlsKey(current.current.controls);
       if (key === navigationKey) return;
+      const previous = savedView.current;
+      const saved = navigation ? navigation.getView() : previous?.camera === camera ? previous?.view : undefined;
+      savedView.current = undefined;
       navigation?.reset();
       navigation?.dispose();
       navigation = key ? new Vim3DViewControls(player, output, JSON.parse(key)) : undefined;
-      if (navigation && savedView.current) navigation.setView(savedView.current);
+      if (navigation && saved) navigation.setView(saved);
       navigationKey = key;
       if (controller.current?.player === player) controller.current.controls = navigation;
     }
@@ -178,7 +181,8 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
 
     function dispose(): void {
       if (controller.current?.player === player) controller.current = null;
-      savedView.current = navigation?.getView();
+      const view = navigation?.getView();
+      savedView.current = view && { camera, view };
       navigation?.dispose();
       resizeObserver?.disconnect();
       if (listenToWindow) window.removeEventListener('resize', onResize);
