@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { compileScene, evaluateFrame } from '@vim3d/core';
+
+import { toRenderScene } from '../src/export';
+
+function render(source: string, frame = 0) {
+  const compiled = compileScene({ path: 'scene.vim3d', text: source });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const snapshot = evaluateFrame(compiled.value, frame);
+  if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+  return toRenderScene(compiled.value, snapshot.value);
+}
+
+const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
+
+describe('toRenderScene', () => {
+  it('exports the studio example with world-space meshes, lights, fill and AO', () => {
+    const scene = render(readFileSync(join(__dirname, '../../../../docs/examples/lighting-studio.vim3d'), 'utf8'));
+    expect(scene.version).toBe(1);
+    expect(scene.meshes.map(mesh => mesh.name)).toEqual(expect.arrayContaining(['/obj/floor', '/obj/block', '/obj/ball', '/obj/ember']));
+    const block = scene.meshes.find(mesh => mesh.name === '/obj/block')!;
+    const ys = block.positions.filter((_, index) => index % 3 === 1);
+    expect(Math.min(...ys)).toBeCloseTo(0);
+    expect(Math.max(...ys)).toBeCloseTo(1);
+    expect(block.indices.length % 3).toBe(0);
+    expect(scene.meshes.find(mesh => mesh.name === '/obj/ember')!.emission).toEqual([4, 2.2, 0.8]);
+    expect(scene.lights.map(light => light.kind)).toEqual(['area', 'spot']);
+    const rim = scene.lights[1]!;
+    expect(rim).toMatchObject({ intensity: 25, coneAngle: 30, penumbra: 0.4, shadow: { enabled: true, softness: 0.15 } });
+    expect(scene.fill.c0[0]).toBeCloseTo(0.25 * 0.9);
+    expect(scene.fill.c1[2]).toBeCloseTo((0.9 - 0.15) * 0.9);
+    expect(scene.ambientOcclusion).toEqual({ enabled: true, radius: 1, strength: 1 });
+    expect(scene.camera).toMatchObject({ position: [5, 3.2, 6], fovy: 40 });
+  });
+
+  it('folds ambient lights into uniform fill and drops disabled lights', () => {
+    const scene = render(`${camera}add light\nlight ambient\ndiffuse 0.5 0.5 0.5 1\nlight intensity 2\nadd light\nlight point\nlight off\n`);
+    expect(scene.lights).toEqual([]);
+    expect(scene.fill).toEqual({ c0: [1, 1, 1], c1: [0, 0, 0] });
+    expect(scene.ambientOcclusion).toBeUndefined();
+  });
+
+  it('carries the world sun and sky with their intensity multipliers', () => {
+    const world = 'world origin 37.78 -122.42 16\nworld datetime 2026-06-21T12:00:00-07:00\n';
+    const bright = render(`${camera}${world}`);
+    const dim = render(`${camera}${world}world sun intensity 0.5\nworld sky intensity 0\n`);
+    const sun = bright.lights.find(light => light.kind === 'directional')!;
+    const half = dim.lights.find(light => light.kind === 'directional')!;
+    expect(sun.intensity).toBeGreaterThan(0);
+    expect(half.intensity).toBeCloseTo(sun.intensity / 2);
+    expect(Math.max(...bright.fill.c0, ...bright.fill.c1)).toBeGreaterThan(0);
+    expect(dim.fill).toEqual({ c0: [0, 0, 0], c1: [0, 0, 0] });
+    expect(dim.background.zenith).toEqual(bright.background.zenith);
+  });
+});

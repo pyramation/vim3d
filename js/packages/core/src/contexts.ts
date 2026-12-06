@@ -13,6 +13,10 @@ const nodeType = /^[a-zA-Z][a-zA-Z0-9_-]*:[a-zA-Z][a-zA-Z0-9_-]*$/;
 const propTypes = new Set(['string', 'number', 'boolean', 'object']);
 const portTypes = new Set([...propTypes, 'vector3', 'matrix4']);
 
+export function isGraphPortType(value: unknown): value is GraphPort['type'] {
+  return typeof value === 'string' && portTypes.has(value);
+}
+
 export function jsonProp(text: string, invalid: () => never): unknown {
   const raw = text?.trimEnd().match(/^[ \t:]*(?:set|"set")[ \t]+(?:"[^"]*"|[^ \t]+)[ \t]+(.*)$/)?.[1];
   const literal = raw?.match(/^(?:"(?:\\.|[^"\\])*"|[^"#])*/)?.[0];
@@ -36,7 +40,7 @@ export function matches(value: unknown, type: GraphPort['type']): boolean {
 
 const geometryCopies = new WeakMap<object, ContextValue>();
 
-function copyValue(value: unknown, invalid: () => never, geometry = false): ContextValue {
+export function copyValue(value: unknown, invalid: () => never, geometry = false): ContextValue {
   const active = new Set<object>();
   const memo = new Map<object, ContextValue>();
   function visit(item: unknown): ContextValue {
@@ -147,11 +151,18 @@ export interface ExtensionNode {
   drivers: Map<string, InputDriver>;
 }
 
-const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; result: ContextValues }>();
+const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; outputs: ContextValues }>();
 
 export class Extensions {
   private readonly types = new Map<string, Map<string, NodeDefinition>>();
   readonly nodes = new Map<string, ExtensionNode>();
+
+  readonly resolveGeoNode = (type: string): ExtensionNodeType | undefined => {
+    const definition = this.types.get('geo')?.get(type);
+    if (!definition) return undefined;
+    const { inputs, outputs, props, evaluate } = definition;
+    return { type, inputs: [...inputs.values()], outputs: [...outputs.values()], props: [...props.values()], evaluate };
+  };
 
   constructor(readonly registry: ContextRegistry) {
     for (const context of registry.contexts) {
@@ -349,30 +360,29 @@ export function createContextEvaluation(
         }
       }
       const props = freeze(Object.fromEntries(node.props));
+      const publish = (outputs: ContextValues) => {
+        for (const [key, value] of Object.entries(outputs)) values.set(path + '/' + key, value);
+        snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
+      };
+      const cached = stage === 'geo' ? geoResults.get(node) : undefined;
+      if (cached && Object.keys(inputs).length === Object.keys(cached.inputs).length &&
+          Object.entries(inputs).every(([key, value]) => Object.is(value, cached.inputs[key]))) {
+        publish(cached.outputs);
+        continue;
+      }
       const evaluate = definition.evaluate;
       const audio = options.audio;
       const name = path.slice('/audio/'.length);
       const data = stage === 'audio' && audio
         ? Object.hasOwn(audio, path) ? audio[path] : Object.hasOwn(audio, name) ? audio[name] : undefined
         : undefined;
-      const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }) });
+      const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }),
+        ...(stage === 'geo' && { resolveGeoNode: extensions.resolveGeoNode }) });
       let result: ContextValues | void;
       try {
-        if (stage === 'geo') {
-          const cached = geoResults.get(node);
-          const entries = Object.entries(inputs);
-          if (cached && entries.length === Object.keys(cached.inputs).length &&
-              entries.every(([key, value]) => Object.is(value, cached.inputs[key]))) {
-            result = cached.result;
-          } else {
-            result = evaluate(ctx);
-            if (result) geoResults.set(node, { inputs, result: freeze(result) });
-          }
-        } else {
-          result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
-        }
+        result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
       } catch (error) {
-        if (error instanceof EvaluationError || (stage !== 'evaluate' && stage !== 'output')) throw error;
+        if (error instanceof EvaluationError || (stage !== 'geo' && stage !== 'evaluate' && stage !== 'output')) throw error;
         const message = error instanceof Error ? error.message : String(error);
         fail('plugin-error', `${path}: ${message}`, source);
       }
@@ -391,10 +401,10 @@ export function createContextEvaluation(
         if (!matches(value, type)) invalid();
         const output = typeof value === 'number' ? applyRange(ranges, address, value)
           : copyValue(value, invalid, stage === 'geo');
-        values.set(address, output);
         return [name, output];
       }));
-      snapshots.set(path, freeze({ path, context, type: definition.type, stage, props, inputs, outputs }));
+      publish(outputs);
+      if (stage === 'geo') geoResults.set(node, { inputs, outputs });
     }
   }
   return {

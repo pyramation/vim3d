@@ -127,13 +127,14 @@ export function checkOrigin(origin: GeoOrigin, source?: SourceLocation): void {
 }
 
 export function worldSnapshot(world: WorldSettings, time: number): WorldSnapshot {
-  const { origin, datetime, timezone, timescale, sky, sun: sunLight, skyLightIntensity = 1, sunIntensity = 1 } = world;
+  const { origin, datetime, timezone, timescale, sky, sun: sunLight, skyLightIntensity = 1, sunIntensity = 1, haze } = world;
   const epochMs = datetime === undefined ? undefined : parseDatetime(datetime) + time * 1000 * timescale;
   const sun = origin && epochMs !== undefined ? solarPosition(epochMs, origin.lat, origin.lon) : undefined;
   return {
     ...(origin && { origin }), ...(timezone && { timezone }),
     ...(epochMs !== undefined && { time: new Date(epochMs).toISOString(), epochMs }),
     ...(sun && { sun }), daylight: sun ? daylight(sun.elevation) : 1, sky, sunLight, skyLightIntensity, sunIntensity,
+    ...(haze && { haze }),
   };
 }
 
@@ -148,6 +149,13 @@ export function checkWorld(world: WorldSettings, source?: SourceLocation): void 
   for (const key of ['skyLightIntensity', 'sunIntensity'] as const) {
     const value = world[key];
     if (value !== undefined && !(Number.isFinite(value) && value >= 0)) fail('invalid-operands', 'world ' + key + ' must be >= 0', source);
+  }
+  if (world.haze !== undefined) {
+    const { density, color, anisotropy, height } = world.haze;
+    if (!(density >= 0 && height >= 0 && anisotropy > -1 && anisotropy < 1 && Array.isArray(color) && color.length === 3
+      && color.every(v => Number.isFinite(v) && v >= 0) && Number.isFinite(density) && Number.isFinite(height))) {
+      fail('invalid-operands', 'world haze needs density >= 0, height >= 0, anisotropy in (-1, 1) and color >= 0', source);
+    }
   }
   if (typeof world.sky !== 'boolean' || typeof world.sun !== 'boolean') fail('invalid-operands', 'world sky and sun must be on or off', source);
 }

@@ -265,7 +265,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         origin: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
         length: Math.max(0, p.length), width: Math.max(0, p.width), spread: Math.min(Math.max(0, p.spread), 89.999),
         color: [p.diffr, p.diffg, p.diffb] as Vec3, intensity: Math.max(0, p.intensity),
-        haze: Math.min(Math.max(0, p.haze), 1), enabled: authored.enabled,
+        haze: Math.min(Math.max(0, p.haze), 1), enabled: authored.enabled, light: authored.castsLight,
       } }),
     };
     return snapshot;

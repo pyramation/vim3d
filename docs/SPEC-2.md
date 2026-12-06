@@ -89,6 +89,10 @@ Setup accepts:
 | `world timescale N` | world seconds per scene second (default 1; 60 runs a minute per second) |
 | `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
 | `world sky intensity N`, `world sun intensity N` | sky fill and sun (or moon) light multipliers, `N >= 0` (default 1); sky intensity 0 keeps the sky visible but lights nothing |
+| `world haze density N` | scattering coefficient per metre at height 0, `N >= 0` (default 0, clear air; night lasers read well at 0.005 to 0.02) |
+| `world haze color R G B` | scattering albedo, linear RGB, each `>= 0` (default 1 1 1) |
+| `world haze anisotropy G` | Henyey-Greenstein phase `g`, `-1 < G < 1` (default 0.7, forward: shafts glow brightest looking toward their source) |
+| `world haze height N` | exponential falloff height in metres, `N >= 0`; density at height `y` is `density × exp(−y / N)`, and 0 keeps it uniform (default 0) |
 
 The last setting of each kind wins. Like `view`, these are setup only and
 are not allowed in timed events. Unlike `view`, core preserves them as
@@ -184,8 +188,15 @@ fraction of the hemisphere above the surface blocked within `radius`.
 Every frame snapshot carries `ambientOcclusion: { enabled, radius, strength }`
 once any `ao` command is used.
 
-Sample counts, shadow-map sizes, denoising and screen-space versus traced
-AO are renderer options, not scene data: a realtime viewer and an offline
+Haze (`world haze …`) is a participating medium filling the scene: it
+scatters light from every source, so beams, spot cones and the sun show as
+shafts, and it attenuates light and view rays by `exp(−∫ density)`. Every
+frame's `world` carries `haze: { density, color, anisotropy, height }`
+once any `world haze` command is used. With no haze command a scene is in
+clear air.
+
+Sample counts, shadow-map sizes, denoising, screen-space versus traced
+AO, and volume step sizes or raymarched versus fogged haze are renderer options, not scene data: a realtime viewer and an offline
 path tracer render the same scene fields.
 
 ### Textures
@@ -219,17 +230,24 @@ and `lookat` place and aim it. Its colour is `diffr diffg diffb`.
 | `beam intensity N` | brightness multiplier, ≥ 0 (default 1) |
 | `beam haze N` | fade along the beam, 0 (none) to 1 (gone at the far end) (default 0.5) |
 | `beam on\|off` | enables or hides it (default on) |
+| `beam light on\|off` | whether it is also a light (default off): a spot at its origin with cone half-angle `spread`, lighting and shadowing what it hits |
 
 All are edit commands and work in timed events. `length`, `width`, `spread`,
 `intensity` and `haze` are scalar ports, so `expr`, `ref` and channel
 wires animate them like any parameter, and `diffr diffg diffb` can follow a
 fixture's colour channels. The snapshot carries `beam: { origin, direction,
-length, width, spread, color, intensity, haze, enabled }` in world space. A
+length, width, spread, color, intensity, haze, enabled, light }` in world space. A
 renderer draws it additively (emissive, no depth writes) as a cone of radius
 `width / 2` at the origin and `width / 2 + length × tan(spread)` at the end,
 brighter at its core and fading by `1 − haze × t` along its length.
 `@vim3d/threejs` (and so `vim3d-cli view`, `--blocks` and `vim3d:Scene`) draws
-beams this way and leaves them out of shadow bounds.
+beams this way and leaves them out of shadow bounds. In a scene with `world
+haze` a renderer that simulates the medium may instead show the beam as
+light scattered by the haze, and then ignores the per-beam `haze` fade, which
+is the fallback for renderers without a medium. With `beam light on` the
+beam also lights the scene like a `spot` of colour `diffr diffg diffb`.
+Its intensity follows the renderer's beam brightness, since `beam intensity`
+is a brightness multiplier and not a photometric unit.
 
 ## 2. Storing the graph
 
@@ -707,6 +725,7 @@ interface CompiledScene {
     readonly sun: boolean;
     readonly skyLightIntensity?: number;
     readonly sunIntensity?: number;
+    readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
@@ -727,6 +746,7 @@ interface FrameSnapshot {
     readonly sunLight: boolean;
     readonly skyLightIntensity: number;
     readonly sunIntensity: number;
+    readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
@@ -782,7 +802,9 @@ At frames 0, 1, and 2, `/obj/hero` has local and world translations
 A host supplies plugin definitions through `CompileOptions.contexts`.
 Each definition has a distinct `name` matching `^[a-z][a-z0-9_-]*$` (without
 the slash), a `stage`, and a list of `nodeTypes`. The names `obj`, `ch`,
-and `sim`, as well as `audio` and `geo`, cannot be registered by plugins.
+`sim`, and `audio` are reserved. One `{ name: 'geo', stage: 'geo', nodeTypes }`
+entry can extend the built-in geometry context. It cannot replace built-in
+node types; the namespace prefix of a type need not match its context.
 `BUILTIN_CONTEXTS` lists the built-ins, including the reserved `sim` entry.
 `createContextRegistry(extensions?)` provides the combined definitions by
 name. There is no fixed limit on the number of contexts.
@@ -791,6 +813,9 @@ The order is **audio → channels → geometry → objects → evaluate plugins 
 output plugins**. Dependencies cannot reach a later stage; cycles are
 invalid even within one stage.
 
+- **`geo`** nodes run with built-in geometry nodes before objects. Their
+  evaluators must be pure functions of their declared inputs and props
+  because results may be reused when the inputs are unchanged.
 - **`evaluate`** nodes run after built-in channels, objects, and constraints.
   They are pure per-frame computations. They can read built-in values and
   other evaluate-stage outputs through declared inputs.
@@ -1071,11 +1096,11 @@ receiving object.
 
 Supply exactly one of `geometry` (an input for identical copies) or
 `graph` (a JSON prop or input). The graph contains FBP `nodes` and
-`edges`, with registered `geo:*` nodes, prop entries `{name, value}`,
+`edges`, with nodes from the `geo` context, prop entries `{name, value}`,
 and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
 declare `portName` and `dataType` props and connect through their `value`
 port. The graph must connect one `core:graphOutput` named `geometry`
-(`object`). It may read any of these `core:graphInput` ports:
+(`object`). These `core:graphInput` port names are reserved:
 
 | Boundary port | Type | Value |
 | --- | --- | --- |
@@ -1084,6 +1109,42 @@ port. The graph must connect one `core:graphOutput` named `geometry`
 | `count` | `number` | Total number of points |
 | `position` | `object` | Point's untransformed XYZ position |
 
+Other `core:graphInput` ports stamp custom point attributes. Each must
+have a unique, valid path-segment `portName` and a `dataType` of
+`number`, `string`, `boolean`, `object`, `vector3`, or `matrix4`.
+The value comes from a field on the sample, then from the sample's
+`attributes` object, then from the boundary's optional `default` prop.
+For example, `{"position":[0,0,0],"floors":3,"attributes":{"style":"brick"}}`
+can supply numeric `floors` and string `style` inputs. A bare XYZ tuple
+has no custom attributes and uses defaults. A missing attribute without
+a default, or a value of the wrong type, is an error identifying the
+point and attribute. Defaults must match the declared type. Object and
+array values are immutable, and all numbers must be finite.
+
+This example stamps `floors` into the template's Y scale, using a direct
+field, the `attributes` object, and a default for the bare tuple:
+
+```text
+add geo
+name posts
+node /geo/posts geo:copy
+set seed 42
+set points [{"position":[0,0,0],"floors":3},{"position":[5,0,0],"attributes":{"floors":4}},[10,0,0]]
+set graph {"nodes":[{"name":"floors","type":"core:graphInput","props":[{"name":"portName","value":"floors"},{"name":"dataType","value":"number"},{"name":"default","value":2}]},{"name":"box","type":"geo:box"},{"name":"scaled","type":"geo:transform"},{"name":"geometry","type":"core:graphOutput","props":[{"name":"portName","value":"geometry"},{"name":"dataType","value":"object"}]}],"edges":[{"src":{"node":"floors","port":"value"},"dst":{"node":"scaled","port":"sy"}},{"src":{"node":"box","port":"geometry"},"dst":{"node":"scaled","port":"geometry"}},{"src":{"node":"scaled","port":"geometry"},"dst":{"node":"geometry","port":"value"}}]}
+connect /geo/posts/geometry /obj/posts/geometry
+```
+
+Inner graphs can use built-in types and host-registered geometry types
+such as `custom:building`. The host can wrap a subnet evaluator as an
+`ExtensionNodeType` with its promoted ports and props and supply it to
+`compileScene(source, { contexts: [{ name: 'geo', stage: 'geo', nodeTypes: [building] }] })`.
+Supply the same registration when loading stored scenes with
+`fromStorageGraph(graph, { contexts })`; scene data stores the graph, not
+the evaluator. Use `"type":"custom:building"` in the copy graph, wire stamp
+`value` ports to the corresponding declared inputs (for example `seed`
+and `index`), then connect `custom:building`'s object-valued `geometry`
+output to the `core:graphOutput` node's `value` input.
+
 For the stamped seed, let `low = seed >>> 0` and
 `high = floor(seed / 2³²) >>> 0`. The hash is
 `mix32((low ^ imul(high, 0x9e3779b1)) + imul(index, 0x9e3779b1))`,
@@ -1091,8 +1152,9 @@ where `imul` is 32-bit integer multiplication and `mix32` is the integer
 mix used by `rand` before normalization.
 
 The inner graph must be acyclic and cannot contain another `geo:copy`.
-It is scheduled once; nodes independent of `index`, `seed`, and
-`position` run once per evaluation and share their immutable outputs.
+It is scheduled once; nodes independent of `index`, `seed`,
+`position`, and custom attributes run once per evaluation and share
+their immutable outputs.
 The result is `{kind: "merge", geometries: [...]}`, with one transform per
 point in input order. Empty points produce an empty `geometries` array.
 

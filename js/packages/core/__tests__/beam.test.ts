@@ -17,7 +17,7 @@ test('add beam creates a beam firing along -Z with defaults', () => {
   expect(beam.beam.direction.map(v => v || 0)).toEqual([0, 0, -1]);
   expect({ ...beam.beam, direction: undefined }).toEqual({
     origin: [1, 2, 3], direction: undefined, length: 100, width: 0.1, spread: 0.1,
-    color: [1, 1, 1], intensity: 1, haze: 0.5, enabled: true,
+    color: [1, 1, 1], intensity: 1, haze: 0.5, enabled: true, light: false,
   });
   expect(beam.light).toBeUndefined();
 });

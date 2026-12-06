@@ -106,6 +106,18 @@ export interface WorldSettings {
   readonly skyLightIntensity?: number;
   /** Sun and moon multiplier (default 1). */
   readonly sunIntensity?: number;
+  readonly haze?: HazeSettings;
+}
+/** Participating medium filling the scene: what makes beams and light shafts visible. */
+export interface HazeSettings {
+  /** Scattering coefficient per metre at height 0 (0 is clear air). */
+  readonly density: number;
+  /** Scattering albedo, linear RGB. */
+  readonly color: Vec3;
+  /** Henyey-Greenstein g, -1 (back) to 1 (forward). */
+  readonly anisotropy: number;
+  /** Exponential falloff height in metres; 0 is uniform. */
+  readonly height: number;
 }
 export interface SunSnapshot {
   /** Degrees clockwise from north. */
@@ -127,6 +139,7 @@ export interface WorldSnapshot {
   readonly sunLight: boolean;
   readonly skyLightIntensity: number;
   readonly sunIntensity: number;
+  readonly haze?: HazeSettings;
 }
 
 export interface ParameterRange {
@@ -202,6 +215,8 @@ export interface BeamSnapshot {
   /** 0 keeps full brightness to the end; 1 fades linearly to nothing at the end. */
   readonly haze: number;
   readonly enabled: boolean;
+  /** Also a narrow spot light (cone = spread) that lights and shadows what it hits. */
+  readonly light: boolean;
 }
 export interface MaterialSnapshot {
   readonly diffuse: readonly number[];
@@ -246,7 +261,7 @@ export interface FrameSnapshot {
   readonly ambientOcclusion?: AmbientOcclusionSettings;
 }
 
-export type ExtensionContextStage = 'evaluate' | 'output';
+export type ExtensionContextStage = 'geo' | 'evaluate' | 'output';
 export type ContextValue = string | number | boolean | null | readonly ContextValue[]
   | { readonly [key: string]: ContextValue };
 export type ContextValues = Readonly<Record<string, ContextValue>>;
@@ -266,6 +281,7 @@ export interface ExtensionNodeEvalContext {
   readonly props: ContextValues;
   readonly inputs: ContextValues;
   readonly snapshot?: FrameSnapshot;
+  readonly resolveGeoNode?: (type: string) => ExtensionNodeType | undefined;
 }
 
 export interface AudioFrameData {
