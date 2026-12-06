@@ -61,6 +61,26 @@ function mockScene(camera: Camera) {
 
 const decode = (response: Response) => response.text();
 
+test('accepts perspective and orthographic cameras from another Three.js module instance', async () => {
+  let other: typeof import('three');
+  jest.isolateModules(() => { other = jest.requireActual('three'); });
+  const perspective = new other.PerspectiveCamera(60, 1, 0.1, 300);
+  perspective.position.z = 100;
+  const orthographic = new other.OrthographicCamera(-4, 4, 4, -4, 0.1, 300);
+  orthographic.zoom = 0.2;
+  orthographic.updateProjectionMatrix();
+  expect(perspective).not.toBeInstanceOf(PerspectiveCamera);
+  expect(orthographic).not.toBeInstanceOf(OrthographicCamera);
+  for (const camera of [perspective, orthographic]) {
+    const mock = mockScene(camera);
+    const attachment = await attachThreeTiles(mock.player, url, { decode, fetch: mock.fetch, createGroup: mock.createGroup });
+    expect(mock.requests).toEqual(['root']);
+    await mock.deliver('root');
+    expect(mock.rendered()).toEqual(['root']);
+    attachment.dispose();
+  }
+});
+
 test('moves from coarse to detail on perspective redraw, disposes on cache eviction, and cleans up with the player', async () => {
   const camera = new PerspectiveCamera(60, 1, 0.1, 300);
   camera.position.z = 100;

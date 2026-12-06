@@ -1,6 +1,6 @@
 import {
   type BufferGeometry, type Camera, Frustum, Group, Line, type Material, Matrix4, Mesh,
-  OrthographicCamera, PerspectiveCamera, Points, type Scene, Vector2, Vector3,
+  Points, type Scene, Vector2, Vector3,
 } from 'three';
 
 import { type LoadedTile, TileLoader, type TileLoaderOptions } from './loader.js';
@@ -107,7 +107,9 @@ export async function attachThreeTiles<T>(
   const beforeRender = () => {
     const camera = player.getRenderCamera();
     const height = options.getViewportHeight?.() ?? player.renderer.getSize?.(size).y;
-    if (!(camera instanceof PerspectiveCamera || camera instanceof OrthographicCamera) ||
+    const perspective = camera && 'isPerspectiveCamera' in camera && camera.isPerspectiveCamera === true;
+    const orthographic = camera && 'isOrthographicCamera' in camera && camera.isOrthographicCamera === true;
+    if (!camera?.isCamera || !(perspective || orthographic) ||
         !Number.isFinite(height) || height <= 0) {
       if (lastCamera) loader.updateView(undefined);
       lastCamera = undefined;
@@ -125,7 +127,7 @@ export async function attachThreeTiles<T>(
     const pixels = height * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
     loader.updateView({
       frustum: frustum.planes.map(({ normal: { x, y, z }, constant }): FrustumPlane => [x, y, z, constant]),
-      projection: camera instanceof PerspectiveCamera
+      projection: perspective
         ? { type: 'perspective', position: new Vector3().setFromMatrixPosition(camera.matrixWorld).toArray(), pixelsPerMetreAtUnitDistance: pixels }
         : { type: 'orthographic', pixelsPerMetre: pixels },
       maxScreenSpaceError,
