@@ -133,8 +133,22 @@ export function ribbonMesh(sections: readonly RibbonSection[]) {
     if (up < 0) indices.push(a, c, b);
     else indices.push(a, b, c);
   }
+  const sameXZ = (a: Vec3, b: Vec3) => a[0] === b[0] && a[2] === b[2];
   for (let i = 0; i < sections.length - 1; i++) {
     const k = 2 * i;
+    const [left, right] = sections[i], [nextLeft, nextRight] = sections[i + 1];
+    if (sameXZ(left, nextLeft) && sameXZ(right, nextRight)) {
+      const leftJump = nextLeft[1] - left[1], rightJump = nextRight[1] - right[1];
+      if ((leftJump < 0 && rightJump > 0) || (leftJump > 0 && rightJump < 0)) {
+        const t = leftJump / (leftJump - rightJump);
+        const [x, z] = interpolateXZ(left, right, t);
+        const crossing = positions.length / 3;
+        positions.push(x, left[1] * (1 - t) + right[1] * t, z);
+        triangle(k, crossing, k + 2);
+        triangle(crossing, k + 1, k + 3);
+        continue;
+      }
+    }
     triangle(k, k + 1, k + 2);
     triangle(k + 1, k + 3, k + 2);
   }

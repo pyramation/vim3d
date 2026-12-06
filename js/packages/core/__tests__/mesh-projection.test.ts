@@ -104,3 +104,21 @@ test('keeps an isolated nearer hit whether or not its tip is a drawing vertex', 
     expect(feature(projection('mesh', surface, { kind: 'curve', vertices }))).toEqual(expected);
   }
 });
+
+test('splits a ribbon step at the intersection of its opposing edge jumps', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [0,0,-1,2,0,-1,2,0,2,0,0,2,0,2,-0.25,1,2,-0.25,1,2,0.25,0,2,0.25,1,2,0.75,2,2,0.75,2,2,1.25,1,2,1.25]',
+    'set indices [0,1,2,0,2,3,4,5,6,4,6,7,8,9,10,8,10,11]'],
+  { kind: 'ribbon', sections: [[[0, 0], [0, 1]], [[2, 0], [2, 1]]] });
+  const { positions, indices } = value(evaluateFrame(scene, 0)).contexts.geo
+    .find(node => node.path === '/geo/map')!.outputs.geometry as { positions: number[]; indices: number[] };
+  const seamFaces = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const triangle = indices.slice(i, i + 3).map(index => positions.slice(index * 3, index * 3 + 3));
+    if (triangle.every(vertex => vertex[0] === 1)) seamFaces.push(triangle);
+  }
+  expect(seamFaces).toEqual([
+    expect.arrayContaining([[1, 2, 0], [1, 0, 0], [1, 1, 0.5]]),
+    expect.arrayContaining([[1, 0, 1], [1, 2, 1], [1, 1, 0.5]]),
+  ]);
+});

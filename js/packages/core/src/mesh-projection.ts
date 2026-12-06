@@ -200,7 +200,12 @@ export function projectMesh(target: object, rawPlane: unknown, drawing: unknown,
   }
   case 'ribbon': {
     const sections = local.sections.map(([a, b]) => [world(a), world(b)]);
-    return { feature: { ...local, sections }, geometry: { ...ribbonMesh(local.sections), positions: sections.flat(2) } };
+    const mesh = ribbonMesh(local.sections);
+    const positions = sections.flat(2);
+    for (let i = positions.length; i < mesh.positions.length; i += 3) {
+      positions.push(...world([mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]]));
+    }
+    return { feature: { ...local, sections }, geometry: { ...mesh, positions } };
   }
   }
 }
