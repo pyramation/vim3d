@@ -197,7 +197,28 @@ def mesh(data, fill, ao):
     bpy.context.scene.collection.objects.link(obj)
 
 
-def curve(data, fill, ao):
+def line_material(data):
+    mat = bpy.data.materials.new(data["name"])
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.remove(nodes["Principled BSDF"])
+    emission = nodes.new("ShaderNodeEmission")
+    color = tuple(a + b for a, b in zip(data["color"], data.get("emission", (0, 0, 0))))
+    emission.inputs["Color"].default_value = (*color, 1.0)
+    surface = emission.outputs[0]
+    opacity = data.get("opacity", 1.0)
+    if opacity < 1.0:
+        transparent = nodes.new("ShaderNodeBsdfTransparent")
+        mix = nodes.new("ShaderNodeMixShader")
+        mix.inputs[0].default_value = opacity
+        links.new(transparent.outputs[0], mix.inputs[1])
+        links.new(surface, mix.inputs[2])
+        surface = mix.outputs[0]
+    links.new(surface, nodes["Material Output"].inputs["Surface"])
+    return mat
+
+
+def curve(data):
     cu = bpy.data.curves.new(data["name"], type="CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = data["radius"]
@@ -211,7 +232,7 @@ def curve(data, fill, ao):
             point.co = (*axis(position), 1.0)
         spline.use_cyclic_u = path["cyclic"]
         spline.use_smooth = True
-    cu.materials.append(material(data, fill, ao))
+    cu.materials.append(line_material(data))
     obj = bpy.data.objects.new(data["name"], cu)
     bpy.context.scene.collection.objects.link(obj)
 
@@ -506,7 +527,7 @@ def main():
     for m in data["meshes"]:
         mesh(m, data["fill"], ao)
     for c in data.get("curves", []):
-        curve(c, data["fill"], ao)
+        curve(c)
     for l in data["lights"]:
         light(l)
     if not data.get("camera"):
