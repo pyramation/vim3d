@@ -18,7 +18,7 @@ export interface LoadedTile<T> {
   readonly query?: SourceQuery;
 }
 
-interface LoaderOptions<T> {
+export interface LoaderOptions<T> {
   readonly fetch?: typeof globalThis.fetch;
   readonly maxConcurrent?: number;
   readonly cacheSize?: number;
@@ -34,10 +34,12 @@ export interface TileLoaderOptions<T> extends LoaderOptions<T> {
 
 export type SourceTileLoaderOptions = LoaderOptions<FeatureCollection>;
 
-const sourceMode = Symbol('source mode');
+export const sourceMode = Symbol('source mode');
 
 interface SourceMode<T> extends LoaderOptions<T> {
   readonly origin: TileOrigin;
+  readonly root?: TileNode;
+  readonly plan?: (view: TileView) => readonly { tile: TileNode; query: SourceQuery }[];
   readonly read: (query: SourceQuery, options: { signal: AbortSignal; fetch: typeof globalThis.fetch }) => Promise<T>;
   readonly selectVisible: (visible: readonly LoadedTile<T>[]) => readonly LoadedTile<T>[];
 }
@@ -82,7 +84,7 @@ export class TileLoader<T> {
   constructor(input: typeof sourceMode, url: undefined, options: SourceMode<T>);
   constructor(input: unknown, url: string | URL | undefined, options: TileLoaderOptions<T> | SourceMode<T>) {
     if (input === sourceMode && 'read' in options) {
-      this.manifest = { version: 1, origin: options.origin, root: { id: 'source', bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 } };
+      this.manifest = { version: 1, origin: options.origin, root: options.root ?? { id: 'source', bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 } };
       this.source = options;
     } else {
       this.manifest = parseTilesetManifest(input, url!);
@@ -121,15 +123,17 @@ export class TileLoader<T> {
 
   updateView(view: TileView | undefined): void {
     if (this.disposed) throw new Error('Tile loader has been disposed');
-    if (this.source) throw new Error('Use updateSourceView for a standard source');
-    this.plan = view && planView(this.manifest.root, view);
+    if (this.source) {
+      if (!this.source.plan) throw new Error('Use updateSourceView for a standard source');
+      this.queries = new Map((view ? this.source.plan(view) : []).map(request => [request.tile.id, request]));
+    } else this.plan = view && planView(this.manifest.root, view);
     this.refresh();
   }
 
   /** Replace the requested WGS84 view or tile bboxes. An empty list clears the view. */
   updateSourceView(queries: readonly SourceQuery[]): void {
     if (this.disposed) throw new Error('Tile loader has been disposed');
-    if (!this.source) throw new Error('updateSourceView requires a standard source');
+    if (!this.source || this.source.plan) throw new Error('updateSourceView requires a standard source');
     const wanted = new Map<string, { tile: TileNode; query: SourceQuery }>();
     for (const query of queries) {
       validateQuery(query?.bbox, query?.zoom);

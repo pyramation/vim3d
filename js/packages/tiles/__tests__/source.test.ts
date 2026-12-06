@@ -1,0 +1,196 @@
+import { geodeticToScene } from '@vim3d/core';
+
+import { openQueryTiles, type QueryTileSourceConfig, type TileSourceReader, type TileView } from '../dist/index.js';
+import { withId } from '../dist/source.js';
+
+const config: QueryTileSourceConfig = {
+  kind: 'socrata', url: 'https://example.com/resource/demo.geojson', bounds: [-76, 39, -74, 41],
+  origin: { lon: -75, lat: 40, elevation: 0 }, minZoom: 7, maxZoom: 8, elevationBounds: [0, 0],
+  idField: 'id',
+};
+const view: TileView = {
+  frustum: [[1, 0, 0, 70_000], [-1, 0, 0, -40_000], [0, 0, 1, 40_000], [0, 0, -1, -20_000]],
+  projection: { type: 'orthographic', pixelsPerMetre: 1 },
+  maxScreenSpaceError: 16,
+};
+const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test('keeps off-origin elevated features inside the query culling bounds', async () => {
+  const origin = { lon: 0, lat: 0, elevation: 0 };
+  const [x, y, z] = geodeticToScene(origin, 0.005, 30.01, 1000);
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({
+    ...config, origin, bounds: [30, 0, 30.01, 0.01], elevationBounds: [0, 1000],
+  }, { query });
+  loader.updateView({
+    ...view, frustum: [[1, 0, 0, 1 - x], [-1, 0, 0, 1 + x], [0, 1, 0, 1 - y],
+      [0, -1, 0, 1 + y], [0, 0, 1, 1 - z], [0, 0, -1, 1 + z]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalledWith([30.005000000000003, 0, 30.01, 0.005], expect.objectContaining({ zoom: 8 }));
+  loader.dispose();
+});
+
+test('does not query the full extent below the first query level detail threshold', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({ ...config, minZoom: 8 }, { query });
+  const overview: TileView = {
+    frustum: [[1, 0, 0, 90_000], [-1, 0, 0, 90_000], [0, 0, 1, 120_000], [0, 0, -1, 120_000]],
+    projection: { type: 'orthographic', pixelsPerMetre: 0.0006 }, maxScreenSpaceError: 16,
+  };
+  loader.updateView(overview);
+  await settle();
+  expect(query).not.toHaveBeenCalled();
+  loader.updateView({ ...overview, projection: { type: 'orthographic', pixelsPerMetre: 0.001 } });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  loader.dispose();
+});
+
+test('queries near cells even when other visible cells are below the perspective detail threshold', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles({ ...config, minZoom: 8 }, { query });
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 90_000], [-1, 0, 0, 90_000], [0, 0, 1, 120_000], [0, 0, -1, 120_000]],
+    projection: { type: 'perspective', position: [-80_000, 10_000, -100_000], pixelsPerMetreAtUnitDistance: 16 },
+  });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledWith([-76, 40, -75, 41], expect.objectContaining({ zoom: 8 }));
+  loader.dispose();
+});
+
+test('queries only cells visible at detail zoom with bounded bboxes, stable IDs and attribution', async () => {
+  const feature = { type: 'Feature' as const, geometry: null, properties: { id: 'acme/1' } };
+  const query = jest.fn(async function* () { yield [feature]; yield [feature]; });
+  const fetch = jest.fn();
+  const loader = openQueryTiles(config, { query, attribution: 'Acme' }, { fetch });
+  loader.updateView({ ...view, frustum: [] });
+  await settle();
+  expect(query).not.toHaveBeenCalled();
+  loader.updateView({ ...view, projection: { type: 'orthographic', pixelsPerMetre: 0.00001 } });
+  await settle();
+  expect(query).not.toHaveBeenCalled();
+  loader.updateView(view);
+  await settle();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledWith([-76, 40, -75, 41], expect.objectContaining({ zoom: 8, fetch }));
+  expect(loader.visible).toHaveLength(1);
+  for (const entry of loader.visible) expect(entry.data).toMatchObject({
+    attribution: 'Acme', features: [{ ...feature, id: 'acme/1' }],
+  });
+  loader.dispose();
+});
+
+test('aborts paging on obsolete views', async () => {
+  const signals: AbortSignal[] = [];
+  let finish: () => void;
+  const query: TileSourceReader['query'] = async function* (_, { signal }) {
+    signals.push(signal);
+    await new Promise<void>(resolve => { finish = resolve; });
+    yield [];
+    yield [];
+  };
+  const onError = jest.fn();
+  const loader = openQueryTiles(config, { query }, { maxConcurrent: 1, onError });
+  loader.updateView(view);
+  await settle();
+  expect(signals).toHaveLength(1);
+  loader.updateView(undefined);
+  expect(signals[0].aborted).toBe(true);
+  finish();
+  await settle();
+  expect(onError).not.toHaveBeenCalled();
+  loader.updateView(view);
+  await settle();
+  finish();
+  await settle();
+  expect(onError).not.toHaveBeenCalled();
+  expect(loader.visible).toHaveLength(1);
+  loader.dispose();
+});
+
+test('truncates by feature count rather than the number of batches', async () => {
+  const closed = jest.fn();
+  const query: TileSourceReader['query'] = async function* () {
+    const feature = (id: number) => ({ type: 'Feature' as const, id, geometry: null, properties: {} });
+    try {
+      for (let id = 0; id < 35; id++) yield [feature(id)];
+      yield [feature(35), feature(36), feature(37)];
+      throw new Error('should have stopped reading');
+    } finally {
+      closed();
+    }
+  };
+  const onError = jest.fn();
+  const loader = openQueryTiles(config, { query }, { maxFeaturesPerTile: 37, onError });
+  loader.updateView(view);
+  await settle();
+  expect(onError).not.toHaveBeenCalled();
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(loader.visible[0].data.features.map(feature => feature.id)).toEqual(Array.from({ length: 37 }, (_, id) => id));
+  loader.dispose();
+});
+
+test('deduplicates native and property IDs in separate namespaces', async () => {
+  const feature = { type: 'Feature' as const, geometry: null, properties: {} };
+  const native = { ...feature, id: 7 };
+  const property = { ...feature, properties: { id: 7 } };
+  const query = jest.fn(async function* () {
+    yield [native, withId(property, 'id'), native, property];
+  });
+  const loader = openQueryTiles(config, { query });
+  loader.updateView(view);
+  await settle();
+  expect(loader.visible[0].data.features).toEqual([native, { ...property, id: 7 }]);
+  loader.dispose();
+});
+
+test('keeps street-scale bounds tight and falls back to coarser cells under the tile budget', async () => {
+  const config = {
+    kind: 'socrata' as const, url: 'https://example.com/resource/demo.geojson',
+    origin: { lon: -75, lat: 40, elevation: 0 },
+    bounds: [-75.01, 39.99, -74.99, 40.01] as const, minZoom: 14, maxZoom: 20,
+  };
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles(config, { query }, { maxVisibleTiles: 4 });
+  const street: TileView = {
+    frustum: [[1, 0, 0, 310], [-1, 0, 0, -300], [0, 0, 1, 410], [0, 0, -1, -400]],
+    projection: { type: 'orthographic', pixelsPerMetre: 10 }, maxScreenSpaceError: 0.1,
+  };
+  loader.updateView(street);
+  await settle();
+  expect(loader.visible).not.toHaveLength(0);
+  expect(loader.visible.every(entry => entry.data.zoom === 20)).toBe(true);
+  query.mockClear();
+  loader.updateView({
+    ...street,
+    frustum: [[1, 0, 0, 600], [-1, 0, 0, -100], [0, 0, 1, 800], [0, 0, -1, -100]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalled();
+  expect(query.mock.calls.length).toBeLessThanOrEqual(4);
+  expect(loader.visible.every(entry => entry.data.zoom < 20)).toBe(true);
+  loader.dispose();
+});
+
+test('queries a close-up at a four-cell junction but not a view containing the source', async () => {
+  const query = jest.fn(async function* () { yield []; });
+  const loader = openQueryTiles(config, { query });
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 1], [-1, 0, 0, 1], [0, 0, 1, 1], [0, 0, -1, 1]],
+  });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  expect(loader.visible).toHaveLength(4);
+  loader.updateView({
+    ...view,
+    frustum: [[1, 0, 0, 200_000], [-1, 0, 0, 200_000], [0, 0, 1, 200_000], [0, 0, -1, 200_000]],
+  });
+  expect(loader.visible).toHaveLength(0);
+  await settle();
+  expect(query).toHaveBeenCalledTimes(4);
+  loader.dispose();
+});

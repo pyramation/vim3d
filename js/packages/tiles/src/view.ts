@@ -19,12 +19,12 @@ export interface TilePlan {
   readonly depth: number;
 }
 
-function intersects(bounds: TileBounds, planes: readonly FrustumPlane[]): boolean {
+export function intersects(bounds: TileBounds, planes: readonly FrustumPlane[]): boolean {
   return planes.every(([a, b, c, d]) => a * bounds[a < 0 ? 0 : 3] + b * bounds[b < 0 ? 1 : 4]
     + c * bounds[c < 0 ? 2 : 5] + d >= 0);
 }
 
-function screenSpaceError(tile: TileNode, projection: TileProjection): number {
+export function screenSpaceError(tile: TileNode, projection: TileProjection): number {
   if (tile.geometricError === 0) return 0;
   if (projection.type === 'orthographic') return tile.geometricError * projection.pixelsPerMetre;
   const [x, y, z] = projection.position;
