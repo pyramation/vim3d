@@ -241,14 +241,14 @@ test.each([
   adapter.dispose();
 });
 
-test('spot softness 0.12 does not self-shadow a grazing floor', () => {
+test.each([512, 2048])('spot softness 0.12 does not self-shadow a grazing floor at %ipx', mapSize => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
     'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone 30', 'light range 12',
     'light softness 0.12', 'light shadow on',
   ].join('\n') }));
   const adapter = new Vim3DThreeScene();
-  adapter.configureAuthoredShadows(true, 512);
+  adapter.configureAuthoredShadows(true, mapSize);
   adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
   const light = adapter.getObject('/obj/light1') as SpotLight;
   const { shadow } = light;
@@ -264,6 +264,28 @@ test('spot softness 0.12 does not self-shadow a grazing floor', () => {
     const floor = eye.clone().addScaledVector(ray, -eye.y / ray.y).project(camera);
     expect(receiver.z * 0.5 + 0.5 + shadow.bias).toBeLessThan(floor.z * 0.5 + 0.5);
   }
+  adapter.dispose();
+});
+
+test.each([0.02, 0.12])('spot softness %f keeps the same world-space blur at 512px and 2048px', softness => {
+  const scene = value(compileScene({ path: 'memory', text: [
+    'add cube', 'position -1 -1 -5', 'scale 0.2 0.2 0.2',
+    'add light', 'light spot', 'light cone 30', 'light range 12',
+    'light softness ' + softness, 'light shadow on',
+  ].join('\n') }));
+  const adapter = new Vim3DThreeScene();
+  const frame = value(evaluateFrame(scene, 0));
+  const radii = [512, 2048].map(mapSize => {
+    adapter.configureAuthoredShadows(true, mapSize);
+    adapter.applyFrameSnapshot(frame);
+    const light = adapter.getObject('/obj/light1') as SpotLight;
+    const worldTexel = 2 * 4 * Math.tan(light.angle * light.shadow.focus) / mapSize;
+    return light.shadow.radius * worldTexel;
+  });
+  expect(radii[0]).toBeGreaterThan(0);
+  expect(radii[0]).toBeCloseTo(radii[1], 10);
+  if (softness === 0.02) expect(radii[0]).toBeCloseTo(softness, 10);
+  else expect(radii[0]).toBeLessThan(softness);
   adapter.dispose();
 });
 
