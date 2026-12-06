@@ -1,0 +1,57 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 18 16 21
+camera lookat 5 1 5
+fovy 45
+
+add light
+light directional
+rotate -40 1 0 0
+diffuse 1 0.95 0.86 1
+
+# One shared grid stores nine elevations in metres.
+node /geo/park geo:heightfield
+set grid {"columns":3,"rows":3,"extent":[0,0,10,10],"heights":[0,0,0,0,3,0,0,0,0]}
+add geo
+name park
+diffuse 0.32 0.58 0.29 1
+ambient 0.10 0.16 0.08 1
+connect /geo/park/geometry /obj/park/geometry
+
+# Draw a closed path in normalized coordinates, then place its plane.
+node /geo/loop geo:projection-map
+set drawing {"kind":"curve","id":"loop","vertices":[[0,0],[1,0],[1,1],[0.5,0.5],[0,1],[0,0]]}
+set plane {"origin":[1,1],"u":[8,0],"v":[0,8]}
+set offset 0.125
+connect /geo/park/heightfield /geo/loop/heightfield
+add geo
+name loop
+diffuse 1 0.85 0.32 1
+connect /geo/loop/geometry /obj/loop/geometry
+
+# The same operation can project onto procedural geometry rather than a grid.
+node /geo/platform geo:box
+set width 2
+set height 4
+set depth 2
+node /geo/platform-place geo:transform
+connect /geo/platform/geometry /geo/platform-place/geometry
+expr /geo/platform-place/tx "7"
+expr /geo/platform-place/ty "2"
+expr /geo/platform-place/tz "5"
+add geo
+name platform
+diffuse 0.5 0.45 0.4 1
+connect /geo/platform-place/geometry /obj/platform/geometry
+
+node /geo/mark geo:projection-map
+set drawing {"kind":"curve","vertices":[[-0.8,-0.8],[0.8,0.8],[-0.8,0.8],[0.8,-0.8]]}
+set plane {"origin":[7,10,5],"u":[1,0,0],"v":[0,0,1]}
+set offset 0.05
+connect /geo/platform-place/geometry /geo/mark/target
+add geo
+name mark
+diffuse 1 0.85 0.32 1
+connect /geo/mark/geometry /obj/mark/geometry

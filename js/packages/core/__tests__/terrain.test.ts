@@ -143,3 +143,58 @@ test('graph sampling reports a missing-height diagnostic', () => {
   ].join('\n') }));
   expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
 });
+
+test('projects a closed 2D scene drawing and preserves it through storage', () => {
+  const path = resolve(__dirname, '../../../../docs/examples/projection-map.vim3d');
+  const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
+  const frame = value(evaluateFrame(scene, 0));
+  expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
+  const loop = frame.contexts.geo.find(node => node.path === '/geo/loop')!;
+  const feature = loop.outputs.feature as { id: string; vertices: Vec3[] };
+  expect(feature.id).toBe('loop');
+  expect(feature.vertices[0]).toEqual([1, expect.closeTo(0.725), 1]);
+  expect(feature.vertices.at(-1)).toEqual(feature.vertices[0]);
+  expect(feature.vertices).toContainEqual([5, 3.125, 5]);
+  expect(feature.vertices.length).toBeGreaterThan(6);
+  expect(frame.objects.find(object => object.path === '/obj/loop')?.proceduralGeometry)
+    .toMatchObject({ primitive: 'curve', vertices: feature.vertices });
+});
+
+function projection(drawing: object, plane?: object, heightGrid: HeightGrid = grid) {
+  const scene = value(compileScene({ path: 'projection', text: [
+    'node /geo/hill geo:heightfield', 'set grid ' + JSON.stringify(heightGrid),
+    'node /geo/map geo:projection-map', 'set drawing ' + JSON.stringify(drawing),
+    ...(plane ? ['set plane ' + JSON.stringify(plane)] : []),
+    'connect /geo/hill/heightfield /geo/map/heightfield',
+  ].join('\n') }));
+  return evaluateFrame(scene, 0);
+}
+
+test('maps a point on an oblique plane and samples its rendered terrain triangle', () => {
+  const { outputs } = value(projection({ kind: 'point', position: [0, 0.5], id: 'pin' },
+    { origin: [1, 0], u: [1, 1], v: [-1, 0.5] })).contexts.geo[1];
+  expect(outputs).toEqual({
+    feature: { kind: 'point', position: [0.5, 2, 0.25], id: 'pin' },
+    geometry: { primitive: 'points', vertices: [[0.5, 2, 0.25]] },
+  });
+});
+
+test('projects a 2D ribbon, with both edges following the same terrain as drape', () => {
+  const sections = [[[0, 0.75], [0, 1.25]], [[2, 0.75], [2, 1.25]]];
+  const { outputs } = value(projection({ kind: 'ribbon', sections })).contexts.geo[1];
+  const expected = drapeFeature(new Heightfield(grid), {
+    kind: 'ribbon', sections: [[[0, 0, 0.75], [0, 0, 1.25]], [[2, 0, 0.75], [2, 0, 1.25]]],
+  })!;
+  expect(outputs.feature).toEqual(expected);
+  expect(outputs.geometry).toMatchObject({ primitive: 'mesh', positions: expected.sections.flat(2) });
+});
+
+test('rejects malformed drawings and degenerate planes; projection never bridges NoData', () => {
+  expect(projection({ kind: 'point', position: [1, 0, 1] }))
+    .toMatchObject({ diagnostics: [{ code: 'invalid-geometry', message: expect.stringContaining('[u, v] pairs') }] });
+  expect(projection({ kind: 'point', position: [0, 0] }, { origin: [0, 0], u: [1, 0], v: [2, 0] }))
+    .toMatchObject({ diagnostics: [{ code: 'invalid-geometry', message: expect.stringContaining('independent') }] });
+  expect(projection({ kind: 'curve', vertices: [[0, 1], [2, 1]] }, undefined, {
+    ...grid, noData: [false, false, false, false, true, false, false, false, false],
+  })).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
+});

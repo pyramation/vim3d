@@ -4,8 +4,10 @@ import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { lsystem } from './lsystem.js';
+import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { placeDrawing } from './projection-map.js';
 import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
@@ -59,6 +61,9 @@ const audio: BuiltinNodeType[] = [
 export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 });
 const { algorithm, axis, ...noiseNumericDefaults } = noiseDefaults;
 const noiseNumbers = { x: 0, z: 0, ...noiseNumericDefaults };
+const openingsDefaults = {
+  floors: 1, floor_height: 3, width: 1.2, height: 1.5, sill: 0.8, spacing: 2, margin: 0.3, min_facet_width: 0,
+};
 
 const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPrimitive).map<BuiltinNodeType>(primitive => {
   const defaults = architecturalDefaults[primitive];
@@ -72,6 +77,30 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
 
 const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
 const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
+const terrainFields = new WeakMap<object, Heightfield>();
+
+function terrainField(grid: unknown, path: string): Heightfield {
+  if (!grid || typeof grid !== 'object' || !Object.isFrozen(grid)) return new Heightfield(grid as HeightGrid, path);
+  let field = terrainFields.get(grid);
+  if (!field) {
+    field = new Heightfield(grid as HeightGrid, path);
+    terrainFields.set(grid, field);
+  }
+  return field;
+}
+
+const drapeProps = [{ name: 'spacing', type: 'number' as const }, ...numeric({ offset: 0 })];
+
+function terrainDrape(field: Heightfield, source: DrapeFeature, props: ContextValues, path: string): ContextValues {
+  const feature = drapeFeature(field, source, { spacing: props.spacing as number | undefined, offset: props.offset as number }, path);
+  // The graph uses strict sampling so a missing feature never silently disappears.
+  if (!feature) fail('missing-height', path + ': no terrain triangle');
+  const geometry = feature.kind === 'ribbon' ? ribbonMesh(feature.sections) : {
+    primitive: feature.kind === 'curve' ? 'curve' : 'points',
+    vertices: feature.kind === 'curve' ? feature.vertices : [feature.position],
+  };
+  return { feature, geometry };
+}
 
 const geo: BuiltinNodeType[] = [
   {
@@ -115,6 +144,29 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ path, inputs }) => {
       if (!inputs.base || !inputs.cutters) fail('invalid-geometry', path + ': difference requires base and cutters inputs');
       return { geometry: { kind: 'difference', base: inputs.base, cutters: inputs.cutters } };
+    },
+  },
+  {
+    type: 'geo:openings', inputs: ports('object', 'base', 'cutters'), outputs: ports('object', 'geometry'),
+    props: [...numeric(openingsDefaults), { name: 'depth', type: 'number' }, { name: 'mode', type: 'string', default: 'cut' }],
+    evaluate: ({ path, props, inputs }) => {
+      if (!inputs.base) fail('invalid-geometry', path + ': openings requires a base input');
+      const { floors, floor_height, width, height, sill, spacing, margin, depth, min_facet_width, mode } = props;
+      if (!Number.isSafeInteger(floors) || (floors as number) < 0) {
+        fail('invalid-geometry', path + ': floors must be a nonnegative integer');
+      }
+      for (const key of ['floor_height', 'width', 'height', 'spacing', 'depth']) {
+        if (props[key] !== undefined && !(Number(props[key]) > 0)) fail('invalid-geometry', path + ': ' + key + ' must be positive');
+      }
+      for (const key of ['sill', 'margin', 'min_facet_width']) {
+        if (Number(props[key]) < 0) fail('invalid-geometry', path + ': ' + key + ' must be nonnegative');
+      }
+      if (mode !== 'cut' && mode !== 'inset') fail('invalid-geometry', path + ': mode must be cut or inset');
+      return { geometry: {
+        kind: 'openings', base: inputs.base, ...(inputs.cutters !== undefined && { cutters: inputs.cutters }),
+        floors, floor_height, width, height, sill, spacing, margin, min_facet_width, mode,
+        ...(depth !== undefined && { depth }),
+      } };
     },
   },
   {
@@ -210,7 +262,7 @@ const geo: BuiltinNodeType[] = [
       const cacheKey = grid && typeof grid === 'object' && Object.isFrozen(grid) ? grid : undefined;
       let geometry = cacheKey && terrainMeshes.get(cacheKey);
       if (!geometry) {
-        geometry = new Heightfield(grid as unknown as HeightGrid, path).mesh();
+        geometry = terrainField(grid, path).mesh();
         if (cacheKey) terrainMeshes.set(cacheKey, geometry);
       }
       return { heightfield: grid, geometry };
@@ -220,7 +272,7 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:height-sample', inputs: [...ports('object', 'heightfield'), ...ports('number', 'x', 'z')],
     outputs: ports('number', 'height'), props: numeric({ x: 0, z: 0 }),
     evaluate: ({ path, props, inputs }) => {
-      const field = new Heightfield(inputs.heightfield as unknown as HeightGrid, path);
+      const field = terrainField(inputs.heightfield, path);
       const x = (inputs.x ?? props.x) as number, z = (inputs.z ?? props.z) as number;
       const height = field.sampleHeight(x, z);
       if (height === null) fail('missing-height', `${path}: no terrain triangle at [${x}, ${z}]`);
@@ -229,18 +281,22 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature'), outputs: ports('object', 'feature', 'geometry'),
-    props: [{ name: 'feature', type: 'object' }, { name: 'spacing', type: 'number' }, ...numeric({ offset: 0 })],
+    props: [{ name: 'feature', type: 'object' }, ...drapeProps],
+    evaluate: ({ path, props, inputs }) => terrainDrape(terrainField(inputs.heightfield, path),
+      (inputs.feature ?? props.feature) as unknown as DrapeFeature, props, path),
+  },
+  {
+    type: 'geo:projection-map', inputs: ports('object', 'heightfield', 'target', 'drawing'), outputs: ports('object', 'feature', 'geometry'),
+    props: [{ name: 'drawing', type: 'object' }, { name: 'plane', type: 'object' }, ...drapeProps],
     evaluate: ({ path, props, inputs }) => {
-      const field = new Heightfield(inputs.heightfield as unknown as HeightGrid, path);
-      const feature = drapeFeature(field, (inputs.feature ?? props.feature) as unknown as DrapeFeature,
-        { spacing: props.spacing as number | undefined, offset: props.offset as number }, path);
-      // The graph uses strict sampling so a missing feature never silently disappears.
-      if (!feature) fail('missing-height', path + ': no terrain triangle');
-      const geometry = feature.kind === 'ribbon' ? ribbonMesh(feature.sections) : {
-        primitive: feature.kind === 'curve' ? 'curve' : 'points',
-        vertices: feature.kind === 'curve' ? feature.vertices : [feature.position],
-      };
-      return { feature, geometry };
+      const { target, heightfield } = inputs;
+      const drawing = inputs.drawing ?? props.drawing;
+      if ((target === undefined) === (heightfield === undefined)) {
+        fail('invalid-geometry', path + ': connect exactly one of target or heightfield');
+      }
+      return target !== undefined
+        ? projectMesh(target as object, props.plane, drawing, props.spacing as number | undefined, props.offset as number, path)
+        : terrainDrape(terrainField(heightfield, path), placeDrawing(drawing, props.plane, path), props, path);
     },
   },
   {
