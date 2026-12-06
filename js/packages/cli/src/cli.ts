@@ -160,7 +160,7 @@ async function run([command, ...args]: string[]): Promise<number> {
       if ('diagnostics' in result) return report(result.diagnostics);
       frames.push(result.value);
     }
-    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, values.out, values.browser);
+    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, base, values.out, values.browser);
     return 0;
   }
 

@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { FrameSnapshot, Vec3 } from '@vim3d/core';
@@ -19,8 +19,32 @@ interface RenderData {
 }
 
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex');
+const imageTypes = new Map([
+  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'], ['.avif', 'image/avif'], ['.bmp', 'image/bmp'], ['.svg', 'image/svg+xml'],
+]);
 
-export async function renderPngs(data: RenderData, output: string, browser = 'google-chrome'): Promise<void> {
+function imageIn(directory: string, url: string): { type: string; body: Buffer } | undefined {
+  const within = (path: string) => {
+    const tail = relative(directory, path);
+    return tail && !isAbsolute(tail) && tail !== '..' && !tail.startsWith('..' + sep);
+  };
+  try {
+    const asset = decodeURIComponent(url.split('?')[0]);
+    const type = imageTypes.get(extname(asset).toLowerCase());
+    if (!type || isAbsolute(asset)) return;
+    const path = resolve(directory, asset);
+    if (!within(path)) return;
+    const real = realpathSync(path);
+    if (!within(real) || !statSync(real).isFile()) return;
+    return { type, body: readFileSync(real) };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function renderPngs(data: RenderData, sceneDirectory: string, output: string, browser = 'google-chrome'): Promise<void> {
+  const assets = realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
   const profile = mkdtempSync(join(tmpdir(), 'vim3d-render-'));
@@ -42,6 +66,10 @@ export async function renderPngs(data: RenderData, output: string, browser = 'go
       if (path === '/render') return send(200, 'text/html', '<!doctype html><title>Vim3D render</title><script defer src="./threejs.js"></script>');
       if (path === '/threejs.js') return send(200, 'text/javascript', bundle);
       if (path === '/render.json') return send(200, 'application/json', payload);
+      if (path.startsWith('/assets/')) {
+        const image = imageIn(assets, path.slice('/assets/'.length));
+        return image ? send(200, image.type, image.body) : send(404);
+      }
     }
     if (request.method !== 'POST' || request.headers.origin !== origin ||
       (path !== '/error' && path !== '/capture/' + images.length)) return send(404);

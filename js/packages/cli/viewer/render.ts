@@ -13,6 +13,7 @@ export async function capturePngs(): Promise<void> {
     renderer.shadowMap.type = PCFSoftShadowMap;
     const adapter = new Vim3DThreeScene();
     if (background) adapter.scene.background = new Color(...background);
+    DefaultLoadingManager.setURLModifier(asset => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(asset) ? asset : './assets/' + asset);
     try {
       for (const [index, frame] of frames.entries()) {
         let loading: Promise<void> | undefined;

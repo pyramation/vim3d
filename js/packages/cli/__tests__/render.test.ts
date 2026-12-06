@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -21,8 +21,15 @@ browserTest('sends the selected camera poses to Chrome and writes PNGs in progre
   const dir = mkdtempSync(join(tmpdir(), 'vim3d-render-test-'));
   const browser = join(dir, 'browser');
   const out = join(dir, 'shots');
+  const sceneDir = join(dir, 'scene');
+  const scene = join(sceneDir, 'camera.vim3d');
   const png = '89504e470d0a1a0a';
   try {
+    mkdirSync(sceneDir);
+    copyFileSync(example, scene);
+    writeFileSync(join(sceneDir, 'texture.png'), Buffer.from(png, 'hex'));
+    writeFileSync(join(dir, 'outside.png'), Buffer.from(png, 'hex'));
+    symlinkSync(join(dir, 'outside.png'), join(sceneDir, 'linked.png'));
     writeFileSync(browser, `#!${process.execPath}
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,6 +42,11 @@ const route = path => new URL(path, url);
   assert.equal((await fetch(origin + '/render.json')).status, 404);
   assert.equal((await fetch(origin + '/threejs.js')).status, 404);
   assert.equal((await fetch(origin + '/capture/0', { method: 'POST', headers: { Origin: origin } })).status, 404);
+  const texture = await fetch(route('assets/texture.png'));
+  assert.equal(texture.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await texture.arrayBuffer()).toString('hex'), '${png}');
+  assert.equal((await fetch(route('assets/..%2Foutside.png'))).status, 404);
+  assert.equal((await fetch(route('assets/linked.png'))).status, 404);
   const data = await (await fetch(route('render.json'))).json();
   assert.equal(data.camera, '/obj/Tour');
   assert.deepEqual(data.frames.map(frame => frame.frame), [7, 7]);
@@ -48,7 +60,7 @@ const route = path => new URL(path, url);
   }
 })().catch(() => process.exit(1));`, { mode: 0o755 });
     const result = spawnSync(process.execPath, [
-      cli, 'render', example, '--t', '1,0.25', '--frame', '7', '--out', out, '--browser', browser,
+      cli, 'render', scene, '--t', '1,0.25', '--frame', '7', '--out', out, '--browser', browser,
     ], { encoding: 'utf8', timeout: 5000 });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);

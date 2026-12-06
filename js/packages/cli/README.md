@@ -33,6 +33,7 @@ Each progress value replaces that camera's authored progress expression
 for the capture. The rest of the scene is evaluated at `--frame` (default 0).
 It requires Chrome or Chromium and runs headlessly with software WebGL;
 pass `--browser PATH` if the executable is not named `google-chrome`.
+Relative texture images load from the scene file's directory or its subdirectories.
 
 ## view
 
