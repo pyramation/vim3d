@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import type { FrameSnapshot, Vec3 } from '@vim3d/core';
 
@@ -22,18 +24,22 @@ export async function renderPngs(data: RenderData, output: string, browser = 'go
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
   const profile = mkdtempSync(join(tmpdir(), 'vim3d-render-'));
+  const prefix = '/' + randomBytes(32).toString('hex');
   const images: Buffer[] = [];
   let origin: string;
   let finish: () => void;
   let fail: (error: Error) => void;
   const server = createServer(async (request, response) => {
     const send = (status: number, type = 'text/plain', body?: string | Buffer) => {
-      response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' }).end(body);
+      response.writeHead(status, {
+        'content-type': type, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
+      }).end(body);
     };
     if (request.headers.host !== origin?.slice('http://'.length)) return send(403);
-    const path = request.url;
+    if (!request.url?.startsWith(prefix + '/')) return send(404);
+    const path = request.url.slice(prefix.length);
     if (request.method === 'GET') {
-      if (path === '/render') return send(200, 'text/html', '<!doctype html><title>Vim3D render</title><script defer src="/threejs.js"></script>');
+      if (path === '/render') return send(200, 'text/html', '<!doctype html><title>Vim3D render</title><script defer src="./threejs.js"></script>');
       if (path === '/threejs.js') return send(200, 'text/javascript', bundle);
       if (path === '/render.json') return send(200, 'application/json', payload);
     }
@@ -67,10 +73,12 @@ export async function renderPngs(data: RenderData, output: string, browser = 'go
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('Could not start the render server');
     origin = 'http://127.0.0.1:' + address.port;
+    const launch = join(profile, 'launch.html');
+    writeFileSync(launch, '<!doctype html><script>location.replace(' + JSON.stringify(origin + prefix + '/render') + ')</script>', { mode: 0o600 });
     const done = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
     child = spawn(browser, [
       '--headless', '--no-first-run', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-      '--user-data-dir=' + profile, origin + '/render',
+      '--user-data-dir=' + profile, pathToFileURL(launch).href,
     ], { stdio: 'ignore' });
     child.once('error', error => fail(new Error('Could not launch Chrome (set --browser): ' + error.message)));
     closed = new Promise(resolve => child!.once('close', code => {

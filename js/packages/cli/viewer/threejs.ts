@@ -83,7 +83,7 @@ async function load(): Promise<void> {
   };
 }
 
-if (location.pathname === '/render') {
+if (location.pathname.endsWith('/render')) {
   void capturePngs();
 } else {
   onSceneChange(() => void load());

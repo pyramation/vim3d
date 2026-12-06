@@ -6,7 +6,7 @@ export async function capturePngs(): Promise<void> {
   try {
     const { frames, camera: path, background }: {
       frames: FrameSnapshot[]; camera: string; background?: Vec3;
-    } = await (await fetch('/render.json')).json();
+    } = await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(960, 540);
     renderer.shadowMap.enabled = true;
@@ -32,7 +32,7 @@ export async function capturePngs(): Promise<void> {
         const blob = await new Promise<Blob>((resolve, reject) => renderer.domElement.toBlob(
           value => value ? resolve(value) : reject(new Error('Could not encode PNG')), 'image/png',
         ));
-        const response = await fetch('/capture/' + index, { method: 'POST', body: blob });
+        const response = await fetch('./capture/' + index, { method: 'POST', body: blob });
         if (!response.ok) throw new Error('Could not save capture ' + (index + 1));
       }
     } finally {
@@ -40,6 +40,6 @@ export async function capturePngs(): Promise<void> {
       renderer.dispose();
     }
   } catch (error) {
-    await fetch('/error', { method: 'POST', body: String(error) });
+    await fetch('./error', { method: 'POST', body: String(error) });
   }
 }

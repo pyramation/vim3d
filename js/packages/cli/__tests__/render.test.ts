@@ -25,14 +25,22 @@ browserTest('sends the selected camera poses to Chrome and writes PNGs in progre
   try {
     writeFileSync(browser, `#!${process.execPath}
 const assert = require('node:assert/strict');
-const origin = new URL(process.argv.at(-1)).origin;
+const fs = require('node:fs');
+const launch = new URL(process.argv.at(-1));
+assert.equal(launch.protocol, 'file:');
+const url = new URL(JSON.parse(fs.readFileSync(launch, 'utf8').split('location.replace(')[1].split(')</script>')[0]));
+const origin = url.origin;
+const route = path => new URL(path, url);
 (async () => {
-  const data = await (await fetch(origin + '/render.json')).json();
+  assert.equal((await fetch(origin + '/render.json')).status, 404);
+  assert.equal((await fetch(origin + '/threejs.js')).status, 404);
+  assert.equal((await fetch(origin + '/capture/0', { method: 'POST', headers: { Origin: origin } })).status, 404);
+  const data = await (await fetch(route('render.json'))).json();
   assert.equal(data.camera, '/obj/Tour');
   assert.deepEqual(data.frames.map(frame => frame.frame), [7, 7]);
   assert.deepEqual(data.frames.map(frame => frame.cameras[1].camera.position), [[12, 1.7, 0], [0, 1.7, 6]]);
   for (let i = 0; i < data.frames.length; i++) {
-    const response = await fetch(origin + '/capture/' + i, {
+    const response = await fetch(route('capture/' + i), {
       method: 'POST', headers: { Origin: origin },
       body: Buffer.concat([Buffer.from('${png}', 'hex'), Buffer.of(i)]),
     });
