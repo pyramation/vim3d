@@ -78,6 +78,14 @@ opacity; Phong specular RGB and shininess are mapped directly, and ambient
 RGB is approximated with emissive RGB. Nulls and empty geometry are groups,
 so they do not draw by themselves.
 
+With positive `world haze density`, the renderer blends surfaces toward the
+haze color by optical depth and approximates beam scattering inside each cone.
+Scattering uses the authored color, anisotropy and height falloff instead of the
+per-beam fade; zero density uses the original fade. It does not simulate
+multiple scattering or cast volumetric shadows. `beam light on` also adds a
+shadow-casting spot at the beam origin, with the beam's color, spread and length
+controlling the spot. See `docs/examples/haze-beam.vim3d`.
+
 `Vim3DPlayer` accepts `ambientOcclusion: true` for optional GTAO on a
 `WebGLRenderer`, or `ambientOcclusion: { radius, strength, samples, resolutionScale }`.
 Defaults are 1 scene unit, strength 1, 32 samples, and full resolution.

@@ -1,0 +1,31 @@
+# A green beam picked out by haze, with a lit target at the end.
+world sky off
+world sun off
+world haze density 0.015
+world haze color 0.58 0.77 1
+world haze anisotropy 0.65
+world haze height 12
+
+add camera
+position 6 3 9
+camera lookat 0 1 -6
+
+add cube
+position -5 -0.2 -14
+scale 1 0.02 1.8
+diffuse 0.12 0.15 0.2 1
+
+add cube
+position -3 0 -11
+scale 0.6 0.4 0.03
+diffuse 0.34 0.37 0.4 1
+
+add beam
+position 0 1.8 1
+beam aim 0 -0.04 -1
+beam length 16
+beam width 0.15
+beam spread 1.6
+beam intensity 30
+beam light on
+diffuse 0.08 1 0.45 1

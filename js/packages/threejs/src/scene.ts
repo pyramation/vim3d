@@ -5,6 +5,7 @@ import {
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import { applyBeam, type BeamMesh, createBeam } from './beam.js';
 import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
+import { Vim3DHaze } from './haze.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
 import { Vim3DWorld } from './world.js';
 
@@ -98,8 +99,9 @@ function roofSample(sample: MaterialSnapshot | undefined, asset: string): Materi
   return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
 }
 
-function disposeEntry({ object, proceduralMaterial, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
+function disposeEntry({ object, type, proceduralMaterial, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
   object.removeFromParent();
+  if (type === 'beam') (object as BeamMesh).spotlight?.dispose();
   if (proceduralMaterial) {
     disposeProceduralGeometry(object);
     proceduralMaterial.dispose();
@@ -119,7 +121,10 @@ export class Vim3DThreeScene {
   readonly scene: Scene = new Scene();
   readonly world = new Vim3DWorld();
   readonly textures = new TextureCache();
+  private readonly haze = new Vim3DHaze();
   private readonly entries = new Map<string, Entry>();
+  private beamShadows = true;
+  private beamShadowMapSize?: number;
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction } = {}) {
     if (options.loadTexture) this.textures.load = options.loadTexture;
@@ -139,9 +144,15 @@ export class Vim3DThreeScene {
     }
   }
 
+  configureBeamShadows(enabled: boolean, mapSize?: number): void {
+    this.beamShadows = enabled;
+    this.beamShadowMapSize = mapSize;
+  }
+
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
     if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
     this.world.apply(snapshot.world);
+    this.haze.apply(this.scene, snapshot.world);
     const seen = new Set<string>();
     for (const sample of snapshot.objects) {
       const { path, geometry } = sample;
@@ -156,15 +167,18 @@ export class Vim3DThreeScene {
         object.matrixWorldAutoUpdate = false;
         this.scene.add(object);
         if (object instanceof SpotLight || object instanceof DirectionalLight) this.scene.add(object.target);
+        if (type !== 'beam' && (object instanceof Mesh || object instanceof Line)) this.haze.use(object.material);
         entry = { object, type, geometry,
-          ...(type === 'procedural' && { proceduralMaterial: new MeshPhongMaterial({ side: DoubleSide }), roofMaterials: new Map() }) };
+          ...(type === 'procedural' && {
+            proceduralMaterial: this.haze.use(new MeshPhongMaterial({ side: DoubleSide })), roofMaterials: new Map(),
+          }) };
         this.entries.set(path, entry);
       }
       const { object } = entry;
       if (object instanceof PerspectiveCamera && sample.camera) {
         applyCamera(object, sample.camera);
       } else if (entry.type === 'beam' && sample.beam) {
-        applyBeam(object as BeamMesh, sample.beam, sample.visible);
+        applyBeam(object as BeamMesh, sample.beam, sample.visible, snapshot.world?.haze, this.beamShadows, this.beamShadowMapSize);
         continue;
       } else {
         object.matrix.fromArray(sample.worldMatrix);
@@ -177,11 +191,11 @@ export class Vim3DThreeScene {
         const roofs = entry.roofMaterials ??= new Map();
         updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial, asset => {
           let material = roofs.get(asset ?? '');
-          if (!material) roofs.set(asset ?? '', material = new MeshPhongMaterial({ side: DoubleSide }));
+          if (!material) roofs.set(asset ?? '', material = this.haze.use(new MeshPhongMaterial({ side: DoubleSide })));
           return material;
         }, {
-          line: () => entry.proceduralLine ??= new LineBasicMaterial(),
-          points: () => entry.proceduralPoints ??= new PointsMaterial({ size: 4, sizeAttenuation: false }),
+          line: () => entry.proceduralLine ??= this.haze.use(new LineBasicMaterial()),
+          points: () => entry.proceduralPoints ??= this.haze.use(new PointsMaterial({ size: 4, sizeAttenuation: false })),
         });
         if (entry.proceduralLine) applyMaterial(entry.proceduralLine, sample.material);
         if (entry.proceduralPoints) applyMaterial(entry.proceduralPoints, sample.material);
@@ -230,6 +244,7 @@ export class Vim3DThreeScene {
   dispose(): void {
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
+    this.haze.apply(this.scene);
     this.world.dispose();
     this.textures.dispose();
   }
