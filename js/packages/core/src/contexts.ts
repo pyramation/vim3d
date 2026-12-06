@@ -144,6 +144,8 @@ export interface ExtensionNode {
   drivers: Map<string, InputDriver>;
 }
 
+const geoResults = new WeakMap<ExtensionNode, { inputs: ContextValues; result: ContextValues }>();
+
 export class Extensions {
   private readonly types = new Map<string, Map<string, NodeDefinition>>();
   readonly nodes = new Map<string, ExtensionNode>();
@@ -353,7 +355,19 @@ export function createContextEvaluation(
       const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }) });
       let result: ContextValues | void;
       try {
-        result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
+        if (stage === 'geo') {
+          const cached = geoResults.get(node);
+          const entries = Object.entries(inputs);
+          if (cached && entries.length === Object.keys(cached.inputs).length &&
+              entries.every(([key, value]) => Object.is(value, cached.inputs[key]))) {
+            result = cached.result;
+          } else {
+            result = evaluate(ctx);
+            if (result) geoResults.set(node, { inputs, result: freeze(result) });
+          }
+        } else {
+          result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);
+        }
       } catch (error) {
         if (error instanceof EvaluationError || (stage !== 'evaluate' && stage !== 'output')) throw error;
         const message = error instanceof Error ? error.message : String(error);

@@ -1,4 +1,5 @@
 export const name = '@vim3d/core';
+export { architecturalPositions } from './architectural-geometry.js';
 export { compileScene } from './compile.js';
 export { type DrapeFeature, drapeFeature, type DrapeOptions, ribbonMesh, type RibbonSection } from './drape.js';
 export { evaluateFrame } from './evaluate.js';
