@@ -16,7 +16,7 @@ type Payload = { name: string; fps: number; frameCount?: number; view?: View; co
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
   .vim3d-diagnostics.overlay { position: fixed; top: 0; left: 0; right: 0; background: rgba(11, 13, 18, .85); }
-  .hud { position: fixed; left: 12px; bottom: 10px; font: 12px ui-monospace, monospace; opacity: .75; }
+  .hud { position: fixed; right: 12px; bottom: 10px; max-width: 60%; text-align: right; font: 12px ui-monospace, monospace; opacity: .75; }
 `);
 
 const root = document.getElementById('root')!;
