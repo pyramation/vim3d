@@ -1,0 +1,43 @@
+view bgcolor 0.16 0.22 0.30
+display none
+
+s Cam0
+position 10 13 19
+camera lookat 0 0.8 -0.7
+fovy 38
+
+add light
+light directional
+rotate -45 1 0 0
+rotate 25 0 1 0
+diffuse 1 0.96 0.87 1
+
+# A Koch curve.
+node /geo/koch geo:lsystem
+set axiom F
+set rules ["F = F+F--F+F"]
+set generations 3
+set angle 60
+set step 0.25
+set seed 7
+add geo
+name koch
+position -6 0 2
+diffuse 0.52 0.90 1 1
+connect /geo/koch/geometry /obj/koch/geometry
+
+# The B production adds two diagonal facets and a straight front.
+node /geo/plan geo:lsystem
+set axiom "{.f(6).+(90)f(4).+(90)f(1).Bf(1).+(90)f(4).}"
+set rules ["B = -(45)f(1.4142135623730951).+(45)f(2).+(45)f(1.4142135623730951).-(45)"]
+set seed 11
+node /geo/bay geo:extrude
+set height 2.8
+connect /geo/plan/footprint /geo/bay/footprint
+add geo
+name bay
+position 6.5 0 -4
+rotate 180 0 1 0
+diffuse 0.94 0.68 0.42 1
+ambient 0.16 0.10 0.06 1
+connect /geo/bay/geometry /obj/bay/geometry

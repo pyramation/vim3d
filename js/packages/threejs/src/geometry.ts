@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, Mesh, MeshPhongMaterial, Object3D,
+  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial, Object3D,
   PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
@@ -125,13 +125,7 @@ const sameNumbers = (a: unknown, b: unknown): boolean => {
   return a.every((value, i) => Array.isArray(value) ? sameNumbers(value, b[i]) : value === b[i]);
 };
 
-/** A closed extrusion of [x, z] points. Material 0 is the walls and bottom, material 1 the roof. */
-export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
-  const points = footprint.map(([x, z]) => new Vector2(x, z));
-  if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
-  if (ShapeUtils.isClockWise(points)) points.reverse();
-  const positions: number[] = [], uvs: number[] = [];
-  const top = base + height;
+function addWalls(positions: number[], uvs: number[], points: Vector2[], base: number, top: number): void {
   const v0 = base / EXTRUDE_TILE, v1 = top / EXTRUDE_TILE;
   for (let i = 0; i < points.length; i++) {
     const a = points[i], b = points[(i + 1) % points.length];
@@ -139,29 +133,100 @@ export function createExtrudeGeometry(footprint: readonly (readonly number[])[],
     positions.push(a.x, base, a.y, b.x, top, b.y, b.x, base, b.y, a.x, base, a.y, a.x, top, a.y, b.x, top, b.y);
     uvs.push(0, v0, u1, v1, u1, v0, 0, v0, 0, v1, u1, v1);
   }
-  const walls = positions.length / 3;
-  const triangles = ShapeUtils.triangulateShape(points, []);
-  for (const [i, j, k] of triangles) {
-    for (const p of [points[i], points[k], points[j]]) {
-      positions.push(p.x, top, p.y);
-      uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
-    }
+}
+
+function addHorizontal(positions: number[], uvs: number[], y: number, ...points: Vector2[]): void {
+  for (const p of points) {
+    positions.push(p.x, y, p.y);
+    uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
   }
-  const roof = positions.length / 3 - walls;
+}
+
+function addCap(positions: number[], uvs: number[], points: Vector2[], triangles: number[][], y: number, bottom = false): void {
   for (const [i, j, k] of triangles) {
-    for (const p of [points[i], points[j], points[k]]) {
-      positions.push(p.x, base, p.y);
-      uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
-    }
+    addHorizontal(positions, uvs, y, points[i], points[bottom ? j : k], points[bottom ? k : j]);
   }
+}
+
+function extrusionBuffer(positions: number[], uvs: number[]): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A closed extrusion of [x, z] points. Material 0 is the walls and bottom, material 1 the roof. */
+export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
+  const points = footprint.map(([x, z]) => new Vector2(x, z));
+  if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
+  if (ShapeUtils.isClockWise(points)) points.reverse();
+  const positions: number[] = [], uvs: number[] = [];
+  const top = base + height;
+  addWalls(positions, uvs, points, base, top);
+  const walls = positions.length / 3;
+  const triangles = ShapeUtils.triangulateShape(points, []);
+  addCap(positions, uvs, points, triangles, top);
+  const roof = positions.length / 3 - walls;
+  addCap(positions, uvs, points, triangles, base, true);
+  const geometry = extrusionBuffer(positions, uvs);
   geometry.addGroup(0, walls, 0);
   geometry.addGroup(walls, roof, 1);
   geometry.addGroup(walls + roof, roof, 0);
-  geometry.computeVertexNormals();
   return geometry;
+}
+
+interface StackFloor {
+  footprint: readonly (readonly number[])[];
+  base: number;
+  height: number;
+  material?: string;
+}
+
+function createStack(storeys: StackFloor[], roof: string | undefined, material: MeshPhongMaterial,
+  texture: RoofMaterial, line: LineBasicMaterial): Group {
+  const positions: number[] = [], uvs: number[] = [], lines: number[] = [];
+  const groups: { start: number; count: number; materialIndex: number }[] = [];
+  const materials = [material], indices = new Map<string, number>();
+  const addGroup = (start: number, asset: string | undefined) => {
+    let materialIndex = asset ? indices.get(asset) : 0;
+    if (asset && materialIndex === undefined) {
+      materialIndex = materials.length;
+      indices.set(asset, materialIndex);
+      materials.push(texture(asset));
+    }
+    groups.push({ start, count: positions.length / 3 - start, materialIndex: materialIndex ?? 0 });
+  };
+  const rings = storeys.map(floor => floor.footprint.map(([x, z]) => new Vector2(x, z)));
+  for (let i = 0; i < storeys.length; i++) {
+    const { base, height, material: asset } = storeys[i];
+    const top = base + height, ring = rings[i], next = rings[i + 1];
+    const start = positions.length / 3;
+    addWalls(positions, uvs, ring, base, top);
+    if (next) {
+      for (let j = 0; j < ring.length; j++) {
+        const k = (j + 1) % ring.length;
+        const a = ring[j], b = ring[k];
+        if (!a.equals(next[j])) {
+          addHorizontal(positions, uvs, top, a, next[k], b, a, next[j], next[k]);
+        }
+        lines.push(a.x, top, a.y, b.x, top, b.y);
+      }
+    }
+    addGroup(start, asset);
+    if (!next) {
+      const cap = positions.length / 3;
+      addCap(positions, uvs, ring, ShapeUtils.triangulateShape(ring, []), top);
+      addGroup(cap, roof);
+    }
+  }
+  const geometry = extrusionBuffer(positions, uvs);
+  groups.forEach(({ start, count, materialIndex }) => geometry.addGroup(start, count, materialIndex));
+  const group = new Group();
+  group.add(shadowed(new Mesh(geometry, materials)));
+  if (lines.length) group.add(new LineSegments(
+    new BufferGeometry().setAttribute('position', new Float32BufferAttribute(lines, 3)), line));
+  return group;
 }
 
 /** Planar UVs in metres (one tile per `EXTRUDE_TILE`), projected along each triangle's dominant normal axis. */
@@ -275,6 +340,18 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       object.userData = { primitive, key: vertices };
       return object;
     }
+    if (primitive === 'stack') {
+      const { storeys, roof } = value as { storeys?: StackFloor[]; roof?: string };
+      if (!Array.isArray(storeys) || !storeys.length || !storeys.every(floor => floor && Array.isArray(floor.footprint)
+          && floor.footprint.length >= 3 && floor.footprint.length === storeys[0].footprint.length &&
+          floor.footprint.every(point => numbers(point, 2)) && Number.isFinite(floor.base) && Number.isFinite(floor.height))) return;
+      const key = [roof, ...storeys.map(floor => [floor.footprint, floor.base, floor.height, floor.material])];
+      if (previous instanceof Group && previous.userData.primitive === primitive &&
+          sameNumbers(previous.userData.key, key)) return previous;
+      const group = createStack(storeys, roof, material, roofMaterial, materials.line());
+      group.userData = { primitive, key };
+      return group;
+    }
     if (primitive === 'extrude' || primitive === 'mesh') {
       const { footprint, height, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals];
@@ -327,7 +404,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       && (rotate === undefined || numbers(rotate, 3));
     const merge = kind === 'merge' && Array.isArray(geometries);
     if (!transform && !merge) return;
-    const group = previous instanceof Group ? previous : new Group();
+    const group = previous instanceof Group && previous.userData.primitive !== 'stack' ? previous : new Group();
     if (transform) {
       group.position.fromArray(translate);
       const [rx, ry, rz] = (rotate ?? [0, 0, 0]) as number[];
