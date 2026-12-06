@@ -103,6 +103,28 @@ test('perspective screen-space error selects detail close to the tile, keeping c
   expect(changes).toEqual([['root'], ['a', 'b'], ['root']]);
 });
 
+test('does not fetch or show a coarse tile when all its detail is outside the view', async () => {
+  const { fetch, requests } = controlledFetch();
+  const sparse = { ...root, children: [root.children[0]] };
+  const loader = new TileLoader({ ...manifest, root: sparse }, url, { fetch, decode });
+  loader.updateView(aimedAt(5, 5));
+  await sync();
+  expect(requests).toEqual([]);
+  expect(loader.visible).toEqual([]);
+
+  loader.updateView(aimedAt(-5, -5));
+  await sync();
+  expect(requests.map(r => r.id)).toEqual(['root', 'a']);
+  requests[0].finish();
+  await sync();
+  expect(loader.visible.map(t => t.tile.id)).toEqual(['root']);
+  loader.updateView(aimedAt(5, 5));
+  expect(loader.visible).toEqual([]);
+  expect(requests[1].signal.aborted).toBe(true);
+  requests[1].finish();
+  await sync();
+});
+
 test('bounds concurrency, aborts obsolete work, and ignores stale responses even after re-entry', async () => {
   const { fetch, requests } = controlledFetch();
   const decoder = jest.fn(decode);

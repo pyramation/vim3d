@@ -40,11 +40,12 @@ function screenSpaceError(tile: TileNode, projection: TileProjection): number {
 export function planView(tile: TileNode, view: TileView, depth = 0): TilePlan | undefined {
   if (!intersects(tile.bounds, view.frustum)) return undefined;
   const children: TilePlan[] = [];
-  if (!tile.url || screenSpaceError(tile, view.projection) > view.maxScreenSpaceError) {
-    for (const child of tile.children ?? []) {
+  if (tile.children?.length && (!tile.url || screenSpaceError(tile, view.projection) > view.maxScreenSpaceError)) {
+    for (const child of tile.children) {
       const visible = planView(child, view, depth + 1);
       if (visible) children.push(visible);
     }
+    if (children.length === 0) return undefined;
   }
   if (tile.url || children.length > 0) return { tile, children, depth };
 }
