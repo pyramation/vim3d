@@ -1,5 +1,5 @@
 import { validSegment } from './channels.js';
-import { isRecord, matches } from './contexts.js';
+import { copyValue, isRecord, matches } from './contexts.js';
 import { mix32 } from './expression.js';
 import { GraphBuilder } from './graph.js';
 import { cross, length, worldUp } from './math.js';
@@ -26,7 +26,7 @@ type Plan = {
   statics: Instruction[]; dynamics: Instruction[];
   count?: string; stamps: [Stamp, string][]; output: Endpoint;
 };
-const plans = new WeakMap<object, Plan>();
+const plans = new WeakMap<Resolve, WeakMap<object, Plan>>();
 
 function compileGraph(graph: unknown, resolve: Resolve, path: string): Plan {
   const invalid = (message: string): never => fail('invalid-copy-graph', path + ': ' + message);
@@ -210,19 +210,25 @@ export function evaluateCopy(context: ExtensionNodeEvalContext, resolve: Resolve
       ...context, path: path + '/' + name, props: step.props,
       inputs: freeze(Object.fromEntries([...step.wires].map(([port, source]) => [port, read(source)]))),
     });
-    if (!isRecord(result)) return invalid(name + ': expected an output record');
-    for (const [port, type] of step.outputs) {
-      if (!matches(result[port], type)) return invalid(name + ': invalid ' + port + ' output');
+    const returned = result === undefined ? {} : result;
+    if (!isRecord(returned)) return invalid(name + ': expected an output record');
+    for (const port of Object.keys(returned)) {
+      if (!step.outputs.has(port)) return invalid(name + ': undeclared ' + port + ' output');
     }
-    values.set(name, freeze(result));
+    for (const [port, type] of step.outputs) {
+      if (!Object.hasOwn(returned, port) || !matches(returned[port], type)) return invalid(name + ': invalid ' + port + ' output');
+    }
+    values.set(name, copyValue(returned, () => invalid(name + ': outputs must contain only finite JSON values'), true) as ContextValues);
   };
   let plan: Plan | undefined;
   if (graph !== undefined) {
     if (!isRecord(graph)) return invalid('graph must be an object');
-    plan = plans.get(graph);
+    let cached = plans.get(resolve);
+    if (!cached) plans.set(resolve, cached = new WeakMap());
+    plan = cached.get(graph);
     if (!plan) {
       plan = compileGraph(graph, resolve, path);
-      plans.set(graph, plan);
+      cached.set(graph, plan);
     }
     if (plan.count !== undefined) values.set(plan.count, { value: samples.length });
     if (samples.length) plan.statics.forEach(run);

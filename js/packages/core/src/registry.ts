@@ -347,7 +347,7 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:copy', inputs: ports('object', 'points', 'geometry', 'graph'), outputs: ports('object', 'geometry'),
     props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
       { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
-    evaluate: context => ({ geometry: evaluateCopy(context, type => geo.find(node => node.type === type)) }),
+    evaluate: context => ({ geometry: evaluateCopy(context, context.resolveGeoNode ?? resolveBuiltinGeoNode) }),
   },
   {
     type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
@@ -358,6 +358,8 @@ const geo: BuiltinNodeType[] = [
     }),
   },
 ];
+
+const resolveBuiltinGeoNode = (type: string) => geo.find(node => node.type === type);
 
 export type ContextStage = 'audio' | 'ch' | 'geo' | 'obj' | 'evaluate' | 'output' | 'reserved';
 
@@ -382,16 +384,21 @@ export interface ContextRegistry {
 
 export function createContextRegistry(extensions: readonly ExtensionContextDefinition[] = []): ContextRegistry {
   const contexts = new Map(BUILTIN_CONTEXTS.map(context => [context.name, context]));
+  const builtinGeo = contexts.get('geo');
   for (const context of extensions) {
+    const augmentsGeo = context.name === 'geo' && context.stage === 'geo';
     if (typeof context.name !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(context.name) ||
-        BUILTIN_CONTEXTS.some(({ name }) => name === context.name)) {
+        (!augmentsGeo && BUILTIN_CONTEXTS.some(({ name }) => name === context.name))) {
       fail('invalid-extension-context', 'Invalid or reserved extension context: ' + context.name);
     }
-    if (contexts.has(context.name)) fail('duplicate-extension-context', 'Duplicate extension context: ' + context.name);
-    if ((context.stage !== 'evaluate' && context.stage !== 'output') || !Array.isArray(context.nodeTypes)) {
+    if (contexts.has(context.name) && (!augmentsGeo || contexts.get('geo') !== builtinGeo)) {
+      fail('duplicate-extension-context', 'Duplicate extension context: ' + context.name);
+    }
+    if ((!augmentsGeo && context.stage !== 'evaluate' && context.stage !== 'output') || !Array.isArray(context.nodeTypes)) {
       fail('invalid-extension-definition', 'Invalid stage or node types for /' + context.name);
     }
-    contexts.set(context.name, Object.freeze({ ...context, nodeTypes: Object.freeze([...context.nodeTypes]) }));
+    const nodeTypes = [...(augmentsGeo ? builtinGeo.nodeTypes : []), ...context.nodeTypes];
+    contexts.set(context.name, Object.freeze({ ...context, nodeTypes: Object.freeze(nodeTypes) }));
   }
   return Object.freeze({ contexts: Object.freeze([...contexts.values()]), get: (name: string) => contexts.get(name) });
 }

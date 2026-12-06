@@ -246,7 +246,7 @@ export interface FrameSnapshot {
   readonly ambientOcclusion?: AmbientOcclusionSettings;
 }
 
-export type ExtensionContextStage = 'evaluate' | 'output';
+export type ExtensionContextStage = 'geo' | 'evaluate' | 'output';
 export type ContextValue = string | number | boolean | null | readonly ContextValue[]
   | { readonly [key: string]: ContextValue };
 export type ContextValues = Readonly<Record<string, ContextValue>>;
@@ -266,6 +266,7 @@ export interface ExtensionNodeEvalContext {
   readonly props: ContextValues;
   readonly inputs: ContextValues;
   readonly snapshot?: FrameSnapshot;
+  readonly resolveGeoNode?: (type: string) => ExtensionNodeType | undefined;
 }
 
 export interface AudioFrameData {

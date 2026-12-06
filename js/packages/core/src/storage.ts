@@ -329,7 +329,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
-  const registry = createContextRegistry(options.contexts?.filter(({ name }) => contexts.includes(name)));
+  const registry = createContextRegistry(options.contexts?.filter(({ name, stage }) =>
+    (name === 'geo' && stage === 'geo') || contexts.includes(name)));
   for (const name of contexts) {
     if (!registry.get(name)) invalid('Missing host context /' + name);
   }

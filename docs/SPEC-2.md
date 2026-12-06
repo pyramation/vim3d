@@ -782,7 +782,9 @@ At frames 0, 1, and 2, `/obj/hero` has local and world translations
 A host supplies plugin definitions through `CompileOptions.contexts`.
 Each definition has a distinct `name` matching `^[a-z][a-z0-9_-]*$` (without
 the slash), a `stage`, and a list of `nodeTypes`. The names `obj`, `ch`,
-and `sim`, as well as `audio` and `geo`, cannot be registered by plugins.
+`sim`, and `audio` are reserved. One `{ name: 'geo', stage: 'geo', nodeTypes }`
+entry can extend the built-in geometry context. It cannot replace built-in
+node types; the namespace prefix of a type need not match its context.
 `BUILTIN_CONTEXTS` lists the built-ins, including the reserved `sim` entry.
 `createContextRegistry(extensions?)` provides the combined definitions by
 name. There is no fixed limit on the number of contexts.
@@ -791,6 +793,9 @@ The order is **audio → channels → geometry → objects → evaluate plugins 
 output plugins**. Dependencies cannot reach a later stage; cycles are
 invalid even within one stage.
 
+- **`geo`** nodes run with built-in geometry nodes before objects. Their
+  evaluators must be pure functions of their declared inputs and props
+  because results may be reused when the inputs are unchanged.
 - **`evaluate`** nodes run after built-in channels, objects, and constraints.
   They are pure per-frame computations. They can read built-in values and
   other evaluate-stage outputs through declared inputs.
@@ -1071,7 +1076,7 @@ receiving object.
 
 Supply exactly one of `geometry` (an input for identical copies) or
 `graph` (a JSON prop or input). The graph contains FBP `nodes` and
-`edges`, with registered `geo:*` nodes, prop entries `{name, value}`,
+`edges`, with nodes from the `geo` context, prop entries `{name, value}`,
 and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
 declare `portName` and `dataType` props and connect through their `value`
 port. The graph must connect one `core:graphOutput` named `geometry`
@@ -1083,6 +1088,17 @@ port. The graph must connect one `core:graphOutput` named `geometry`
 | `seed` | `number` | Unsigned 32-bit hash derived from the authored seed and point index |
 | `count` | `number` | Total number of points |
 | `position` | `object` | Point's untransformed XYZ position |
+
+Inner graphs can use built-in types and host-registered geometry types
+such as `custom:building`. The host can wrap a subnet evaluator as an
+`ExtensionNodeType` with its promoted ports and props and supply it to
+`compileScene(source, { contexts: [{ name: 'geo', stage: 'geo', nodeTypes: [building] }] })`.
+Supply the same registration when loading stored scenes with
+`fromStorageGraph(graph, { contexts })`; scene data stores the graph, not
+the evaluator. Use `"type":"custom:building"` in the copy graph, wire stamp
+`value` ports to the corresponding declared inputs (for example `seed`
+and `index`), then connect `custom:building`'s object-valued `geometry`
+output to the `core:graphOutput` node's `value` input.
 
 For the stamped seed, let `low = seed >>> 0` and
 `high = floor(seed / 2³²) >>> 0`. The hash is
