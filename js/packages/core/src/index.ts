@@ -4,6 +4,11 @@ export { compileScene } from './compile.js';
 export { type DrapeFeature, drapeFeature, type DrapeOptions, ribbonMesh, type RibbonSection } from './drape.js';
 export { evaluateFrame } from './evaluate.js';
 export { Heightfield, type HeightGrid } from './heightfield.js';
+export {
+  applyTerrainEdit, applyTerrainEditInPlace, applyTerrainEdits, applyTerrainEditsWithBounds, applyTerrainEditWithBounds,
+  type TerrainBrushFalloff, type TerrainBrushShape, type TerrainDirtyBounds, type TerrainEdit, type TerrainEditOp,
+  type TerrainEditResult, type TerrainGridMeta,
+} from './terraform.js';
 export { fromStorageGraph, hashStorageGraph, serializeStorageGraph, toStorageGraph } from './storage.js';
 export type { StorageGraph } from './storage.js';
 export { BUILTIN_CONTEXTS, createContextRegistry } from './registry.js';

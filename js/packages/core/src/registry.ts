@@ -4,7 +4,9 @@ import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { offsetCurve, offsetDefaults } from './offset.js';
 import { placeDrawing } from './projection-map.js';
+import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -67,6 +69,7 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
 });
 
 const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
+const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
 const terrainFields = new WeakMap<object, Heightfield>();
 
 function terrainField(grid: unknown, path: string): Heightfield {
@@ -170,6 +173,25 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
+    type: 'geo:terraform', inputs: ports('object', 'grid', 'edits'), outputs: ports('object', 'grid'),
+    props: [{ name: 'grid', type: 'object' }, { name: 'edits', type: 'object', default: [] }],
+    evaluate: ({ props, inputs }) => {
+      const grid = (inputs.grid ?? props.grid) as unknown as HeightGrid;
+      const edits = (inputs.edits ?? props.edits) as unknown as readonly TerrainEdit[];
+      if (!grid || typeof grid !== 'object' || !Array.isArray(edits)) {
+        fail('invalid-geometry', 'Terraform expects a height grid and an array of edits');
+      }
+      let cached = terraformedGrids.get(grid);
+      if (!cached) terraformedGrids.set(grid, cached = new WeakMap());
+      let edited = cached.get(edits);
+      if (!edited) {
+        edited = freeze(applyTerrainEdits(grid, edits));
+        cached.set(edits, edited);
+      }
+      return { grid: edited as unknown as ContextValue };
+    },
+  },
+  {
     type: 'geo:heightfield', inputs: ports('object', 'grid'), outputs: ports('object', 'heightfield', 'geometry'),
     props: [{ name: 'grid', type: 'object' }],
     evaluate: ({ path, props, inputs }) => {
@@ -212,6 +234,16 @@ const geo: BuiltinNodeType[] = [
       return target !== undefined
         ? projectMesh(target as object, props.plane, drawing, props.spacing as number | undefined, props.offset as number, path)
         : terrainDrape(terrainField(heightfield, path), placeDrawing(drawing, props.plane, path), props, path);
+    },
+  },
+  {
+    type: 'geo:offset', inputs: [...ports('object', 'curve'), ...ports('number', 'distance')],
+    outputs: ports('object', 'curve', 'geometry'),
+    props: [{ name: 'curve', type: 'object' }, ...numeric(offsetDefaults)],
+    evaluate: ({ path, props, inputs }) => {
+      const curve = offsetCurve(inputs.curve ?? props.curve, (inputs.distance ?? props.distance) as number,
+        props.miterLimit as number, path);
+      return { curve, geometry: { primitive: 'curve', vertices: curve.vertices } };
     },
   },
   {
