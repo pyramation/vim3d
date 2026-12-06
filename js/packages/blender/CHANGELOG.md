@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.1.2](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.1.1...@vim3d/blender@0.1.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **blender:** render authored curves in Cycles ([f805f33](https://github.com/pyramation/vim3d/commit/f805f33f352655f3b12201d966756fd759c355d2))
+
+
+
+
+
 ## 0.1.1 (2026-12-06)
 
 **Note:** Version bump only for package @vim3d/blender

@@ -34,4 +34,9 @@ falling off with height). Beams are additive shafts the camera sees; in haze eac
 also casts a narrow spot light that only the haze sees, so the air glows along it,
 and `beam light on` lets that spot light and shadow the surfaces it hits. Without
 haze, shafts fade by their own `beam haze`. A beam that starts inside a solid (a
-fixture head) starts where it leaves it, and its lens there glows in the beam colour. Textures and curves are not rendered yet.
+fixture head) starts where it leaves it, and its lens there glows in the beam colour.
+
+Curves and line geometry render as beveled polylines with unlit color and
+opacity, matching the viewer, and a fixed world-space diameter of 0.1 m
+(Vim3D lines have no authored width).
+Textures are not rendered yet.
