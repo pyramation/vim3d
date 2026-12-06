@@ -1,8 +1,9 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
 import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
-import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
+import { type DrapeFeature, drapeFeature, drapePoints, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { jitterDefaults, jitterPoints } from './jitter.js';
 import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
@@ -325,10 +326,21 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
-    type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature'), outputs: ports('object', 'feature', 'geometry'),
-    props: [{ name: 'feature', type: 'object' }, ...drapeProps],
-    evaluate: ({ path, props, inputs }) => terrainDrape(terrainField(inputs.heightfield, path),
-      (inputs.feature ?? props.feature) as unknown as DrapeFeature, props, path),
+    type: 'geo:drape', inputs: ports('object', 'heightfield', 'feature', 'points'),
+    outputs: ports('object', 'feature', 'geometry', 'points'),
+    props: [{ name: 'feature', type: 'object' }, { name: 'points', type: 'object' },
+      ...drapeProps, ...numeric({ footprintRadius: 0 })],
+    evaluate: ({ path, props, inputs }) => {
+      const feature = inputs.feature ?? props.feature;
+      const points = inputs.points ?? props.points;
+      if ((feature === undefined) === (points === undefined)) {
+        fail('invalid-geometry', path + ': provide exactly one of feature or points');
+      }
+      const field = terrainField(inputs.heightfield, path);
+      return points !== undefined
+        ? drapePoints(field, points, props.footprintRadius as number, props.offset as number, path)
+        : { ...terrainDrape(field, feature as unknown as DrapeFeature, props, path), points: [] };
+    },
   },
   {
     type: 'geo:projection-map', inputs: ports('object', 'heightfield', 'target', 'drawing'), outputs: ports('object', 'feature', 'geometry'),
@@ -400,6 +412,15 @@ const geo: BuiltinNodeType[] = [
       geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
         props.count as number | undefined, path),
     }),
+  },
+  {
+    type: 'geo:jitter', inputs: [...ports('object', 'points'), ...ports('number', ...Object.keys(jitterDefaults))],
+    outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' }, ...numeric(jitterDefaults)],
+    evaluate: ({ path, props, inputs }) => {
+      const { points, seed, ...amounts } = { ...props, ...inputs };
+      return jitterPoints(points, seed, amounts as Record<keyof typeof jitterDefaults, number>, path);
+    },
   },
 ];
 
