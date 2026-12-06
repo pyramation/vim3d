@@ -1,0 +1,66 @@
+import { fail, type Vec3 } from './types.js';
+
+const MAX_SAMPLES = 100_000;
+
+const isVertex = (value: unknown): value is Vec3 =>
+  Array.isArray(value) && value.length === 3 && Array.from(value).every(Number.isFinite);
+
+export function resampleCurve(curve: unknown, length: number | undefined, count: number | undefined, path: string) {
+  if (!curve || typeof curve !== 'object') fail('invalid-geometry', path + ': expected a curve');
+  const { kind, primitive, vertices } = curve as Record<string, unknown>;
+  if ((kind !== 'curve' && primitive !== 'curve') || !Array.isArray(vertices) || vertices.length < 2) {
+    fail('invalid-geometry', path + ': curve needs at least two finite XYZ vertices');
+  }
+  if ((length === undefined) === (count === undefined)) {
+    fail('invalid-geometry', path + ': set exactly one of length or count');
+  }
+  if (length !== undefined && (!Number.isFinite(length) || length <= 0)) {
+    fail('invalid-geometry', path + ': length must be positive and finite');
+  }
+  if (count !== undefined && (!Number.isSafeInteger(count) || count <= 0)) {
+    fail('invalid-geometry', path + ': count must be a positive safe integer');
+  }
+
+  const segments: { from: Vec3; to: Vec3; delta: Vec3; length: number; end: number }[] = [];
+  let total = 0;
+  const first: unknown = vertices[0];
+  if (!isVertex(first)) fail('invalid-geometry', path + ': curve needs finite XYZ vertices');
+  let from: Vec3 = first;
+  for (let i = 1; i < vertices.length; i++) {
+    const to: unknown = vertices[i];
+    if (!isVertex(to)) fail('invalid-geometry', path + ': curve needs finite XYZ vertices');
+    const delta: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const span = Math.hypot(...delta);
+    if (span === 0) continue;
+    total += span;
+    if (!Number.isFinite(total)) fail('invalid-geometry', path + ': curve length must be finite');
+    segments.push({ from, to, delta, length: span, end: total });
+    from = to;
+  }
+  if (segments.length === 0) fail('invalid-geometry', path + ': curve must have nonzero length');
+
+  let intervals = count ?? 1;
+  if (length !== undefined) {
+    const ratio = total / length;
+    intervals = Math.max(1, Math.ceil(ratio * (1 - Number.EPSILON)));
+  }
+  if (!Number.isSafeInteger(intervals) || intervals >= MAX_SAMPLES) {
+    fail('invalid-geometry', path + ': too many resample points (maximum ' + MAX_SAMPLES + ')');
+  }
+
+  const points: Vec3[] = [], tangents: Vec3[] = [], sides: Vec3[] = [];
+  const epsilon = Number.EPSILON * total;
+  let segment = 0;
+  for (let i = 0; i <= intervals; i++) {
+    const distance = (i / intervals) * total;
+    while (i !== 0 && segment + 1 < segments.length && distance >= segments[segment].end - epsilon) segment++;
+    const { from, to, delta: [dx, dy, dz], length: span } = segments[segment];
+    const start = segment === 0 ? 0 : segments[segment - 1].end;
+    const t = Math.max(0, (distance - start) / span);
+    points.push(i === 0 ? from : i === intervals ? to : [from[0] + t * dx, from[1] + t * dy, from[2] + t * dz]);
+    tangents.push([dx / span, dy / span, dz / span]);
+    const horizontal = Math.hypot(dx, dz);
+    sides.push(horizontal === 0 ? [1, 0, 0] : [dz === 0 ? 0 : -dz / horizontal, 0, dx / horizontal]);
+  }
+  return { primitive: 'points', vertices: points, tangents, sides };
+}

@@ -8,6 +8,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { placeDrawing } from './projection-map.js';
+import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
@@ -347,6 +348,14 @@ const geo: BuiltinNodeType[] = [
     props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
       { name: 'graph', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
     evaluate: context => ({ geometry: evaluateCopy(context, type => geo.find(node => node.type === type)) }),
+  },
+  {
+    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
+        props.count as number | undefined, path),
+    }),
   },
 ];
 
