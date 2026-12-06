@@ -51,7 +51,7 @@ test('the registry includes built-ins and plugins by name, without modifying the
     'source:tiles',
     'geo:sweep',
     'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:openings',
-    'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
+    'geo:footprint', 'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:projection-map', 'geo:project', 'geo:offset', 'geo:noise', 'geo:copy',
     'geo:place', 'geo:resample', 'geo:jitter',

@@ -953,6 +953,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
+| `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
@@ -967,7 +968,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:place` | `point` (object), `orient` (`full`) | `geometry` (object, required), `point` (object, overrides prop) | `geometry` (object) |
-| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
+| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
 | `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -1042,7 +1043,24 @@ Lengths must be positive, except `sill`, `margin` and
 `min_facet_width` can be zero. See the
 [three-storey bay example](examples/facade-openings.vim3d).
 
-#### Extruded and explicit meshes
+#### Footprints, extruded and explicit meshes
+
+`geo:footprint` generates a rectangle (`plan rect`) or an L (`plan L`) in
+the horizontal plane. The lower corner is at `[0, 0]` in XZ, and the overall
+dimensions extend along +X by `width` and +Z by `depth`, in scene metres.
+For an L, the +X/+Z corner is removed: `wingWidth` is the remaining width
+of the arm running along Z, and `wingDepth` is the remaining depth of
+the arm running along X. Each defaults to half its corresponding overall
+dimension and must be smaller than it. Rectangles ignore wing dimensions.
+Unsupported plans and non-positive or non-finite dimensions fail with
+`invalid-geometry` at evaluation.
+
+The `footprint` output is an implicitly closed ring of `[x, z]` points,
+without a duplicated endpoint. Connect it directly to the `footprint`
+input of `geo:extrude` or `geo:stack`. As with a polygon from `geo:lsystem`,
+the outline is a curve with its first vertex repeated at the end; it is
+available on `geometry` as `{ primitive: 'curve', vertices }` at Y=0.
+See the [footprint example](examples/footprint.vim3d).
 
 `geo:extrude` requires a footprint from either its prop or input. It turns at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
@@ -1070,7 +1088,7 @@ example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
 
 `geo:stack` extrudes a single simple footprint into a tower. Supply the
 same `[x, z]` ring as for `geo:extrude` as a prop or via the `footprint`
-input (for example, from `geo:lsystem.footprint`). Give `storeys` as a
+input (for example, from `geo:footprint.footprint` or `geo:lsystem.footprint`). Give `storeys` as a
 nonempty JSON array ordered from bottom to top:
 `set storeys [{"height":4},{"height":3,"inset":1,"material":"builtin:brick"}]`.
 Each `height` is positive; `inset` is a non-negative distance in metres
@@ -1560,12 +1578,21 @@ so `count` intervals yield `count + 1` samples. Requests for more than
 100,000 samples fail with `invalid-geometry`. A curve closed by repeating
 its first vertex therefore includes that position twice.
 
-The immutable output is `{ primitive: 'points', vertices, tangents, sides }`.
+The immutable `geometry` output is `{ primitive: 'points', vertices, tangents, sides }`.
 The two vector arrays align with the vertices. The unit tangent follows
 the sampled segment in the direction of the curve; at a bend it uses the
 outgoing segment, except at the last point, which uses the incoming one.
 The unit side is horizontal and points to the right (tangent × scene +Y,
-normalized); a vertical segment uses +X. To render the sampled points:
+normalized); a vertical segment uses +X.
+
+The immutable `points` output is an array of
+`{ position, tangent, side, up, distance, index }` samples in curve order.
+`position`, `tangent`, and `side` match the geometry arrays. The unit
+`up` is the normalized cross product of side × tangent, so tangent,
+up, and side form a right-handed frame for local +X, +Y, and +Z.
+`distance` is the 3D arc length in metres from the first vertex;
+`index` is the zero-based sample index. This array can be wired directly
+to `geo:copy.points`. Use `geometry` to render the sampled points:
 
 ```vim3d
 node /geo/sample geo:resample

@@ -1,0 +1,41 @@
+view bgcolor 0.74 0.83 0.92
+display none
+
+s Cam0
+position 19 22 25
+camera lookat 0 2 0
+fovy 38
+
+add light
+light directional
+rotate -45 1 0 0
+rotate 25 0 1 0
+diffuse 1 0.95 0.86 1
+
+node /geo/rect geo:footprint
+set width 6
+set depth 5
+node /geo/annex geo:extrude
+set height 3
+connect /geo/rect/footprint /geo/annex/footprint
+add geo
+name annex
+position -9 0 -4
+texture builtin:stone
+connect /geo/annex/geometry /obj/annex/geometry
+
+node /geo/ell geo:footprint
+set plan L
+set width 10
+set depth 8
+set wingWidth 5
+set wingDepth 4
+node /geo/tower geo:stack
+set storeys [{"height":4},{"height":3,"inset":1}]
+set roof builtin:concrete
+connect /geo/ell/footprint /geo/tower/footprint
+add geo
+name tower
+position -1 0 -4
+texture builtin:brick
+connect /geo/tower/geometry /obj/tower/geometry
