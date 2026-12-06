@@ -30,7 +30,7 @@ function noise(x: number, seed = 0): number {
   return lerp(hash(i), hash(i + 1), smooth(x - i));
 }
 
-function mix32(n: number): number {
+export function mix32(n: number): number {
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
   return (n ^ (n >>> 16)) >>> 0;

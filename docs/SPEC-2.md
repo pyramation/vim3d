@@ -837,6 +837,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
@@ -965,6 +966,73 @@ UV conventions as `geo:extrude`.
 The immutable output is `{ primitive: 'stack', storeys, roof? }`. Each output
 storey carries `{ footprint, height, base, material? }` with its resolved
 ring and elevation. See [the stack example](examples/stack.vim3d).
+
+#### Seeded copy to points
+
+`geo:copy` requires `seed` even when the template is identical at each
+point. It takes `points` as a JSON array, or as an object with a `points`
+or `samples` array. Each item is a finite `[x, y, z]` or a sample with
+`position: [x, y, z]` and optional XYZ vectors `tangent`, `side`, `normal`
+and `up`. Samples can also supply `scale` as a finite number or an XYZ
+vector; the default is `[1, 1, 1]`. All positions are local to the
+receiving object.
+
+- `full` (default) aligns local +X with tangent and local +Z with the
+  perpendicular component of side; local +Y is Z × X. Without side, use
+  `up` (or `normal`) as the Y hint and compute Z as X × hint. The default
+  hint is world +Y, or world +Z if it is parallel to tangent. With only
+  side, keep it as +Z and derive +X from the up hint (world +X is the
+  fallback if side is parallel to world +Y). With only an up hint,
+  keep it as +Y and use the projection of world +X onto its plane
+  (world +Z if parallel). Invalid zero or collinear axes are rejected.
+- `horizontal` keeps local +Y vertical. It uses the tangent projected
+  onto XZ, or the projected side if there is no horizontal tangent.
+  A supplied tangent or side with no usable horizontal direction is
+  an error.
+- `none` ignores the orientation vectors. A bare XYZ point just
+  translates in every mode; scaling is applied when specified on a sample.
+
+Supply exactly one of `geometry` (an input for identical copies) or
+`graph` (a JSON prop or input). The graph contains FBP `nodes` and
+`edges`, with registered `geo:*` nodes, prop entries `{name, value}`,
+and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
+declare `portName` and `dataType` props and connect through their `value`
+port. The graph must connect one `core:graphOutput` named `geometry`
+(`object`). It may read any of these `core:graphInput` ports:
+
+| Boundary port | Type | Value |
+| --- | --- | --- |
+| `index` | `number` | Zero-based point index in input order |
+| `seed` | `number` | Unsigned 32-bit hash derived from the authored seed and point index |
+| `count` | `number` | Total number of points |
+| `position` | `object` | Point's untransformed XYZ position |
+
+For the stamped seed, let `low = seed >>> 0` and
+`high = floor(seed / 2³²) >>> 0`. The hash is
+`mix32((low ^ imul(high, 0x9e3779b1)) + imul(index, 0x9e3779b1))`,
+where `imul` is 32-bit integer multiplication and `mix32` is the integer
+mix used by `rand` before normalization.
+
+The inner graph must be acyclic and cannot contain another `geo:copy`.
+It is scheduled once; nodes independent of `index`, `seed`, and
+`position` run once per evaluation and share their immutable outputs.
+The result is `{kind: "merge", geometries: [...]}`, with one transform per
+point in input order. Empty points produce an empty `geometries` array.
+
+```text
+add geo
+name posts
+node /geo/post geo:box
+set height 3
+node /geo/posts geo:copy
+set seed 42
+set points [[0,0,0],[5,0,0],[10,0,0]]
+connect /geo/post/geometry /geo/posts/geometry
+connect /geo/posts/geometry /obj/posts/geometry
+```
+
+See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for an inner
+graph wired to the per-point seed.
 
 #### L-systems
 
