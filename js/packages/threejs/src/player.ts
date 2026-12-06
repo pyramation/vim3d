@@ -64,6 +64,7 @@ export class Vim3DPlayer {
     assertFps(this.fps);
     this.loop = options.loop ?? false;
     if (options.loadTexture) this.adapter.textures.load = options.loadTexture;
+    this.adapter.world.sun.castShadow = options.shadows !== false;
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');
