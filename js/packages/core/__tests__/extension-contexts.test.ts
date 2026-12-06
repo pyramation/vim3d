@@ -49,8 +49,8 @@ test('the registry includes built-ins and plugins by name, without modifying the
   ]);
   expect(registry.get('geo').nodeTypes.map(node => node.type)).toEqual([
     'geo:sweep',
-    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:extrude', 'geo:stack',
-    'geo:lsystem', 'geo:mesh',
+    'geo:box', 'geo:sphere', 'geo:gable', 'geo:hip', 'geo:baywindow', 'geo:transform', 'geo:merge', 'geo:difference', 'geo:openings',
+    'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:projection-map', 'geo:offset', 'geo:noise',
   ]);
@@ -178,6 +178,37 @@ test('difference snapshots describe the base and oriented cutters without instan
   expect(Object.isFrozen(descriptor)).toBe(true);
   expect(snapshot.objects.filter(object => object.kind === 'geo').map(object => object.proceduralGeometry)).toEqual([descriptor]);
   diagnostic(evaluateFrame(value(compile('node /geo/windows geo:difference', {})), 0), 'invalid-geometry');
+});
+
+const openings = [
+  'node /geo/wall geo:box', 'node /geo/windows geo:openings', 'connect /geo/wall/geometry /geo/windows/base',
+].join('\n') + '\n';
+
+test('openings describe the layout and explicit cutters without evaluating the mesh in core', () => {
+  const scene = value(compile(openings + [
+    'set floors 3', 'set mode inset', 'set depth 0.25',
+    'node /geo/manual geo:box', 'connect /geo/manual/geometry /geo/windows/cutters',
+    'add geo', 'name building', 'connect /geo/windows/geometry /obj/building/geometry',
+  ].join('\n'), {}));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const geometry = snapshot.contexts.geo.find(node => node.path === '/geo/windows').outputs.geometry;
+  expect(geometry).toEqual({
+    kind: 'openings', base: { primitive: 'box', args: [1, 1, 1] }, cutters: { primitive: 'box', args: [1, 1, 1] },
+    floors: 3, floor_height: 3, width: 1.2, height: 1.5, sill: 0.8, spacing: 2, margin: 0.3,
+    min_facet_width: 0, mode: 'inset', depth: 0.25,
+  });
+  expect(Object.isFrozen(geometry)).toBe(true);
+  expect(snapshot.objects.find(object => object.path === '/obj/building').proceduralGeometry).toBe(geometry);
+});
+
+test.each(['floors 1.5', 'floors -1', 'floor_height 0', 'width 0', 'height -1', 'sill -1', 'spacing 0', 'margin -1',
+  'depth 0', 'min_facet_width -1', 'mode opaque'])('rejects invalid openings prop %s', setting => {
+  const scene = value(compile(openings + 'set ' + setting, {}));
+  diagnostic(evaluateFrame(scene, 0), 'invalid-geometry');
+});
+
+test('openings require a base connection', () => {
+  diagnostic(evaluateFrame(value(compile('node /geo/windows geo:openings', {})), 0), 'invalid-geometry');
 });
 
 test('legacy scenes omit contexts and registered empty plugin contexts are listed', () => {

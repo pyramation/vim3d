@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
 import { subtractMeshes } from './difference.js';
+import { type OpeningLayout, planOpenings } from './openings.js';
 
 export function isLine(primitive: string): boolean {
   return primitive === 'curve' || primitive === 'ellipse' || primitive === 'circle';
@@ -145,7 +146,7 @@ interface StackFloor {
 }
 
 function createStack(storeys: StackFloor[], roof: string | undefined, material: MeshPhongMaterial,
-  texture: RoofMaterial, line: LineBasicMaterial): Group {
+  texture: RoofMaterial, line: LineBasicMaterial, closeBottom: boolean): Group {
   const positions: number[] = [], uvs: number[] = [], lines: number[] = [];
   const groups: { start: number; count: number; materialIndex: number }[] = [];
   const materials = [material], indices = new Map<string, number>();
@@ -159,6 +160,11 @@ function createStack(storeys: StackFloor[], roof: string | undefined, material: 
     groups.push({ start, count: positions.length / 3 - start, materialIndex: materialIndex ?? 0 });
   };
   const rings = storeys.map(floor => floor.footprint.map(([x, z]) => new Vector2(x, z)));
+  if (closeBottom) {
+    const ring = rings[0];
+    addCap(positions, uvs, ring, ShapeUtils.triangulateShape(ring, []), storeys[0].base, true);
+    addGroup(0, storeys[0].material);
+  }
   for (let i = 0; i < storeys.length; i++) {
     const { base, height, material: asset } = storeys[i];
     const top = base + height, ring = rings[i], next = rings[i + 1];
@@ -249,11 +255,11 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
   roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial }): void {
   const ancestors = new Set<object>();
 
-  function updateChildren(group: Group, descriptors: readonly unknown[]): void {
+  function updateChildren(group: Group, descriptors: readonly unknown[], closeStack = false): void {
     const previous = [...group.children];
     const next: Object3D[] = [];
     for (const child of descriptors) {
-      const object = update(previous[next.length], child);
+      const object = update(previous[next.length], child, closeStack);
       if (object) next.push(object);
     }
     if (previous.length === next.length && previous.every((object, i) => object === next[i])) return;
@@ -264,7 +270,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
     for (const object of next) group.add(object);
   }
 
-  function update(previous: Object3D | undefined, value: unknown): Object3D | undefined {
+  function update(previous: Object3D | undefined, value: unknown, closeStack = false): Object3D | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
     const { kind, primitive, args, geometry, geometries, translate, rotate, scale, base, cutters } = value as Record<string, unknown>;
     if (primitive === 'box' && numbers(args, 3)) {
@@ -309,7 +315,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const key = [roof, ...storeys.map(floor => [floor.footprint, floor.base, floor.height, floor.material])];
       if (previous instanceof Group && previous.userData.primitive === primitive &&
           sameNumbers(previous.userData.key, key)) return previous;
-      const group = createStack(storeys, roof, material, roofMaterial, materials.line());
+      const group = createStack(storeys, roof, material, roofMaterial, materials.line(), closeStack);
       group.userData = { primitive, key };
       return group;
     }
@@ -333,28 +339,40 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       return;
     }
-    if (kind === 'difference') {
+    if (kind === 'difference' || kind === 'openings') {
       const key = Object.isFrozen(value) ? JSON.stringify(value) : undefined;
-      if (key !== undefined && previous instanceof Mesh && previous.userData.differenceKey === key) return previous;
+      if (key !== undefined && previous instanceof Mesh && previous.userData.booleanKey === key) return previous;
       const operands = new Group();
       ancestors.add(value);
       try {
-        const baseObject = update(undefined, base);
+        const baseObject = update(undefined, base, kind === 'openings');
+        if (!baseObject) return;
+        operands.add(baseObject);
         const cutterObject = update(undefined, cutters);
-        if (baseObject) operands.add(baseObject);
         if (cutterObject) operands.add(cutterObject);
-        if (!baseObject || !cutterObject) return;
+        if (kind === 'difference' && !cutterObject) return;
         operands.updateMatrixWorld(true);
         const collect = (object: Object3D) => {
           const meshes: Mesh[] = [];
           object.traverse(child => { if (child instanceof Mesh) meshes.push(child); });
           return meshes;
         };
-        const bases = collect(baseObject), cuts = collect(cutterObject);
-        if (bases.length !== 1 || !cuts.length ||
+        const bases = collect(baseObject), cuts = cutterObject ? collect(cutterObject) : [];
+        if (bases.length !== 1 || (kind === 'difference' && !cuts.length) ||
             [bases[0], ...cuts].some(mesh => mesh.matrixWorld.determinant() === 0)) return;
+        if (kind === 'openings') {
+          const layout = value as OpeningLayout;
+          for (const { position, normal, depth } of planOpenings(bases[0], layout)) {
+            const cutter = new Mesh(new BoxGeometry(layout.width, layout.height, depth), material);
+            cutter.position.copy(position);
+            cutter.rotation.y = Math.atan2(normal.x, normal.z);
+            cutter.updateMatrixWorld();
+            operands.add(cutter);
+            cuts.push(cutter);
+          }
+        }
         const mesh = shadowed(new Mesh(subtractMeshes(bases[0], cuts, material), material));
-        mesh.userData.differenceKey = key;
+        mesh.userData.booleanKey = key;
         return mesh;
       } finally {
         ancestors.delete(value);
@@ -377,7 +395,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       group.scale.setScalar(1);
     }
     ancestors.add(value);
-    updateChildren(group, transform ? [geometry] : geometries as unknown[]);
+    updateChildren(group, transform ? [geometry] : geometries as unknown[], closeStack);
     ancestors.delete(value);
     return group;
   }

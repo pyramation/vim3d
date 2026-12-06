@@ -60,6 +60,9 @@ const audio: BuiltinNodeType[] = [
 export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 });
 const { algorithm, axis, ...noiseNumericDefaults } = noiseDefaults;
 const noiseNumbers = { x: 0, z: 0, ...noiseNumericDefaults };
+const openingsDefaults = {
+  floors: 1, floor_height: 3, width: 1.2, height: 1.5, sill: 0.8, spacing: 2, margin: 0.3, min_facet_width: 0,
+};
 
 const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPrimitive).map<BuiltinNodeType>(primitive => {
   const defaults = architecturalDefaults[primitive];
@@ -140,6 +143,29 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ path, inputs }) => {
       if (!inputs.base || !inputs.cutters) fail('invalid-geometry', path + ': difference requires base and cutters inputs');
       return { geometry: { kind: 'difference', base: inputs.base, cutters: inputs.cutters } };
+    },
+  },
+  {
+    type: 'geo:openings', inputs: ports('object', 'base', 'cutters'), outputs: ports('object', 'geometry'),
+    props: [...numeric(openingsDefaults), { name: 'depth', type: 'number' }, { name: 'mode', type: 'string', default: 'cut' }],
+    evaluate: ({ path, props, inputs }) => {
+      if (!inputs.base) fail('invalid-geometry', path + ': openings requires a base input');
+      const { floors, floor_height, width, height, sill, spacing, margin, depth, min_facet_width, mode } = props;
+      if (!Number.isSafeInteger(floors) || (floors as number) < 0) {
+        fail('invalid-geometry', path + ': floors must be a nonnegative integer');
+      }
+      for (const key of ['floor_height', 'width', 'height', 'spacing', 'depth']) {
+        if (props[key] !== undefined && !(Number(props[key]) > 0)) fail('invalid-geometry', path + ': ' + key + ' must be positive');
+      }
+      for (const key of ['sill', 'margin', 'min_facet_width']) {
+        if (Number(props[key]) < 0) fail('invalid-geometry', path + ': ' + key + ' must be nonnegative');
+      }
+      if (mode !== 'cut' && mode !== 'inset') fail('invalid-geometry', path + ': mode must be cut or inset');
+      return { geometry: {
+        kind: 'openings', base: inputs.base, ...(inputs.cutters !== undefined && { cutters: inputs.cutters }),
+        floors, floor_height, width, height, sill, spacing, margin, min_facet_width, mode,
+        ...(depth !== undefined && { depth }),
+      } };
     },
   },
   {
