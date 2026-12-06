@@ -156,7 +156,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     }
 
     function sceneCamera(): string | undefined {
-      return player?.adapter.getCamera(camera)?.name;
+      return player?.getSceneCamera()?.name;
     }
 
     function resize(): boolean {

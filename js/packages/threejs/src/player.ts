@@ -165,7 +165,11 @@ export class Vim3DPlayer {
 
   /** The camera the next frame renders through: the view camera, else the scene camera. */
   getRenderCamera(): Camera | undefined {
-    if (this.viewCamera) return this.viewCamera;
+    return this.viewCamera ?? this.getSceneCamera();
+  }
+
+  /** The selected scene or host camera, ignoring the interactive view override. */
+  getSceneCamera(): Camera | undefined {
     const choice = this.options.camera ?? this.scene.view?.camera;
     if (typeof choice === 'object') return choice;
     return this.adapter.getCamera(choice?.startsWith('/') || choice === undefined ? choice : '/obj/' + choice);
