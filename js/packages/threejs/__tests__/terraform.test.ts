@@ -259,6 +259,23 @@ test('default stamp spacing follows a brush narrower than a grid cell', () => {
   surface.dispose();
 });
 
+test('painting focuses the canvas without scrolling', () => {
+  const element = canvas();
+  element.tabIndex = 0;
+  const focus = jest.spyOn(element, 'focus');
+  const camera = createIsometricCamera({ target: new Vector3(4, 0, 4) });
+  const surface = new TerraformHeightfieldSurface(plane(9));
+  const controller = new TerraformBrushController({ domElement: element, camera, surface });
+
+  pointer(element, 'pointerdown', 200, 200, { altKey: true });
+  expect(focus).not.toHaveBeenCalled();
+  pointer(element, 'pointerdown', 200, 200);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(document.activeElement).toBe(element);
+  controller.dispose();
+  surface.dispose();
+});
+
 test('the Spec 2 example evaluates to edited terrain with a draped trail', () => {
   const path = resolve(__dirname, '../../../../docs/examples/terraform.vim3d');
   const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));

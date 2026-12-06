@@ -355,6 +355,7 @@ export class TerraformBrushController {
     if (spacing === 0) return;
     const hit = this.pick(event);
     if (!hit) return;
+    this.options.domElement.focus?.({ preventScroll: true });
     this.consume(event);
     const pointer = event.pointerId ?? 0;
     this.options.domElement.setPointerCapture?.(pointer);
