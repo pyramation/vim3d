@@ -144,6 +144,77 @@ test('graph sampling reports a missing-height diagnostic', () => {
   expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
 });
 
+function pointDrapeScene(points: unknown, heightfield: HeightGrid, ...commands: string[]) {
+  return value(compileScene({ path: 'terrain', text: [
+    'node /geo/hill geo:heightfield', 'set grid ' + JSON.stringify(heightfield),
+    'node /geo/lot geo:drape', 'set points ' + JSON.stringify(points),
+    'connect /geo/hill/heightfield /geo/lot/heightfield', ...commands,
+  ].join('\n') }));
+}
+
+test('drapes ordered point samples and wires the list without losing placement metadata', () => {
+  const sample = {
+    position: [0.5, 99, 1], tangent: [1, 0, 0], side: [0, 0, 1],
+    scale: 2, attributes: { floors: 4 },
+  };
+  const scene = pointDrapeScene({ samples: [sample, [1, -99, 1]] }, grid,
+    'set offset 0.5',
+    'node /geo/wired geo:drape', 'set points [[-5,0,-5]]', 'set offset 1',
+    'connect /geo/hill/heightfield /geo/wired/heightfield',
+    'connect /geo/lot/points /geo/wired/points');
+  const frame = value(evaluateFrame(scene, 0));
+  const lot = frame.contexts.geo.find(node => node.path === '/geo/lot').outputs;
+  const points = [{ ...sample, position: [0.5, 4.5, 1] }, [1, 8.5, 1]];
+  expect(lot).toEqual({
+    points, feature: { kind: 'points', points },
+    geometry: { primitive: 'points', vertices: [[0.5, 4.5, 1], [1, 8.5, 1]] },
+  });
+  expect(frame.contexts.geo.find(node => node.path === '/geo/wired').outputs.points)
+    .toEqual([{ ...sample, position: [0.5, 5, 1] }, [1, 9, 1]]);
+  expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
+});
+
+test('uses the lowest interpolated height within each footprint disk, including clipped edges', () => {
+  const plane = { columns: 2, rows: 2, extent: [0, 0, 1, 1], heights: [10, 11, 12, 13] } as const;
+  const scene = pointDrapeScene([[0.5, 0, 0.5], [0.1, 0, 0.5]], plane, 'set footprintRadius 0.25', 'set offset 1');
+  const lot = value(evaluateFrame(scene, 0)).contexts.geo.find(node => node.path === '/geo/lot');
+  const [, a, , , b] = (lot.outputs.geometry as { vertices: Vec3[] }).vertices.flat();
+  expect(a).toBeCloseTo(12.5 - 0.25 * Math.sqrt(5));
+  expect(b).toBeCloseTo(12 - 2 * Math.sqrt(0.25 ** 2 - 0.1 ** 2));
+});
+
+test('ignores NoData triangles when finding a footprint minimum', () => {
+  const scene = pointDrapeScene([[0.75, 0, 0.25]], {
+    columns: 2, rows: 2, extent: [0, 0, 1, 1], heights: [10, 10, -100, 10],
+    noData: [false, false, true, false],
+  }, 'set footprintRadius 2');
+  expect(value(evaluateFrame(scene, 0)).contexts.geo.find(node => node.path === '/geo/lot').outputs.points)
+    .toEqual([[0.75, 10, 0.25]]);
+});
+
+test('accepts empty point lists', () => {
+  const scene = pointDrapeScene([], grid);
+  expect(value(evaluateFrame(scene, 0)).contexts.geo.find(node => node.path === '/geo/lot').outputs).toEqual({
+    points: [], feature: { kind: 'points', points: [] }, geometry: { primitive: 'points', vertices: [] },
+  });
+});
+
+test('reports the index of an uncovered point even if its footprint reaches the terrain', () => {
+  const scene = pointDrapeScene([[1, 0, 1], [-0.1, 0, 1]], grid, 'set footprintRadius 0.5');
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{
+    code: 'missing-height', message: '/geo/lot/points[1]: no terrain triangle at [-0.1, 1]',
+  }] });
+});
+
+test.each([
+  [[{ position: [0, 1] }], []],
+  [[[1, 0, 1]], ['set footprintRadius -1']],
+  [[[1, 0, 1]], ['set feature {"kind":"point","position":[1,0,1]}']],
+] as [unknown, string[]][])('rejects invalid point drape configuration %p %p', (points, commands) => {
+  expect(evaluateFrame(pointDrapeScene(points, grid, ...commands), 0))
+    .toMatchObject({ diagnostics: [{ code: 'invalid-geometry' }] });
+});
+
 test('projects a closed 2D scene drawing and preserves it through storage', () => {
   const path = resolve(__dirname, '../../../../docs/examples/projection-map.vim3d');
   const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
