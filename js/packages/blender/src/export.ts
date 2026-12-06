@@ -1,4 +1,4 @@
-import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
 import { type BufferGeometry, Color, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
@@ -15,6 +15,24 @@ export interface RenderScene {
   readonly ambientOcclusion?: AmbientOcclusionSettings;
   /** What camera rays see behind the scene. */
   readonly background: { readonly zenith: Vec3; readonly horizon: Vec3 };
+  /** Visible light shafts (SPEC-2 Beams), world space. */
+  readonly beams: readonly RenderBeam[];
+  readonly haze?: HazeSettings;
+}
+export interface RenderBeam {
+  readonly name: string;
+  readonly origin: Vec3;
+  readonly direction: Vec3;
+  readonly length: number;
+  readonly width: number;
+  /** Half-angle divergence in degrees. */
+  readonly spread: number;
+  readonly color: Vec3;
+  readonly intensity: number;
+  /** Fade along the beam, used when the scene has no haze. */
+  readonly haze: number;
+  /** Also lights and shadows what it hits. */
+  readonly light: boolean;
 }
 export interface RenderCamera {
   readonly position: Vec3;
@@ -192,9 +210,18 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): Re
       if (world.sun) lights.push(world.sun);
       if (world.background) sky = world.background;
     }
+    const beams: RenderBeam[] = [];
+    for (const object of snapshot.objects) {
+      const beam = object.beam;
+      if (object.kind !== 'beam' || !beam?.enabled || !object.visible || beam.intensity <= 0 || beam.length <= 0) continue;
+      beams.push({ name: object.path, origin: beam.origin, direction: beam.direction, length: beam.length, width: beam.width,
+        spread: beam.spread, color: beam.color, intensity: beam.intensity, haze: beam.haze, light: beam.light });
+    }
     const camera = cameraOf(scene, snapshot);
+    const haze = snapshot.world?.haze;
     return {
-      version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 },
+      version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
+      ...(haze && haze.density > 0 && { haze }),
       ...(snapshot.ambientOcclusion?.enabled && { ambientOcclusion: snapshot.ambientOcclusion }), background: sky,
     };
   } finally {
