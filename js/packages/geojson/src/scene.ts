@@ -39,6 +39,8 @@ export function toSceneCurves(input: GeoJSON, origin: GeoOrigin, options: SceneC
     const vertices: Vec3[] = line.filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat))
       .map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, Number.isFinite(height) ? height : elevation));
     if (vertices.length < 2) return;
+    const [first, last] = [vertices[0], vertices[vertices.length - 1]];
+    if (closed && first.some((v, i) => v !== last[i])) vertices.push(first);
     curves.push({ geometry: { primitive: 'curve', args: [], vertices }, properties, id, closed });
   });
   if (input.type === 'FeatureCollection') input.features.forEach(feature => add(feature.geometry, feature.properties, feature.id));

@@ -41,3 +41,14 @@ test('positions without a finite longitude and latitude are skipped', () => {
   expect(curves[0].geometry.vertices).toHaveLength(2);
   expect(curves[0].geometry.vertices!.flat().every(Number.isFinite)).toBe(true);
 });
+
+test('a ring whose repeated endpoint is skipped is closed again', () => {
+  const nan = [Number.NaN, Number.NaN] as unknown as [number, number];
+  const [curve] = toSceneCurves({
+    type: 'Polygon',
+    coordinates: [[nan, [-122.4194, 37.7749], [-122.4184, 37.7749], [-122.4184, 37.7759], nan]],
+  }, origin);
+  const vertices = curve.geometry.vertices!;
+  expect(vertices).toHaveLength(4);
+  expect(vertices[3]).toEqual(vertices[0]);
+});
