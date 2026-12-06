@@ -2,6 +2,7 @@ import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive 
 import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
+import { lsystem } from './lsystem.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
@@ -91,10 +92,10 @@ const geo: BuiltinNodeType[] = [
     evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
   },
   {
-    type: 'geo:extrude', inputs: ports('number', 'base'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
+    type: 'geo:extrude', inputs: [...ports('number', 'base'), ...ports('object', 'footprint')], outputs: ports('object', 'geometry'),
+    props: [{ name: 'footprint', type: 'object' }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
     evaluate: ({ path, props, inputs }) => {
-      const footprint = props.footprint;
+      const footprint = inputs.footprint ?? props.footprint;
       if (!Array.isArray(footprint) || footprint.length < 3 || !footprint.every(point => Array.isArray(point)
           && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)))) {
         fail('invalid-geometry', path + ': footprint must be at least three [x, z] points');
@@ -112,6 +113,12 @@ const geo: BuiltinNodeType[] = [
       if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
       return { geometry: { primitive: 'extrude', footprint, height, base, ...(roof !== undefined && { roof }) } };
     },
+  },
+  {
+    type: 'geo:lsystem', inputs: [], outputs: ports('object', 'geometry', 'polylines', 'polygons', 'footprint'),
+    props: [{ name: 'axiom', type: 'string', required: true }, { name: 'rules', type: 'object', default: [] },
+      { name: 'seed', type: 'number', required: true }, ...numeric({ generations: 1, angle: 90, step: 1 })],
+    evaluate: lsystem,
   },
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
