@@ -46,6 +46,12 @@ zoom, or right-drag to pan.
 - [Agent skills](docs/agent-skills.md) — how agents author, run, and validate
   Vim3D scenes with the same interface as a person.
 
+## JavaScript data plugins
+
+- [`@vim3d/geojson`](js/packages/geojson) — fetch, simplify and project GeoJSON.
+- [`@vim3d/tiles`](js/packages/tiles) — stream GeoJSON or custom tiles based on
+  the camera view and level of detail.
+
 ## Third-party code
 
 [`src/third_party`](src/third_party) holds Sean Barrett's

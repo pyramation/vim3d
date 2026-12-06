@@ -193,6 +193,17 @@ importers:
         version: 0.185.1
     publishDirectory: dist
 
+  packages/tiles:
+    dependencies:
+      '@vim3d/geojson':
+        specifier: workspace:^
+        version: link:../geojson/dist
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
   packages/vim3d:
     dependencies:
       vim3d.js:
