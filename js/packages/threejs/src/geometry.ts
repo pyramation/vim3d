@@ -230,7 +230,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
 
   function update(previous: Object3D | undefined, value: unknown): Object3D | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
-    const { kind, primitive, args, geometry, geometries, translate, scale } = value as Record<string, unknown>;
+    const { kind, primitive, args, geometry, geometries, translate, rotate, scale } = value as Record<string, unknown>;
     if (primitive === 'box' && numbers(args, 3)) {
       const [width, height, depth] = args;
       if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {
@@ -285,15 +285,19 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       return;
     }
-    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3);
+    const transform = kind === 'transform' && numbers(translate, 3) && numbers(scale, 3)
+      && (rotate === undefined || numbers(rotate, 3));
     const merge = kind === 'merge' && Array.isArray(geometries);
     if (!transform && !merge) return;
     const group = previous instanceof Group ? previous : new Group();
     if (transform) {
       group.position.fromArray(translate);
+      const [rx, ry, rz] = (rotate ?? [0, 0, 0]) as number[];
+      group.rotation.set(rx * Math.PI / 180, ry * Math.PI / 180, rz * Math.PI / 180, 'XYZ');
       group.scale.fromArray(scale);
     } else {
       group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
       group.scale.setScalar(1);
     }
     ancestors.add(value);

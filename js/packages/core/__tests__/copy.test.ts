@@ -1,0 +1,161 @@
+import {
+  compileScene, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph, type ContextValue, type Result,
+} from '../dist/index.js';
+
+function value<T>(result: Result<T>): T {
+  if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+  return result.value;
+}
+
+const compile = (...lines: string[]) => compileScene({ path: 'copy.vim3d', text: lines.join('\n') });
+const node = 'node /geo/copy geo:copy';
+const box = 'node /geo/box geo:box';
+const wire = 'connect /geo/box/geometry /geo/copy/geometry';
+const points = [[1, 2, 3], [4, 5, 6], [-5, 2, 1]];
+const set = (key: string, data: unknown) => 'set ' + key + ' ' + JSON.stringify(data);
+const props = (pairs: Record<string, unknown>) => Object.entries(pairs).map(([name, value]) => ({ name, value }));
+const boundary = (name: string, dataType = 'number', output = false) => ({
+  name, type: output ? 'core:graphOutput' : 'core:graphInput', props: props({ portName: name, dataType }),
+});
+const edge = (node: string, port: string, to: string, input: string) => ({ src: { node, port }, dst: { node: to, port: input } });
+const geometry = (scene: ReturnType<typeof evaluateFrame>) =>
+  value(scene).contexts.geo.find(entry => entry.path === '/geo/copy').outputs.geometry;
+const copies = (result: ContextValue) =>
+  (result as { geometries: { geometry: ContextValue; translate: number[]; rotate?: number[] }[] }).geometries;
+
+test.each([[points], [{ points }], [{ samples: points }]])('copies one wired immutable descriptor at the authored points: %j', samples => {
+  const scene = value(compile(box, node, 'set seed 42', set('points', samples), wire));
+  const frame = evaluateFrame(scene, 0);
+  const output = geometry(frame);
+  const template = value(frame).contexts.geo.find(entry => entry.path === '/geo/box').outputs.geometry;
+  expect(output).toEqual({ kind: 'merge', geometries: points.map(translate => ({
+    kind: 'transform', geometry: template, translate, scale: [1, 1, 1],
+  })) });
+  expect(Object.isFrozen(output)).toBe(true);
+  expect(Object.isFrozen(copies(output))).toBe(true);
+  for (const entry of copies(output)) {
+    expect(entry.geometry).toBe(template);
+    expect(Object.isFrozen(entry)).toBe(true);
+    expect(Object.isFrozen(entry.translate)).toBe(true);
+    expect(Object.isFrozen(entry.geometry)).toBe(true);
+  }
+});
+
+const graph = {
+  nodes: [
+    boundary('index'), boundary('seed'), boundary('count'), boundary('position', 'object'),
+    boundary('geometry', 'object', true),
+    { name: 'box', type: 'geo:box' }, { name: 'fixed', type: 'geo:transform' },
+    { name: 'variable', type: 'geo:transform' }, { name: 'all', type: 'geo:merge' },
+  ],
+  edges: [
+    edge('count', 'value', 'fixed', 'tz'), edge('box', 'geometry', 'fixed', 'geometry'),
+    edge('fixed', 'geometry', 'variable', 'geometry'),
+    edge('index', 'value', 'variable', 'tx'), edge('seed', 'value', 'variable', 'ty'),
+    edge('variable', 'geometry', 'all', 'a'), edge('position', 'value', 'all', 'b'),
+    edge('all', 'geometry', 'geometry', 'value'),
+  ],
+};
+
+test('stamps deterministic uint32 seeds, index, position and count, reusing the static subgraph', () => {
+  const make = (seed: number) => value(compile(node, set('seed', seed), set('points', points), set('graph', graph)));
+  const scene = make(42);
+  const result = geometry(evaluateFrame(scene, 5));
+  expect(geometry(evaluateFrame(scene, 0))).toEqual(result);
+  const staticBox = { kind: 'transform', geometry: { primitive: 'box', args: [1, 1, 1] },
+    translate: [0, 0, points.length], scale: [1, 1, 1] };
+  const stamped = copies(result).map(item => (item.geometry as { geometries: [{ geometry: ContextValue; translate: number[] }, ContextValue] }).geometries);
+  const ordinary = (other: ContextValue) => copies(other).map(item => (item.geometry as typeof item.geometry & {
+    geometries: [{ translate: number[] }];
+  }).geometries[0].translate[1]);
+  const seeds = ordinary(result);
+  const adjacent = ordinary(geometry(evaluateFrame(make(43), 0)));
+  expect(seeds).toEqual([388445122, 258243101, 2585076559]);
+  expect(adjacent).not.toEqual(seeds);
+  expect(seeds[1]).not.toBe(adjacent[0]);
+  const positiveHigh = ordinary(geometry(evaluateFrame(make(42 + 2 ** 32), 0)));
+  const negativeHigh = ordinary(geometry(evaluateFrame(make(42 - 2 ** 32), 0)));
+  expect(new Set([seeds[0], positiveHigh[0], negativeHigh[0]]).size).toBe(3);
+  for (const [index, [dynamic, position]] of stamped.entries()) {
+    expect(dynamic.translate[0]).toBe(index);
+    expect(position).toEqual(points[index]);
+    expect(dynamic.geometry).toEqual(staticBox);
+    expect(dynamic.geometry).toBe(stamped[0][0].geometry);
+  }
+  expect(Object.isFrozen(stamped[0][0].geometry)).toBe(true);
+  expect(stamped[0][0]).not.toBe(stamped[1][0]);
+
+  const storage = JSON.parse(serializeStorageGraph(toStorageGraph(scene)));
+  expect(geometry(evaluateFrame(value(fromStorageGraph(storage)), 0))).toEqual(result);
+});
+
+test('accepts graph and point wrappers from object wires', () => {
+  const scene = value(compile(
+    'node /geo/ground geo:heightfield', 'set grid {"columns":2,"rows":2,"origin":[0,0],"spacing":[1,1],"heights":[0,0,0,0]}',
+    'node /geo/samples geo:drape', set('feature', { kind: 'point', position: [0, 0, 0], points }),
+    'node /geo/recipe geo:drape', set('feature', { kind: 'point', position: [0, 0, 0], ...graph }),
+    'connect /geo/ground/heightfield /geo/samples/heightfield', 'connect /geo/ground/heightfield /geo/recipe/heightfield',
+    node, 'set seed 9', 'connect /geo/samples/feature /geo/copy/points', 'connect /geo/recipe/feature /geo/copy/graph',
+  ));
+  expect(copies(geometry(evaluateFrame(scene, 0))).map(item => item.translate)).toEqual(points);
+});
+
+test.each(['full', 'horizontal', 'none'])('applies scale and the %s orientation mode', orient => {
+  const samples = [{ position: [1, 2, 3], tangent: [0, 1, 1], side: [-1, 0, 0], scale: 2 }];
+  const scene = value(compile(box, node, 'set seed -1', set('orient', orient), set('points', samples), wire));
+  const [item] = copies(geometry(evaluateFrame(scene, 0)));
+  expect(item).toMatchObject({ translate: [1, 2, 3], scale: [2, 2, 2] });
+  if (orient === 'full') expect(item.rotate).toEqual([-45, -90, 0]);
+  if (orient === 'horizontal') expect(item.rotate).toEqual([0, -90, 0]);
+  if (orient === 'none') expect(item.rotate).toBeUndefined();
+});
+
+test('allows an empty set of samples', () => {
+  const scene = value(compile(box, node, 'set seed 0', 'set points []', wire));
+  expect(geometry(evaluateFrame(scene, 0))).toEqual({ kind: 'merge', geometries: [] });
+});
+
+test('requires an explicit seed at compile time', () => {
+  expect(compile(box, node, 'set points []', wire)).toMatchObject({
+    diagnostics: [{ code: 'missing-extension-prop', message: 'Missing required prop: /geo/copy/seed' }],
+  });
+});
+
+test.each([
+  [['set seed 1.5', 'set points []', wire], 'seed must be a safe integer'],
+  [['set seed 9007199254740992', 'set points []', wire], 'seed must be a safe integer'],
+  [['set seed 1', wire], 'points must be an array'],
+  [['set seed 1', 'set points []'], 'expected exactly one of geometry or graph'],
+  [['set seed 1', 'set points []', wire, set('graph', graph)], 'expected exactly one of geometry or graph'],
+  [['set seed 1', 'set orient unknown', 'set points []', wire], 'orient must be'],
+  [['set seed 1', 'set points [[1,2]]', wire], 'point must be a finite XYZ vector'],
+  [['set seed 1', 'set points [{"position":[0,0,0],"tangent":[1,0,0],"side":[2,0,0]}]', wire], 'degenerate frame'],
+  [['set seed 1', 'set points [{"position":[0,0,0],"tangent":[0,0,0]}]', wire], 'degenerate frame'],
+  [['set seed 1', 'set points []', 'set graph {"nodes":[],"edges":[]}'], 'connected object geometry output'],
+  [['set seed 1', 'set points []', set('graph', { ...graph, edges: [...graph.edges, edge('seed', 'value', 'all', 'b')] })], 'invalid or duplicate wire'],
+  [['set seed 1', 'set points []', set('graph', { ...graph, nodes: [...graph.nodes, { name: 'inner', type: 'geo:copy' }] })], 'nested geo:copy'],
+  [['set seed 1', 'set points []', set('graph', { ...graph, edges: [
+    ...graph.edges.filter(wire => wire.dst.node !== 'fixed' || wire.dst.port !== 'geometry'), edge('all', 'geometry', 'fixed', 'geometry'),
+  ] })], 'Dependency cycle'],
+])('reports invalid copy inputs: %j', (lines, message) => {
+  const scene = value(compile(box, node, ...lines));
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ message: expect.stringContaining(message) }] });
+});
+
+test('normalization shares plugin output branches but still rejects cycles', () => {
+  const leaf = { array: [1, 2, 3] };
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const scene = value(compileScene({ path: 'dag.vim3d', text: 'node /test/value test:value' }, { contexts: [{
+    name: 'test', stage: 'evaluate', nodeTypes: [{
+      type: 'test:value', inputs: [], props: [], outputs: [{ name: 'value', type: 'object' }],
+      evaluate: ({ frame }) => ({ value: frame ? cyclic as ContextValue : { a: leaf, b: leaf } }),
+    }],
+  }] }));
+  const output = value(evaluateFrame(scene, 0)).contexts.test[0].outputs.value as { a: object; b: object };
+  expect(output.a).toBe(output.b);
+  expect(output.a).not.toBe(leaf);
+  expect(Object.isFrozen(output.a)).toBe(true);
+  expect(Object.isFrozen(leaf)).toBe(false);
+  expect(evaluateFrame(scene, 1)).toMatchObject({ diagnostics: [{ code: 'invalid-extension-output' }] });
+});

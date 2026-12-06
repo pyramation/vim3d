@@ -19,12 +19,12 @@ export function jsonProp(text: string, invalid: () => never): unknown {
   try { return JSON.parse(literal); } catch { return invalid(); }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' &&
     (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 }
 
-function matches(value: unknown, type: GraphPort['type']): boolean {
+export function matches(value: unknown, type: GraphPort['type']): boolean {
   if (type === 'object') return isRecord(value) || Array.isArray(value);
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
   if (type === 'vector3' || type === 'matrix4') {
@@ -34,28 +34,31 @@ function matches(value: unknown, type: GraphPort['type']): boolean {
   return typeof value === type;
 }
 
-function copyValue(value: unknown, invalid: () => never, seen = new Set<object>()): ContextValue {
-  if (value === null) return null;
-  if (typeof value === 'string' || typeof value === 'boolean' ||
-      (typeof value === 'number' && Number.isFinite(value))) return value;
-  if ((!Array.isArray(value) && !isRecord(value)) || seen.has(value)) return invalid();
-  seen.add(value);
-  const copy = Array.isArray(value) ? Array.from(value, item => copyValue(item, invalid, seen))
-    : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyValue(item, invalid, seen)]));
-  seen.delete(value);
-  return freeze(copy);
-}
-
 const geometryCopies = new WeakMap<object, ContextValue>();
 
-function copyGeometryValue(value: unknown, invalid: () => never): ContextValue {
-  // Frozen built-in geometry values are deep-frozen, unlike arbitrary plugin results.
-  if (!value || typeof value !== 'object' || !Object.isFrozen(value)) return copyValue(value, invalid);
-  if (geometryCopies.has(value)) return geometryCopies.get(value);
-  const copy = copyValue(value, invalid);
-  geometryCopies.set(value, copy);
-  geometryCopies.set(copy as object, copy);
-  return copy;
+function copyValue(value: unknown, invalid: () => never, geometry = false): ContextValue {
+  const active = new Set<object>();
+  const memo = new Map<object, ContextValue>();
+  function visit(item: unknown): ContextValue {
+    if (item === null) return null;
+    if (typeof item === 'string' || typeof item === 'boolean' ||
+        (typeof item === 'number' && Number.isFinite(item))) return item;
+    if ((!Array.isArray(item) && !isRecord(item)) || active.has(item)) return invalid();
+    const cached = memo.get(item) ?? (geometry ? geometryCopies.get(item) : undefined);
+    if (cached !== undefined) return cached;
+    active.add(item);
+    const result = freeze(Array.isArray(item) ? Array.from(item, visit)
+      : Object.fromEntries(Object.entries(item).map(([key, child]) => [key, visit(child)])));
+    active.delete(item);
+    memo.set(item, result);
+    if (geometry) {
+      // Frozen built-in geometry values are deep-frozen, unlike arbitrary plugin results.
+      if (Object.isFrozen(item)) geometryCopies.set(item, result);
+      geometryCopies.set(result, result);
+    }
+    return result;
+  }
+  return visit(value);
 }
 
 function definitions<T extends GraphPort | ExtensionPropDefinition>(
@@ -369,7 +372,7 @@ export function createContextEvaluation(
         }
         if (!matches(value, type)) invalid();
         const output = typeof value === 'number' ? applyRange(ranges, address, value)
-          : stage === 'geo' ? copyGeometryValue(value, invalid) : copyValue(value, invalid);
+          : copyValue(value, invalid, stage === 'geo');
         values.set(address, output);
         return [name, output];
       }));
