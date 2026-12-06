@@ -1,4 +1,4 @@
-import { compileScene, evaluateFrame, type Result } from '../dist/index.js';
+import { compileScene, evaluateFrame, type Result, ribbonMesh, type RibbonSection } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -157,4 +157,30 @@ test('shares the crossing and all four seam edges with the strips after noise di
     }
   }
   expect([...seamEdges.values()].map(sides => sides.sort()).sort()).toEqual([[-1, 0], [-1, 0], [0, 1], [0, 1]]);
+});
+
+test.each([-1, 0, 1].flatMap(left => [-1, 0, 1].map(right => [left, right])))
+('winds both faces of every shared edge oppositely for ribbon jumps (%i, %i)', (left, right) => {
+  for (const direction of [1, -1]) {
+    const section = (x: number, a: number, b: number): RibbonSection => [[direction * x, a, 0], [direction * x, b, 1]];
+    const before = section(1, 0, 0), after = section(1, left, right);
+    const sections = left || right ? [section(0, 0, 0), before, after, section(2, left, right)]
+      : [section(0, 0, 0), before, section(2, 0, 0)];
+    for (const path of [sections, sections.slice(1), sections.slice(0, -1)]) {
+      const { indices } = ribbonMesh(path);
+      const edges = new Map<string, number[]>();
+      for (let i = 0; i < indices.length; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const a = indices[i + j], b = indices[i + (j + 1) % 3];
+          const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
+          const directions = edges.get(key) ?? [];
+          directions.push(Math.sign(b - a));
+          edges.set(key, directions);
+        }
+      }
+      const shared = [...edges.values()].filter(directions => directions.length > 1);
+      expect(shared.length).toBeGreaterThan(0);
+      for (const directions of shared) expect(directions.sort()).toEqual([-1, 1]);
+    }
+  }
 });

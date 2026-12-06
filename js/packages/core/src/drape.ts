@@ -143,13 +143,33 @@ export function ribbonMesh(samples: readonly RibbonSection[]) {
   });
   const positions = sections.flatMap(([a, b]) => [...a, ...b]);
   const indices: number[] = [];
-  function triangle(a: number, b: number, c: number) {
-    if (a === b || b === c || c === a) return;
+  let reverseStep: boolean | undefined;
+  function up(a: number, b: number, c: number): number {
     const x = positions[3 * a], z = positions[3 * a + 2];
-    const up = (positions[3 * b + 2] - z) * (positions[3 * c] - x) -
+    return (positions[3 * b + 2] - z) * (positions[3 * c] - x) -
       (positions[3 * b] - x) * (positions[3 * c + 2] - z);
-    if (up < 0) indices.push(a, c, b);
+  }
+  function triangle(a: number, b: number, c: number, reverse?: boolean) {
+    if (a === b || b === c || c === a) return;
+    if (reverse === undefined) {
+      const area = up(a, b, c);
+      reverse = area < 0;
+      if (area) reverseStep = reverse;
+    }
+    if (reverse) indices.push(a, c, b);
     else indices.push(a, b, c);
+  }
+
+  function stepWinding(start: number): boolean {
+    if (reverseStep !== undefined) return reverseStep;
+    // A leading step takes its winding from the first adjoining strip.
+    for (let i = start + 1; i < sections.length - 1; i++) {
+      if (sameStation(sections[i], sections[i + 1])) continue;
+      const k = 2 * i;
+      const area = up(k, k + 1, k + 2) || up(k + 1, k + 3, k + 2);
+      if (area) return reverseStep = area < 0;
+    }
+    return reverseStep = false;
   }
 
   type Cut = { t: number; index: number };
@@ -174,31 +194,32 @@ export function ribbonMesh(samples: readonly RibbonSection[]) {
   const boundary = (i: number) => [
     { t: 0, index: 2 * i }, ...(cuts.get(i) ?? []).sort((a, b) => a.t - b.t), { t: 1, index: 2 * i + 1 },
   ];
-  function strip(a: Cut[], b: Cut[], crossingLobe = false): void {
+  function strip(a: Cut[], b: Cut[], reverse: boolean | undefined, crossingLobe = false): void {
     let i = 0, j = 0;
     while (i + 1 < a.length || j + 1 < b.length) {
       if (i + 1 < a.length && (j + 1 === b.length || !crossingLobe || a[i + 1].t <= b[j + 1].t)) {
-        triangle(a[i].index, a[i + 1].index, b[j].index);
+        triangle(a[i].index, a[i + 1].index, b[j].index, reverse);
         i++;
       } else {
-        triangle(b[j].index, b[j + 1].index, a[i].index);
+        triangle(a[i].index, b[j + 1].index, b[j].index, reverse);
         j++;
       }
     }
   }
   for (let i = 0; i < sections.length - 1; i++) {
     const crossing = crossings.get(i);
+    const reverse = sameStation(sections[i], sections[i + 1]) ? stepWinding(i) : undefined;
     if (crossing) {
       const a = boundary(i), b = boundary(i + 1);
       const j = a.indexOf(crossing), k = b.indexOf(crossing);
-      strip(a.slice(0, j + 1), b.slice(0, k + 1), true);
-      strip(a.slice(j), b.slice(k), true);
+      strip(a.slice(0, j + 1), b.slice(0, k + 1), reverse, true);
+      strip(a.slice(j), b.slice(k), reverse, true);
     } else if (cuts.has(i) || cuts.has(i + 1)) {
-      strip(boundary(i), boundary(i + 1));
+      strip(boundary(i), boundary(i + 1), reverse);
     } else {
       const k = 2 * i;
-      triangle(k, k + 1, k + 2);
-      triangle(k + 1, k + 3, k + 2);
+      triangle(k, k + 1, k + 2, reverse);
+      triangle(k + 1, k + 3, k + 2, reverse);
     }
   }
   const args: number[] = [];
