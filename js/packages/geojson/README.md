@@ -59,6 +59,7 @@ comes out of `maxPositions: 5000` with all 41 polygons kept.
 - `toSceneRibbons(input, origin, { width, widthProperty, elevation })`: each
   line as a flat, upward-facing strip around its centerline, for streets.
   The width is in metres: `properties[widthProperty]` when it is a positive
-  number, else `width` (default 1). Sharp corners are mitered up to twice
-  the half width.
+  number, else `width` (default 1). Corners are mitered up to twice the half
+  width and beveled past that, or when a short segment would make the strip
+  fold. A line that ends where it starts joins up.
 - `simplifyLine`, `simplifyRing`, `countPositions`, `bbox`, `eachPosition`.

@@ -160,24 +160,46 @@ export function toSceneFills(input: GeoJSON, origin: GeoOrigin, options: SceneCu
 const MITER_LIMIT = 2;
 
 function ribbon(line: Vec3[], width: number): MeshGeometry | null {
-  const points = line.filter((p, i) => i === 0 || p[0] !== line[i - 1][0] || p[2] !== line[i - 1][2]);
+  let points = line.filter((p, i) => i === 0 || p[0] !== line[i - 1][0] || p[2] !== line[i - 1][2]);
+  const [first, last] = [points[0], points[points.length - 1]];
+  const closed = points.length > 3 && first[0] === last[0] && first[2] === last[2];
+  if (closed) points = points.slice(0, -1);
   if (points.length < 2) return null;
+  const count = points.length;
   const half = width / 2;
-  const normals = points.slice(1).map((p, i) => {
-    const [dx, dz] = [p[0] - points[i][0], p[2] - points[i][2]];
+  const segments = closed ? count : count - 1;
+  const normals: [number, number][] = [];
+  const lengths: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const [p, q] = [points[i], points[(i + 1) % count]];
+    const [dx, dz] = [q[0] - p[0], q[2] - p[2]];
     const length = Math.hypot(dx, dz);
-    return [-dz / length, dx / length];
+    normals.push([-dz / length, dx / length]);
+    lengths.push(length);
+  }
+  const sections: [number, number, number, number, number][] = [];
+  const section = ([x, y, z]: Vec3, [nx, nz]: [number, number], scale: number) => sections.push([x, y, z, nx * scale, nz * scale]);
+  points.forEach((point, i) => {
+    const before = closed ? (i + count - 1) % count : i - 1;
+    const after = i < segments ? i : -1;
+    if (before < 0 || after < 0) return section(point, normals[Math.max(before, after)], half);
+    const [a, b] = [normals[before], normals[after]];
+    const [mx, mz] = [a[0] + b[0], a[1] + b[1]];
+    const length = Math.hypot(mx, mz);
+    const cos = length / 2;
+    const reach = cos > 0 ? half * Math.sqrt(Math.max(0, 1 - cos * cos)) / cos : Infinity;
+    if (cos >= 1 / MITER_LIMIT && reach <= Math.min(lengths[before], lengths[after])) {
+      section(point, [mx / length, mz / length], half / cos);
+    } else {
+      section(point, a, half);
+      section(point, b, half);
+    }
   });
+  if (closed) sections.push(sections[0]);
   const positions: number[] = [];
   const indices: number[] = [];
-  points.forEach(([x, y, z], i) => {
-    const [a, b] = [normals[Math.max(0, i - 1)], normals[Math.min(normals.length - 1, i)]];
-    let [nx, nz] = [a[0] + b[0], a[1] + b[1]];
-    const length = Math.hypot(nx, nz);
-    if (length < 1e-9) [nx, nz] = b;
-    else [nx, nz] = [nx / length, nz / length];
-    const scale = half / Math.max(nx * b[0] + nz * b[1], 1 / MITER_LIMIT);
-    positions.push(x + nx * scale, y, z + nz * scale, x - nx * scale, y, z - nz * scale);
+  sections.forEach(([x, y, z, ox, oz], i) => {
+    positions.push(x + ox, y, z + oz, x - ox, y, z - oz);
     if (i > 0) {
       const k = 2 * (i - 1);
       indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
@@ -188,8 +210,9 @@ function ribbon(line: Vec3[], width: number): MeshGeometry | null {
 
 /**
  * Every line (not polygon rings) as a flat, upward-facing strip of the given
- * width around its centerline, for streets and paths. Sharp corners are
- * mitered up to twice the half width.
+ * width around its centerline, for streets and paths. Corners are mitered;
+ * corners sharper than the miter limit, or whose miter would reach past the
+ * next vertex, are beveled. A line that ends where it starts joins up.
  */
 export function toSceneRibbons(input: GeoJSON, origin: GeoOrigin, options: SceneRibbonOptions = {}): SceneMesh[] {
   const meshes: SceneMesh[] = [];

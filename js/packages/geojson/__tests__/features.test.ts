@@ -76,14 +76,41 @@ test('lines become ribbons of the property width, rings do not', () => {
   expect(area(path) / 4).toBeGreaterThan(95);
 });
 
-test('ribbon corners are mitered, and sharp ones are capped', () => {
-  const right: Position[] = [[-122.4194, 37.7749], [-122.4194 + 100 * metre, 37.7749], [-122.4194 + 100 * metre, 37.7749 + 100 * metre]];
-  const [corner] = toSceneRibbons({ type: 'LineString', coordinates: right }, origin, { width: 10 });
-  const p = corner.geometry.positions;
-  expect(Math.hypot(p[6] - p[9], p[8] - p[11])).toBeCloseTo(10 * Math.SQRT2, 1);
-  const back: Position[] = [[-122.4194, 37.7749], [-122.4194 + 100 * metre, 37.7749], [-122.4194, 37.7749 + 1 * metre]];
-  const [spike] = toSceneRibbons({ type: 'LineString', coordinates: back }, origin, { width: 10 });
-  const q = spike.geometry.positions;
-  expect(Math.hypot(q[6] - q[9], q[8] - q[11])).toBeLessThanOrEqual(20 + 1e-6);
+function sections(geometry: MeshGeometry): number[] {
+  const p = geometry.positions;
+  const widths: number[] = [];
+  for (let i = 0; i < p.length; i += 6) widths.push(Math.hypot(p[i] - p[i + 3], p[i + 2] - p[i + 5]));
+  return widths;
+}
+
+const east = (m: number) => -122.4194 + m * metre / Math.cos(37.7749 * Math.PI / 180);
+const north = (m: number) => 37.7749 + m * metre;
+
+test('ribbon corners are mitered', () => {
+  const [corner] = toSceneRibbons({ type: 'LineString', coordinates: [[east(0), north(0)], [east(100), north(0)], [east(100), north(100)]] }, origin, { width: 10 });
+  const widths = sections(corner.geometry);
+  expect(widths).toHaveLength(3);
+  expect(widths[1]).toBeCloseTo(10 * Math.SQRT2, 0);
   expect(toSceneRibbons({ type: 'LineString', coordinates: [[-122.4, 37.7], [-122.4, 37.7]] }, origin)).toEqual([]);
+});
+
+test('hairpins and bends after short segments are beveled at full width', () => {
+  const hairpin: Position[] = [[east(0), north(0)], [east(100), north(0)], [east(0), north(1)]];
+  const short: Position[] = [[east(0), north(0)], [east(1), north(0)], [east(1), north(100)]];
+  for (const coordinates of [hairpin, short]) {
+    const [strip] = toSceneRibbons({ type: 'LineString', coordinates }, origin, { width: 10 });
+    const widths = sections(strip.geometry);
+    expect(widths).toHaveLength(4);
+    widths.forEach(width => expect(width).toBeCloseTo(10, 3));
+    expect(triangles(strip.geometry).every(t => t.up >= 0)).toBe(true);
+  }
+});
+
+test('a closed street joins where it starts', () => {
+  const loop: Position[] = [[east(0), north(0)], [east(100), north(0)], [east(100), north(100)], [east(0), north(100)], [east(0), north(0)]];
+  const [ring] = toSceneRibbons({ type: 'LineString', coordinates: loop }, origin, { width: 10 });
+  const p = ring.geometry.positions;
+  expect(p.slice(-6)).toEqual(p.slice(0, 6));
+  expect(sections(ring.geometry)[0]).toBeCloseTo(10 * Math.SQRT2, 0);
+  expect(area(ring.geometry)).toBeCloseTo(110 * 110 - 90 * 90, -1);
 });
