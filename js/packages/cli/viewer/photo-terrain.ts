@@ -1,9 +1,9 @@
 import { beamHeight } from '@vim3d/core';
-import { Mesh, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { Mesh, type Object3D, type PerspectiveCamera, Plane, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
 import { beamPhotoFar } from '../src/photo-fit.js';
 import { retouchPhoto } from '../src/photo-retouch.js';
-import { wideBeamFov, wideBeamView } from '../src/photo-wide.js';
+import { wideBeamFov, wideBeamRetreat, wideBeamView } from '../src/photo-wide.js';
 import type { RenderData } from '../src/render-data.js';
 
 type Beam = NonNullable<RenderData['beam']>;
@@ -27,8 +27,8 @@ function drawProfile(canvas: HTMLCanvasElement, beam: Beam) {
   const left = 90, right = width - 66, top = 106, bottom = height - 82;
   const distance = beam.profile[beam.profile.length - 1].distance;
   const ray = (d: number) => beamHeight(beam.origin[1], beam.angle, d);
-  const maximum = Math.max(ray(distance), ...beam.profile.map(p => p.obstacle));
-  const minimum = Math.min(0, ...beam.profile.map(p => p.terrain));
+  const maximum = Math.max(ray(0), ray(distance), ...beam.profile.map(p => p.obstacle));
+  const minimum = Math.min(0, ray(0), ray(distance), ...beam.profile.map(p => p.terrain));
   const x = (metres: number) => left + metres / distance * (right - left);
   const y = (metres: number) => bottom - (metres - minimum) / (maximum - minimum + 10) * (bottom - top);
   context.fillStyle = '#111b2c';
@@ -158,11 +158,38 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
     depth: -center.applyMatrix4(camera.matrixWorldInverse).z, radius,
   })));
   beamCamera.updateProjectionMatrix();
-  for (const light of lights) light.visible = false;
-  renderer.render(scene, beamCamera);
-  await capture(renderer.domElement, 0);
-  for (const light of lights) light.visible = true;
-  renderer.render(scene, beamCamera);
+  const normal = camera.getWorldDirection(new Vector3()).negate();
+  const limit = new Plane().setFromNormalAndCoplanarPoint(normal, camera.getWorldPosition(new Vector3()).addScaledVector(normal, -camera.far));
+  const planes = renderer.clippingPlanes;
+  const visibility = lights.map(light => light.visible);
+  const background = scene.background;
+  const autoClear = renderer.autoClear;
+  const cameraLayers = beamCamera.layers.mask;
+  const lightLayers = lights.map(light => light.layers.mask);
+  try {
+    for (const light of lights) light.visible = false;
+    renderer.clippingPlanes = [...planes, limit];
+    renderer.render(scene, beamCamera);
+    await capture(renderer.domElement, 0);
+    renderer.clippingPlanes = planes;
+    scene.background = null;
+    renderer.autoClear = false;
+    beamCamera.layers.set(31);
+    lights.forEach((light, index) => {
+      light.visible = visibility[index];
+      light.layers.set(31);
+    });
+    renderer.render(scene, beamCamera);
+  } finally {
+    renderer.clippingPlanes = planes;
+    scene.background = background;
+    renderer.autoClear = autoClear;
+    beamCamera.layers.mask = cameraLayers;
+    lights.forEach((light, index) => {
+      light.visible = visibility[index];
+      light.layers.mask = lightLayers[index];
+    });
+  }
   await capture(annotateBeamView(renderer.domElement, beamCamera, beam, false), 1);
   unproject();
   const wide = camera.clone();
@@ -189,9 +216,17 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   const bounds = lights.flatMap(beamEndpoints);
   bounds.push({ center: new Vector3(...beam.target), radius: 0 });
   if (beam.landmark) bounds.push({ center: new Vector3(...beam.landmark.position), radius: 0 });
-  wide.fov = wideBeamFov(wide.aspect, bounds.map(({ center, radius }) => ({
-    position: center.applyMatrix4(wide.matrixWorldInverse).toArray(), radius,
-  })));
+  const inCamera = () => bounds.map(({ center, radius }) => ({
+    position: center.clone().applyMatrix4(wide.matrixWorldInverse).toArray(), radius,
+  }));
+  const retreat = wideBeamRetreat(distance, inCamera());
+  if (retreat > 0) {
+    wide.translateZ(retreat);
+    wide.updateMatrixWorld();
+  }
+  const cameraBounds = inCamera();
+  wide.fov = wideBeamFov(wide.aspect, cameraBounds);
+  wide.far = beamPhotoFar(wide.far, cameraBounds.map(({ position, radius }) => ({ depth: -position[2], radius })));
   wide.updateProjectionMatrix();
   try {
     renderer.setSize(width, height);

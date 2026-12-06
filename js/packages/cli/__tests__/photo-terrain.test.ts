@@ -3,7 +3,12 @@ import { PNG } from 'pngjs';
 import { beamPhotoFar } from '../dist/photo-fit.js';
 import { retouchPhoto } from '../dist/photo-retouch.js';
 import { loadPhotoTerrain, photoBeamRays, terrariumHeight } from '../dist/photo-terrain.js';
-import { wideBeamFov, wideBeamView } from '../dist/photo-wide.js';
+import { wideBeamFov, wideBeamRetreat, wideBeamView } from '../dist/photo-wide.js';
+
+test('backs up past a steep beam endpoint behind a short corridor camera', () => {
+  const bounds = [{ position: [4, 80, 10] as const, radius: 2 }, { position: [0, 0, -20] as const, radius: 0 }];
+  expect(wideBeamRetreat(20, bounds)).toBe(15);
+});
 
 test('frames either corridor bearing from the side, lower and nearer to the source than the target', () => {
   for (const [dx, dz] of [[1000, 0], [0, -1000]]) {

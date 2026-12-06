@@ -1,5 +1,10 @@
 import type { Vec3 } from '@vim3d/core';
 
+export function wideBeamRetreat(distance: number, points: readonly { position: Vec3; radius: number }[]): number {
+  return points.reduce((retreat, { position, radius }) =>
+    Math.max(retreat, position[2] + radius + Math.max(1, distance * 0.15)), 0);
+}
+
 export function wideBeamFov(aspect: number, points: readonly { position: Vec3; radius: number }[]): number {
   let slope = 0;
   for (const { position: [x, y, z], radius } of points) {
