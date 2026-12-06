@@ -1,7 +1,9 @@
+import type { Feature } from '@vim3d/geojson';
 import { Builder } from 'flatbuffers';
 
 import {
-  flatGeobuf, ogcApiFeatures, pmTiles, socrataGeoJSON, type SourceQuery, TileLoader,
+  createReader, flatGeobuf, ogcApiFeatures, pmTiles, socrataGeoJSON, type SourceQuery, type SourceReadOptions, TileLoader,
+  type TileSourceReader,
 } from '../dist/index.js';
 
 const url = 'https://example.com/collection/items';
@@ -10,13 +12,19 @@ const origin = { lon: 0, lat: 0, elevation: 0 };
 const signal = new AbortController().signal;
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 const feature = (id: string, coordinates = [1.5, 1.5]) => ({
-  type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates }, properties: { key: id },
+  type: 'Feature' as const, id: `source:${id}`, geometry: { type: 'Point' as const, coordinates }, properties: { key: id },
 });
 const page = (ids: string[], next?: string) => Response.json({
   type: 'FeatureCollection',
   features: ids.map(id => feature(id)),
   ...(next && { links: [{ rel: 'next', href: next }] }),
 });
+
+async function collect(reader: TileSourceReader, { bbox, zoom }: SourceQuery, options: SourceReadOptions) {
+  const features: Feature[] = [];
+  for await (const batch of reader.query(bbox, { ...options, zoom })) features.push(...batch);
+  return { features };
+}
 
 function ranges(bytes: Uint8Array) {
   const requests: [number, number][] = [];
@@ -132,10 +140,10 @@ test('OGC sends bbox and LOD fields on the first request and follows an opaque n
     return requests.length === 1 ? page(['a', 'b'], continuation) : page(['c', 'd'], '?cursor=never');
   };
   const read = ogcApiFeatures(`${url}?filter=active`, {
-    pageSize: 2, maxFeatures: zoom => zoom < 5 ? 3 : 100, idProperty: 'key',
+    pageSize: 2, maxFeatures: zoom => zoom < 5 ? 3 : 100, idField: 'key',
     properties: zoom => zoom < 5 ? ['name'] : ['name', 'height'],
   });
-  const data = await read({ ...view, zoom: 3 }, { fetch, signal });
+  const data = await collect(read, { ...view, zoom: 3 }, { fetch, signal });
   expect(data.features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
   expect(requests).toHaveLength(2);
   expect(Object.fromEntries(requests[0].searchParams)).toEqual({
@@ -145,10 +153,10 @@ test('OGC sends bbox and LOD fields on the first request and follows an opaque n
 });
 
 test('OGC propagates a failed continuation instead of returning an incomplete collection', async () => {
-  const fetch = jest.fn<typeof globalThis.fetch>()
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>()
     .mockResolvedValueOnce(page(['a'], '?cursor=next'))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
-  await expect(ogcApiFeatures(url)(view, { fetch, signal })).rejects.toThrow('Feature page request failed: 503');
+  await expect(collect(ogcApiFeatures(url), view, { fetch, signal })).rejects.toThrow('Feature page request failed: 503');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -156,8 +164,8 @@ test('OGC uses the default CRS84 for both the bbox and returned features', async
   const endpoint = new URL(url);
   endpoint.searchParams.set('bbox-crs', 'http://www.opengis.net/def/crs/EPSG/0/3857');
   endpoint.searchParams.set('crs', 'http://www.opengis.net/def/crs/EPSG/0/4326');
-  const fetch = jest.fn<typeof globalThis.fetch>().mockResolvedValue(page(['a']));
-  await ogcApiFeatures(endpoint)(view, { fetch, signal });
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValue(page(['a']));
+  await collect(ogcApiFeatures(endpoint), view, { fetch, signal });
   const params = new URL(String(fetch.mock.calls[0][0])).searchParams;
   expect(Object.fromEntries(params)).toEqual({ bbox: '1,1,2,2', limit: '1000' });
 });
@@ -170,10 +178,12 @@ test('DataSF preset preserves filters and requests spatial SoQL pages with stabl
     requests.push(new URL(String(input)));
     return requests.length === 1 ? page(['a', 'b']) : page(['c']);
   };
-  const read = socrataGeoJSON(endpoint, {
-    geometryField: 'shape', pageSize: 2, idProperty: 'key', properties: () => ['name'],
+  const read = createReader({
+    kind: 'socrata', url: endpoint.href, geomField: 'shape', idField: 'key', attribution: 'Example data',
+    pageSize: 2, properties: ['name'], bounds: view.bbox, origin, minZoom: 12, maxZoom: 17,
   });
-  expect((await read(view, { fetch, signal })).features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  expect(read.attribution).toBe('Example data');
+  expect((await collect(read, view, { fetch, signal })).features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
   expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual(['0', '2'].map(offset => ({
     $where: "(active = true OR featured = true) AND intersects(shape, 'POLYGON ((1 1,2 1,2 2,1 2,1 1))')",
     $select: 'shape,name,key', $order: ':id', $limit: '2', $offset: offset,
@@ -184,7 +194,7 @@ test('FlatGeobuf reads only the indexed bbox hits, not the far feature or a full
   const { bytes, featureOffset, farOffset } = await fgbFixture();
   const { fetch, requests } = ranges(bytes);
   const read = flatGeobuf(url);
-  const result = await read(view, { fetch, signal });
+  const result = await collect(read, view, { fetch, signal });
   expect(result.features.map(({ geometry, id }) => ({ geometry, id }))).toEqual([
     { geometry: feature('near').geometry, id: 0 },
   ]);
@@ -198,11 +208,11 @@ test('FlatGeobuf accepts the GDAL patch byte and rejects a different major versi
   const { bytes } = await fgbFixture();
   const read = flatGeobuf(url);
   bytes[7] = 1;
-  await expect(read(view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
+  await expect(collect(read, view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
     features: [expect.objectContaining({ id: 0 })],
   });
   bytes[3] = 4;
-  await expect(read(view, { fetch: ranges(bytes).fetch, signal })).rejects.toThrow('Not a FlatGeobuf file');
+  await expect(collect(read, view, { fetch: ranges(bytes).fetch, signal })).rejects.toThrow('Not a FlatGeobuf file');
 });
 
 test.each([
@@ -212,7 +222,7 @@ test.each([
   ['an empty CRS record', {}],
 ] as const)('FlatGeobuf accepts %s', async (_, crs) => {
   const { bytes } = await fgbFixture(crs);
-  await expect(flatGeobuf(url)(view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
+  await expect(collect(flatGeobuf(url), view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
     features: [expect.objectContaining({ id: 0 })],
   });
 });
@@ -220,7 +230,7 @@ test.each([
 test('FlatGeobuf rejects a projected CRS before reading the index', async () => {
   const { bytes } = await fgbFixture({ org: 'EPSG', code: 3857 });
   const { fetch, requests } = ranges(bytes);
-  await expect(flatGeobuf(url)(view, { fetch, signal })).rejects.toThrow('WGS84');
+  await expect(collect(flatGeobuf(url), view, { fetch, signal })).rejects.toThrow('WGS84');
   expect(requests).toHaveLength(2);
 });
 
@@ -228,20 +238,23 @@ test('PMTiles clamps to archive zoom and requests only the intersecting MVT rang
   const { bytes, start, tileRanges, zxyToTileId } = await pmFixture();
   const { fetch, requests } = ranges(bytes);
   const read = pmTiles(url);
-  const result = await read(view, { fetch, signal });
+  const result = await collect(read, view, { fetch, signal });
   expect(result.features).toEqual([expect.objectContaining({
     id: '["places",8]', geometry: { type: 'Point', coordinates: [90, expect.any(Number)] },
   })]);
   expect(requests).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(1, 1, 0))]);
-  const coarse = await read({ ...view, zoom: -1 }, { fetch, signal });
+  const coarse = await collect(read, { ...view, zoom: -1 }, { fetch, signal });
   expect(coarse.features[0].id).toBe('["places",7]');
   expect(requests.slice(3)).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(0, 0, 0))]);
+  const inferred = await collect(read, { bbox: view.bbox }, { fetch, signal });
+  expect(inferred.features[0].id).toBe('["places",8]');
+  expect(requests.slice(6)).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(1, 1, 0))]);
 });
 
 test('all readers refuse missing bboxes before fetching', async () => {
   const fetch = jest.fn(() => Promise.reject(new Error('Unexpected fetch')));
   for (const create of [flatGeobuf, pmTiles, ogcApiFeatures, socrataGeoJSON]) {
-    await expect(create(url)({ zoom: 12 } as SourceQuery, { fetch, signal })).rejects.toThrow('bbox');
+    await expect(collect(create(url), { zoom: 12 } as SourceQuery, { fetch, signal })).rejects.toThrow('bbox');
   }
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -256,7 +269,7 @@ test('both binary readers cancel a server response that ignored Range without re
       expect(init.signal).toBe(signal);
       return response;
     });
-    await expect(read(view, { fetch, signal })).rejects.toThrow('partial HTTP byte range');
+    await expect(collect(read, view, { fetch, signal })).rejects.toThrow('partial HTTP byte range');
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(body).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -272,7 +285,7 @@ test('source view updates abort obsolete paging and do not dispatch later pages'
     if (params.has('cursor')) return new Promise(resolve => { finish = resolve; });
     return params.get('bbox') === '1,1,2,2' ? page(['obsolete'], '?cursor=page2&bbox=1,1,2,2') : page(['visible']);
   };
-  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idProperty: 'key' }), origin, { fetch });
+  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idField: 'key' }), origin, { fetch });
   loader.updateSourceView([view]);
   await tick();
   expect(requests).toHaveLength(2);
@@ -288,7 +301,7 @@ test('source view updates abort obsolete paging and do not dispatch later pages'
 test('source loader dedupes stable IDs across visible tiles while preserving cached originals', async () => {
   const fetch = jest.fn(async (input: URL) => page(input.searchParams.get('bbox') === '1,1,2,2'
     ? ['shared', 'a'] : ['shared', 'b']));
-  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idProperty: 'key' }), origin, { fetch });
+  const loader = TileLoader.fromSource(ogcApiFeatures(url, { idField: 'key' }), origin, { fetch });
   const neighbor = { ...view, bbox: [2, 1, 3, 2] } satisfies SourceQuery;
   loader.updateSourceView([view, neighbor]);
   await tick();
@@ -297,4 +310,25 @@ test('source loader dedupes stable IDs across visible tiles while preserving cac
   loader.updateSourceView([neighbor]);
   expect(ids()).toEqual([['shared', 'b']]);
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('readers yield a page before requesting the next and honor abort between batches', async () => {
+  const controller = new AbortController();
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(page(['a'], '?cursor=next'));
+  const reader = ogcApiFeatures(url, { attribution: 'Example data' });
+  const batches = reader.query(view.bbox, { fetch, signal: controller.signal })[Symbol.asyncIterator]();
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(batches.next()).resolves.toEqual({ value: [feature('a')], done: false });
+  expect(reader.attribution).toBe('Example data');
+  controller.abort();
+  await expect(batches.next()).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('readers do not emit features when neither idField nor a source ID identifies them', async () => {
+  const anonymous = { ...feature('unidentified'), id: undefined };
+  const fetch = jest.fn<Promise<Response>, Parameters<typeof globalThis.fetch>>().mockResolvedValueOnce(Response.json({
+    type: 'FeatureCollection', features: [anonymous],
+  }));
+  await expect(collect(ogcApiFeatures(url), view, { fetch, signal })).rejects.toThrow('Feature has no stable ID');
 });

@@ -1,7 +1,7 @@
 import type { FeatureCollection } from '@vim3d/geojson';
 
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
-import { defaultFetch, type FeatureSource, type SourceQuery, validateQuery } from './source.js';
+import { defaultFetch, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
 
 export interface TileDecodeContext {
@@ -23,6 +23,8 @@ interface LoaderOptions<T> {
   readonly maxConcurrent?: number;
   readonly cacheSize?: number;
   readonly onChange?: (visible: readonly LoadedTile<T>[]) => void;
+  readonly onEvict?: (entry: LoadedTile<T>) => void;
+  readonly onDispose?: () => void;
   readonly onError?: (error: unknown, tile: TileNode) => void;
 }
 
@@ -91,8 +93,18 @@ export class TileLoader<T> {
     this.fetch = options.fetch ?? defaultFetch;
   }
 
-  static fromSource(reader: FeatureSource, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
-    return new TileLoader<FeatureCollection>(sourceMode, undefined, { ...options, origin, read: reader, selectVisible: dedupeVisible });
+  static fromSource(reader: TileSourceReader, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
+    return new TileLoader<FeatureCollection>(sourceMode, undefined, {
+      ...options, origin, selectVisible: dedupeVisible,
+      async read({ bbox, zoom }, { fetch, signal }) {
+        const features: FeatureCollection['features'] = [];
+        for await (const batch of reader.query(bbox, { fetch, signal, zoom })) {
+          signal.throwIfAborted();
+          for (const feature of batch) features.push(feature);
+        }
+        return { type: 'FeatureCollection', features };
+      },
+    });
   }
 
   static async open<T>(url: string | URL, options: TileLoaderOptions<T> & { readonly signal?: AbortSignal }): Promise<TileLoader<T>> {
@@ -119,7 +131,7 @@ export class TileLoader<T> {
     if (!this.source) throw new Error('updateSourceView requires a standard source');
     const wanted = new Map<string, { tile: TileNode; query: SourceQuery }>();
     for (const query of queries) {
-      validateQuery(query);
+      validateQuery(query?.bbox, query?.zoom);
       const bbox = [...query.bbox] as SourceQuery['bbox'];
       const id = JSON.stringify([bbox, query.zoom]);
       const tile: TileNode = { id, bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 };
@@ -130,15 +142,19 @@ export class TileLoader<T> {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     this.plan = undefined;
     this.queries.clear();
     for (const controller of this.active.values()) controller.abort();
     this.active.clear();
     this.failed.clear();
+    const entries = [...this.cache.values()];
     this.cache.clear();
     this.current = [];
     this.rawVisible = [];
+    for (const entry of entries) this.options.onEvict?.(entry);
+    this.options.onDispose?.();
   }
 
   private refresh(): void {
@@ -184,9 +200,13 @@ export class TileLoader<T> {
     for (const id of this.failed) {
       if (!wanted.has(id)) this.failed.delete(id);
     }
+    const evicted: LoadedTile<T>[] = [];
     if (this.cache.size > this.cacheSize) {
-      for (const id of this.cache.keys()) {
-        if (!wanted.has(id)) this.cache.delete(id);
+      for (const [id, entry] of this.cache) {
+        if (!wanted.has(id)) {
+          this.cache.delete(id);
+          evicted.push(entry);
+        }
         if (this.cache.size <= this.cacheSize) break;
       }
     }
@@ -207,6 +227,7 @@ export class TileLoader<T> {
       this.current = this.source?.selectVisible(visible) ?? visible;
       this.options.onChange?.(this.current);
     }
+    for (const entry of evicted) this.options.onEvict?.(entry);
   }
 
   private async request(tile: TileNode, signal: AbortSignal, query?: SourceQuery): Promise<void> {

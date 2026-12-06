@@ -1,32 +1,38 @@
 import { createFetch, isLocalhostSubdomain } from '@constructive-io/fetch';
-import type { Feature, FeatureCollection } from '@vim3d/geojson';
+import type { Feature } from '@vim3d/geojson';
 
 /** WGS84 [west, south, east, north]. Split antimeridian-crossing views into two queries. */
 export type SourceBBox = readonly [number, number, number, number];
 
 export interface SourceQuery {
   readonly bbox: SourceBBox;
-  readonly zoom: number;
+  readonly zoom?: number;
 }
 
 export interface SourceReadOptions {
   readonly signal: AbortSignal;
+  readonly zoom?: number;
   readonly fetch?: typeof globalThis.fetch;
 }
 
-export type FeatureSource = (query: SourceQuery, options: SourceReadOptions) => Promise<FeatureCollection>;
-
-export interface FeatureIdOptions {
-  /** Stable source property when the source does not supply globally stable GeoJSON IDs. */
-  readonly idProperty?: string;
+export interface TileSourceReader {
+  readonly attribution?: string;
+  query(bbox: SourceBBox, options: SourceReadOptions): AsyncIterable<readonly Feature[]>;
 }
 
-export interface FeaturePageOptions extends FeatureIdOptions {
+export interface SourceOptions {
+  readonly idField?: string;
+  readonly attribution?: string;
+  readonly minZoom?: number;
+  readonly maxZoom?: number;
+}
+
+export interface FeaturePageOptions extends SourceOptions {
   readonly pageSize?: number;
   /** Maximum features returned per bbox/zoom query, across all pages. */
   readonly maxFeatures?: number | ((zoom: number) => number);
   /** Request only these attributes at this zoom, where supported by the service. */
-  readonly properties?: (zoom: number) => readonly string[] | undefined;
+  readonly properties?: readonly string[] | ((zoom: number) => readonly string[] | undefined);
 }
 
 export const defaultFetch: typeof globalThis.fetch = (input, init) => {
@@ -43,14 +49,13 @@ export function sourceURL(input: string | URL): URL {
   return url;
 }
 
-export function validateQuery(query: SourceQuery): void {
-  const bbox = query?.bbox;
+export function validateQuery(bbox: SourceBBox, zoom?: number): void {
   if (!Array.isArray(bbox) || bbox.length !== 4 || !Array.from(bbox).every(Number.isFinite)
       || bbox[0] < -180 || bbox[2] > 180 || bbox[1] < -90 || bbox[3] > 90
       || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) {
     throw new RangeError('Expected a nonempty WGS84 bbox');
   }
-  if (!Number.isFinite(query.zoom)) throw new RangeError('Expected a finite source zoom');
+  if (zoom !== undefined && !Number.isFinite(zoom)) throw new RangeError('Expected a finite source zoom');
 }
 
 export function positiveInteger(value: number, name: string): number {
@@ -58,13 +63,33 @@ export function positiveInteger(value: number, name: string): number {
   return value;
 }
 
-export function withId(feature: Feature, property?: string): Feature {
-  const id = property === undefined ? undefined : feature.properties?.[property];
-  return typeof id === 'string' || typeof id === 'number' ? { ...feature, id } : feature;
+export function withId(feature: Feature, field?: string): Feature & { id: string | number } {
+  const id = field === undefined ? feature.id : feature.properties?.[field] ?? feature.id;
+  if ((typeof id !== 'string' || !id.length) && (typeof id !== 'number' || !Number.isFinite(id))) {
+    throw new Error('Feature has no stable ID; configure idField or use a source with feature IDs');
+  }
+  return { ...feature, id };
 }
 
-export function collection(features: Feature[]): FeatureCollection {
-  return { type: 'FeatureCollection', features };
+export function sourceReader(
+  options: SourceOptions,
+  read: (bbox: SourceBBox, context: SourceReadOptions, zoom: number) => AsyncIterable<readonly Feature[]>,
+  defaultZoom: (bbox: SourceBBox) => number = () => 0,
+): TileSourceReader {
+  const { attribution, minZoom = 0, maxZoom = Infinity } = options;
+  if (!Number.isSafeInteger(minZoom) || minZoom < 0
+      || (options.maxZoom !== undefined && (!Number.isSafeInteger(maxZoom) || maxZoom < minZoom))) {
+    throw new RangeError('Invalid source zoom range');
+  }
+  return {
+    attribution,
+    async *query(bbox, context) {
+      validateQuery(bbox, context.zoom);
+      context.signal.throwIfAborted();
+      const zoom = Math.max(minZoom, Math.min(maxZoom, context.zoom ?? defaultZoom(bbox)));
+      yield* read(bbox, context, zoom);
+    },
+  };
 }
 
 export async function readRange(

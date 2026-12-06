@@ -1,8 +1,8 @@
 import type { FeatureCollection } from '@vim3d/geojson';
 
 import {
-  collection, defaultFetch, type FeaturePageOptions, type FeatureSource, positiveInteger, type SourceBBox,
-  type SourceReadOptions, sourceURL, validateQuery, withId,
+  defaultFetch, type FeaturePageOptions, positiveInteger, type SourceBBox,
+  sourceReader, type SourceReadOptions, sourceURL, type TileSourceReader, withId,
 } from './source.js';
 
 interface FeaturePage extends FeatureCollection {
@@ -32,14 +32,12 @@ function pageLimits(options: FeaturePageOptions, zoom: number): { pageSize: numb
   };
 }
 
-export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions = {}): FeatureSource {
+export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions = {}): TileSourceReader {
   const endpoint = sourceURL(input);
-  return async (query, context) => {
-    validateQuery(query);
-    const { bbox, zoom } = query;
+  return sourceReader(options, async function* (bbox, context, zoom) {
     const { pageSize, max } = pageLimits(options, zoom);
-    const properties = options.properties?.(zoom);
-    const features: FeatureCollection['features'] = [];
+    const properties = typeof options.properties === 'function' ? options.properties(zoom) : options.properties;
+    let count = 0;
     const seen = new Set<string>();
     let next = new URL(endpoint);
     next.searchParams.delete('bbox-crs');
@@ -47,9 +45,9 @@ export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions 
     next.searchParams.set('bbox', bbox.join(','));
     next.searchParams.set('limit', String(Math.min(pageSize, max)));
     if (properties) {
-      next.searchParams.set('properties', [...new Set([...properties, ...(options.idProperty ? [options.idProperty] : [])])].join(','));
+      next.searchParams.set('properties', [...new Set([...properties, ...(options.idField ? [options.idField] : [])])].join(','));
     }
-    while (next && features.length < max) {
+    while (next && count < max) {
       if (next.origin !== endpoint.origin || next.pathname !== endpoint.pathname) {
         throw new Error('OGC pagination must stay on the same collection items endpoint');
       }
@@ -57,16 +55,17 @@ export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions 
       if (seen.has(key)) throw new Error('Repeated OGC pagination link');
       seen.add(key);
       const page = await readPage(next, context);
-      features.push(...page.features.slice(0, max - features.length).map(feature => withId(feature, options.idProperty)));
+      const batch = page.features.slice(0, max - count).map(feature => withId(feature, options.idField));
+      count += batch.length;
+      yield batch;
       const link = page.links?.find(({ rel }) => rel === 'next');
-      next = features.length < max && link ? new URL(link.href, next) : undefined;
+      next = count < max && link ? new URL(link.href, next) : undefined;
     }
-    return collection(features);
-  };
+  });
 }
 
 export interface SocrataOptions extends FeaturePageOptions {
-  readonly geometryField?: string;
+  readonly geomField?: string;
 }
 
 function polygon([west, south, east, north]: SourceBBox): string {
@@ -74,36 +73,35 @@ function polygon([west, south, east, north]: SourceBBox): string {
 }
 
 /** SoQL spatial binding for Socrata .geojson endpoints, including DataSF. */
-export function socrataGeoJSON(input: string | URL, options: SocrataOptions = {}): FeatureSource {
+export function socrataGeoJSON(input: string | URL, options: SocrataOptions = {}): TileSourceReader {
   const endpoint = sourceURL(input);
-  const geometry = options.geometryField ?? 'the_geom';
+  const geometry = options.geomField ?? 'the_geom';
   if (!/^[a-z_][a-z_\d]*$/i.test(geometry)) throw new TypeError('Invalid Socrata geometry field');
   if (endpoint.searchParams.has('$query') || endpoint.searchParams.has('$$query')) {
     throw new TypeError('Socrata spatial reads do not accept a full query override');
   }
   const where = endpoint.searchParams.get('$where');
   const order = endpoint.searchParams.get('$order');
-  return async (query, context) => {
-    validateQuery(query);
-    const { bbox, zoom } = query;
+  return sourceReader(options, async function* (bbox, context, zoom) {
     const { pageSize, max } = pageLimits(options, zoom);
     const request = new URL(endpoint);
     const intersects = `intersects(${geometry}, '${polygon(bbox)}')`;
     request.searchParams.set('$where', where ? `(${where}) AND ${intersects}` : intersects);
     request.searchParams.set('$order', order ? `${order}, :id` : ':id');
-    const properties = options.properties?.(zoom);
+    const properties = typeof options.properties === 'function' ? options.properties(zoom) : options.properties;
     if (properties) {
-      request.searchParams.set('$select', [...new Set([geometry, ...properties, ...(options.idProperty ? [options.idProperty] : [])])].join(','));
+      request.searchParams.set('$select', [...new Set([geometry, ...properties, ...(options.idField ? [options.idField] : [])])].join(','));
     }
-    const features: FeatureCollection['features'] = [];
-    while (features.length < max) {
-      const limit = Math.min(pageSize, max - features.length);
+    let offset = 0;
+    while (offset < max) {
+      const limit = Math.min(pageSize, max - offset);
       request.searchParams.set('$limit', String(limit));
-      request.searchParams.set('$offset', String(features.length));
+      request.searchParams.set('$offset', String(offset));
       const page = await readPage(new URL(request), context);
-      features.push(...page.features.slice(0, limit).map(feature => withId(feature, options.idProperty)));
-      if (page.features.length < limit) break;
+      const batch = page.features.slice(0, limit).map(feature => withId(feature, options.idField));
+      offset += batch.length;
+      yield batch;
+      if (batch.length < limit) break;
     }
-    return collection(features);
-  };
+  });
 }
