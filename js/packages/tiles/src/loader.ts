@@ -1,7 +1,7 @@
 import type { FeatureCollection } from '@vim3d/geojson';
 
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
-import { defaultFetch, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
+import { defaultFetch, featureKey, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
 
 export interface TileDecodeContext {
@@ -43,12 +43,13 @@ interface SourceMode<T> extends LoaderOptions<T> {
 }
 
 function dedupeVisible(visible: readonly LoadedTile<FeatureCollection>[]): readonly LoadedTile<FeatureCollection>[] {
-  const seen = new Set<string | number>();
+  const seen = new Set<string>();
   return visible.map(entry => {
-    const features = entry.data.features.filter(({ id }) => {
-      if (id === undefined) return true;
-      if (seen.has(id)) return false;
-      seen.add(id);
+    const features = entry.data.features.filter(feature => {
+      if (feature.id === undefined) return true;
+      const key = featureKey(feature);
+      if (seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
     return features.length === entry.data.features.length ? entry : { ...entry, data: { ...entry.data, features } };
