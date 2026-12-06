@@ -11,7 +11,7 @@ export type { BeamMesh } from './beam.js';
 export { applyBeam, createBeam } from './beam.js';
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
 export { createIsometricCamera, updateIsometricCameraAspect, type IsometricCameraOptions } from './isometric.js';
-export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions } from './player.js';
+export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions, PlayerRenderHook } from './player.js';
 export { Vim3DPlayer } from './player.js';
 export { type AmbientOcclusionOptions, type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation } from './presentation.js';
 export { Vim3DThreeScene } from './scene.js';

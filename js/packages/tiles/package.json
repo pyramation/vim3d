@@ -1,0 +1,34 @@
+{
+  "name": "@vim3d/tiles",
+  "version": "0.1.0",
+  "description": "Stream spatial tiles for Vim3D scenes on demand.",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && cp TILESET.md dist/",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@vim3d/geojson": "workspace:^"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0 <1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "three": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.4",
+    "makage": "^0.8.0",
+    "three": "^0.185.1"
+  }
+}

@@ -1,0 +1,68 @@
+vim3d 2
+# Studio lighting: a soft area key, a coloured rim spot, hemisphere fill and ambient occlusion.
+# Primitives are 10 units, so scale 0.1 makes a 1 m cube (corner at its position) and 0.06 a 0.6 m radius sphere.
+add camera
+name eye
+position 5 3.2 6
+camera lookat 0 0.5 0
+fovy 40
+view camera eye
+view bgcolor 0.05 0.06 0.08
+
+add grid 21 21 1 -10 -10
+name floor
+diffuse 0.8 0.8 0.8 1
+add cube
+name block
+position -0.5 0 -0.5
+scale 0.1 0.1 0.1
+diffuse 0.85 0.25 0.2 1
+add sphere
+name ball
+position 1.6 0.6 0.4
+scale 0.06 0.06 0.06
+diffuse 0.9 0.9 0.92 1
+specular 0.5 0.5 0.5 1
+shininess 40
+add sphere
+name marble
+position -1.5 0.4 0.8
+scale 0.04 0.04 0.04
+diffuse 0.2 0.45 0.85 1
+add cube
+name ember
+position 0.45 0 1.45
+scale 0.03 0.03 0.03
+emission 4 2.2 0.8 1
+add null
+name target
+position 0 0.5 0
+
+add light
+name key
+light area 2 2
+position 3 4 3
+lookat key target
+light intensity 3
+light shadow on
+add light
+name rim
+light spot
+position -3 3 -3
+lookat rim target
+diffuse 0.6 0.75 1 1
+light intensity 25
+light cone 30
+light penumbra 0.4
+light shadow on
+light softness 0.15
+add light
+name fill
+light hemisphere
+diffuse 0.55 0.65 0.9 1
+light ground 0.25 0.2 0.15
+light intensity 0.9
+
+ao on
+ao radius 1
+ao strength 1

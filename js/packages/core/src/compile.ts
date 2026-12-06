@@ -224,6 +224,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let display: 'none' | undefined;
   let worldUsed = false, latlonUsed = false, sky = true, sun = true, timescale = 1;
   let skyLightIntensity: number | undefined, sunIntensity: number | undefined;
+  let haze: { density: number; color: Vec3; anisotropy: number; height: number } | undefined;
   let ambientOcclusion: { enabled: boolean; radius: number; strength: number } | undefined;
   let origin: GeoOrigin | undefined, datetime: string | undefined, timezone: string | undefined;
   const lowerLatLon = (command: string, args: string[], source: SourceLocation): [string, string[]] => {
@@ -342,6 +343,21 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       } else if (key === 'timescale') {
         checkArity(command, args, [2], source);
         [timescale] = numbers(values);
+      } else if (key === 'haze') {
+        const [field] = values;
+        const next = haze ?? { density: 0, color: [1, 1, 1] as Vec3, anisotropy: 0.7, height: 0 };
+        if (field === 'color') {
+          checkArity(command, args, [5], source);
+          const color = numbers(values.slice(1)) as unknown as Vec3;
+          if (!color.every(v => v >= 0)) fail('invalid-operands', 'world haze color must be >= 0', source);
+          haze = { ...next, color };
+        } else if (field === 'density' || field === 'anisotropy' || field === 'height') {
+          checkArity(command, args, [3], source);
+          const [value] = numbers(values.slice(1));
+          const ok = field === 'anisotropy' ? value > -1 && value < 1 : value >= 0;
+          if (!ok) fail('invalid-operands', field === 'anisotropy' ? 'world haze anisotropy must be in (-1, 1)' : 'world haze ' + field + ' must be >= 0', source);
+          haze = { ...next, [field]: value };
+        } else fail('invalid-operands', 'Expected world haze density|anisotropy|height N or world haze color R G B', source);
       } else if ((key === 'sky' || key === 'sun') && values[0] === 'intensity') {
         checkArity(command, args, [3], source);
         const [value] = numbers(values.slice(1));
@@ -353,7 +369,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         if (values[0] !== 'on' && values[0] !== 'off') fail('invalid-operands', 'Expected world ' + key + ' on|off or world ' + key + ' intensity N', source);
         if (key === 'sky') sky = values[0] === 'on';
         else sun = values[0] === 'on';
-      } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky or sun', source);
+      } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky, sun or haze', source);
       worldUsed = true;
     } else if (command === 'ao') {
       const [key] = args;
@@ -675,7 +691,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
     return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),
       ...(timezone !== undefined && { timezone }), timescale, sky, sun,
-      ...(skyLightIntensity !== undefined && { skyLightIntensity }), ...(sunIntensity !== undefined && { sunIntensity }) });
+      ...(skyLightIntensity !== undefined && { skyLightIntensity }), ...(sunIntensity !== undefined && { sunIntensity }),
+      ...(haze && { haze: freeze({ ...haze, color: freeze(haze.color) }) }) });
   }
   return finishScene({
     fps, frameCount: options.frameCount, ranges,

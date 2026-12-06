@@ -9,6 +9,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### Features
 
 * Add opt-in ambient occlusion for ambient fill lighting and configurable shadow map size ([#109](https://github.com/pyramation/vim3d/pull/109)).
+* Expose the render camera and redraw hooks for the Three.js tile streaming adapter ([#119](https://github.com/pyramation/vim3d/pull/119)).
 
 
 

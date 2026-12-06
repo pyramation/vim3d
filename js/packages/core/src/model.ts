@@ -15,6 +15,7 @@ export interface Authored {
   visible: boolean;
   enabled: boolean;
   shadow: boolean;
+  castsLight: boolean;
   texture?: string;
   textureRepeat?: readonly [number, number];
 }
@@ -129,7 +130,7 @@ export function defaults(kind: ObjectKind): Authored {
   if (kind === 'light') Object.assign(parameters, lightDefaults);
   if (kind === 'beam') Object.assign(parameters, beamDefaults);
   if (kind === 'camera') Object.assign(parameters, { fovy: 45, znear: 0.1, zfar: 1000 });
-  return { parameters, up: worldUp, light: 'point', visible: true, enabled: true, shadow: false };
+  return { parameters, up: worldUp, light: 'point', visible: true, enabled: true, shadow: false, castsLight: false };
 }
 
 export const lightDefaults = {
@@ -265,6 +266,11 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
         checkArity(command, args, [1], source);
         return state => { state.enabled = key === 'on'; };
       }
+      if (key === 'light') {
+        checkArity(command, args, [2], source);
+        if (args[1] !== 'on' && args[1] !== 'off') fail('invalid-operands', 'Expected beam light on|off', source);
+        return state => { state.castsLight = args[1] === 'on'; };
+      }
       if (key === 'aim') {
         checkArity(command, args, [4], source);
         const [x, y, z] = args.slice(1).map(s => readNumber(s, source));
@@ -275,7 +281,7 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
         };
       }
       if (!Object.hasOwn(beamLimits, key)) {
-        fail('invalid-operands', 'Expected beam on|off, beam aim X Y Z or beam length|width|spread|intensity|haze N', source);
+        fail('invalid-operands', 'Expected beam on|off, beam light on|off, beam aim X Y Z or beam length|width|spread|intensity|haze N', source);
       }
       checkArity(command, args, [2], source);
       const value = readNumber(args[1], source);
