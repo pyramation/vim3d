@@ -36,8 +36,7 @@ type TileObject = Object3D & {
   geometry?: BufferGeometry;
   material?: Material | Material[];
   isSprite?: boolean;
-  isBatchedMesh?: boolean;
-  isInstancedMesh?: boolean;
+  morphTexture?: Texture | null;
   dispose?(): void;
 };
 
@@ -46,54 +45,67 @@ type TileResource = BufferGeometry | Material | Texture;
 function visitResources(object: TileObject, visit: (resource: TileResource) => void): void {
   // Sprites share a Three.js-owned quad.
   if (object.geometry && !object.isSprite) visit(object.geometry);
+  if (object.morphTexture) visit(object.morphTexture);
+  const visitTextures = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item?.isTexture === true) visit(item);
+      }
+    } else if (value && typeof value === 'object' && 'isTexture' in value && value.isTexture === true) {
+      visit(value as Texture);
+    }
+  };
   if (!object.material) return;
   for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
     visit(material);
-    for (const value of Object.values(material)) {
-      if (value?.isTexture === true) visit(value);
+    for (const value of Object.values(material)) visitTextures(value);
+    if ('uniforms' in material) {
+      for (const uniform of Object.values(material.uniforms as Record<string, { value: unknown }>)) {
+        visitTextures(uniform.value);
+      }
     }
   }
 }
 
-function disposeGroup(group: Group, remaining: Iterable<Group>, pending: Set<TileObject>): void {
+function disposeGroup(group: Group, remaining: Iterable<Group>, deferred: Set<TileResource>): void {
   group.removeFromParent();
   const liveResources = new Set<TileResource>();
   for (const live of remaining) live.traverse(object => visitResources(object, resource => liveResources.add(resource)));
-  const resources = new Set<TileResource>();
+  const resources = new Set(deferred);
+  const disposers: TileObject[] = [];
   group.traverse(object => {
     const tileObject = object as TileObject;
-    if (typeof tileObject.dispose === 'function') pending.add(tileObject);
+    if (typeof tileObject.dispose === 'function') disposers.push(tileObject);
     visitResources(tileObject, resource => resources.add(resource));
   });
-  const ready: TileObject[] = [];
-  const retained = new Set(liveResources);
-  for (const object of pending) {
-    const references: TileResource[] = [];
-    visitResources(object, resource => references.push(resource));
-    // Object-specific disposers (e.g. HTMLMesh) may release their own resources.
-    if (references.some(resource => liveResources.has(resource) &&
-        !(object.isInstancedMesh || (object.isBatchedMesh && resource !== object.geometry)))) {
-      for (const resource of references) retained.add(resource);
-    } else {
-      pending.delete(object);
-      ready.push(object);
-      for (const resource of references) resources.add(resource);
-    }
-  }
+  // Custom disposers may dispose their own geometry, material or textures.
+  // Guard those synchronous calls without keeping the evicted object alive.
+  const restore: (() => void)[] = [];
   const released = new Set<TileResource>();
-  const listeners = new Map<TileResource, () => void>();
-  for (const resource of resources) {
-    const listener = () => { released.add(resource); };
-    resource.addEventListener('dispose', listener);
-    listeners.set(resource, listener);
-  }
   try {
-    for (const object of ready) object.dispose!();
     for (const resource of resources) {
-      if (!('isTexture' in resource) && !retained.has(resource) && !released.has(resource)) resource.dispose();
+      const descriptor = Object.getOwnPropertyDescriptor(resource, 'dispose');
+      const dispose = resource.dispose;
+      resource.dispose = () => {
+        if (liveResources.has(resource)) {
+          deferred.add(resource);
+        } else if (!released.has(resource)) {
+          released.add(resource);
+          deferred.delete(resource);
+          dispose.call(resource);
+        }
+      };
+      restore.push(() => {
+        if (descriptor) Object.defineProperty(resource, 'dispose', descriptor);
+        else Reflect.deleteProperty(resource, 'dispose');
+      });
+    }
+    for (const object of disposers) object.dispose!();
+    for (const resource of resources) {
+      if (!liveResources.has(resource) && (deferred.has(resource) || !('isTexture' in resource))) resource.dispose();
     }
   } finally {
-    for (const [resource, listener] of listeners) resource.removeEventListener('dispose', listener);
+    for (const reset of restore) reset();
   }
 }
 
@@ -108,7 +120,7 @@ export async function attachThreeTiles<T>(
   const root = new Group();
   root.name = '@tiles';
   const groups = new Map<LoadedTile<T>, Group>();
-  const pendingDisposal = new Set<TileObject>();
+  const deferredDisposal = new Set<TileResource>();
   let disposed = false;
   let redrawQueued = false;
   const loader: TileLoader<T> = await TileLoader.open(manifestUrl, {
@@ -145,7 +157,7 @@ export async function attachThreeTiles<T>(
       const group = groups.get(entry);
       if (!group) return;
       groups.delete(entry);
-      disposeGroup(group, groups.values(), pendingDisposal);
+      disposeGroup(group, groups.values(), deferredDisposal);
     },
     onDispose: () => detach(true),
   });

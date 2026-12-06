@@ -1,6 +1,6 @@
 import {
   BatchedMesh, BoxGeometry, type Camera, Group, InstancedMesh, Mesh, MeshBasicMaterial,
-  OrthographicCamera, PerspectiveCamera, Scene, Sprite, SpriteMaterial, Texture, Vector2,
+  OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, Sprite, SpriteMaterial, Texture, Vector2,
 } from 'three';
 
 import { attachThreeTiles, type ThreeTilePlayer } from '../dist/three.js';
@@ -221,7 +221,8 @@ test('eviction preserves resources shared with a detached cached group until its
   const mock = mockScene(camera);
   const geometry = new BoxGeometry();
   const texture = new Texture();
-  const material = new MeshBasicMaterial({ map: texture });
+  const material = new MeshBasicMaterial();
+  const shader = new ShaderMaterial({ uniforms: { labels: { value: [texture] } } });
   const labelMaterial = new MeshBasicMaterial({ map: texture });
   const labelGeometry = new BoxGeometry();
   const label = Object.assign(new Mesh(labelGeometry, labelMaterial), {
@@ -243,7 +244,7 @@ test('eviction preserves resources shared with a detached cached group until its
     createGroup: ({ tile }) => {
       const group = new Group();
       group.name = tile.id;
-      if (tile.id === 'root') group.add(new Mesh(geometry, material));
+      if (tile.id === 'root') group.add(new Mesh(geometry, material), new Mesh(new BoxGeometry(), shader));
       if (tile.id === 'west') group.add(label, new Mesh(geometry, material), new Mesh(unique, material));
       return group;
     },
@@ -261,7 +262,10 @@ test('eviction preserves resources shared with a detached cached group until its
   await mock.deliver('east');
   expect(mock.rendered()).toEqual(['east']);
   expect(disposeUnique).toHaveBeenCalledTimes(1);
-  const shared = [label.dispose, disposeGeometry, disposeTexture, disposeMaterial, disposeLabelMaterial, disposeLabelGeometry];
+  for (const dispose of [label.dispose, disposeLabelMaterial, disposeLabelGeometry]) {
+    expect(dispose).toHaveBeenCalledTimes(1);
+  }
+  const shared = [disposeGeometry, disposeTexture, disposeMaterial];
   for (const dispose of shared) {
     expect(dispose).not.toHaveBeenCalled();
   }
