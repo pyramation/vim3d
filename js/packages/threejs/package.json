@@ -23,8 +23,8 @@
   "scripts": {
     "clean": "makage clean",
     "prepack": "npm run build",
-    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
-    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && node scripts/bundle-gtao.js",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json && node scripts/bundle-gtao.js",
     "lint": "eslint . --fix",
     "test": "jest",
     "test:watch": "jest --watch"
@@ -39,6 +39,7 @@
   },
   "devDependencies": {
     "@types/three": "^0.185.4",
+    "esbuild": "^0.25.0",
     "jest-environment-jsdom": "^30.4.1",
     "makage": "^0.8.0",
     "three": "^0.185.1"
