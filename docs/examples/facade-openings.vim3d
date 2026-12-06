@@ -1,0 +1,35 @@
+view bgcolor 0.28 0.39 0.51
+
+s Cam0
+position 13 10 20
+camera lookat 0 4.5 0
+fovy 34
+
+add light
+light directional
+rotate -40 1 0 0
+rotate 25 0 1 0
+diffuse 1 0.91 0.77 1
+
+node /geo/building geo:extrude
+set footprint [[-4,-2.5],[4,-2.5],[4,2.5],[1.7,2.5],[0.9,3.3],[-0.9,3.3],[-1.7,2.5],[-4,2.5]]
+set height 9
+
+node /geo/windows geo:openings
+set floors 3
+set floor_height 3
+set width 0.85
+set height 1.5
+set sill 0.8
+set spacing 2.5
+set margin 0.1
+set depth 0.55
+set min_facet_width 1.1
+set mode inset
+connect /geo/building/geometry /geo/windows/base
+
+add geo
+name building
+diffuse 0.91 0.66 0.44 1
+ambient 0.12 0.08 0.06 1
+connect /geo/windows/geometry /obj/building/geometry

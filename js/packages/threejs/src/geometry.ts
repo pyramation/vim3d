@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { GeometrySnapshot, Vec3 } from '@vim3d/core';
 import { subtractMeshes } from './difference.js';
+import { type OpeningLayout, planOpenings } from './openings.js';
 
 export function isLine(primitive: string): boolean {
   return primitive === 'curve' || primitive === 'ellipse' || primitive === 'circle';
@@ -295,28 +296,40 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       return;
     }
-    if (kind === 'difference') {
+    if (kind === 'difference' || kind === 'openings') {
       const key = Object.isFrozen(value) ? JSON.stringify(value) : undefined;
-      if (key !== undefined && previous instanceof Mesh && previous.userData.differenceKey === key) return previous;
+      if (key !== undefined && previous instanceof Mesh && previous.userData.booleanKey === key) return previous;
       const operands = new Group();
       ancestors.add(value);
       try {
         const baseObject = update(undefined, base);
+        if (!baseObject) return;
+        operands.add(baseObject);
         const cutterObject = update(undefined, cutters);
-        if (baseObject) operands.add(baseObject);
         if (cutterObject) operands.add(cutterObject);
-        if (!baseObject || !cutterObject) return;
+        if (kind === 'difference' && !cutterObject) return;
         operands.updateMatrixWorld(true);
         const collect = (object: Object3D) => {
           const meshes: Mesh[] = [];
           object.traverse(child => { if (child instanceof Mesh) meshes.push(child); });
           return meshes;
         };
-        const bases = collect(baseObject), cuts = collect(cutterObject);
-        if (bases.length !== 1 || !cuts.length ||
+        const bases = collect(baseObject), cuts = cutterObject ? collect(cutterObject) : [];
+        if (bases.length !== 1 || (kind === 'difference' && !cuts.length) ||
             [bases[0], ...cuts].some(mesh => mesh.matrixWorld.determinant() === 0)) return;
+        if (kind === 'openings') {
+          const layout = value as OpeningLayout;
+          for (const { position, normal, depth } of planOpenings(bases[0], layout)) {
+            const cutter = new Mesh(new BoxGeometry(layout.width, layout.height, depth), material);
+            cutter.position.copy(position);
+            cutter.rotation.y = Math.atan2(normal.x, normal.z);
+            cutter.updateMatrixWorld();
+            operands.add(cutter);
+            cuts.push(cutter);
+          }
+        }
         const mesh = shadowed(new Mesh(subtractMeshes(bases[0], cuts, material), material));
-        mesh.userData.differenceKey = key;
+        mesh.userData.booleanKey = key;
         return mesh;
       } finally {
         ancestors.delete(value);

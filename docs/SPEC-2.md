@@ -838,6 +838,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
+| `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -869,6 +870,46 @@ the Three.js renderer evaluates the mesh and uses the receiving object's
 material for all faces, including new cut faces. Boolean operands must not
 be open surfaces, have zero thickness, or self-intersect.
 See [the window cutout scene](examples/window-cutouts.vim3d).
+
+#### Facade openings
+
+`geo:openings` places rectangular openings on the vertical facets of one
+closed `base` solid in the geometry node's local coordinates. A facet is
+a connected coplanar patch of triangles with an approximately horizontal
+outward normal. The layout uses the bottom of the base as the floor datum,
+centers as many columns as fit within each facet's horizontal margins,
+and skips rectangles that would extend outside a facet. It does not use
+randomness.
+
+| Prop | Default | Meaning |
+| --- | --- | --- |
+| `floors` | 1 | Number of floors to lay out, a nonnegative integer. Zero disables automatic layout. |
+| `floor_height` | 3 | Vertical distance between floors. |
+| `width`, `height` | 1.2, 1.5 | Opening dimensions. |
+| `sill` | 0.8 | Height of each opening's bottom above its floor. |
+| `spacing` | 2 | Horizontal center-to-center spacing. |
+| `margin` | 0.3 | Minimum horizontal distance from openings to each facet's ends. |
+| `min_facet_width` | 0 | Skip facets narrower than this. |
+| `depth` | see below | Maximum distance the generated cutter extends inward along its facet normal. |
+| `mode` | `cut` | `cut` or `inset`. |
+
+In `cut` mode an omitted `depth` extends the opening through the solid
+along the facet normal. For a solid building mass this can reach another
+facade; set a depth to stop inside the mass. `inset` mode uses the same
+CSG subtraction with a shallow default depth of 0.15; it does not add
+separate panes. The optional `cutters` input takes one solid or a
+`geo:merge` of placed solids, exactly like `geo:difference`; these are
+combined with automatic cutters without changing their dimensions. Only
+connect the output to an `/obj` to keep both the wall operand and the
+cutters out of the rendered scene. The snapshot descriptor has
+`kind: 'openings'`, the `base` and optional `cutters` descriptors, and
+the layout props (omitting `depth` if unset). Missing `base` and
+out-of-range layout values fail evaluation with `invalid-geometry`.
+Lengths must be positive, except `sill`, `margin` and
+`min_facet_width` can be zero. See the
+[three-storey bay example](examples/facade-openings.vim3d).
+
+#### Extruded and explicit meshes
 
 `geo:extrude` turns a footprint of at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
