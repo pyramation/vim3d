@@ -8,6 +8,27 @@ const run = (input: string, out: string) => spawnSync(process.execPath, [
   cli, 'tile', input, '--out', out, '--origin', '40,-75,100', '--max-features', '1',
 ], { encoding: 'utf8' });
 
+test.each([['--origin', '-33.86,151.21,0'], ['--origin=-33.86,151.21,0']])(
+  'accepts a negative origin with %s',
+  (...origin) => {
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-tiles-'));
+    try {
+      const input = join(dir, 'input.geojson');
+      const out = join(dir, 'out');
+      writeFileSync(input, JSON.stringify({ type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: null, geometry: { type: 'Point', coordinates: [151.21, -33.86] } },
+      ] }));
+      expect(spawnSync(process.execPath, [cli, 'tile', input, '--out', out, ...origin], { encoding: 'utf8' }))
+        .toMatchObject({ status: 0, stderr: '' });
+      expect(JSON.parse(readFileSync(join(out, 'tileset.json'), 'utf8')).origin).toEqual({
+        lat: -33.86, lon: 151.21, elevation: 0,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
 test('tiles a local collection, sampling the overview and preserving whole features in bounded leaves', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vim3d-tiles-'));
   try {

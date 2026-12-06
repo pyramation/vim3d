@@ -82,7 +82,17 @@ async function run([command, ...args]: string[]): Promise<number> {
     return 0;
   }
   if (command === 'tile') {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    const tileArgs: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '--') {
+        tileArgs.push(...args.slice(i));
+        break;
+      }
+      if (arg === '--origin' && /^-\d|^-\.\d/.test(args[i + 1] ?? '')) tileArgs.push(`--origin=${args[++i]}`);
+      else tileArgs.push(arg);
+    }
+    const { values, positionals } = parseArgs({ args: tileArgs, allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, out: { type: 'string' }, origin: { type: 'string' },
       'max-features': { type: 'string' }, 'max-positions': { type: 'string' }, 'max-depth': { type: 'string' },
     } });
