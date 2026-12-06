@@ -78,3 +78,11 @@ test('inserts vertical steps where projection enters and leaves a raised platfor
     .filter(([a, b]) => a[0] === b[0] && a[2] === b[2]);
   expect(steps).toEqual([[[0.75, 0, 0], [0.75, 2, 0]], [[1.25, 2, 0], [1.25, 0, 0]]]);
 });
+
+test('hits a triangle vertex at the bounds of an oblique projection', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [-24,-36,60,-18,-35,63,-18,-30,66]'],
+  { kind: 'point', position: [1, 0] },
+  'set plane {"origin":[0,0,0],"u":[6,1,3],"v":[6,6,6]}');
+  expect(feature(scene)).toMatchObject({ position: [expect.closeTo(-18), expect.closeTo(-35), expect.closeTo(63)] });
+});

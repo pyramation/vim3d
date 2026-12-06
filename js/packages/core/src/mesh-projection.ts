@@ -78,6 +78,8 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
   const resolution = Math.min(128, Math.max(1, Math.ceil(Math.sqrt(triangles.length))));
   const size = width / resolution > 0 && height / resolution > 0 ? resolution : 1;
   const dx = width / size, dz = height / size;
+  const marginX = epsilon * Math.max(Math.abs(minX), Math.abs(maxX), width);
+  const marginZ = epsilon * Math.max(Math.abs(minZ), Math.abs(maxZ), height);
   const cell = (value: number) => Math.max(0, Math.min(size - 1, Math.floor(value)));
   const ix = (x: number) => cell((x - minX) / dx);
   const iz = (z: number) => cell((z - minZ) / dz);
@@ -85,8 +87,8 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
   const large: Triangle[] = [];
   for (const triangle of triangles) {
     const { a, b, c } = triangle;
-    const left = ix(Math.min(a[0], b[0], c[0])), right = ix(Math.max(a[0], b[0], c[0]));
-    const top = iz(Math.min(a[2], b[2], c[2])), bottom = iz(Math.max(a[2], b[2], c[2]));
+    const left = ix(Math.min(a[0], b[0], c[0]) - marginX), right = ix(Math.max(a[0], b[0], c[0]) + marginX);
+    const top = iz(Math.min(a[2], b[2], c[2]) - marginZ), bottom = iz(Math.max(a[2], b[2], c[2]) + marginZ);
     if ((right - left + 1) * (bottom - top + 1) > 64) {
       large.push(triangle);
     } else {
@@ -96,7 +98,7 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
     }
   }
   function candidates(x: number, z: number): readonly Triangle[] {
-    if (x < minX || x > maxX || z < minZ || z > maxZ) return [];
+    if (!triangles.length || x < minX - marginX || x > maxX + marginX || z < minZ - marginZ || z > maxZ + marginZ) return [];
     const bin = bins[iz(z) * size + ix(x)];
     return large.length ? [...bin, ...large] : bin;
   }
