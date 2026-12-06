@@ -71,8 +71,9 @@ def material(data, fill, ao):
     sky = nodes.new("ShaderNodeMix")
     sky.data_type = "RGBA"
     links.new(t.outputs[0], sky.inputs["Factor"])
-    sky.inputs["A"].default_value = (*[v / math.pi for v in c0], 1.0)
-    sky.inputs["B"].default_value = (*[(a + b) / math.pi for a, b in zip(c0, c1)], 1.0)
+    alpha = data.get("opacity", 1.0) / math.pi
+    sky.inputs["A"].default_value = (*[v * alpha for v in c0], 1.0)
+    sky.inputs["B"].default_value = (*[(a + b) * alpha for a, b in zip(c0, c1)], 1.0)
     albedo = nodes.new("ShaderNodeMix")
     albedo.data_type = "RGBA"
     albedo.blend_type = "MULTIPLY"
@@ -146,7 +147,7 @@ def light(data):
             lamp.spot_blend = data["penumbra"]
     obj = bpy.data.objects.new(data["name"], lamp)
     bpy.context.scene.collection.objects.link(obj)
-    place(obj, data["position"], data["direction"])
+    place(obj, data["position"], data["direction"], data.get("up", (0.0, 1.0, 0.0)))
 
 
 def camera(data, width, height):
