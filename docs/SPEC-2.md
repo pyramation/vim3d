@@ -8,7 +8,7 @@ node graph for `@vim3d/core` and `@vim3d/threejs`.
 ## 1. Contexts and names
 
 **`/obj`** is a single-level network of scene objects: geometry, cameras,
-lights, nulls (empty transforms), and curves. Adding a camera after a sphere
+lights, beams, nulls (empty transforms), and curves. Adding a camera after a sphere
 does not attach it to the sphere. Selection and source order are conveniences
 for authoring, not graph edges. Parenting, constraints, and parameter reads
 are explicit relationships. In text, `parent CHILD PARENT` sets a transform
@@ -47,7 +47,7 @@ expression rules.
 
 Explicit names are preserved and unique within their context. Unnamed
 nodes use a type prefix and a 1-based counter in creation order, skipping
-occupied names: `geo1`, `cam1`, `light1`, `null1`, `curve1`, `ch1`.
+occupied names: `geo1`, `cam1`, `light1`, `beam1`, `null1`, `curve1`, `ch1`.
 Setup starts with the default camera `Cam0` current. It does not consume a
 counter. Creating an object or channel makes it current. `s NAME` (or
 `select NAME`) selects an existing node; an unqualified name that matches
@@ -131,6 +131,35 @@ or paths (`@vim3d/threejs` takes a `loadTexture` option); core never reads
 them. An unknown `builtin:` name renders untextured. Renderers also give each builtin a matching tangent-space normal map
 (brick mortar, paving joints, window frames) so lit surfaces show relief;
 host assets get none.
+
+### Beams
+
+`add beam` creates a visible, simulation-only light shaft such as a laser or
+searchlight beam. It is drawn, but it does not light or shadow other objects.
+It starts at the object's world origin and fires along its world −Z axis, like
+a camera or spotlight, so `position`, `rotate`, `parent` (to a fixture node)
+and `lookat` place and aim it. Its colour is `diffr diffg diffb`.
+
+| Command | Meaning |
+| --- | --- |
+| `beam aim X Y Z` | sets the rotation so −Z points along (X, Y, Z) in the parent's frame (nonzero) |
+| `beam length N` | metres to the far end, > 0 (default 100) |
+| `beam width N` | diameter at the origin in metres, ≥ 0 (default 0.1) |
+| `beam spread N` | half-angle divergence in degrees, 0 ≤ N < 90 (default 0.1) |
+| `beam intensity N` | brightness multiplier, ≥ 0 (default 1) |
+| `beam haze N` | fade along the beam, 0 (none) to 1 (gone at the far end) (default 0.5) |
+| `beam on\|off` | enables or hides it (default on) |
+
+All are edit commands and work in timed events. `length`, `width`, `spread`,
+`intensity` and `haze` are scalar ports, so `expr`, `ref` and channel
+wires animate them like any parameter, and `diffr diffg diffb` can follow a
+fixture's colour channels. The snapshot carries `beam: { origin, direction,
+length, width, spread, color, intensity, haze, enabled }` in world space. A
+renderer draws it additively (emissive, no depth writes) as a cone of radius
+`width / 2` at the origin and `width / 2 + length × tan(spread)` at the end,
+brighter at its core and fading by `1 − haze × t` along its length.
+`@vim3d/threejs` (and so `vim3d-cli view`, `--blocks` and `vim3d:Scene`) draws
+beams this way and leaves them out of shadow bounds.
 
 ## 2. Storing the graph
 
@@ -426,7 +455,8 @@ All transform nodes expose parent-local position `tx ty tz`, Euler angles
 `rx ry rz`, and scale `sx sy sz`. Material and light scalar ports include
 `diffr diffg diffb diffa`, the corresponding `spec*` and `amb*` components,
 and, for materials, `shine`. Camera scalar ports additionally include
-`fovy`, `znear`, and `zfar`. Reading or writing an unsupported parameter
+`fovy`, `znear`, and `zfar`; beams have `diff*`, `spec*` and `amb*` plus
+`length`, `width`, `spread`, `intensity` and `haze`. Reading or writing an unsupported parameter
 is an error. A stored node definition may expose more scalar ports with
 explicit types; names are not inferred from an expression.
 
@@ -495,7 +525,7 @@ writing the same component in overlapping ranges is a compile error.
   stored constraint's world-space up prop. A zero hint, or a normalized
   hint with `abs(dot(hint,d)) >= 1 - 10⁻⁸`, uses the world axis least
   aligned with `d` (ties X, Y, Z). Set `z = d` for geometry and nulls;
-  set `z = -d` for cameras and spotlights. Then `x = normalize(up × z)`,
+  set `z = -d` for cameras, spotlights and beams. Then `x = normalize(up × z)`,
   `y = z × x`, and `R_lookat = [x y z]` in world space. Point and
   directional lights are not valid look-at subjects.
 
@@ -605,7 +635,7 @@ and optional extension context definitions.
 The compiled scene also owns its immutable assets, setup, and event plan.
 `ObjectSnapshot` carries canonical path, kind, optional parent path, final
 local and world matrices, scalar parameters, and the applicable geometry,
-visibility, camera, light, and material data. A frame number must be a
+visibility, camera, light, beam, and material data. A frame number must be a
 nonnegative safe integer and, if length is supplied, less than that length.
 
 Store fixtures under `conformance/v2/`. Use

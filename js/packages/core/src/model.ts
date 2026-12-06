@@ -119,14 +119,20 @@ export function defaults(kind: ObjectKind): Authored {
   const parameters: Record<string, number> = {
     tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
   };
-  if (kind === 'geo' || kind === 'curve' || kind === 'light') {
+  if (kind === 'geo' || kind === 'curve' || kind === 'light' || kind === 'beam') {
     Object.assign(parameters, { diffr: 1, diffg: 1, diffb: 1, diffa: 1,
       ambr: 0, ambg: 0, ambb: 0, amba: 1, specr: 0, specg: 0, specb: 0, speca: 1 });
-    if (kind !== 'light') parameters.shine = 0;
+    if (kind === 'geo' || kind === 'curve') parameters.shine = 0;
   }
+  if (kind === 'beam') Object.assign(parameters, beamDefaults);
   if (kind === 'camera') Object.assign(parameters, { fovy: 45, znear: 0.1, zfar: 1000 });
   return { parameters, up: worldUp, light: 'point', visible: true, enabled: true };
 }
+
+export const beamDefaults = { length: 100, width: 0.1, spread: 0.1, intensity: 1, haze: 0.5 };
+const beamLimits: Record<string, (v: number) => boolean> = {
+  length: v => v > 0, width: v => v >= 0, spread: v => v >= 0 && v < 90, intensity: v => v >= 0, haze: v => v >= 0 && v <= 1,
+};
 
 export const isNumberLiteral = (text: string) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text);
 
@@ -236,6 +242,30 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V or texture none', source);
       return state => { state.texture = asset === 'none' ? undefined : asset; };
     }
+    case 'beam': {
+      if (object.kind !== 'beam') fail('invalid-subject', 'beam requires a beam', source);
+      const [key] = args;
+      if (key === 'on' || key === 'off') {
+        checkArity(command, args, [1], source);
+        return state => { state.enabled = key === 'on'; };
+      }
+      if (key === 'aim') {
+        checkArity(command, args, [4], source);
+        const [x, y, z] = args.slice(1).map(s => readNumber(s, source));
+        if (!x && !y && !z) fail('invalid-operands', 'beam aim direction must be nonzero', source);
+        return state => {
+          const axes = aim(identity, [0, 0, 0], [x, y, z], worldUp, -1, [1, 1, 1], source);
+          if (axes) setRotation(state, axes);
+        };
+      }
+      if (!Object.hasOwn(beamLimits, key)) {
+        fail('invalid-operands', 'Expected beam on|off, beam aim X Y Z or beam length|width|spread|intensity|haze N', source);
+      }
+      checkArity(command, args, [2], source);
+      const value = readNumber(args[1], source);
+      if (!beamLimits[key](value)) fail('invalid-operands', 'beam ' + key + ' out of range: ' + args[1], source);
+      return state => { state.parameters[key] = value; };
+    }
     case 'latlon': return fail('world-origin-required', 'latlon requires a preceding world origin', source);
     case 'light': {
       if (object.kind !== 'light') fail('invalid-subject', 'light requires a light', source);
@@ -259,5 +289,5 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
-  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'texture', 'latlon',
+  'shininess', 'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
 ]);

@@ -3,13 +3,14 @@ import {
   Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3,
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
+import { applyBeam, type BeamMesh, createBeam } from './beam.js';
 import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
 import { Vim3DWorld } from './world.js';
 
 type Surface = Mesh<BufferGeometry, MeshPhongMaterial> | Line<BufferGeometry, LineBasicMaterial>;
 type Light = PointLight | SpotLight | DirectionalLight;
-type RenderObject = Surface | Light | Group | PerspectiveCamera;
+type RenderObject = Surface | Light | Group | PerspectiveCamera | BeamMesh;
 interface Entry {
   object: RenderObject;
   type: string;
@@ -20,6 +21,7 @@ interface Entry {
 
 function renderType(snapshot: ObjectSnapshot): string {
   if (snapshot.camera) return 'camera';
+  if (snapshot.beam) return 'beam';
   if (snapshot.light) return snapshot.light.kind;
   if (snapshot.proceduralGeometry !== undefined) return 'procedural';
   if (!snapshot.geometry) return 'group';
@@ -29,6 +31,7 @@ function renderType(snapshot: ObjectSnapshot): string {
 function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
   switch (type) {
     case 'camera': return new PerspectiveCamera();
+    case 'beam': return createBeam();
     case 'point': return new PointLight();
     case 'spot': return new SpotLight();
     case 'directional': return new DirectionalLight();
@@ -155,6 +158,9 @@ export class Vim3DThreeScene {
       const { object } = entry;
       if (object instanceof PerspectiveCamera && sample.camera) {
         applyCamera(object, sample.camera);
+      } else if (entry.type === 'beam' && sample.beam) {
+        applyBeam(object as BeamMesh, sample.beam, sample.visible);
+        continue;
       } else {
         object.matrix.fromArray(sample.worldMatrix);
       }
@@ -177,7 +183,7 @@ export class Vim3DThreeScene {
           object.geometry = next;
           entry.geometry = geometry;
         }
-        applyMaterial(object.material, sample.material, this.textures);
+        applyMaterial(object.material as MeshPhongMaterial | LineBasicMaterial, sample.material, this.textures);
       } else if (object instanceof PerspectiveCamera) {
         object.updateMatrixWorld();
       } else if (sample.light && (object instanceof PointLight ||
@@ -198,14 +204,15 @@ export class Vim3DThreeScene {
         disposeEntry(entry);
         this.entries.delete(path);
       }
-    }    if (snapshot.world?.sunLight && snapshot.world.sun) this.world.fitShadow(this.bounds());
+    }
+    if (snapshot.world?.sunLight && snapshot.world.sun) this.world.fitShadow(this.bounds());
   }
 
   /** World-space bounds of the visible meshes, which the sun's shadow camera covers. */
   bounds(): Box3 {
     const box = new Box3();
-    for (const { object } of this.entries.values()) {
-      if (object.visible && (object instanceof Mesh || object instanceof Group)) box.expandByObject(object);
+    for (const { object, type } of this.entries.values()) {
+      if (type !== 'beam' && object.visible && (object instanceof Mesh || object instanceof Group)) box.expandByObject(object);
     }
     return box;
   }

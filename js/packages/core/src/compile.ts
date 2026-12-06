@@ -24,7 +24,7 @@ const aliases: Record<string, string> = {
   zNear: 'znear', zFar: 'zfar', reg: 'register', reference: 'ref', disp: 'display',
 };
 const primitives = new Set(['cube', 'grid', 'sphere', 'ellipse', 'ellipseFace', 'circle', 'circleFace', 'ring']);
-const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', channel: 'ch' };
+const prefixes = { geo: 'geo', curve: 'curve', null: 'null', camera: 'cam', light: 'light', beam: 'beam', channel: 'ch' };
 const deferred = new Set(['parent', 'expr', 'register', 'ref', 'path', 'lookat', 'children', 'connect', 'set', 'range']);
 
 type Node = SceneObject | Channel;
@@ -276,7 +276,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const [type, ...params] = args;
       const architecture = isArchitecturalPrimitive(type);
       const kind = type === 'cam' ? 'camera' : architecture || primitives.has(type) ? 'geo' : type as ObjectKind;
-      if (!['geo', 'null', 'curve', 'light', 'camera'].includes(kind)) fail('invalid-object-kind', 'Unknown object type: ' + type, source);
+      if (!['geo', 'null', 'curve', 'light', 'camera', 'beam'].includes(kind)) fail('invalid-object-kind', 'Unknown object type: ' + type, source);
       const limits = architecture ? [0, 1, 2, 3, 4] : { cube: [0], grid: [0, 1, 2, 3, 4, 5], sphere: [0, 1, 2, 3] }[type];
       if (limits || !primitives.has(type)) checkArity(command, params, limits ?? [0], source);
       const values = numbers(params);
