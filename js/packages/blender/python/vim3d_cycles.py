@@ -208,6 +208,7 @@ def main():
     scene.view_settings.look = "None"
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = output
+    scene.render.use_file_extension = False
     ao = data.get("ambientOcclusion")
     world(data["background"])
     for m in data["meshes"]:
