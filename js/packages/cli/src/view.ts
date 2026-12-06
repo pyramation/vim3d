@@ -114,9 +114,14 @@ export function view(options: ViewOptions): Promise<number> {
     for (const directory of directories) {
       if (watchers.has(directory)) continue;
       try {
-        watchers.set(directory, watch(directory, (_event, name) => {
+        const watcher = watch(directory, (_event, name) => {
           if (!name || files.has(join(directory, name.toString()))) changed();
-        }));
+        }).on('error', () => {
+          watcher.close();
+          watchers.delete(directory);
+          changed();
+        });
+        watchers.set(directory, watcher);
       } catch { /* a missing include directory is reported by the compiler */ }
     }
   };
