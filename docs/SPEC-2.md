@@ -151,7 +151,7 @@ and `lookat` place and aim it. Its colour is `diffr diffg diffb`.
 | `beam on\|off` | enables or hides it (default on) |
 
 All are edit commands and work in timed events. `length`, `width`, `spread`,
-`intensity` and `haze` are scalar ports, so `expr`, `ref`, `set` and channel
+`intensity` and `haze` are scalar ports, so `expr`, `ref` and channel
 wires animate them like any parameter, and `diffr diffg diffb` can follow a
 fixture's colour channels. The snapshot carries `beam: { origin, direction,
 length, width, spread, color, intensity, haze, enabled }` in world space. A
