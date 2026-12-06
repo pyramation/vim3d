@@ -1,5 +1,5 @@
 import {
-  applySceneCommand, compileScene, evaluateFrame, fromStorageGraph, type Result, type StorageGraph, toStorageGraph,
+  applySceneCommand, compileScene, evaluateFrame, type ExtensionContextDefinition, type ExtensionNodeType, fromStorageGraph, type Result, type StorageGraph, toStorageGraph,
 } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -77,4 +77,23 @@ test('renames carry readers, ranges and geometry wires; copies keep wires; delet
   expect(object(removed.graph, copied.selection!)).toBeUndefined();
   const free = run(run(removed.graph, 'delete', '/obj/null1').graph, 'delete', '/obj/crate');
   expect(object(free.graph, '/obj/crate')).toBeUndefined();
+});
+
+test('copies rewrite self-reading path positions; extension readers follow renames and block deletes', () => {
+  const rail = ['begin', '0 0 0', '2 0 0', 'end', 'name Rail', 'add camera', 'name Tour', 'translate 1 0 0'];
+  const follow = stored([...rail, 'camera follow /obj/Tour Rail "ch(\'/obj/Tour/tx\')" 0 0 0'].join('\n'));
+  const copied = run(follow, 'cp', '/obj/Tour');
+  expect(object(copied.graph, copied.selection!)?.worldMatrix[12]).toBeCloseTo(object(follow, '/obj/Tour')!.worldMatrix[12]);
+  const meter: ExtensionNodeType = { type: 'rig:meter', props: [], inputs: [{ name: 'level', type: 'number' }],
+    outputs: [{ name: 'value', type: 'number' }], evaluate: ({ inputs }) => ({ value: Number(inputs.level ?? 0) }) };
+  const options = { contexts: [{ name: 'rig', stage: 'evaluate', nodeTypes: [meter] } satisfies ExtensionContextDefinition] };
+  const text = ['add null', 'translate 2 0 0', 'node /rig/meter rig:meter', 'connect /obj/null1/tx /rig/meter/level'].join('\n');
+  const graph = toStorageGraph(value(compileScene({ path: 'edit.vim3d', text }, options)));
+  const named = value(applySceneCommand(graph, 'name pivot', '/obj/null1', options));
+  expect(named.selection).toBe('/obj/pivot');
+  const meterValue = value(evaluateFrame(value(fromStorageGraph(named.graph, options)), 0)).contexts.rig
+    .find(node => node.path === '/rig/meter')?.outputs.value;
+  expect(meterValue).toBe(2);
+  expect(applySceneCommand(named.graph, 'delete', '/obj/pivot', options)).toEqual({ diagnostics: [
+    expect.objectContaining({ code: 'object-in-use', message: expect.stringContaining('/rig/meter') })] });
 });

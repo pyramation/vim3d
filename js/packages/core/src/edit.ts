@@ -1,5 +1,5 @@
 import { compileScene, finishScene } from './compile.js';
-import { type Channel, channelPath, copyState, objectPath, plans, propertyEdit, type SceneObject } from './model.js';
+import { type Channel, channelPath, copyState, objectPath, type PathBinding, plans, propertyEdit, type SceneObject } from './model.js';
 import { fromStorageGraph, type StorageGraph, toStorageGraph } from './storage.js';
 import { type CompileOptions, EvaluationError, fail, type ParameterRange, type Result, type SourceLocation } from './types.js';
 
@@ -20,6 +20,9 @@ function mentions(value: unknown, path: string): boolean {
   if (Array.isArray(value)) return value.some(item => mentions(item, path));
   return !!value && typeof value === 'object' && Object.values(value).some(item => mentions(item, path));
 }
+
+const movedBinding = (binding: PathBinding, from: string, to: string): PathBinding =>
+  binding.position ? { ...binding, position: rewrite(binding.position, from, to) } as PathBinding : binding;
 
 function rewrite<T>(value: T, from: string, to: string): T {
   if (typeof value === 'string') return (under(value, from) ? to + value.slice(from.length) : value) as T;
@@ -76,6 +79,9 @@ export function applySceneCommand(
       ...[...plan.inputs].filter(([key, inputs]) => !under(key, path) && mentions([...inputs], path)).map(([key]) => key),
       ...plan.contextWires.filter(wire => !under(wire.to, path) && under(wire.from.address, path)).map(wire => wire.to),
       ...plan.channels.filter(channel => [...channel.ports.values()].some(port => mentions(port.expression, path))).map(channelPath),
+      ...[...plan.extensions.nodes.values()].filter(node => mentions([...node.drivers.values()], path)).map(node => node.path),
+      ...plan.objects.filter(object => !under(objectPath(object), path) &&
+        object.pathBindings.some(binding => mentions(binding.position, path))).map(objectPath),
     ];
     const movePaths = (from: string, to: string) => {
       plan.drivers = new Map([...plan.drivers].map(([key, drivers]) => [rewrite(key, from, to), rewrite(drivers, from, to)]));
@@ -86,6 +92,10 @@ export function applySceneCommand(
       for (const channel of plan.channels) {
         for (const port of channel.ports.values()) if (port.expression) port.expression = rewrite(port.expression, from, to);
       }
+      for (const node of plan.extensions.nodes.values()) {
+        for (const [input, driver] of node.drivers) node.drivers.set(input, rewrite(driver, from, to));
+      }
+      for (const object of plan.objects) object.pathBindings = object.pathBindings.map(binding => movedBinding(binding, from, to));
       ranges = Object.fromEntries(Object.entries(ranges).map(([key, range]) => [rewrite(key, from, to), range]));
     };
     const finish = (next?: string): Result<SceneEdit> => {
@@ -118,8 +128,9 @@ export function applySceneCommand(
       const original = args.length ? findObject(args[0]) : current();
       if (!original) fail('missing-target', 'Unknown object: ' + args[0], source);
       const copy: SceneObject = { ...original, id: nextId(), name: nextName(original.kind),
-        authored: copyState(original.authored), pathBindings: [...original.pathBindings], aimBindings: [...original.aimBindings] };
+        authored: copyState(original.authored), aimBindings: [...original.aimBindings] };
       const from = objectPath(original), to = objectPath(copy);
+      copy.pathBindings = original.pathBindings.map(binding => movedBinding(binding, from, to));
       plan.objects.push(copy);
       for (const [key, drivers] of [...plan.drivers]) if (under(key, from)) plan.drivers.set(rewrite(key, from, to), rewrite(drivers, from, to));
       for (const [key, inputs] of [...plan.inputs]) {
