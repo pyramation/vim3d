@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.12.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.7.0...@vim3d/cli@0.12.0) (2026-12-06)
+
+
+### Features
+
+* **cli:** add `vim3d-cli tile` offline GeoJSON tiler ([#122](https://github.com/pyramation/vim3d/issues/122)) ([231abf6](https://github.com/pyramation/vim3d/commit/231abf6c5f075b5da27f36cc193ecf3b9ad9ace6))
+* **cli:** photo-to-scene prototype (`vim3d-cli photo`) ([#124](https://github.com/pyramation/vim3d/issues/124)) ([9fd4c4e](https://github.com/pyramation/vim3d/commit/9fd4c4e24744d5499bda34ba6903f9874fa65a24))
+* **cli:** render frame sequences with per-frame `$F` ([#91](https://github.com/pyramation/vim3d/issues/91)) ([613e55a](https://github.com/pyramation/vim3d/commit/613e55a8b72b666e1db333f7743c0ca6bdf1ad9c))
+* **cli:** terrain, laser-free plate and simulated beams for `vim3d-cli photo` ([#126](https://github.com/pyramation/vim3d/issues/126)) ([3581466](https://github.com/pyramation/vim3d/commit/3581466a99133925369a409d9277ce18ed321d92))
+* path-following camera (`camera follow`) and `vim3d render` snapshots ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+* **threejs:** opt-in ambient occlusion on fill light, shadow quality option ([#109](https://github.com/pyramation/vim3d/issues/109)) ([9ceee86](https://github.com/pyramation/vim3d/commit/9ceee869474c63b99f68d613c180ae664843a8b5))
+* **threejs:** render shared Spec 2 lights, shadows, emission and scene AO ([#113](https://github.com/pyramation/vim3d/issues/113)) ([9a61511](https://github.com/pyramation/vim3d/commit/9a615117de52aafe03a0544e1a7144e8b7fa3414))
+* **tiles:** stream source:tiles into registered builders from the CLI viewer ([#125](https://github.com/pyramation/vim3d/issues/125)) ([9f26a14](https://github.com/pyramation/vim3d/commit/9f26a140ef868baa949b3c1ce4323b974dedcc3e))
+* **tiles:** streamed Terrarium elevation source for any scene ([#128](https://github.com/pyramation/vim3d/issues/128)) ([8c809ea](https://github.com/pyramation/vim3d/commit/8c809eaea3e376617c50b1c7d41cf70f5dfed780))
+
+
+
+
+
 # [0.11.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.10.0...@vim3d/cli@0.11.0) (2026-12-06)
 
 ### Features

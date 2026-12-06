@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.4.0...@vim3d/parser@0.7.0) (2026-12-06)
+
+
+### Features
+
+* path-following camera (`camera follow`) and `vim3d render` snapshots ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+* **spec2:** gable, hip and baywindow architectural primitives ([#86](https://github.com/pyramation/vim3d/issues/86)) ([f8711b3](https://github.com/pyramation/vim3d/commit/f8711b3f61dcd7d4dc56163a619ae596b14f35ab))
+
+
+
+
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.5.0...@vim3d/parser@0.6.0) (2026-12-06)
 
 

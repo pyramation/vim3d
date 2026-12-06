@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.2.0...@vim3d/geojson@0.8.0) (2026-12-06)
+
+
+### Features
+
+* **core:** Spec 2 terrain heightfields and draping ([#93](https://github.com/pyramation/vim3d/issues/93)) ([8140ea9](https://github.com/pyramation/vim3d/commit/8140ea9aa684a348fcdd65b9c78e4158915a99a1))
+* **geojson:** fetch GeoJSON at load time, resample it, map it to scene curves ([#80](https://github.com/pyramation/vim3d/issues/80)) ([fecd431](https://github.com/pyramation/vim3d/commit/fecd4318ac8534648472f2c6370c6cc0d8e894e6))
+* **geojson:** scene points, polygon fills and street ribbons, release 0.5.0 ([#84](https://github.com/pyramation/vim3d/issues/84)) ([8834948](https://github.com/pyramation/vim3d/commit/8834948ce55c6ec2700aa46668463ae0b5ae6b2c))
+* **geojson:** topology-aware resampling and borders(), release 0.4.0 ([#82](https://github.com/pyramation/vim3d/issues/82)) ([192a813](https://github.com/pyramation/vim3d/commit/192a813e416e03375c765f822d00b0aa40ea8df2))
+
+
+
+
+
 # [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.6.0...@vim3d/geojson@0.7.0) (2026-12-06)
 
 ### Features

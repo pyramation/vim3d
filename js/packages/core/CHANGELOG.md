@@ -3,6 +3,42 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.14.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.6.0...@vim3d/core@0.14.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **core:** correct inspectBeam terrain sampling ([#129](https://github.com/pyramation/vim3d/issues/129)) ([4749a04](https://github.com/pyramation/vim3d/commit/4749a04db11be2cd0a2593b5d8e55ab1d87de85e))
+
+
+### Features
+
+* add geo:stack storey stacks ([#104](https://github.com/pyramation/vim3d/issues/104)) ([a300dec](https://github.com/pyramation/vim3d/commit/a300decb04756e1567b50f837cb0c6c39d430c24))
+* add simple isometric terraforming to @vim3d/core and @vim3d/threejs ([#97](https://github.com/pyramation/vim3d/issues/97)) ([47d9459](https://github.com/pyramation/vim3d/commit/47d9459554be48d19608432f33ebf68f9d0faa44))
+* beam object kind (simulation-only laser/searchlight beams) ([#83](https://github.com/pyramation/vim3d/issues/83)) ([867c68e](https://github.com/pyramation/vim3d/commit/867c68e0f05b5e79e926f49e07ef1cfece3f59d5))
+* **cli:** terrain, laser-free plate and simulated beams for `vim3d-cli photo` ([#126](https://github.com/pyramation/vim3d/issues/126)) ([3581466](https://github.com/pyramation/vim3d/commit/3581466a99133925369a409d9277ce18ed321d92))
+* **core:** add geo:lsystem node ([#103](https://github.com/pyramation/vim3d/issues/103)) ([f16b276](https://github.com/pyramation/vim3d/commit/f16b276f151b09167379fd2cbd2d50644a6b0010))
+* **core:** add geo:offset for parallel curves ([#101](https://github.com/pyramation/vim3d/issues/101)) ([8b2db1a](https://github.com/pyramation/vim3d/commit/8b2db1ad73b09ce02d941cb302f9c1b92e90e199))
+* **core:** add geo:resample curve node ([#100](https://github.com/pyramation/vim3d/issues/100)) ([d8913df](https://github.com/pyramation/vim3d/commit/d8913dfdcd5d48a6b3044f4c2f872574006feecf))
+* **core:** add geo:sweep profile sweep node ([#102](https://github.com/pyramation/vim3d/issues/102)) ([4650983](https://github.com/pyramation/vim3d/commit/46509830671cf9495904e4edbacfa1e60c856c96))
+* **core:** add seeded geo:noise node and 2D noise helpers ([#94](https://github.com/pyramation/vim3d/issues/94)) ([853f006](https://github.com/pyramation/vim3d/commit/853f00673d97f9e34a23e453c1ad9a9ae21306c8))
+* **core:** project facade drawings onto massing ([#99](https://github.com/pyramation/vim3d/issues/99)) ([93fd379](https://github.com/pyramation/vim3d/commit/93fd379d17b345347bd3e01120e3cd5a2d38fe7f))
+* **core:** resolve host-registered geometry nodes in geo:copy ([#111](https://github.com/pyramation/vim3d/issues/111)) ([090f6ef](https://github.com/pyramation/vim3d/commit/090f6ef745b10c95ec707e3df97d22bbbaf8e35e))
+* **core:** Spec 2 projection maps (geo:projection-map) ([#96](https://github.com/pyramation/vim3d/issues/96)) ([4fd34b3](https://github.com/pyramation/vim3d/commit/4fd34b39ab908b7ed422900bc6e3b164803ce32c))
+* **core:** Spec 2 terrain heightfields and draping ([#93](https://github.com/pyramation/vim3d/issues/93)) ([8140ea9](https://github.com/pyramation/vim3d/commit/8140ea9aa684a348fcdd65b9c78e4158915a99a1))
+* **core:** stamp custom point attributes in geo:copy ([#117](https://github.com/pyramation/vim3d/issues/117)) ([fab10d5](https://github.com/pyramation/vim3d/commit/fab10d5b867e992a344d8dce5d5ef6a17aaee743))
+* path-following camera (`camera follow`) and `vim3d render` snapshots ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+* **spec2:** add seeded geo:copy to points ([#105](https://github.com/pyramation/vim3d/issues/105)) ([df5a12f](https://github.com/pyramation/vim3d/commit/df5a12f24ca1a6222691fde6d291e5c9f6cf07e3))
+* **spec2:** gable, hip and baywindow architectural primitives ([#86](https://github.com/pyramation/vim3d/issues/86)) ([f8711b3](https://github.com/pyramation/vim3d/commit/f8711b3f61dcd7d4dc56163a619ae596b14f35ab))
+* **spec2:** geo:difference boolean subtract and closed geo:extrude ([#98](https://github.com/pyramation/vim3d/issues/98)) ([792af8a](https://github.com/pyramation/vim3d/commit/792af8aeb097a58665d62ccf6e47de97e451f87b))
+* **spec2:** geo:openings windows per wall facet (cut or inset) ([#106](https://github.com/pyramation/vim3d/issues/106)) ([dd5ac40](https://github.com/pyramation/vim3d/commit/dd5ac40b4d060a8474cdc45afad89e15e5cd962f))
+* **tiles:** add source:tiles node and bbox query driver ([#123](https://github.com/pyramation/vim3d/issues/123)) ([f536d04](https://github.com/pyramation/vim3d/commit/f536d043c2de06094a98c66796e043366582f36b))
+* **tiles:** stream source:tiles into registered builders from the CLI viewer ([#125](https://github.com/pyramation/vim3d/issues/125)) ([9f26a14](https://github.com/pyramation/vim3d/commit/9f26a140ef868baa949b3c1ce4323b974dedcc3e))
+
+
+
+
+
 ## [0.13.1](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.13.0...@vim3d/core@0.13.1) (2026-12-06)
 
 ### Bug Fixes
