@@ -5,7 +5,7 @@ import { compileScene, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
 import type { Feature, Polygon, Position } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceQuery } from '@vim3d/tiles';
 
-import { buildPhotoScene, photoTileZoom, photoView } from '../dist/photo.js';
+import { buildPhotoScene, photoBeamObstacles, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
 import { fitPhotoSkyline, movedPhotoCamera, photoSkyline, skylineRenderer } from '../dist/photo-fit.js';
 
@@ -141,6 +141,26 @@ test('queries only the camera bbox at the requested zoom and drops off-frustum b
   const positions = JSON.parse(result.text.match(/set positions (\[[^\n]+\])/u)![1]) as number[];
   expect(positions).toHaveLength(48);
   expect(Math.max(...positions.filter((_, i) => i % 3 === 1))).toBe(12);
+});
+
+test('checks mapped building parts instead of their enclosing parent', async () => {
+  const origin = { lat: 37.79, lon: -122.39, elevation: 0 };
+  const box = (side: number) => [[-side, -side], [side, -side], [side, side], [-side, side], [-side, -side]].map(([x, z]) => {
+    const { lon, lat } = sceneToGeodetic(origin, [x, 0, z]);
+    return [lon, lat] as Position;
+  });
+  const features: Feature<Polygon>[] = [
+    { type: 'Feature', id: 'parent', geometry: { type: 'Polygon', coordinates: [box(10)] },
+      properties: { id: 'parent', has_parts: true, height: 90 } },
+    { type: 'Feature', id: 'part', geometry: { type: 'Polygon', coordinates: [box(4)] },
+      properties: { building_id: 'parent', height: 12 } },
+  ];
+  const result = await photoBeamObstacles(origin, [0, 5, 0], [100, 0, 0], {
+    async *query() { yield features; },
+  }, {}, () => 0, undefined);
+  expect(result.objects.map(o => o.objectId)).toEqual(['part']);
+  expect(result.roofAt(0, 0, 0)).toBe(12);
+  expect(result.roofAt(8, 0, 0)).toBe(0);
 });
 
 test('photo requires a bounded binary source and output directory', () => {

@@ -172,8 +172,7 @@ export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3
   if (east - west > 180) throw new Error('Beam corridor must not cross the antimeridian');
   const bbox: SourceBBox = [west, Math.min(...points.map(p => p.lat)), east, Math.max(...points.map(p => p.lat))];
   const zoom = budget === undefined ? 15 : photoTileZoom(bbox, 15, budget);
-  const roofs: { rings: Vec3[][]; top: number; bounds: SourceBBox }[] = [];
-  const objects: BeamFootprint[] = [];
+  const candidates: { rings: Vec3[][]; bounds: SourceBBox; object: BeamFootprint; properties: Properties }[] = [];
   for await (const features of reader.query(bbox, { ...context, zoom })) {
     for (const { id, geometry, properties } of features) {
       if (properties?.is_underground === true) continue;
@@ -192,23 +191,26 @@ export async function photoBeamObstacles(origin: GeoOrigin, from: Vec3, to: Vec3
         const base = elevation + (metres(properties?.min_height) ?? 0);
         const top = elevation + topHeight(properties, heightField);
         if (top > base) {
-          roofs.push({ rings, top, bounds });
-          objects.push({ objectId: String(id ?? properties?.id ?? 'footprint-' + objects.length),
-            minY: base, maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) });
+          candidates.push({ rings, bounds, properties,
+            object: { objectId: String(id ?? properties?.id ?? 'footprint-' + candidates.length),
+              minY: base, maxY: top, rings: rings.map(ring => ring.map(([x, , z]) => [x, z])) } });
         }
       }
     }
   }
+  const parts = new Set(candidates.map(({ properties }) => properties?.building_id));
+  const roofs = candidates.filter(({ properties }) =>
+    !(properties?.has_parts === true && typeof properties.id === 'string' && parts.has(properties.id)));
   return {
     roofAt: (x: number, z: number, ground: number) => {
       let highest = ground;
-      for (const { rings: [outer, ...holes], top, bounds: [minX, minZ, maxX, maxZ] } of roofs) {
+      for (const { rings: [outer, ...holes], object: { maxY: top }, bounds: [minX, minZ, maxX, maxZ] } of roofs) {
         if (top > highest && x >= minX && x <= maxX && z >= minZ && z <= maxZ && insideRing(x, z, outer) &&
           !holes.some(hole => insideRing(x, z, hole))) highest = top;
       }
       return highest;
     },
-    objects,
+    objects: roofs.map(({ object }) => object),
   };
 }
 
