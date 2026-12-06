@@ -162,6 +162,26 @@ test('the stack example compiles, evaluates and round-trips through storage', ()
   expect(value(evaluateFrame(value(fromStorageGraph(toStorageGraph(scene))), 0))).toEqual(frame);
 });
 
+test('geo:stack accepts a footprint connected from geo:lsystem', () => {
+  const scene = value(compile('node /geo/plan geo:lsystem', 'set axiom "{.f(8).+(90)f(4).+(90)f(8).}"', 'set seed 11',
+    'node /geo/tower geo:stack', 'set storeys [{"height":4},{"height":3,"inset":1}]',
+    'connect /geo/plan/footprint /geo/tower/footprint'));
+  const frame = value(evaluateFrame(scene, 0));
+  expect(frame.contexts.geo.find(node => node.path === '/geo/tower').outputs.geometry).toMatchObject({
+    primitive: 'stack', storeys: [{ height: 4, base: 0 }, { height: 3, base: 4 }],
+  });
+  expect(code(compile('node /geo/tower geo:stack', 'set storeys [{"height":4}]'))).toBe('missing-extension-prop');
+});
+
+test('geo:extrude needs a footprint prop or connection at compile time', () => {
+  expect(compile('node /geo/building geo:extrude')).toMatchObject({
+    diagnostics: [{
+      code: 'missing-extension-prop', message: 'Missing required prop or input: /geo/building/footprint',
+      source: { file: 'world.vim3d', line: 1 },
+    }],
+  });
+});
+
 test('the world example in docs compiles and evaluates', () => {
   const text = readFileSync(join(__dirname, '../../../../docs/examples/world-city.vim3d'), 'utf8');
   const scene = value(compileScene({ path: 'world-city.vim3d', text }));

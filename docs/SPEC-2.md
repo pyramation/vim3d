@@ -837,8 +837,9 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
-| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
+| `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
+| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -859,7 +860,7 @@ on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
 
-`geo:extrude` turns a footprint of at least three `[x, z]` points (scene
+`geo:extrude` requires a footprint from either its prop or input. It turns at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
 `{ primitive: 'extrude', footprint, height, base, roof? }` (the footprint must
 enclose an area): walls from `base` up `height` metres and a flat roof, in
@@ -883,7 +884,8 @@ example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
 
 `geo:stack` extrudes a single simple footprint into a tower. Supply the
 same `[x, z]` ring as for `geo:extrude` as a prop or via the `footprint`
-input. Give `storeys` as a nonempty JSON array ordered from bottom to top:
+input (for example, from `geo:lsystem.footprint`). Give `storeys` as a
+nonempty JSON array ordered from bottom to top:
 `set storeys [{"height":4},{"height":3,"inset":1,"material":"builtin:brick"}]`.
 Each `height` is positive; `inset` is a non-negative distance in metres
 (default 0) inward from the preceding ring, or from the input ring for the
@@ -899,6 +901,60 @@ UV conventions as `geo:extrude`.
 The immutable output is `{ primitive: 'stack', storeys, roof? }`. Each output
 storey carries `{ footprint, height, base, material? }` with its resolved
 ring and elevation. See [the stack example](examples/stack.vim3d).
+
+#### L-systems
+
+`geo:lsystem` rewrites its axiom in parallel: each generation replaces
+symbols from left to right, and replacements are not rewritten until the
+next generation. A rule is `A = replacement`; its predecessor is one
+case-sensitive ASCII letter. An empty replacement deletes the symbol. If
+no rule applies, the symbol stays unchanged. Whitespace between symbols
+is ignored.
+
+Rules for the same symbol and arity can be weighted, for example
+`set rules ["A = F : 0.3", "A = +F : 0.7"]`. Among matching alternatives
+the chance of picking a rule is its weight divided by their sum. Weights
+range from 0 (disabled) to 1 (the default). Choices are made in authored
+order. The explicit safe integer `seed` initializes a fresh seeded random
+stream for each evaluation, shared by rewrite choices and random turns.
+
+A symbol can carry one finite numeric argument, for example `F(8)`.
+Its rule binds the argument to a name, as in
+`"F(len) ? len > 2 = F(len/2)+(90)F(len/2)"`. The optional guard compares
+the parameter with a numeric literal using `<`, `<=`, `>`, `>=`, `==`,
+or `!=`. In replacements, arguments can be numeric literals, the
+parameter, or the parameter followed by one of `+`, `-`, `*`, `/` and a
+numeric literal. Rules with and without a parameter match separately.
+
+The turtle starts at the origin, facing +X with +Y up. It interprets the
+final string as follows (other letters are ignored):
+
+| Symbol | Action |
+| --- | --- |
+| `F`, `f` | Move forward, drawing a line only for `F`. Distance is the argument in metres or `step` (positive). |
+| `+`, `-` | Turn left or right about local up. From the initial heading a left turn is toward −Z. |
+| `&`, `^` | Pitch down or up. |
+| `~` | Turn by a uniformly drawn angle between minus and plus the turn angle. |
+| `[`, `]` | Save or restore position and orientation, ending the current polyline. |
+| `{`, `.`, `}` | Start a polygon, record the current position, and close the polygon. Use `f` between vertices to avoid drawing the edges twice. |
+
+Turns take an argument in degrees or use the `angle` prop. A pen-up move
+ends the current polyline. Each polyline and polygon outline is a
+`{ primitive: 'curve', vertices }` descriptor, with vertices as
+`[x, y, z]` triples; polygon outlines repeat the first vertex at the end.
+`geometry` merges these descriptors for instancing. `footprint` supplies
+the first horizontal polygon with nonzero area as open `[x, z]` pairs
+(no repeated endpoint), or an empty array if there is none. Wire it to
+`geo:extrude.footprint` for walls and a roof.
+
+Generations must be integers from 0 (trace the axiom directly) to 16.
+The axiom and combined rules each have a 100,000-character limit, every
+generation is capped at 100,000 symbols, and at most 64 alternatives are
+allowed per predecessor and arity. Invalid rules, limit violations, and
+unbalanced turtle delimiters report `invalid-geometry`.
+
+See [the L-system example](examples/lsystem.vim3d) for a Koch curve and
+a three-facet bay footprint wired into an extrusion.
 
 #### Heightfields and draping
 
