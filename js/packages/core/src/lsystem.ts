@@ -1,9 +1,11 @@
-import { type ContextValues, fail } from './types.js';
+import { type ContextValues, fail, freeze } from './types.js';
 
 const maxGenerations = 16;
 const maxModules = 100_000;
 const maxText = 100_000;
 const maxAlternatives = 64;
+const maxCachedResults = 8;
+const results = new Map<string, ContextValues>();
 const decimal = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
 const identifier = '[A-Za-z][A-Za-z0-9_]*';
 const literal = new RegExp(`^${decimal}$`);
@@ -68,14 +70,20 @@ function comparison(operator: string | undefined, limit: number): (value: number
   }
 }
 
-function readRules(raw: unknown, invalid: Invalid): Map<string, Rule[]> {
+function ruleStrings(raw: unknown, invalid: Invalid): string[] {
   if (!Array.isArray(raw) || raw.length > maxText) return invalid('rules must be an array of production strings');
-  const rules = new Map<string, Rule[]>();
   let length = 0;
   for (const entry of raw) {
     if (typeof entry !== 'string') return invalid('rules must be an array of production strings');
     length += entry.length;
     if (length > maxText) return invalid(`rules exceed ${maxText} characters`);
+  }
+  return raw;
+}
+
+function readRules(raw: string[], invalid: Invalid): Map<string, Rule[]> {
+  const rules = new Map<string, Rule[]>();
+  for (const entry of raw) {
     const match = header.exec(entry.trimStart());
     if (!match) return invalid(`invalid production '${entry}'`);
     const [, symbol, param, compared, operator, limit, body] = match;
@@ -123,8 +131,7 @@ function choose(alternatives: Rule[] | undefined, value: number, random: () => n
   return last;
 }
 
-function rewrite(axiom: string, rawRules: unknown, generations: number, random: () => number, invalid: Invalid): Module<number>[] {
-  if (axiom.length > maxText) return invalid(`axiom exceeds ${maxText} characters`);
+function rewrite(axiom: string, rawRules: string[], generations: number, random: () => number, invalid: Invalid): Module<number>[] {
   const rules = readRules(rawRules, invalid);
   let modules = readModules(axiom, text => readNumber(text, invalid), invalid);
   for (let generation = 0; generation < generations && modules.length; generation++) {
@@ -248,12 +255,25 @@ export function lsystem({ path, props }: { path: string; props: ContextValues })
   const { axiom, rules, generations, angle, step, seed } = props;
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
   if (typeof axiom !== 'string') return invalid('axiom must be a string');
+  if (axiom.length > maxText) return invalid(`axiom exceeds ${maxText} characters`);
   if (typeof generations !== 'number' || !Number.isInteger(generations) || generations < 0 || generations > maxGenerations) {
     return invalid(`generations must be an integer from 0 to ${maxGenerations}`);
   }
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   if (typeof angle !== 'number' || !Number.isFinite(angle)) return invalid('angle must be finite');
   if (typeof step !== 'number' || !Number.isFinite(step) || !(step > 0)) return invalid('step must be positive and finite');
+  const productions = ruleStrings(rules, invalid);
+  const turn = angle || 0;
+  const key = JSON.stringify([axiom, productions, generations, turn, step, seed]);
+  const cached = results.get(key);
+  if (cached) {
+    results.delete(key);
+    results.set(key, cached);
+    return cached;
+  }
   const random = seededRandom(seed);
-  return trace(rewrite(axiom, rules, generations, random, invalid), angle, step, random, invalid);
+  const result = freeze(trace(rewrite(axiom, productions, generations, random, invalid), turn, step, random, invalid));
+  if (results.size >= maxCachedResults) results.delete(results.keys().next().value!);
+  results.set(key, result);
+  return result;
 }

@@ -29,6 +29,20 @@ test('rewrites the Koch curve in parallel and emits a frozen polyline', () => {
   expect(Object.isFrozen(line.vertices[0])).toBe(true);
 });
 
+test('reuses immutable geometry across frames and equivalent resolved props', () => {
+  const props = ['set axiom F', 'set rules ["F = F+F"]', 'set seed 5'];
+  const compiled = value(compile(scene(...props)));
+  const first = value(evaluateFrame(compiled, 0)).contexts.geo[0].outputs;
+  const later = value(evaluateFrame(compiled, 1)).contexts.geo[0].outputs;
+  const equivalent = outputs(...props, 'set generations 1', 'set angle 90', 'set step 1');
+  for (const name of ['geometry', 'polylines', 'polygons', 'footprint']) {
+    expect(later[name]).toBe(first[name]);
+    expect(equivalent[name]).toBe(first[name]);
+    expect(Object.isFrozen(first[name])).toBe(true);
+  }
+  expect(outputs(...props, 'set angle 15').geometry).not.toEqual(first.geometry);
+});
+
 test('the three-facet bay example emits a closed outline and drives an extrusion', () => {
   const path = resolve(__dirname, '../../../../docs/examples/lsystem.vim3d');
   const compiled = value(compileScene({ path, text: readFileSync(path, 'utf8') }));
