@@ -123,12 +123,13 @@ async function pmFixture() {
   return { bytes, start, tileRanges, zxyToTileId };
 }
 
-test('OGC only requests bounded pages, retaining the bbox and LOD fields on next links', async () => {
+test('OGC sends bbox and LOD fields on the first request and follows an opaque next link verbatim', async () => {
+  const continuation = '?cursor=filter%20state%2bpage2&limit=2';
   const requests: URL[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     expect(init.signal).toBe(signal);
     requests.push(new URL(String(input)));
-    return requests.length === 1 ? page(['a', 'b'], '?cursor=next') : page(['c'], '?cursor=never');
+    return requests.length === 1 ? page(['a', 'b'], continuation) : page(['c', 'd'], '?cursor=never');
   };
   const read = ogcApiFeatures(`${url}?filter=active`, {
     pageSize: 2, maxFeatures: zoom => zoom < 5 ? 3 : 100, idProperty: 'key',
@@ -136,10 +137,19 @@ test('OGC only requests bounded pages, retaining the bbox and LOD fields on next
   });
   const data = await read({ ...view, zoom: 3 }, { fetch, signal });
   expect(data.features.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
-  expect(requests.map(url => Object.fromEntries(url.searchParams))).toEqual([
-    { filter: 'active', bbox: '1,1,2,2', properties: 'name,key', limit: '2' },
-    { filter: 'active', bbox: '1,1,2,2', properties: 'name,key', limit: '1', cursor: 'next' },
-  ]);
+  expect(requests).toHaveLength(2);
+  expect(Object.fromEntries(requests[0].searchParams)).toEqual({
+    filter: 'active', bbox: '1,1,2,2', properties: 'name,key', limit: '2',
+  });
+  expect(requests[1].href).toBe(`${url}${continuation}`);
+});
+
+test('OGC propagates a failed continuation instead of returning an incomplete collection', async () => {
+  const fetch = jest.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(page(['a'], '?cursor=next'))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(ogcApiFeatures(url)(view, { fetch, signal })).rejects.toThrow('Feature page request failed: 503');
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test('DataSF preset preserves filters and requests spatial SoQL pages with stable ordering', async () => {
@@ -250,7 +260,7 @@ test('source view updates abort obsolete paging and do not dispatch later pages'
     const params = new URL(String(input)).searchParams;
     requests.push({ bbox: params.get('bbox'), signal: init.signal });
     if (params.has('cursor')) return new Promise(resolve => { finish = resolve; });
-    return params.get('bbox') === '1,1,2,2' ? page(['obsolete'], '?cursor=page2') : page(['visible']);
+    return params.get('bbox') === '1,1,2,2' ? page(['obsolete'], '?cursor=page2&bbox=1,1,2,2') : page(['visible']);
   };
   const loader = TileLoader.fromSource(ogcApiFeatures(url, { idProperty: 'key' }), origin, { fetch });
   loader.updateSourceView([view]);

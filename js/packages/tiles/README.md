@@ -80,8 +80,9 @@ the view. Readers can also be used directly as `reader({ bbox, zoom }, { signal,
   contain features outside the view. Use IDs stable across tiles within each
   layer; MVT IDs are namespaced by layer, and duplicate clipped pieces are not
   merged.
-- `ogcApiFeatures(itemsUrl)` sends `bbox` and follows same-collection `next`
-  links. Use `properties` only if the service supports that parameter.
+- `ogcApiFeatures(itemsUrl)` sends `bbox` on the first request and follows
+  same-collection `next` links as provided by the service. An unsuccessful page
+  fails the query. Use `properties` only if the service supports that parameter.
 - `socrataGeoJSON(resourceUrl)` supports DataSF's spatial `.geojson` datasets.
   It combines the bbox intersection with any existing `$where` and pages with
   `$limit` and `$offset`. Pass `idProperty` when the source stores stable IDs

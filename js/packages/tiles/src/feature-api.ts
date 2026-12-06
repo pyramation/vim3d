@@ -42,17 +42,14 @@ export function ogcApiFeatures(input: string | URL, options: FeaturePageOptions 
     const features: FeatureCollection['features'] = [];
     const seen = new Set<string>();
     let next = new URL(endpoint);
+    next.searchParams.set('bbox', bbox.join(','));
+    next.searchParams.set('limit', String(Math.min(pageSize, max)));
+    if (properties) {
+      next.searchParams.set('properties', [...new Set([...properties, ...(options.idProperty ? [options.idProperty] : [])])].join(','));
+    }
     while (next && features.length < max) {
       if (next.origin !== endpoint.origin || next.pathname !== endpoint.pathname) {
         throw new Error('OGC pagination must stay on the same collection items endpoint');
-      }
-      for (const [name, value] of endpoint.searchParams) {
-        if (!next.searchParams.has(name)) next.searchParams.set(name, value);
-      }
-      next.searchParams.set('bbox', bbox.join(','));
-      next.searchParams.set('limit', String(Math.min(pageSize, max - features.length)));
-      if (properties) {
-        next.searchParams.set('properties', [...new Set([...properties, ...(options.idProperty ? [options.idProperty] : [])])].join(','));
       }
       const key = next.href;
       if (seen.has(key)) throw new Error('Repeated OGC pagination link');
