@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.12.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.11.0...@vim3d/core@0.12.0) (2026-12-06)
+
+
+### Features
+
+* Add shared Spec 2 lighting controls and ambient occlusion settings ([#108](https://github.com/pyramation/vim3d/pull/108)).
+* Allow host-registered geometry node types in `geo:copy` inner graphs ([#111](https://github.com/pyramation/vim3d/pull/111)).
+* Add Spec 2 world haze and beam light fields ([#114](https://github.com/pyramation/vim3d/pull/114)).
+* Stamp custom per-point attributes in `geo:copy` inner graphs ([#117](https://github.com/pyramation/vim3d/pull/117)).
+
+
+
+
+
 # [0.11.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.10.0...@vim3d/core@0.11.0) (2026-12-06)
 
 

@@ -79,6 +79,7 @@ export function applyLightShadow(light: AuthoredLight, sample: LightSnapshot, bo
     light.updateMatrixWorld(true);
     fitShadow(light.samples[0], casts, Math.min(width, height) / 4, bounds, mapSize, true);
   } else if (light instanceof DirectionalLight || light instanceof SpotLight || light instanceof PointLight) {
+    if (casts && bounds && light instanceof DirectionalLight) light.target.position.fromArray(sample.direction).add(light.position);
     fitShadow(light, casts, softness, bounds, mapSize);
   }
 }

@@ -98,7 +98,7 @@ export class Vim3DWorld {
   fitShadow(bounds: Box3): void {
     if (bounds.isEmpty()) return;
     const { center, radius } = bounds.getBoundingSphere(new Sphere());
-    const direction = this.sun.position.clone().normalize();
+    const direction = this.sun.position.clone().sub(this.sun.target.position).normalize();
     const camera = this.sun.shadow.camera;
     camera.left = camera.bottom = -radius;
     camera.right = camera.top = radius;

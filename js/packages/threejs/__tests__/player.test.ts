@@ -86,6 +86,30 @@ test('renders through an authored path camera or a named host override', () => {
   override.dispose();
 });
 
+test('render hooks see the final camera projection on both frame draws and camera redraws', () => {
+  const calls: string[] = [];
+  const renderer = { render: () => calls.push('render'), getSize: (target: Vector2) => target.set(800, 400) };
+  const player = new Vim3DPlayer(compiled('add cube'), { renderer });
+  const cleanup = jest.fn();
+  const unsubscribe = player.addRenderHook({
+    beforeRender: () => {
+      expect((player.getRenderCamera() as PerspectiveCamera).aspect).toBe(2);
+      calls.push('hook');
+    },
+    dispose: cleanup,
+  });
+  const dispose = jest.fn();
+  player.addRenderHook({ beforeRender: () => {}, dispose });
+  player.renderFrame(0);
+  player.redraw();
+  unsubscribe();
+  player.redraw();
+  expect(calls).toEqual(['hook', 'render', 'hook', 'render', 'render']);
+  player.dispose();
+  expect(cleanup).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
 test('play, pause, seek while playing, fps, looping, and reaching the clip end', () => {
   const clock = manualClock();
   const onFrame = jest.fn();

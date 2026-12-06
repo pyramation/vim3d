@@ -126,6 +126,8 @@ export class Vim3DThreeScene {
   readonly world = new Vim3DWorld();
   readonly textures = new TextureCache();
   private readonly entries = new Map<string, Entry>();
+  private readonly boundsObjects = new Set<Object3D>();
+  private lights: [AuthoredLight, LightSnapshot][] = [];
   private shadows = true;
   private shadowMapSize?: number;
 
@@ -221,12 +223,23 @@ export class Vim3DThreeScene {
         this.entries.delete(path);
       }
     }
-    const sunShadow = this.shadows && snapshot.world?.sunLight && snapshot.world.sun;
-    const bounds = sunShadow || (this.shadows && lights.some(([light, sample]) => light.visible && sample.shadow?.enabled))
+    this.lights = lights;
+    this.refitShadows();
+  }
+
+  /** Includes an externally managed scene object in scene and shadow bounds. */
+  addBoundsObject(object: Object3D): () => void {
+    this.boundsObjects.add(object);
+    return () => { this.boundsObjects.delete(object); };
+  }
+
+  refitShadows(): void {
+    const sunShadow = this.shadows && this.world.group.visible && this.world.sun.visible;
+    const bounds = sunShadow || (this.shadows && this.lights.some(([light, sample]) => light.visible && sample.shadow?.enabled))
       ? this.bounds() : undefined;
     if (sunShadow && bounds) this.world.fitShadow(bounds);
     const sphere = bounds && !bounds.isEmpty() ? bounds.getBoundingSphere(new Sphere()) : undefined;
-    for (const [light, sample] of lights) applyLightShadow(light, sample, sphere, this.shadows, this.shadowMapSize);
+    for (const [light, sample] of this.lights) applyLightShadow(light, sample, sphere, this.shadows, this.shadowMapSize);
   }
 
   /** World-space bounds of the visible meshes, which the sun's shadow camera covers. */
@@ -235,12 +248,17 @@ export class Vim3DThreeScene {
     for (const { object, type } of this.entries.values()) {
       if (type !== 'beam' && object.visible && (object instanceof Mesh || object instanceof Group)) box.expandByObject(object);
     }
+    for (const object of this.boundsObjects) {
+      if (object.visible && object.parent) box.expandByObject(object);
+    }
     return box;
   }
 
   dispose(): void {
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
+    this.boundsObjects.clear();
+    this.lights = [];
     this.world.dispose();
     this.textures.dispose();
   }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
 import {
-  AmbientLight, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
+  AmbientLight, BoxGeometry, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
   SpotLight, Vector3,
 } from 'three';
 import { Vim3DThreeScene } from '../dist/index.js';
@@ -171,6 +171,31 @@ test('maps primitive geometry and updates material opacity without rebuilding a 
   expect(adapter.getObject('/obj/geo1')).toBe(cube);
   expect(cube.material.opacity).toBe(1);
   expect(cube.material.transparent).toBe(false);
+});
+
+test('external bounds refit authored directional shadows without changing their direction', () => {
+  const scene = value(compileScene({ path: 'memory', text: 'add cube\nadd light\nlight dir\nlight shadow on' }));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const light = adapter.getObject('/obj/light1') as DirectionalLight;
+  const direction = () => light.target.position.clone().sub(new Vector3().setFromMatrixPosition(light.matrixWorld)).normalize();
+  const initialDirection = direction();
+  const initialRight = light.shadow.camera.right;
+  const mesh = new Mesh(new BoxGeometry(2, 2, 2), new MeshPhongMaterial());
+  mesh.position.x = 30;
+  adapter.scene.add(mesh);
+  const remove = adapter.addBoundsObject(mesh);
+  adapter.refitShadows();
+  adapter.refitShadows();
+  expect(light.shadow.camera.right).toBeGreaterThan(initialRight);
+  expect(direction().distanceTo(initialDirection)).toBeCloseTo(0);
+  remove();
+  adapter.refitShadows();
+  expect(light.shadow.camera.right).toBeCloseTo(initialRight);
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  adapter.dispose();
 });
 
 test('maps shared light kinds, emitter controls, shadows and material emission', () => {

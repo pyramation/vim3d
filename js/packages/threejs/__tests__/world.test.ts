@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { BufferGeometry, DataTexture, Group, LineSegments, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
+import { BoxGeometry, BufferGeometry, DataTexture, Group, LineSegments, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
 
 import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
@@ -41,6 +41,30 @@ test('sky, sun and ambient follow day and night', () => {
 
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled('add cube'), 0)));
   expect(adapter.world.group.visible).toBe(false);
+  adapter.dispose();
+});
+
+test('external bounds expand shadow fitting without changing the light direction across refits', () => {
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T13:00:00-07:00'), 'add cube'), 0)));
+  const { sun } = adapter.world;
+  const direction = sun.position.clone().sub(sun.target.position).normalize();
+  const initialRight = sun.shadow.camera.right;
+  const mesh = new Mesh(new BoxGeometry(2, 2, 2), new MeshPhongMaterial());
+  mesh.position.x = 30;
+  adapter.scene.add(mesh);
+  const remove = adapter.addBoundsObject(mesh);
+  adapter.refitShadows();
+  adapter.refitShadows();
+  expect(adapter.bounds().max.x).toBe(31);
+  expect(sun.shadow.camera.right).toBeGreaterThan(initialRight);
+  expect(sun.position.clone().sub(sun.target.position).normalize().distanceTo(direction)).toBeCloseTo(0);
+  remove();
+  adapter.refitShadows();
+  expect(sun.shadow.camera.right).toBeCloseTo(initialRight);
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
   adapter.dispose();
 });
 
