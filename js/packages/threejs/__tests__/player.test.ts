@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { compileScene, type CompiledScene, type FrameSnapshot } from '@vim3d/core';
 import { Camera, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { Vim3DPlayer, type FrameScheduler } from '../dist/index.js';
@@ -7,6 +9,15 @@ function compiled(text: string, frameCount = 4): CompiledScene {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
   return result.value;
 }
+
+test('the haze beam example selects its framing camera without a host override', () => {
+  const scene = compiled(readFileSync(join(__dirname, '../../../../docs/examples/haze-beam.vim3d'), 'utf8'));
+  const player = new Vim3DPlayer(scene, { renderer: { render: jest.fn() } });
+  player.seek(0);
+  expect(scene.view?.camera).toBe('/obj/hazeShot');
+  expect(player.getSceneCamera()?.name).toBe('/obj/hazeShot');
+  player.dispose();
+});
 
 function manualClock() {
   let handle = 0;

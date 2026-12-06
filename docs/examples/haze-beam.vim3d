@@ -7,8 +7,10 @@ world haze anisotropy 0.65
 world haze height 12
 
 add camera
+name hazeShot
 position 6 3 9
 camera lookat 0 1 -6
+view camera hazeShot
 
 add cube
 position -5 -0.2 -14
