@@ -160,6 +160,29 @@ test('geometry networks read channels and instantiate immutable descriptors on o
   expect(Object.isFrozen(geometry)).toBe(true);
 });
 
+test('geo:merge appends nested geometry arrays in order and accepts empty arrays', () => {
+  const box = { primitive: 'box', args: [2, 3, 4] };
+  const sphere = { primitive: 'sphere', args: [2, 2, 32] };
+  const scene = value(compile([
+    'node /geo/source fixture:list', 'node /geo/box geo:box', 'node /geo/sphere geo:sphere',
+    'node /geo/list geo:merge', 'connect /geo/source/items /geo/list/items',
+    'node /geo/mixed geo:merge', 'connect /geo/source/items /geo/mixed/items',
+    'connect /geo/sphere/geometry /geo/mixed/b', 'connect /geo/box/geometry /geo/mixed/a',
+    'node /geo/empty geo:merge', 'connect /geo/source/empty /geo/empty/items',
+  ].join('\n'), { contexts: [{ name: 'geo', stage: 'geo', nodeTypes: [{
+    type: 'fixture:list', inputs: [], props: [],
+    outputs: [{ name: 'items', type: 'object' }, { name: 'empty', type: 'object' }],
+    evaluate: () => ({ items: [box, [[], sphere, [box]]], empty: [] }),
+  }] }] }));
+  const { geo } = value(evaluateFrame(scene, 0)).contexts;
+  const geometry = (name: string) => geo.find(node => node.path === '/geo/' + name).outputs.geometry;
+  expect(geometry('list')).toEqual({ kind: 'merge', geometries: [box, sphere, box] });
+  expect(geometry('mixed')).toEqual({ kind: 'merge', geometries: [
+    { primitive: 'box', args: [1, 1, 1] }, { primitive: 'sphere', args: [1, 1, 32] }, box, sphere, box,
+  ] });
+  expect(geometry('empty')).toEqual({ kind: 'merge', geometries: [] });
+});
+
 test('difference snapshots describe the base and oriented cutters without instancing the operands', () => {
   const scene = value(compile([
     'node /geo/wall geo:box', 'set width 8', 'node /geo/cutter geo:box',

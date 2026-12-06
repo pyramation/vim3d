@@ -143,8 +143,22 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
-    type: 'geo:merge', inputs: ports('object', 'a', 'b'), outputs: ports('object', 'geometry'), props: [],
-    evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
+    type: 'geo:merge', inputs: ports('object', 'a', 'b', 'items'), outputs: ports('object', 'geometry'), props: [],
+    evaluate: ({ path, inputs }) => {
+      const geometries = [inputs.a, inputs.b].filter(value => value !== undefined);
+      const { items } = inputs;
+      if (items !== undefined) {
+        if (!Array.isArray(items)) fail('invalid-geometry', path + ': merge items must be an array of geometries');
+        function append(list: readonly ContextValue[]): void {
+          for (const item of list) {
+            if (Array.isArray(item)) append(item);
+            else geometries.push(item);
+          }
+        }
+        append(items);
+      }
+      return { geometry: { kind: 'merge', geometries } };
+    },
   },
   {
     type: 'geo:difference', inputs: ports('object', 'base', 'cutters'), outputs: ports('object', 'geometry'), props: [],
