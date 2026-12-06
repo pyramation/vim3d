@@ -5,6 +5,7 @@ import { Heightfield, type HeightGrid } from './heightfield.js';
 import { lsystem } from './lsystem.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -67,6 +68,7 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
 });
 
 const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
+const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
 
 const geo: BuiltinNodeType[] = [
   {
@@ -149,6 +151,25 @@ const geo: BuiltinNodeType[] = [
       if (smooth !== undefined && typeof smooth !== 'boolean') fail('invalid-geometry', path + ': smooth must be true or false');
       return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }),
         ...(normals !== undefined && { normals }), ...(smooth === true && { smooth }) } };
+    },
+  },
+  {
+    type: 'geo:terraform', inputs: ports('object', 'grid', 'edits'), outputs: ports('object', 'grid'),
+    props: [{ name: 'grid', type: 'object' }, { name: 'edits', type: 'object', default: [] }],
+    evaluate: ({ props, inputs }) => {
+      const grid = (inputs.grid ?? props.grid) as unknown as HeightGrid;
+      const edits = (inputs.edits ?? props.edits) as unknown as readonly TerrainEdit[];
+      if (!grid || typeof grid !== 'object' || !Array.isArray(edits)) {
+        fail('invalid-geometry', 'Terraform expects a height grid and an array of edits');
+      }
+      let cached = terraformedGrids.get(grid);
+      if (!cached) terraformedGrids.set(grid, cached = new WeakMap());
+      let edited = cached.get(edits);
+      if (!edited) {
+        edited = freeze(applyTerrainEdits(grid, edits));
+        cached.set(edits, edited);
+      }
+      return { grid: edited as unknown as ContextValue };
     },
   },
   {
