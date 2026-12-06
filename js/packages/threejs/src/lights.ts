@@ -118,10 +118,11 @@ function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds:
       light.shadow.focus = Math.min(1, 89.9 / MathUtils.radToDeg(light.angle));
       const frustumWidthPerMetre = 2 * Math.tan(light.angle * light.shadow.focus);
       const texel = distance * frustumWidthPerMetre / shadow.mapSize.x;
-      const referenceTexelPerMetre = frustumWidthPerMetre / 512;
-      const referenceTexel = distance * referenceTexelPerMetre;
+      const referenceMapSize = 512;
+      const referenceTexel = distance * frustumWidthPerMetre / referenceMapSize;
       const { far } = shadow.camera;
-      shadow.normalBias = Math.min(2 * far * referenceTexelPerMetre, 0.01 * far);
+      const biasMapSize = softness === 0 ? Math.max(referenceMapSize, shadow.mapSize.x) : referenceMapSize;
+      shadow.normalBias = Math.min(2 * far * frustumWidthPerMetre / biasMapSize, 0.01 * far);
       shadow.bias = -1e-7;
       const bilinearMargin = 2 * referenceTexel;
       const maxSoftness = Math.max(referenceTexel, shadow.normalBias - bilinearMargin);

@@ -217,15 +217,17 @@ test('maps shared light kinds, emitter controls, shadows and material emission',
 });
 
 test.each([
-  { softness: 0.12, distance: 4, cone: 30, range: 12, mapSize: 512, anchor: [] },
-  { softness: 0, distance: 40, cone: 10, range: 48, mapSize: 1024,
+  { softness: 0.12, distance: 4, gap: 0.08, cone: 30, range: 12, mapSize: 512, anchor: [] },
+  { softness: 0, distance: 4, gap: 0.08, cone: 30, range: 12, mapSize: 2048, anchor: [] },
+  { softness: 0, distance: 4, gap: 0.02, cone: 30, range: 12, mapSize: 2048, anchor: [] },
+  { softness: 0, distance: 40, gap: 0.08, cone: 10, range: 48, mapSize: 1024,
     anchor: ['add cube', 'position 0 0 39.25', 'scale 0.002 0.002 0.002'] },
-])('spot shadow bias preserves an 8 cm gap at $distance m with softness $softness', (
-  { softness, distance, cone, range, mapSize, anchor },
+])('spot shadow bias preserves a $gap m gap at $distance m with softness $softness at $mapSize px', (
+  { softness, distance, gap, cone, range, mapSize, anchor },
 ) => {
   const scene = value(compileScene({ path: 'memory', text: [
-    'add cube', 'position -1 -1 ' + (-distance - 0.1), 'scale 0.2 0.2 0.002',
-    'add cube', 'position -0.35 -0.35 ' + (-distance - 0.02), 'scale 0.07 0.07 0.002',
+    'add cube', 'position -1 -1 ' + (-distance - gap - 0.02), 'scale 0.2 0.2 0.002',
+    'add cube', 'position -0.35 -0.35 ' + (-distance - 0.005), 'scale 0.07 0.07 0.0005',
     ...anchor,
     'add light', 'light spot', 'light cone ' + cone, 'light range ' + range,
     'light softness ' + softness, 'light shadow on',
@@ -237,7 +239,7 @@ test.each([
   expect(shadow.camera.far).toBe(range);
   const depthAt = (distance: number) =>
     new Vector3(0, 0, -distance).applyMatrix4(shadow.camera.projectionMatrix).z * 0.5 + 0.5;
-  expect(depthAt(distance + 0.08 - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(distance));
+  expect(depthAt(distance + gap - shadow.normalBias) + shadow.bias).toBeGreaterThan(depthAt(distance));
   adapter.dispose();
 });
 
