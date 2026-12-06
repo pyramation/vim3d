@@ -276,14 +276,16 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
   return contexts.finish(snapshot);
 }
 
+const minimumExtent = 1e-3;
+
 function lightSnapshot(kind: LightKind, p: Record<string, number>, shadow: boolean) {
   const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
   return {
     color: [p.diffr, p.diffg, p.diffb] as Vec3, intensity: Math.max(0, p.intensity),
     ...(kind === 'hemisphere' && { groundColor: [p.groundr, p.groundg, p.groundb] as Vec3 }),
     ...((kind === 'point' || kind === 'spot') && { range: Math.max(0, p.range) }),
-    ...(kind === 'spot' && { coneAngle: clamp(p.cone, 0, 90), penumbra: clamp(p.penumbra, 0, 1) }),
-    ...(kind === 'area' && { size: [Math.max(0, p.width), Math.max(0, p.height)] as const }),
+    ...(kind === 'spot' && { coneAngle: clamp(p.cone, minimumExtent, 90), penumbra: clamp(p.penumbra, 0, 1) }),
+    ...(kind === 'area' && { size: [Math.max(minimumExtent, p.width), Math.max(minimumExtent, p.height)] as const }),
     ...(kind !== 'ambient' && kind !== 'hemisphere' && { shadow: { enabled: shadow, softness: Math.max(0, p.softness) } }),
   };
 }

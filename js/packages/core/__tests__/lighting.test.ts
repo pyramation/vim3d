@@ -87,3 +87,27 @@ test('rejects bad light, ao and world settings', () => {
   expect(code('world sky intensity -1')).toBe('invalid-operands');
   expect(code('add light', 'light point', 'lookat light1 Cam0')).not.toBe('ok');
 });
+
+test('animated spot cones and area sizes never reach zero', () => {
+  const spot = lightOf(1, 'add light', 'light spot', 'expr /obj/light1/cone "60 - $F * 60"');
+  expect(spot.coneAngle).toBeGreaterThan(0);
+  const area = lightOf(1, 'add light', 'light area 1 1', 'expr /obj/light1/width "1 - $F"');
+  expect(area.size[0]).toBeGreaterThan(0);
+});
+
+test('stored scenes without the lighting ports load with defaults', () => {
+  const scene = value(compile('add light', 'light spot'));
+  const graph = JSON.parse(JSON.stringify(toStorageGraph(scene)));
+  const lightPorts = new Set(['intensity', 'range', 'cone', 'penumbra', 'softness', 'width', 'height', 'groundr', 'groundg', 'groundb']);
+  for (const definition of graph.definitions) {
+    if (definition.outputs.some((port: { name: string }) => port.name === 'cone')) {
+      definition.outputs = definition.outputs.filter((port: { name: string }) => !lightPorts.has(port.name));
+    }
+  }
+  const objects = graph.nodes.find((node: { name: string }) => node.name === 'obj');
+  const light = objects.nodes.find((node: { name: string }) => node.name === 'light1');
+  light.props = light.props.filter((prop: { name: string }) => !lightPorts.has(prop.name));
+  delete light.props.find((prop: { name: string }) => prop.name === '/data').value.authored.shadow;
+  const snapshot = value(evaluateFrame(value(fromStorageGraph(graph)), 0)).lights[0].light;
+  expect(snapshot).toMatchObject({ kind: 'spot', intensity: 1, coneAngle: 60, penumbra: 0, shadow: { enabled: false, softness: 0 } });
+});
