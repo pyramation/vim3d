@@ -1080,7 +1080,7 @@ Supply exactly one of `geometry` (an input for identical copies) or
 and typed `{src: {node, port}, dst: {node, port}}` edges. Boundary nodes
 declare `portName` and `dataType` props and connect through their `value`
 port. The graph must connect one `core:graphOutput` named `geometry`
-(`object`). It may read any of these `core:graphInput` ports:
+(`object`). These `core:graphInput` port names are reserved:
 
 | Boundary port | Type | Value |
 | --- | --- | --- |
@@ -1088,6 +1088,31 @@ port. The graph must connect one `core:graphOutput` named `geometry`
 | `seed` | `number` | Unsigned 32-bit hash derived from the authored seed and point index |
 | `count` | `number` | Total number of points |
 | `position` | `object` | Point's untransformed XYZ position |
+
+Other `core:graphInput` ports stamp custom point attributes. Each must
+have a unique, valid path-segment `portName` and a `dataType` of
+`number`, `string`, `boolean`, `object`, `vector3`, or `matrix4`.
+The value comes from a field on the sample, then from the sample's
+`attributes` object, then from the boundary's optional `default` prop.
+For example, `{"position":[0,0,0],"floors":3,"attributes":{"style":"brick"}}`
+can supply numeric `floors` and string `style` inputs. A bare XYZ tuple
+has no custom attributes and uses defaults. A missing attribute without
+a default, or a value of the wrong type, is an error identifying the
+point and attribute. Defaults must match the declared type. Object and
+array values are immutable, and all numbers must be finite.
+
+This example stamps `floors` into the template's Y scale, using a direct
+field, the `attributes` object, and a default for the bare tuple:
+
+```text
+add geo
+name posts
+node /geo/posts geo:copy
+set seed 42
+set points [{"position":[0,0,0],"floors":3},{"position":[5,0,0],"attributes":{"floors":4}},[10,0,0]]
+set graph {"nodes":[{"name":"floors","type":"core:graphInput","props":[{"name":"portName","value":"floors"},{"name":"dataType","value":"number"},{"name":"default","value":2}]},{"name":"box","type":"geo:box"},{"name":"scaled","type":"geo:transform"},{"name":"geometry","type":"core:graphOutput","props":[{"name":"portName","value":"geometry"},{"name":"dataType","value":"object"}]}],"edges":[{"src":{"node":"floors","port":"value"},"dst":{"node":"scaled","port":"sy"}},{"src":{"node":"box","port":"geometry"},"dst":{"node":"scaled","port":"geometry"}},{"src":{"node":"scaled","port":"geometry"},"dst":{"node":"geometry","port":"value"}}]}
+connect /geo/posts/geometry /obj/posts/geometry
+```
 
 Inner graphs can use built-in types and host-registered geometry types
 such as `custom:building`. The host can wrap a subnet evaluator as an
@@ -1107,8 +1132,9 @@ where `imul` is 32-bit integer multiplication and `mix32` is the integer
 mix used by `rand` before normalization.
 
 The inner graph must be acyclic and cannot contain another `geo:copy`.
-It is scheduled once; nodes independent of `index`, `seed`, and
-`position` run once per evaluation and share their immutable outputs.
+It is scheduled once; nodes independent of `index`, `seed`,
+`position`, and custom attributes run once per evaluation and share
+their immutable outputs.
 The result is `{kind: "merge", geometries: [...]}`, with one transform per
 point in input order. Empty points produce an empty `geometries` array.
 

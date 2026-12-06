@@ -13,6 +13,10 @@ const nodeType = /^[a-zA-Z][a-zA-Z0-9_-]*:[a-zA-Z][a-zA-Z0-9_-]*$/;
 const propTypes = new Set(['string', 'number', 'boolean', 'object']);
 const portTypes = new Set([...propTypes, 'vector3', 'matrix4']);
 
+export function isGraphPortType(value: unknown): value is GraphPort['type'] {
+  return typeof value === 'string' && portTypes.has(value);
+}
+
 export function jsonProp(text: string, invalid: () => never): unknown {
   const raw = text?.trimEnd().match(/^[ \t:]*(?:set|"set")[ \t]+(?:"[^"]*"|[^ \t]+)[ \t]+(.*)$/)?.[1];
   const literal = raw?.match(/^(?:"(?:\\.|[^"\\])*"|[^"#])*/)?.[0];
