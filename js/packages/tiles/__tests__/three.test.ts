@@ -213,3 +213,60 @@ test('eviction disposes sprite materials and instance resources without disposin
   sprite.geometry.removeEventListener('dispose', dispose.spriteGeometry);
   attachment.dispose();
 });
+
+test('eviction preserves resources shared with a detached cached group until its removal', async () => {
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 300);
+  camera.zoom = 0.2;
+  camera.updateProjectionMatrix();
+  const mock = mockScene(camera);
+  const geometry = new BoxGeometry();
+  const texture = new Texture();
+  const material = new MeshBasicMaterial({ map: texture });
+  const labelMaterial = new MeshBasicMaterial({ map: texture });
+  const labelGeometry = new BoxGeometry();
+  const label = Object.assign(new Mesh(labelGeometry, labelMaterial), {
+    dispose: jest.fn(() => {
+      labelGeometry.dispose();
+      labelMaterial.dispose();
+      texture.dispose();
+    }),
+  });
+  const disposeGeometry = jest.spyOn(geometry, 'dispose');
+  const disposeTexture = jest.spyOn(texture, 'dispose');
+  const disposeMaterial = jest.spyOn(material, 'dispose');
+  const disposeLabelMaterial = jest.spyOn(labelMaterial, 'dispose');
+  const disposeLabelGeometry = jest.spyOn(labelGeometry, 'dispose');
+  const unique = new BoxGeometry();
+  const disposeUnique = jest.spyOn(unique, 'dispose');
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, cacheSize: 2,
+    createGroup: ({ tile }) => {
+      const group = new Group();
+      group.name = tile.id;
+      if (tile.id === 'root') group.add(new Mesh(geometry, material));
+      if (tile.id === 'west') group.add(label, new Mesh(geometry, material), new Mesh(unique, material));
+      return group;
+    },
+  });
+  await mock.deliver('root');
+  camera.zoom = 4;
+  camera.position.x = -1.5;
+  camera.updateProjectionMatrix();
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('west');
+  camera.position.x = 1.5;
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('east');
+  expect(mock.rendered()).toEqual(['east']);
+  expect(disposeUnique).toHaveBeenCalledTimes(1);
+  const shared = [label.dispose, disposeGeometry, disposeTexture, disposeMaterial, disposeLabelMaterial, disposeLabelGeometry];
+  for (const dispose of shared) {
+    expect(dispose).not.toHaveBeenCalled();
+  }
+  attachment.dispose();
+  for (const dispose of shared) {
+    expect(dispose).toHaveBeenCalledTimes(1);
+  }
+});
