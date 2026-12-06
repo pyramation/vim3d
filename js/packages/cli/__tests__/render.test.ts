@@ -55,6 +55,7 @@ const origin = url.origin;
 const route = path => new URL(path, url);
 (async () => {
   assert.equal((await fetch(origin + '/render.json')).status, 404);
+  assert.equal((await fetch(origin + '/frames/0.json')).status, 404);
   assert.equal((await fetch(origin + '/threejs.js')).status, 404);
   assert.equal((await fetch(origin + '/capture/0', { method: 'POST', headers: { Origin: origin } })).status, 404);
   const texture = await fetch(route('assets/texture.png'));
@@ -64,9 +65,16 @@ const route = path => new URL(path, url);
   assert.equal((await fetch(route('assets/linked.png'))).status, 404);
   const data = await (await fetch(route('render.json'))).json();
   assert.equal(data.camera, '/obj/Tour');
-  assert.deepEqual(data.frames.map(frame => frame.frame), [7, 7]);
-  assert.deepEqual(data.frames.map(frame => frame.cameras[1].camera.position), [[12, 1.7, 0], [0, 1.7, 6]]);
-  for (let i = 0; i < data.frames.length; i++) {
+  assert.equal(data.count, 2);
+  assert.equal(data.frames, undefined);
+  assert.equal((await fetch(route('frames/1.json'))).status, 404);
+  const frames = [];
+  for (let i = 0; i < data.count; i++) {
+    frames.push(await (await fetch(route('frames/' + i + '.json'))).json());
+    if (i === data.count - 1) {
+      assert.deepEqual(frames.map(frame => frame.frame), [7, 7]);
+      assert.deepEqual(frames.map(frame => frame.cameras[1].camera.position), [[12, 1.7, 0], [0, 1.7, 6]]);
+    }
     const response = await fetch(route('capture/' + i), {
       method: 'POST', headers: { Origin: origin },
       body: Buffer.concat([Buffer.from('${png}', 'hex'), Buffer.of(i)]),
@@ -100,8 +108,10 @@ const launch = fs.readFileSync(new URL(process.argv.at(-1)), 'utf8');
 const url = new URL(JSON.parse(launch.split('location.replace(')[1].split(')</script>')[0]));
 (async () => {
   const data = await (await fetch(new URL('render.json', url))).json();
-  fs.writeFileSync(${JSON.stringify(join(dir, 'render.json'))}, JSON.stringify(data));
-  for (let i = 0; i < data.frames.length; i++) {
+  const frames = [];
+  for (let i = 0; i < data.count; i++) {
+    frames.push(await (await fetch(new URL('frames/' + i + '.json', url))).json());
+    if (i === data.count - 1) fs.writeFileSync(${JSON.stringify(join(dir, 'render.json'))}, JSON.stringify({ ...data, frames }));
     const response = await fetch(new URL('capture/' + i, url), {
       method: 'POST', headers: { Origin: url.origin },
       body: Buffer.concat([Buffer.from('${png}', 'hex'), Buffer.of(i)]),
@@ -121,6 +131,15 @@ const url = new URL(JSON.parse(launch.split('location.replace(')[1].split(')</sc
     expect(frames.map(frame => frame.objects.find(object => object.path === '/obj/Welcome').beam.intensity)).toEqual([0, 1, 2]);
     expect(readFileSync(join(out, 'shot-0001.png')).toString('hex')).toBe(png + '00');
     expect(readFileSync(join(out, 'shot-0002.png')).toString('hex')).toBe(png + '01');
+    expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
+
+    writeFileSync(scene, readFileSync(scene, 'utf8').replace('$F / 120', '1 / (1 - $F)'));
+    const failed = spawnSync(process.execPath, [
+      cli, 'render', scene, '--frames', '0-1', '--out', out, '--browser', browser,
+    ], { encoding: 'utf8', timeout: 5000 });
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain('[non-finite]');
+    expect(failed.stdout).toBe('');
     expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
   } finally {
     rmSync(dir, { recursive: true, force: true });

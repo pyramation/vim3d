@@ -173,18 +173,15 @@ async function run([command, ...args]: string[]): Promise<number> {
     });
     const name = values.camera ?? scene.value.view?.camera ?? 'Cam0';
     const camera = name.startsWith('/') ? name : '/obj/' + name;
-    const frames = [];
     const count = progress?.length ?? Math.floor((end - start) / step) + 1;
-    for (let index = 0; index < count; index++) {
-      const result = progress
-        ? evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: progress[index] }, deterministic: true })
-        : evaluateFrame(scene.value, start + index * step, { deterministic: true });
-      if ('diagnostics' in result) return report(result.diagnostics);
-      frames.push(result.value);
-    }
+    const frameAt = (index: number) => progress
+      ? evaluateFrame(scene.value, start, { cameraProgress: { camera, progress: progress[index] }, deterministic: true })
+      : evaluateFrame(scene.value, start + index * step, { deterministic: true });
     const digits = progress ? 1 : Math.max(4, String(count).length);
-    await renderPngs({ frames, camera, background: scene.value.view?.backgroundColor }, base, values.out, values.browser, digits);
-    return 0;
+    const diagnostics = await renderPngs(
+      { count, camera, background: scene.value.view?.backgroundColor }, frameAt, base, values.out, values.browser, digits,
+    );
+    return diagnostics ? report(diagnostics) : 0;
   }
 
   const clipLength = scene.value.frameCount;

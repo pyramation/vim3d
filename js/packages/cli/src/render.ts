@@ -1,20 +1,20 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { FrameSnapshot, Vec3 } from '@vim3d/core';
+import type { Diagnostic, FrameSnapshot, Result, Vec3 } from '@vim3d/core';
 
 import { viewerDirectory } from './view.js';
 
 interface RenderData {
   camera: string;
-  frames: readonly FrameSnapshot[];
+  count: number;
   background?: Vec3;
 }
 
@@ -43,15 +43,21 @@ function imageIn(directory: string, url: string): { type: string; body: Buffer }
   }
 }
 
-export async function renderPngs(data: RenderData, sceneDirectory: string, output: string, browser = 'google-chrome', digits = 1): Promise<void> {
+export async function renderPngs(
+  data: RenderData, frameAt: (index: number) => Result<FrameSnapshot>,
+  sceneDirectory: string, output: string, browser = 'google-chrome', digits = 1,
+): Promise<readonly Diagnostic[] | undefined> {
+  let first: Result<FrameSnapshot> | undefined = frameAt(0);
+  if ('diagnostics' in first) return first.diagnostics;
   const assets = realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
   const profile = mkdtempSync(join(tmpdir(), 'vim3d-render-'));
   const prefix = '/' + randomBytes(32).toString('hex');
-  const images: Buffer[] = [];
+  const shotName = (index: number) => 'shot-' + String(index + 1).padStart(digits, '0') + '.png';
+  let captured = 0;
   let origin: string;
-  let finish: () => void;
+  let finish: (diagnostics?: readonly Diagnostic[]) => void;
   let fail: (error: Error) => void;
   let timeout: NodeJS.Timeout | undefined;
   const server = createServer(async (request, response) => {
@@ -67,13 +73,29 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
       if (path === '/render') return send(200, 'text/html', '<!doctype html><title>Vim3D render</title><script defer src="./threejs.js"></script>');
       if (path === '/threejs.js') return send(200, 'text/javascript', bundle);
       if (path === '/render.json') return send(200, 'application/json', payload);
+      if (captured < data.count && path === '/frames/' + captured + '.json') {
+        try {
+          const result = first ?? frameAt(captured);
+          first = undefined;
+          if ('diagnostics' in result) {
+            send(422);
+            finish(result.diagnostics);
+            return;
+          }
+          return send(200, 'application/json', JSON.stringify(result.value));
+        } catch (error) {
+          send(500);
+          fail(error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
+      }
       if (path.startsWith('/assets/')) {
         const image = imageIn(assets, path.slice('/assets/'.length));
         return image ? send(200, image.type, image.body) : send(404);
       }
     }
     if (request.method !== 'POST' || request.headers.origin !== origin ||
-      (path !== '/error' && path !== '/capture/' + images.length)) return send(404);
+      (path !== '/error' && (captured >= data.count || path !== '/capture/' + captured))) return send(404);
     try {
       const chunks: Buffer[] = [];
       let size = 0;
@@ -85,9 +107,10 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
       const body = Buffer.concat(chunks);
       if (path === '/error') throw new Error('Chrome render failed: ' + body.toString());
       if (!body.subarray(0, pngHeader.length).equals(pngHeader)) throw new Error('Chrome did not return a PNG');
-      images.push(body);
+      writeFileSync(join(profile, shotName(captured)), body);
+      captured++;
       send(204);
-      if (images.length === data.frames.length) finish();
+      if (captured === data.count) finish();
       else timeout?.refresh();
     } catch (error) {
       send(500);
@@ -104,7 +127,7 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
     origin = 'http://127.0.0.1:' + address.port;
     const launch = join(profile, 'launch.html');
     writeFileSync(launch, '<!doctype html><script>location.replace(' + JSON.stringify(origin + prefix + '/render') + ')</script>', { mode: 0o600 });
-    const done = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    const done = new Promise<readonly Diagnostic[] | undefined>((resolve, reject) => { finish = resolve; fail = reject; });
     child = spawn(browser, [
       '--headless', '--no-first-run', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
       '--user-data-dir=' + profile, pathToFileURL(launch).href,
@@ -115,7 +138,15 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
       resolve(code);
     }));
     timeout = setTimeout(() => fail(new Error('Timed out waiting for Chrome to capture PNGs')), 60_000);
-    await done;
+    const diagnostics = await done;
+    if (diagnostics) return diagnostics;
+    mkdirSync(output, { recursive: true });
+    for (let index = 0; index < captured; index++) {
+      const name = shotName(index);
+      const path = join(output, name);
+      copyFileSync(join(profile, name), path);
+      console.log(path);
+    }
   } finally {
     clearTimeout(timeout);
     server.close();
@@ -124,10 +155,4 @@ export async function renderPngs(data: RenderData, sceneDirectory: string, outpu
     await closed;
     await rm(profile, { recursive: true, force: true, maxRetries: 3 });
   }
-  mkdirSync(output, { recursive: true });
-  images.forEach((image, index) => {
-    const path = join(output, 'shot-' + String(index + 1).padStart(digits, '0') + '.png');
-    writeFileSync(path, image);
-    console.log(path);
-  });
 }

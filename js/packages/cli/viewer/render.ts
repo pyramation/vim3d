@@ -4,8 +4,8 @@ import { Color, DefaultLoadingManager, PCFSoftShadowMap, WebGLRenderer } from 't
 
 export async function capturePngs(): Promise<void> {
   try {
-    const { frames, camera: path, background }: {
-      frames: FrameSnapshot[]; camera: string; background?: Vec3;
+    const { count, camera: path, background }: {
+      count: number; camera: string; background?: Vec3;
     } = await (await fetch('./render.json')).json();
     const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(960, 540);
@@ -15,7 +15,10 @@ export async function capturePngs(): Promise<void> {
     if (background) adapter.scene.background = new Color(...background);
     DefaultLoadingManager.setURLModifier(asset => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(asset) ? asset : './assets/' + asset);
     try {
-      for (const [index, frame] of frames.entries()) {
+      for (let index = 0; index < count; index++) {
+        const source = await fetch('./frames/' + index + '.json');
+        if (!source.ok) throw new Error('Could not load frame ' + (index + 1));
+        const frame: FrameSnapshot = await source.json();
         let loading: Promise<void> | undefined;
         DefaultLoadingManager.onStart = () => {
           loading = new Promise((resolve, reject) => {
