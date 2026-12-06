@@ -1,5 +1,7 @@
 import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
-import { type ViewState,Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
+import {
+  mountVim3DOverlay, Vim3DCommandPalette, Vim3DPlayer, Vim3DViewControls, type Vim3DViewerState,
+} from '@vim3d/threejs';
 import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { attachTileBuilders } from '@vim3d/tiles/three.js';
@@ -19,7 +21,7 @@ addStyle(`
 
 const root = document.getElementById('root')!;
 let dispose: (() => void) | undefined;
-let savedView: ViewState | undefined;
+let savedState: Vim3DViewerState | undefined;
 let loading: AbortController | undefined;
 
 async function load(): Promise<void> {
@@ -54,8 +56,9 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   overlay.className = 'vim3d-diagnostics overlay';
   overlay.hidden = true;
   root.replaceChildren(canvas, hud, overlay);
+  root.style.position = 'relative';
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'scroll or ⌥⌘-drag zooms', 'WASD/QE flies', 'F frames', 'R resets'])
+  const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'scroll zooms', 'right-drag + WASD flies', ': commands', '? keys'])
     .concat('space plays/pauses', '←/→ steps').join(' · ');
   const player = new Vim3DPlayer(result.value, {
     renderer, loop: true, camera: payload.view?.camera,
@@ -69,6 +72,7 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
     },
   });
   const controls = payload.controls === false ? undefined : new Vim3DViewControls(player, canvas, { keyTarget: window });
+  const ui = controls && mountVim3DOverlay(root, controls, new Vim3DCommandPalette({ controls }));
   const background = payload.view?.backgroundColor;
   if (background) player.adapter.scene.background = new Color(...background);
   let playing = true;
@@ -78,6 +82,7 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
     player.renderFrame(player.getFrame());
   };
   const keys = (event: KeyboardEvent) => {
+    if (controls) return;
     if (event.key === ' ') {
       event.preventDefault();
       playing = !playing;
@@ -91,10 +96,11 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   window.addEventListener('resize', resize);
   window.addEventListener('keydown', keys);
   resize();
-  if (savedView) controls?.setView(savedView);
+  if (savedState) controls?.setViewerState(savedState);
   player.play();
   dispose = () => {
-    savedView = controls?.getView();
+    savedState = controls?.getViewerState();
+    ui?.dispose();
     controls?.dispose();
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', keys);

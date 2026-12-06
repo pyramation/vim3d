@@ -2,7 +2,10 @@ import {
   type CompiledScene, type CompileOptions,   compileScene, type Diagnostic, type FrameSnapshot,
   type Result, type SceneSource,
 } from '@vim3d/core';
-import { type FrameRenderer, type ViewControlsOptions, type ViewState, Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
+import {
+  type FrameRenderer, mountVim3DOverlay, type ViewControlsOptions, type ViewState, Vim3DCommandPalette, type Vim3DOverlay,
+  Vim3DPlayer, Vim3DViewControls,
+} from '@vim3d/threejs';
 import {
   createElement, type CSSProperties,
   forwardRef, useEffect, useImperativeHandle, useRef, } from 'react';
@@ -14,7 +17,11 @@ export interface Vim3DRenderTarget extends FrameRenderer {
   dispose(): void;
 }
 
-export type Vim3DViewerControls = Pick<ViewControlsOptions, 'orbit' | 'pan' | 'zoom' | 'fly' | 'frame' | 'reset' | 'bindings'>;
+export type Vim3DViewerControls = Pick<ViewControlsOptions,
+  'orbit' | 'pan' | 'zoom' | 'fly' | 'frame' | 'reset' | 'bindings' | 'preset' | 'keymap'> & {
+  /** Draws the mode line, `:` palette, right-click menu and `?` key sheet over the viewer. */
+  readonly overlay?: boolean;
+};
 
 interface ViewerPresentationProps {
   autoPlay?: boolean;
@@ -76,8 +83,9 @@ function playback(props: ViewerProps, scene: CompiledScene) {
 
 function controlsKey(controls: ViewerProps['controls']): string {
   if (controls === false) return '';
-  const { orbit, pan, zoom, fly, frame, reset, bindings } = typeof controls === 'object' ? controls : {} as Vim3DViewerControls;
-  return JSON.stringify({ orbit, pan, zoom, fly, frame, reset, bindings });
+  const { orbit, pan, zoom, fly, frame, reset, bindings, preset, keymap, overlay } =
+    typeof controls === 'object' ? controls : {} as Vim3DViewerControls;
+  return JSON.stringify({ orbit, pan, zoom, fly, frame, reset, bindings, preset, keymap, overlay });
 }
 
 function attempt<T>(run: () => T, props: ViewerProps): T | undefined {
@@ -140,6 +148,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     let settings = playback(current.current, scene);
     let navigation: Vim3DViewControls | undefined;
     let navigationKey: string | undefined;
+    let ui: Vim3DOverlay | undefined;
 
     function navigate(): void {
       const key = controlsKey(current.current.controls);
@@ -148,8 +157,11 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       const saved = navigation ? navigation.getView() : previous?.camera === sceneCamera() ? previous?.view : undefined;
       savedView.current = undefined;
       navigation?.reset();
+      ui?.dispose();
       navigation?.dispose();
-      navigation = key ? new Vim3DViewControls(player, output, JSON.parse(key)) : undefined;
+      const { overlay, ...options } = key ? JSON.parse(key) as Vim3DViewerControls : {};
+      navigation = key ? new Vim3DViewControls(player, output, options) : undefined;
+      ui = navigation && overlay ? mountVim3DOverlay(host, navigation, new Vim3DCommandPalette({ controls: navigation })) : undefined;
       if (navigation && saved) navigation.setView(saved);
       navigationKey = key;
       if (controller.current?.player === player) controller.current.controls = navigation;
@@ -187,6 +199,7 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
       if (controller.current?.player === player) controller.current = null;
       const view = navigation?.getView();
       savedView.current = view && { camera: sceneCamera(), view };
+      ui?.dispose();
       navigation?.dispose();
       resizeObserver?.disconnect();
       if (listenToWindow) window.removeEventListener('resize', onResize);
@@ -253,6 +266,6 @@ export const Vim3DViewer = forwardRef<Vim3DViewerHandle, ViewerProps>(function V
     attempt(() => controller.current?.sync(), current.current);
   });
 
-  return createElement('div', { ref: container, className, style: { width, height, ...style } },
+  return createElement('div', { ref: container, className, style: { position: 'relative', width, height, ...style } },
     createElement('canvas', { ref: canvas, style: { display: 'block', width: '100%', height: '100%' } }));
 });

@@ -402,8 +402,11 @@ test('navigates with the mouse by default and turns navigation off or down throu
   expect(kept.position.toArray()).toEqual(orbited);
   drag();
   expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(orbited);
-  drag({ button: 2 });
+  drag({ button: 1 });
   expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).not.toEqual(orbited);
+  const turned = renderer.render.mock.calls.at(-1)![1].quaternion.toArray();
+  drag({ button: 2 });
+  expect(renderer.render.mock.calls.at(-1)![1].quaternion.toArray()).not.toEqual(turned);
 
   render({ ...base, controls: false });
   expect(rootRef.current!.getControls()).toBeUndefined();
@@ -425,6 +428,14 @@ test('keeps the navigated view when an edited scene replaces the player', () => 
   const navigated = renderer.render.mock.calls.at(-1)![1].position.clone();
   render({ source: 'add cube\nadd sphere', playing: false });
   expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(navigated.toArray());
+});
+
+test('mounts the shared overlay when controls ask for it and removes it on unmount', () => {
+  const { render } = harness();
+  render({ source: 'add cube', playing: false, controls: { overlay: true } });
+  expect(host.querySelector('.vim3d-overlay')).not.toBeNull();
+  render({ source: 'add cube', playing: false, controls: {} });
+  expect(host.querySelector('.vim3d-overlay')).toBeNull();
 });
 
 test('a camera switch or a reset view is not overridden by an earlier navigated view', () => {
