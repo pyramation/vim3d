@@ -967,6 +967,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
+| `geo:place` | `point` (object), `orient` (`full`) | `geometry` (object, required), `point` (object, overrides prop) | `geometry` (object) |
 | `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
 | `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
 | `geo:attribute-random` | `seed` (safe integer, required), `attributes` (array, required), `points` (object) | `points` (object, overrides prop) | `points`, `geometry` (objects) |
@@ -1211,6 +1212,32 @@ connect /geo/posts/geometry /obj/posts/geometry
 
 See [copy-to-points.vim3d](examples/copy-to-points.vim3d) for an inner
 graph wired to the per-point seed.
+
+#### Placing geometry at a point
+
+`geo:place` transforms one `geometry` descriptor by the frame of one
+point. The point is a prop or input in the form `geo:copy` accepts for
+each of its points: a finite `[x, y, z]`, or a sample with `position` and
+optional `tangent`, `side`, `normal`, `up` and `scale`. `orient` takes
+the same `full`, `horizontal` and `none` modes and applies the same
+frame and scale rules as `geo:copy`, with the same errors.
+
+The immutable output is one `{ kind: 'transform', geometry, translate,
+scale, rotate? }`, the same entry `geo:copy` emits for that point, so
+`geo:place` at each point followed by a merge reproduces `geo:copy` with
+a `geometry` input. Inside a copy graph, wire the `position` stamp to
+`point`. This example stands a box at one sample with its local +X along +Z:
+
+```text
+add geo
+name post
+node /geo/box geo:box
+set height 3
+node /geo/post geo:place
+set point {"position":[4,0,2],"tangent":[0,0,1]}
+connect /geo/box/geometry /geo/post/geometry
+connect /geo/post/geometry /obj/post/geometry
+```
 
 #### L-systems
 

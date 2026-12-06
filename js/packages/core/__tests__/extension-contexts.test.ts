@@ -54,7 +54,7 @@ test('the registry includes built-ins and plugins by name, without modifying the
     'geo:footprint', 'geo:extrude', 'geo:stack', 'geo:lsystem', 'geo:mesh',
     'geo:terraform',
     'geo:heightfield', 'geo:height-sample', 'geo:drape', 'geo:projection-map', 'geo:project', 'geo:offset', 'geo:noise', 'geo:copy',
-    'geo:resample', 'geo:jitter', 'geo:attribute-random', 'geo:attribute-set',
+    'geo:place', 'geo:resample', 'geo:jitter', 'geo:attribute-random', 'geo:attribute-set',
     'geo:point-filter',
   ]);
   expect(registry.get('sim').stage).toBe('reserved');
