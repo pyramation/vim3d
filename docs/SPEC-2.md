@@ -839,6 +839,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
 | `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | `base` (overrides prop) | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
+| `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
@@ -896,6 +897,7 @@ as `geometry`. The grid contains:
 - Optional `noData` (one boolean per sample; `true` marks a missing sample
   even though its stored height is finite). Any triangle touching a masked
   sample is omitted, as are samples not used by any rendered triangle.
+  `nodata` is also accepted; if both masks are present, either can mark a sample missing.
 - Optional `window: [firstColumn, firstRow, lastColumn, lastRow]` (inclusive
   zero-based indices). Only cells between these samples are rendered and
   queryable. Any samples outside the window are available as a normal halo.
@@ -994,6 +996,47 @@ The output is an indexed `mesh` descriptor with shared smooth normals.
 UVs follow distance along the profile and the path respectively, at one
 tile per 4 metres, with matching normals on both sides of each UV seam.
 See [sweep.vim3d](examples/sweep.vim3d).
+
+#### Terraforming
+
+`geo:terraform` applies an ordered array of edits to a height grid and
+outputs a new `grid` without changing the source. Wire that output to
+`geo:heightfield.grid` for rendering and wire the resulting `heightfield`
+output to `geo:height-sample` or `geo:drape`. The same grid can also feed
+another `geo:terraform` node. See [terraform.vim3d](examples/terraform.vim3d)
+for a terrain with a draped trail.
+
+Each edit has `op`, `x`, `z`, and `radius` (the brush center and radius
+in scene metres), plus optional `strength`, `targetHeight` (scene Y in metres),
+`shape`, and `falloff`. For example:
+
+```text
+node /geo/sculpt geo:terraform
+set edits [{"op":"raise","x":10,"z":20,"radius":8,"strength":2},{"op":"level","x":12,"z":20,"radius":3,"targetHeight":5,"falloff":"flat"}]
+```
+
+| Operation | Effect at a valid sample |
+| --- | --- |
+| `raise`, `lower` | Add or subtract `strength × weight`; the default strength is 1 metre. |
+| `level` | Blend toward `targetHeight`, or the nearest valid sample in the footprint (ties go to the first sample in row-major order). Default strength is 1. |
+| `flatten` | Blend toward `targetHeight`, or the unweighted mean of valid samples in the footprint. Default strength is 0.5. |
+| `smooth` | Blend toward the mean of each sample's valid 3×3 neighborhood, including itself, using heights from before the edit. Default strength is 0.5. |
+
+Blend operations clamp strength to [0, 1] before multiplying by the weight.
+The default `circle` shape uses Euclidean distance; `square` uses the larger
+of the absolute X and Z offsets. For normalized distance `t = distance / radius`
+within the brush, falloff is `smooth` (default, `(1 − t)²(1 + 2t)`), `linear`
+(`1 − t`), `flat` (1), or `gaussian` (`exp(−4.5t²)`). Samples outside the
+brush or marked NoData never change. Nonpositive radii and footprints with
+no valid samples are no-ops. Edits can affect halo samples; the window,
+placement, and masks are preserved.
+
+In `@vim3d/core`, `applyTerrainEdit` and `applyTerrainEdits` return the
+transformed grid. Their `WithBounds` variants also return the inclusive grid
+indices changed by any edit, or `null` if none changed. The host helpers
+leave non-finite source elevations untouched; use finite masked samples in
+scene JSON. `applyTerrainEditInPlace` updates a host-owned elevation buffer
+for interactive previews and returns just the changed bounds.
 
 #### Curve offset
 

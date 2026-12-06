@@ -10,6 +10,7 @@ export type HeightGrid = Placement & {
   readonly rows: number;
   readonly heights: readonly number[];
   readonly noData?: readonly boolean[];
+  readonly nodata?: readonly boolean[];
   /** Inclusive column/row bounds; samples outside this window serve as a normal halo. */
   readonly window?: Rectangle;
 };
@@ -54,11 +55,13 @@ export class Heightfield {
   constructor(grid: HeightGrid, private readonly path = 'heightfield') {
     const invalid = (message: string): never => fail('invalid-geometry', path + ': ' + message);
     if (!grid || typeof grid !== 'object') invalid('grid must be an object');
-    const { columns, rows, heights, noData, origin, spacing, extent, window } = grid;
+    const { columns, rows, heights, noData, nodata, origin, spacing, extent, window } = grid;
     if (!Number.isSafeInteger(columns) || columns < 2 || !Number.isSafeInteger(rows) || rows < 2 ||
         !numbers(heights, columns * rows)) invalid('grid needs at least two rows and columns and one finite height per sample');
-    if (noData !== undefined && (!Array.isArray(noData) || noData.length !== heights.length ||
-        !Array.from(noData).every(value => typeof value === 'boolean'))) invalid('noData must have one boolean per sample');
+    for (const mask of [noData, nodata]) {
+      if (mask !== undefined && (!Array.isArray(mask) || mask.length !== heights.length ||
+          !Array.from(mask).every(value => typeof value === 'boolean'))) invalid('noData must have one boolean per sample');
+    }
     if (extent !== undefined ? !numbers(extent, 4) || origin !== undefined || spacing !== undefined
       : !numbers(origin, 2) || !numbers(spacing, 2)) invalid('provide either extent or origin and spacing');
     const [x0, z0] = extent ?? origin!;
@@ -83,7 +86,8 @@ export class Heightfield {
     }
     this.window = [left, top, right, bottom];
     this.heights = [...heights];
-    this.noData = noData && [...noData];
+    const mask = noData ?? nodata;
+    this.noData = mask && mask.map((value, i) => value || nodata?.[i] === true);
   }
 
   private triangles(col: number, row: number): readonly [readonly [number, number, number], readonly [number, number, number]] {

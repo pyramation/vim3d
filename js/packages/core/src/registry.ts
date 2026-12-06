@@ -5,6 +5,7 @@ import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { sweepMesh } from './sweep.js';
+import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -67,8 +68,18 @@ const architecture = Object.keys(architecturalDefaults).filter(isArchitecturalPr
 });
 
 const terrainMeshes = new WeakMap<object, ReturnType<Heightfield['mesh']>>();
+const terraformedGrids = new WeakMap<object, WeakMap<object, HeightGrid>>();
 
 const geo: BuiltinNodeType[] = [
+  {
+    type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
+      { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: sweepMesh(inputs.path ?? props.path, inputs.profile ?? props.profile,
+        props.closed as boolean | undefined, props.profileClosed === true, path),
+    }),
+  },
   {
     type: 'geo:box', inputs: [], outputs: ports('object', 'geometry'), props: numeric({ width: 1, height: 1, depth: 1 }),
     evaluate: ({ props }) => ({ geometry: { primitive: 'box', args: [props.width, props.height, props.depth] } }),
@@ -146,6 +157,25 @@ const geo: BuiltinNodeType[] = [
     },
   },
   {
+    type: 'geo:terraform', inputs: ports('object', 'grid', 'edits'), outputs: ports('object', 'grid'),
+    props: [{ name: 'grid', type: 'object' }, { name: 'edits', type: 'object', default: [] }],
+    evaluate: ({ props, inputs }) => {
+      const grid = (inputs.grid ?? props.grid) as unknown as HeightGrid;
+      const edits = (inputs.edits ?? props.edits) as unknown as readonly TerrainEdit[];
+      if (!grid || typeof grid !== 'object' || !Array.isArray(edits)) {
+        fail('invalid-geometry', 'Terraform expects a height grid and an array of edits');
+      }
+      let cached = terraformedGrids.get(grid);
+      if (!cached) terraformedGrids.set(grid, cached = new WeakMap());
+      let edited = cached.get(edits);
+      if (!edited) {
+        edited = freeze(applyTerrainEdits(grid, edits));
+        cached.set(edits, edited);
+      }
+      return { grid: edited as unknown as ContextValue };
+    },
+  },
+  {
     type: 'geo:heightfield', inputs: ports('object', 'grid'), outputs: ports('object', 'heightfield', 'geometry'),
     props: [{ name: 'grid', type: 'object' }],
     evaluate: ({ path, props, inputs }) => {
@@ -185,15 +215,6 @@ const geo: BuiltinNodeType[] = [
       };
       return { feature, geometry };
     },
-  },
-  {
-    type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
-      { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],
-    evaluate: ({ path, props, inputs }) => ({
-      geometry: sweepMesh(inputs.path ?? props.path, inputs.profile ?? props.profile,
-        props.closed as boolean | undefined, props.profileClosed === true, path),
-    }),
   },
   {
     type: 'geo:offset', inputs: [...ports('object', 'curve'), ...ports('number', 'distance')],
