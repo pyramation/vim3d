@@ -3,6 +3,7 @@ import { channelOperators } from './ch-operators.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
 import { Heightfield, type HeightGrid } from './heightfield.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { sweepMesh } from './sweep.js';
 import {
   fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
@@ -183,6 +184,15 @@ const geo: BuiltinNodeType[] = [
       };
       return { feature, geometry };
     },
+  },
+  {
+    type: 'geo:sweep', inputs: ports('object', 'path', 'profile'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'path', type: 'object' }, { name: 'profile', type: 'object' },
+      { name: 'closed', type: 'boolean' }, { name: 'profileClosed', type: 'boolean', default: true }],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: sweepMesh(inputs.path ?? props.path, inputs.profile ?? props.profile,
+        props.closed as boolean | undefined, props.profileClosed === true, path),
+    }),
   },
   {
     type: 'geo:noise',
