@@ -46,6 +46,7 @@ export class Vim3DDisplay {
   private readonly points = new WeakMap<Mesh, Points>();
   private readonly maps = new WeakMap<Material, unknown>();
   private readonly hiddenObjects = new Set<Object3D>();
+  private readonly unlit = new Set<Light>();
   private readonly lightHelpers = new Map<Light, Object3D>();
   private readonly removeHook: () => void;
 
@@ -76,6 +77,9 @@ export class Vim3DDisplay {
   }
 
   dispose(): void {
+    this.current = DEFAULT_DISPLAY;
+    this.selection = undefined;
+    this.apply();
     this.removeHook();
     for (const helper of [...this.helpers.values(), ...this.lightHelpers.values()]) helper.removeFromParent();
   }
@@ -109,7 +113,12 @@ export class Vim3DDisplay {
       if ((object as Light).isLight) lights.push(object as Light);
       if (object instanceof Mesh) this.shade(object);
     });
-    for (const light of lights) light.visible = state.lights ? light.visible : false;
+    for (const light of lights) {
+      if (!state.lights && light.visible) {
+        light.visible = false;
+        this.unlit.add(light);
+      } else if (state.lights && this.unlit.delete(light)) light.visible = true;
+    }
     this.helper('unlit', !state.lights, () => new AmbientLight(0xffffff, 2.5));
     this.helper('axis', state.axis, () => new AxesHelper(this.size()));
     this.helper('grid', state.grid, () => new GridHelper(this.size() * 2, 20));
