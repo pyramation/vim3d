@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.7.1...@vim3d/cli@0.8.0) (2026-12-06)
+
+
+### Features
+
+* render path-camera snapshots at chosen progress values in headless Chrome ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+
+
+
+
+
 ## [0.7.1](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.7.0...@vim3d/cli@0.7.1) (2026-12-06)
 
 **Note:** Version bump only for package @vim3d/cli

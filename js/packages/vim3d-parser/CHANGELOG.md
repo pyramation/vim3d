@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.5.0...@vim3d/parser@0.6.0) (2026-12-06)
+
+
+### Features
+
+* recognize `camera follow` as a Spec 2 command when reading Spec 1 ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+
+
+
+
+
 # [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.4.0...@vim3d/parser@0.5.0) (2026-12-06)
 
 
