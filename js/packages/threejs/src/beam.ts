@@ -85,6 +85,7 @@ function createBeamGeometry(): BufferGeometry {
 }
 
 export type BeamMesh = Mesh<BufferGeometry, ShaderMaterial> & { spotlight?: SpotLight };
+const requestedShadowMapSizes = new WeakMap<SpotLight, number>();
 
 export function createBeam(): BeamMesh {
   const material = new ShaderMaterial({
@@ -150,11 +151,14 @@ export function applyBeam(mesh: BeamMesh, beam: BeamSnapshot, visible: boolean, 
   spot.shadow.camera.near = Math.min(0.05, length / 10);
   spot.shadow.camera.far = length;
   spot.shadow.camera.updateProjectionMatrix();
-  if (mapSize !== undefined && spot.shadow.mapSize.x !== mapSize) {
-    spot.shadow.map?.dispose();
-    spot.shadow.map = null;
-    spot.shadow.mapSize.setScalar(mapSize);
-    spot.shadow.needsUpdate = true;
+  if (mapSize !== undefined && requestedShadowMapSizes.get(spot) !== mapSize) {
+    requestedShadowMapSizes.set(spot, mapSize);
+    if (spot.shadow.mapSize.x !== mapSize || spot.shadow.mapSize.y !== mapSize) {
+      spot.shadow.map?.dispose();
+      spot.shadow.map = null;
+      spot.shadow.mapSize.setScalar(mapSize);
+      spot.shadow.needsUpdate = true;
+    }
   }
   const halfFov = Math.min(spot.angle, MathUtils.degToRad(89.9));
   spot.shadow.focus = halfFov / spot.angle;

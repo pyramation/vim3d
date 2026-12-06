@@ -89,3 +89,23 @@ test('a beam light follows the beam and obeys shadow policy and lifetime', () =>
   expect(dispose).toHaveBeenCalledTimes(1);
   adapter.dispose();
 });
+
+test('a beam keeps the shadow map Three.js clamped to the GPU limit', () => {
+  const adapter = new Vim3DThreeScene();
+  const frame = snapshot('add beam', 'beam light on');
+  adapter.configureBeamShadows(true, 8192);
+  adapter.applyFrameSnapshot(frame);
+  const spot = adapter.getObject('/obj/beam1')!.children.find((child): child is SpotLight => child instanceof SpotLight)!;
+  spot.shadow.mapSize.setScalar(4096);
+  const map = spot.shadow.map = new WebGLRenderTarget(4096, 4096);
+  const dispose = jest.spyOn(map, 'dispose');
+  adapter.applyFrameSnapshot(frame);
+  expect(spot.shadow.mapSize.toArray()).toEqual([4096, 4096]);
+  expect(spot.shadow.map).toBe(map);
+  expect(dispose).not.toHaveBeenCalled();
+  adapter.configureBeamShadows(true, 1024);
+  adapter.applyFrameSnapshot(frame);
+  expect(spot.shadow.mapSize.toArray()).toEqual([1024, 1024]);
+  expect(dispose).toHaveBeenCalledTimes(1);
+  adapter.dispose();
+});
