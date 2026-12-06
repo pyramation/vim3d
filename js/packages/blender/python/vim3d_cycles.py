@@ -226,11 +226,24 @@ def beam(data, haze, settings):
     lamp.spot_size = max(math.radians(1.0), math.radians(2 * data["spread"]))
     lamp.spot_blend = 0.2
     lamp.shadow_soft_size = start
+    cutoff(lamp, data["length"])
     spot = bpy.data.objects.new(lamp.name, lamp)
     bpy.context.scene.collection.objects.link(spot)
     place(spot, data["origin"], data["direction"])
     # A light whose shadow visibility is off is never sampled, so keep it on.
     ray_visibility(spot, surfaces=data["light"], volume=bool(haze), camera=False, shadow=True)
+
+
+def cutoff(lamp, length):
+    """Light only within `length` metres of the fixture, so the shaft and spill end with the beam."""
+    lamp.use_nodes = True
+    nodes, links = lamp.node_tree.nodes, lamp.node_tree.links
+    path = nodes.new("ShaderNodeLightPath")
+    within = nodes.new("ShaderNodeMath")
+    within.operation = "LESS_THAN"
+    within.inputs[1].default_value = length
+    links.new(path.outputs["Ray Length"], within.inputs[0])
+    links.new(within.outputs[0], nodes["Emission"].inputs["Strength"])
 
 
 def density_node(nodes, links, z, density, falloff):
