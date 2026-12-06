@@ -317,6 +317,11 @@ export interface ExtensionContextDefinition {
   readonly name: string;
   readonly stage: ExtensionContextStage;
   readonly nodeTypes: readonly ExtensionNodeType[];
+  readonly augmentNodeTypes?: readonly {
+    readonly type: string;
+    readonly inputs?: readonly GraphPort[];
+    readonly props?: readonly ExtensionPropDefinition[];
+  }[];
 }
 
 export interface ContextNodeSnapshot {

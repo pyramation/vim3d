@@ -2,13 +2,16 @@ import { spawn } from 'node:child_process';
 import { type FSWatcher, readFileSync, realpathSync, watch } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { type CompiledScene, compileScene, type Diagnostic, type StorageGraph, toStorageGraph } from '@vim3d/core';
+import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
 export interface ViewOptions {
   scene: string;
   blocks?: boolean;
+  builders?: string;
   tex?: string;
   host?: string;
   port?: number;
@@ -26,10 +29,10 @@ export type ViewedScene =
 
 export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
 
-function loadScene(path: string, options: ViewOptions): ViewedScene {
+function loadScene(path: string, options: ViewOptions, builders: TileBuilders): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
-    fps: options.fps, frameCount: options.frameCount, readFile: options.readFile,
+    fps: options.fps, frameCount: options.frameCount, readFile: options.readFile, contexts: builders.contexts(),
   });
   if ('diagnostics' in result) return result;
   const { fps, frameCount, view } = result.value;
@@ -96,8 +99,11 @@ function openBrowser(url: string): void {
   child.unref();
 }
 
-export function view(options: ViewOptions): Promise<number> {
+export async function view(options: ViewOptions): Promise<number> {
   const path = resolve(options.scene);
+  const builderPath = options.builders === undefined ? undefined : resolve(options.builders);
+  const builderModule = builderPath === undefined ? undefined : readFileSync(builderPath);
+  const builders = new TileBuilders(builderPath === undefined ? [] : (await import(pathToFileURL(builderPath).href)).default);
   const texPath = options.tex === undefined ? undefined : resolve(options.tex);
   const host = options.host ?? '127.0.0.1';
   const watchers = new Map<string, FSWatcher>();
@@ -136,7 +142,7 @@ export function view(options: ViewOptions): Promise<number> {
     const scene = loadScene(path, { ...options, readFile: file => {
       read.add(resolve(dirname(path), file));
       return options.readFile(file);
-    } });
+    } }, builders);
     watchFiles(read);
     return scene;
   };
@@ -162,9 +168,15 @@ export function view(options: ViewOptions): Promise<number> {
       if (pathname === `/${mode}.js`) {
         return send(response, 200, 'text/javascript; charset=utf-8', readFileSync(join(viewerDirectory, `${mode}.js`)));
       }
+      if (pathname === '/tile-builders.mjs' && builderModule) {
+        return send(response, 200, 'text/javascript; charset=utf-8', builderModule);
+      }
       if (pathname === '/scene.json') {
         const scene = load();
-        return json(response, 'diagnostics' in scene || options.controls !== false ? scene : { ...scene, controls: false });
+        return json(response, 'diagnostics' in scene ? scene : { ...scene,
+          ...(options.controls === false && { controls: false }),
+          ...(builderModule && { builders: '/tile-builders.mjs' }),
+        });
       }
       if (pathname === '/document.json') {
         const scene = load();

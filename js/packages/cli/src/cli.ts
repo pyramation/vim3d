@@ -25,7 +25,7 @@ const usage = `Usage:
       [--ao|--no-ao] [--ao-radius <units>] [--ao-strength <0..1>] [--ao-samples <1..64>]
       [--ao-resolution-scale <0..1>] [--shadow-map-size <256..8192>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
-      [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
+      [--builders <module.mjs>] [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
   vim3d-cli photo <image> --source <buildings.pmtiles|buildings.fgb URL> --out <dir>
       [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
       [--layers <layer,...>] [--height-field <property>] [--browser <executable>]`;
@@ -148,6 +148,7 @@ async function run([command, ...args]: string[]): Promise<number> {
       } as const : {}),
       ...(command === 'view' ? {
         blocks: { type: 'boolean' },
+        builders: { type: 'string' },
         tex: { type: 'string' },
         port: { type: 'string' },
         host: { type: 'string' },
@@ -169,12 +170,13 @@ async function run([command, ...args]: string[]): Promise<number> {
   const readFile = (file: string) => readAsset(resolve(base, file));
 
   if (command === 'view') {
+    if (values.builders !== undefined && values.blocks) throw new Error('--builders requires the Three.js viewer');
     if (values.tex !== undefined && !values.blocks) throw new Error('--tex requires --blocks');
     if (values.port !== undefined && !(/^\d+$/.test(values.port) && Number(values.port) <= 65535)) {
       throw new Error(`Invalid port: ${values.port}`);
     }
     return view({
-      scene: path, blocks: values.blocks, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
+      scene: path, blocks: values.blocks, builders: values.builders, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
       port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, readFile, report,
     });
   }

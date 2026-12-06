@@ -3,8 +3,14 @@ import {
   type Object3D, type Scene, type Texture, Vector2, Vector3,
 } from 'three';
 
+import type { CompiledScene } from '@vim3d/core';
+
+import type { TileBuilders } from './builders.js';
 import { type LoadedTile, TileLoader, type TileLoaderOptions } from './loader.js';
 import type { TileOrigin } from './manifest.js';
+import { openQueryTiles, type QueryLoaderOptions, type QueryTile, type QueryTileSourceConfig, validateTileSource } from './query-tiles.js';
+import { createReader } from './source-config.js';
+import type { TileSourceReader } from './source.js';
 import type { FrustumPlane } from './view.js';
 
 export interface ThreeTilePlayer {
@@ -19,17 +25,53 @@ export interface ThreeTilePlayer {
   redraw(): void;
 }
 
-export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> {
+interface GroupOptions<T> {
   /** Return a fresh group with stable resource references; the attachment owns its geometry, materials and textures. */
-  readonly createGroup: (entry: LoadedTile<T>, origin: TileOrigin) => Group;
+  readonly createGroup: (entry: LoadedTile<T>, origin: TileOrigin) => Group | Promise<Group>;
   readonly maxScreenSpaceError?: number;
   readonly getViewportHeight?: () => number;
   readonly signal?: AbortSignal;
 }
 
+export interface ThreeTilesOptions<T> extends Omit<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'>, GroupOptions<T> {}
+export interface ThreeQueryTilesOptions extends Omit<QueryLoaderOptions, 'onChange' | 'onEvict' | 'onDispose'>, GroupOptions<QueryTile> {}
+
 export interface ThreeTilesAttachment<T> {
   readonly loader: TileLoader<T>;
   dispose(): void;
+}
+
+export function attachTileBuilders(
+  player: ThreeTilePlayer, scene: CompiledScene, builders: TileBuilders,
+  options: Omit<ThreeQueryTilesOptions, 'createGroup'> = {},
+): () => void {
+  const attachments: ThreeTilesAttachment<QueryTile>[] = [];
+  const dispose = () => {
+    for (const attachment of attachments.splice(0)) attachment.dispose();
+  };
+  try {
+    for (const { config, props, build } of builders.bindings(scene)) {
+      validateTileSource(config);
+      const reader = createReader(config);
+      attachments.push(attachThreeQueryTiles(player, config, reader, {
+        ...options,
+        createGroup({ tile, data }, origin) {
+          const result = build({ id: tile.id, source: data.sourceId, features: data.features }, { origin, props });
+          const wrap = (object: Object3D): Group => {
+            const group = new Group();
+            group.name = tile.id;
+            group.add(object);
+            return group;
+          };
+          return 'then' in result ? Promise.resolve(result).then(wrap) : wrap(result);
+        },
+      }));
+    }
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return dispose;
 }
 
 type TileObject = Object3D & {
@@ -109,57 +151,91 @@ class TileResources {
 export async function attachThreeTiles<T>(
   player: ThreeTilePlayer, manifestUrl: string | URL, options: ThreeTilesOptions<T>,
 ): Promise<ThreeTilesAttachment<T>> {
+  const start = prepareAttachment(player, options, options.onError);
+  return start(await TileLoader.open(manifestUrl, { ...options, ...start.callbacks }));
+}
+
+export function attachThreeQueryTiles(
+  player: ThreeTilePlayer, config: QueryTileSourceConfig, reader: TileSourceReader, options: ThreeQueryTilesOptions,
+): ThreeTilesAttachment<QueryTile> {
+  const start = prepareAttachment(player, options, options.onError);
+  return start(openQueryTiles(config, reader, { ...options, ...start.callbacks }));
+}
+
+function prepareAttachment<T>(
+  player: ThreeTilePlayer, options: GroupOptions<T>, onError: TileLoaderOptions<T>['onError'],
+) {
   const maxScreenSpaceError = options.maxScreenSpaceError ?? 16;
   if (!Number.isFinite(maxScreenSpaceError) || maxScreenSpaceError < 0) {
     throw new RangeError('maxScreenSpaceError must be finite and nonnegative');
   }
   const root = new Group();
   root.name = '@tiles';
-  const groups = new Map<LoadedTile<T>, { group: Group; release(): void }>();
+  const groups = new Map<LoadedTile<T>, { group?: Group; release?: () => void }>();
+  let visible = new Set<LoadedTile<T>>();
   const resources = new TileResources();
   let disposed = false;
   let redrawQueued = false;
-  const loader: TileLoader<T> = await TileLoader.open(manifestUrl, {
-    ...options,
+  let loader: TileLoader<T>;
+  const requestRedraw = () => {
+    player.adapter.refitShadows();
+    if (!redrawQueued) {
+      redrawQueued = true;
+      queueMicrotask(() => {
+        redrawQueued = false;
+        if (!disposed) player.redraw();
+      });
+    }
+  };
+  const callbacks: Pick<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> = {
     onChange: entries => {
-      const visible = new Set<Group>();
+      for (const entry of visible) {
+        if (!entries.includes(entry)) groups.get(entry)?.group?.removeFromParent();
+      }
+      visible = new Set(entries);
       for (const entry of entries) {
-        let tracked = groups.get(entry);
+        const tracked = groups.get(entry);
         if (!tracked) {
+          const pending: { group?: Group; release?: () => void } = {};
+          groups.set(entry, pending);
+          const accept = (group: Group): void => {
+            const release = resources.track(group);
+            if (disposed || groups.get(entry) !== pending) {
+              release();
+              return;
+            }
+            pending.group = group;
+            pending.release = release;
+            if (visible.has(entry)) root.add(group);
+          };
+          const fail = (error: unknown) => {
+            if (disposed || groups.get(entry) !== pending) return;
+            groups.delete(entry);
+            onError?.(error, entry.tile);
+          };
           try {
-            const group = options.createGroup(entry, loader.manifest.origin);
-            tracked = { group, release: resources.track(group) };
-            groups.set(entry, tracked);
+            const result = options.createGroup(entry, loader.manifest.origin);
+            if ('then' in result) void Promise.resolve(result).then(group => {
+              accept(group);
+              if (!disposed && visible.has(entry)) requestRedraw();
+            }).catch(fail);
+            else accept(result);
           } catch (error) {
-            options.onError?.(error, entry.tile);
-            continue;
+            fail(error);
           }
-        }
-        const { group } = tracked;
-        visible.add(group);
-        if (group.parent !== root) root.add(group);
+        } else if (tracked.group && tracked.group.parent !== root) root.add(tracked.group);
       }
-      for (const child of [...root.children]) {
-        if (!visible.has(child as Group)) root.remove(child);
-      }
-      player.adapter.refitShadows();
-      if (!redrawQueued) {
-        redrawQueued = true;
-        queueMicrotask(() => {
-          redrawQueued = false;
-          if (!disposed) player.redraw();
-        });
-      }
+      requestRedraw();
     },
     onEvict: entry => {
       const tracked = groups.get(entry);
       if (!tracked) return;
       groups.delete(entry);
-      tracked.group.removeFromParent();
-      tracked.release();
+      tracked.group?.removeFromParent();
+      tracked.release?.();
     },
     onDispose: () => detach(true),
-  });
+  };
 
   const size = new Vector2();
   const viewProjection = new Matrix4();
@@ -203,23 +279,31 @@ export async function attachThreeTiles<T>(
   const detach = (redraw: boolean) => {
     if (disposed) return;
     disposed = true;
+    options.signal?.removeEventListener('abort', abort);
     removeHook?.();
     removeBounds?.();
     root.removeFromParent();
+    visible.clear();
     loader.dispose();
     if (redraw) {
       player.adapter.refitShadows();
       player.redraw();
     }
   };
-  try {
-    removeHook = player.addRenderHook({ beforeRender, dispose: () => detach(false) });
-    player.adapter.scene.add(root);
-    removeBounds = player.adapter.addBoundsObject(root);
-    player.redraw();
-  } catch (error) {
-    detach(false);
-    throw error;
-  }
-  return { loader, dispose: () => detach(true) };
+  const abort = () => detach(true);
+  return Object.assign((value: TileLoader<T>): ThreeTilesAttachment<T> => {
+    loader = value;
+    try {
+      options.signal?.throwIfAborted();
+      options.signal?.addEventListener('abort', abort, { once: true });
+      removeHook = player.addRenderHook({ beforeRender, dispose: () => detach(false) });
+      player.adapter.scene.add(root);
+      removeBounds = player.adapter.addBoundsObject(root);
+      player.redraw();
+    } catch (error) {
+      detach(false);
+      throw error;
+    }
+    return { loader, dispose: () => detach(true) };
+  }, { callbacks });
 }
