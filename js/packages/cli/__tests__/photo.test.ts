@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, sceneToGeodetic } from '@vim3d/core';
 import type { Feature, Polygon, Position } from '@vim3d/geojson';
-import type { SourceQuery } from '@vim3d/tiles';
+import { PMTilesTileBudgetError, type SourceQuery } from '@vim3d/tiles';
 
 import { buildPhotoScene, photoTileZoom, photoView } from '../dist/photo.js';
 import { readPhotoPose } from '../dist/photo-exif.js';
@@ -178,4 +178,29 @@ test('streams a building in the moved view that a narrow, locked photo view miss
     },
   }, { signal: new AbortController().signal }, { ...options, search, zoom: 18, tileBudget: 16 });
   expect(result.buildings).toBe(1);
+});
+
+test('retries just the photo envelope when the combined view exceeds PMTiles budget', async () => {
+  const pose = { ...await readPhotoPose(exifFixture()), horizontalFov: 4, verticalFov: 3 };
+  const search = { heading: 0, pitch: 0, east: 0, north: 0, headingSpan: 0, pitchSpan: 0, positionRadius: 0 };
+  const options = { heading: 0, search, range: 120, zoom: 18, tileBudget: 16 };
+  const combined = photoView(pose, options);
+  const photoOnly = photoView(pose, options, false);
+  const point = (x: number, z: number): Position => {
+    const { lon, lat } = sceneToGeodetic(combined.origin, [x, 0, z]);
+    return [lon, lat];
+  };
+  const seen: SourceQuery[] = [];
+  const result = await buildPhotoScene(pose, {
+    async *query(bbox, { zoom }) {
+      seen.push({ bbox, zoom });
+      if (seen.length === 1) throw new PMTilesTileBudgetError();
+      const feature: Feature<Polygon> = { type: 'Feature', properties: { height: 12 },
+        geometry: { type: 'Polygon', coordinates: [[point(-1, -50), point(1, -50), point(0, -55), point(-1, -50)]] } };
+      yield [feature];
+    },
+  }, { signal: new AbortController().signal }, options);
+  expect(combined.queries).not.toEqual(photoOnly.queries);
+  expect(seen).toEqual([...combined.queries, ...photoOnly.queries]);
+  expect(result).toMatchObject({ buildings: 1, movedCoverageLimited: true });
 });

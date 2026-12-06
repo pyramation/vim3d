@@ -57,7 +57,9 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     zoom: numeric(values.zoom), heightField: values['height-field'], tileBudget: fgb ? undefined : tileBudget,
   };
   const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget, keepTileFragments: true });
-  const { text, buildings, sceneText, origin } = await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
+  const { text, buildings, sceneText, origin, movedCoverageLimited } =
+    await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
+  if (movedCoverageLimited) console.warn('PMTiles tile budget limits coverage to the photo view; the moved view may omit buildings.');
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });
   if ('diagnostics' in scene) return report(scene.diagnostics);

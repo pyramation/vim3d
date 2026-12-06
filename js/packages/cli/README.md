@@ -44,7 +44,10 @@ with `--range`). The readers in
 directory and HTTP range requests; they never download the entire archive.
 PMTiles reads only the overlapping tiles at `--zoom` (default 15, reduced when
 needed to fit the tile budget and clamped by the archive), decoding
-`building,building_part` layers by default. FlatGeobuf
+`building,building_part` layers by default. If the combined query exceeds
+the budget even at the archive's lowest available zoom, the command retries
+with photo-only bounds and warns that the moved view may omit buildings.
+FlatGeobuf
 must be indexed and in WGS84. Tile requests are tile-granular; the prototype
 filters candidate polygons by bounds, retaining the search envelope so the
 moved camera has geometry beyond the photo frustum. Footprints use the

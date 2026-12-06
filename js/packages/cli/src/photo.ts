@@ -1,6 +1,6 @@
 import { type GeoOrigin, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
-import { type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
+import { PMTilesTileBudgetError, type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
 
 import type { PhotoPose } from './photo-exif.js';
 import { cameraBasis, movedPhotoBounds, type PhotoCameraPose, type PhotoSearch } from './photo-fit.js';
@@ -33,7 +33,7 @@ export function photoTileZoom([west, south, east, north]: SourceBBox, preferred:
   return 0;
 }
 
-export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
+export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}, includeMoved = true) {
   const { heading = pose.heading, pitch = 0, range = 400, zoom = 15 } = options;
   if (heading === undefined) throw new Error('Photo needs a true-north EXIF heading or --heading');
   if (!Number.isFinite(heading) || heading < 0 || heading >= 360) throw new Error('Heading must be in [0, 360)');
@@ -61,7 +61,7 @@ export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
     offsets = [[0, 0, 0], ...arc.map(angle => [radius * Math.sin(angle), 0, -radius * Math.cos(angle)] as const)]
       .flatMap(([east, , south]) => [-positionRadius, positionRadius].flatMap(dx =>
         [-positionRadius, positionRadius].map(dz => [east + dx, 0, south + dz] as const)));
-    offsets.push(...movedPhotoBounds(options.search, range, x, y));
+    if (includeMoved) offsets.push(...movedPhotoBounds(options.search, range, x, y));
   }
   const corners = offsets.map(offset => sceneToGeodetic(origin, offset));
   const lons = [pose.lon, ...corners.map(p => pose.lon + ((p.lon - pose.lon + 540) % 360 - 180))];
@@ -158,25 +158,34 @@ export async function buildPhotoScene(
     `set footprint [[-${ground},${ground}],[${ground},${ground}],[${ground},-${ground}],[-${ground},-${ground}]]`,
     'set height 0.1', 'set base -0.1', 'connect /geo/ground/geometry /obj/ground/geometry',
   ];
-  const seen = new Set<string>();
-  const candidates: Feature<MultiPolygon>[] = [];
-  for (const { bbox, zoom } of view.queries) {
-    for await (const features of source.query(bbox, { ...context, zoom })) {
-      for (const { id, geometry, properties } of features) {
-        if (properties?.is_underground === true) continue;
-        const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
-          : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
-        const coordinates = polygons.filter(([outer]) => outer && view.queries.some(query => overlaps(outer, query.bbox)));
-        if (!coordinates.length) continue;
-        if (id !== undefined) {
-          const key = JSON.stringify([id, coordinates]);
-          if (seen.has(key)) continue;
-          seen.add(key);
+  const readCandidates = async (queries: SourceQuery[]) => {
+    const seen = new Set<string>();
+    const candidates: Feature<MultiPolygon>[] = [];
+    for (const { bbox, zoom } of queries) {
+      for await (const features of source.query(bbox, { ...context, zoom })) {
+        for (const { id, geometry, properties } of features) {
+          if (properties?.is_underground === true) continue;
+          const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates]
+            : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+          const coordinates = polygons.filter(([outer]) => outer && queries.some(query => overlaps(outer, query.bbox)));
+          if (!coordinates.length) continue;
+          if (id !== undefined) {
+            const key = JSON.stringify([id, coordinates]);
+            if (seen.has(key)) continue;
+            seen.add(key);
+          }
+          candidates.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates }, properties });
         }
-        candidates.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates }, properties });
       }
     }
-  }
+    return candidates;
+  };
+  let movedCoverageLimited = false;
+  const candidates = await readCandidates(view.queries).catch(error => {
+    if (!options.search || options.tileBudget === undefined || !(error instanceof PMTilesTileBudgetError)) throw error;
+    movedCoverageLimited = true;
+    return readCandidates(photoView(pose, options, false).queries);
+  });
   const parents = new Set(candidates.map(feature => feature.properties?.building_id));
   let buildings = 0;
   for (const feature of candidates) {
@@ -201,5 +210,5 @@ export async function buildPhotoScene(
     ].join('\n') + '\n';
   };
   return { text: sceneText({ heading: options.heading ?? pose.heading!, pitch: options.pitch ?? 0, east: 0, north: 0 }),
-    sceneText, buildings, origin: view.origin };
+    sceneText, buildings, origin: view.origin, movedCoverageLimited };
 }

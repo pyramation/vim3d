@@ -13,6 +13,12 @@ export interface PMTilesOptions extends SourceOptions {
   readonly maxTiles?: number;
 }
 
+export class PMTilesTileBudgetError extends RangeError {
+  constructor() {
+    super('PMTiles query exceeds maxTiles');
+  }
+}
+
 function tileY(lat: number, size: number): number {
   const clamped = Math.max(-85.0511287798066, Math.min(85.0511287798066, lat));
   return size * (1 - Math.asinh(Math.tan(clamped * Math.PI / 180)) / Math.PI) / 2;
@@ -64,7 +70,7 @@ export function pmTiles(input: string | URL, options: PMTilesOptions = {}): Tile
     const x1 = clip(Math.ceil((east + 180) / 360 * size) - 1);
     const y0 = clip(Math.floor(tileY(north, size)));
     const y1 = clip(Math.ceil(tileY(south, size)) - 1);
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles) throw new RangeError('PMTiles query exceeds maxTiles');
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > maxTiles) throw new PMTilesTileBudgetError();
     const layers = typeof options.layers === 'function' ? options.layers(zoom) : options.layers;
     const [{ VectorTile }, { default: Pbf }] = await Promise.all([import('@mapbox/vector-tile'), import('pbf')]);
     const seen = new Set<string>();
