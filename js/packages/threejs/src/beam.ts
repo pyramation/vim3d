@@ -1,6 +1,6 @@
 import type { BeamSnapshot } from '@vim3d/core';
 import {
-  AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3,
+  AdditiveBlending, Box3, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, Sphere, Vector3,
 } from 'three';
 
 const SEGMENTS = 24;
@@ -82,9 +82,14 @@ export function applyBeam(mesh: BeamMesh, beam: BeamSnapshot, visible: boolean):
   mesh.updateMatrix();
   mesh.matrixWorld.copy(mesh.matrix);
   const start = width / 2;
+  const end = start + length * Math.tan(spread * Math.PI / 180);
+  const radius = Math.max(start, end);
+  const { geometry } = mesh;
+  geometry.boundingBox = new Box3(new Vector3(-radius, -radius, -length), new Vector3(radius, radius, 0));
+  geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new Sphere());
   const u = mesh.material.uniforms;
   u.startRadius.value = start;
-  u.endRadius.value = start + length * Math.tan(spread * Math.PI / 180);
+  u.endRadius.value = end;
   u.beamLength.value = length;
   (u.color.value as Color).setRGB(color[0], color[1], color[2]);
   u.intensity.value = intensity;

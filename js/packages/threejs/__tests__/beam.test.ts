@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { AdditiveBlending, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, Box3, Mesh, ShaderMaterial, Vector3 } from 'three';
 
 import { Vim3DThreeScene } from '../dist/index.js';
 
@@ -29,6 +29,10 @@ test('a beam draws as an additive cone from its origin along its aim', () => {
   expect(u.beamLength.value).toBe(50);
   expect(u.color.value.toArray()).toEqual([1, 0, 0]);
   expect([u.intensity.value, u.haze.value]).toEqual([3, 0.25]);
+  const box = new Box3().expandByObject(beam);
+  expect(box.max.x).toBeCloseTo(50);
+  expect(box.min.y).toBeLessThan(5);
+  expect(box.max.y).toBeGreaterThan(5);
   const withBeam = adapter.bounds().max.x;
   const plain = new Vim3DThreeScene();
   plain.applyFrameSnapshot(snapshot('add cube'));
