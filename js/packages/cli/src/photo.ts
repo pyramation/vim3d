@@ -200,7 +200,8 @@ export async function buildPhotoScene(
     const seen = new Set<string>();
     const candidates: Feature<MultiPolygon>[] = [];
     const fragments = new Map<string | number, MultiPolygon['coordinates'][]>();
-    for (const { bbox, zoom } of queries) {
+    const zooms = new Map<string | number, number>();
+    for (const { bbox, zoom } of [...queries].sort((a, b) => (b.zoom ?? 0) - (a.zoom ?? 0))) {
       for await (const features of source.query(bbox, { ...context, zoom })) {
         for (const { id, geometry, properties } of features) {
           if (properties?.is_underground === true) continue;
@@ -209,6 +210,9 @@ export async function buildPhotoScene(
           const coordinates = polygons.filter(([outer]) => outer && queries.some(query => overlaps(outer, query.bbox)));
           if (!coordinates.length) continue;
           if (id !== undefined) {
+            const level = zoom ?? 0;
+            if ((zooms.get(id) ?? level) > level) continue;
+            zooms.set(id, level);
             const key = JSON.stringify([id, coordinates]);
             if (seen.has(key)) continue;
             seen.add(key);
@@ -236,11 +240,13 @@ export async function buildPhotoScene(
     movedCoverageLimited = true;
     return readCandidates(withBeam(photoView(pose, options, false).queries));
   });
-  const parents = new Set(candidates.map(feature => feature.properties?.building_id));
+  const parents = new Set<unknown>();
   const obstacles: BeamFootprint[] = [];
   const roofs: { rings: Vec3[][]; bounds: SourceBBox; top: number }[] = [];
   let buildings = 0;
-  for (const feature of candidates) {
+  const ordered = [...candidates.filter(feature => feature.properties?.has_parts !== true),
+    ...candidates.filter(feature => feature.properties?.has_parts === true)];
+  for (const feature of ordered) {
     const { properties } = feature;
     if (properties?.has_parts === true && typeof properties.id === 'string' && parents.has(properties.id)) continue;
     for (const polygon of feature.geometry.coordinates) {
@@ -257,6 +263,7 @@ export async function buildPhotoScene(
       }
       const mesh = extrude(roof, properties, elevation, options.heightField);
       if (!mesh || (!options.beamQuery && !options.search && !visible(mesh, view.distances))) continue;
+      if (properties?.building_id !== undefined) parents.add(properties.building_id);
       if (options.beamQuery) {
         const rings = polygon.map(ring => ring.map(([lon, lat, alt]) => geodeticToScene(view.origin, lat, lon, alt)));
         const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];

@@ -143,7 +143,10 @@ test('queries only the camera bbox at the requested zoom and drops off-frustum b
   expect(Math.max(...positions.filter((_, i) => i % 3 === 1))).toBe(12);
 });
 
-test('renders and inspects the same parts when the corridor is the only query that finds a part', async () => {
+test.each([
+  [12, 'part', 12, 0],
+  [0, 'parent', 90, 90],
+])('renders and inspects usable parts or their parent (part height %s)', async (partHeight, id, center, edge) => {
   const pose = await readPhotoPose(exifFixture());
   const options = { heading: 0, range: 200, zoom: 14 };
   const { origin } = photoView(pose, options);
@@ -155,15 +158,33 @@ test('renders and inspects the same parts when the corridor is the only query th
     { type: 'Feature', id: 'parent', geometry: { type: 'Polygon', coordinates: [box(10)] },
       properties: { id: 'parent', has_parts: true, height: 90 } },
     { type: 'Feature', id: 'part', geometry: { type: 'Polygon', coordinates: [box(4)] },
-      properties: { building_id: 'parent', height: 12 } },
+      properties: { building_id: 'parent', height: partHeight } },
   ];
   const beamQuery = photoBeamQuery(origin, [0, 5, 0], [100, 0, 0], undefined);
   const result = await buildPhotoScene(pose, {
     async *query(_, { zoom } = {}) { yield zoom === beamQuery.zoom ? features : features.slice(0, 1); },
   }, {}, { ...options, beamQuery });
   expect(result.buildings).toBe(1);
-  expect(result.obstacles.map(o => o.objectId)).toEqual(['part']);
-  expect(result.roofAt(0, 0, 0)).toBe(12);
+  expect(result.obstacles.map(o => o.objectId)).toEqual([id]);
+  expect(result.roofAt(0, 0, 0)).toBe(center);
+  expect(result.roofAt(8, 0, 0)).toBe(edge);
+});
+
+test('uses only the finest queried footprint for a repeated id', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const options = { heading: 0, range: 200, zoom: 14 };
+  const { origin } = photoView(pose, options);
+  const beamQuery = photoBeamQuery(origin, [0, 5, 0], [100, 0, 0], undefined);
+  const result = await buildPhotoScene(pose, {
+    async *query(_, { zoom } = {}) {
+      const side = zoom === beamQuery.zoom ? 4 : 10;
+      const ring: Position[] = [[-side, -side], [side, -side], [side, side], [-side, side], [-side, -side]]
+        .map(([x, z]) => { const { lon, lat } = sceneToGeodetic(origin, [x, 0, z]); return [lon, lat]; });
+      yield [{ type: 'Feature', id: 'same', properties: { height: 10 }, geometry: { type: 'Polygon', coordinates: [ring] } }];
+    },
+  }, {}, { ...options, beamQuery });
+  expect(result.buildings).toBe(1);
+  expect(result.roofAt(0, 0, 0)).toBe(10);
   expect(result.roofAt(8, 0, 0)).toBe(0);
 });
 
