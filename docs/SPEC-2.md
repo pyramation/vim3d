@@ -949,7 +949,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
-| `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:merge` | — | `a`, `b` (objects), `items` (array of geometries) | `geometry` (object) |
 | `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
@@ -960,7 +960,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
-| `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:drape` | `feature`, `points` (objects), `spacing` (smaller grid spacing), `offset` (0), `footprintRadius` (0) | `heightfield` (object, required), exactly one of `feature` or `points` by wire or prop (objects; wires override props) | `feature`, `geometry`, `points` (objects) |
 | `geo:projection-map` | `drawing`, `plane` (objects), `spacing` (see below), `offset` (0) | exactly one of `heightfield` or `target` (objects), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:project` | `plane` (object, required), `drawing` (object), `spacing` (optional), `offset` (0) | `target` (object, required), `drawing` (object, overrides prop) | `feature`, `geometry` (objects) |
 | `geo:sweep` | `path`, `profile` (objects), `closed` (inferred from path), `profileClosed` (true) | `path`, `profile` (objects, override props) | `geometry` (object) |
@@ -968,6 +968,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:place` | `point` (object), `orient` (`full`) | `geometry` (object, required), `point` (object, overrides prop) | `geometry` (object) |
 | `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
+| `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -981,6 +982,10 @@ Transforms use `T · R · S`, with `rotate` in degrees in XYZ Euler order
 on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
+
+`geo:merge` accepts a geometry array on `items`, including nested arrays.
+It flattens the arrays in list order after any connected `a` and `b`
+inputs. Empty arrays contribute no geometry.
 
 `geo:difference` removes one or more closed, consistently outward-wound
 solids from one base solid. For multiple cutters, wire a `geo:merge` (which
@@ -1314,7 +1319,8 @@ the window or without an incident triangle fails with `missing-height`.
 Connect its `height` to `geo:extrude.base` for a building at a sampled scalar
 base, still with vertical walls and a flat roof.
 
-`geo:drape` takes one feature as JSON (by prop or input):
+`geo:drape` takes either a single `feature` or a list of `points`, by
+prop or input. A single feature has one of these forms:
 
 | `kind` | Required field |
 | --- | --- |
@@ -1332,6 +1338,24 @@ Polygon interior draping is not supported. `geometry` can drive an
 `add geo` object as a point marker (`points` descriptor), line (`curve`),
 or strip (`mesh`). A missing sample along a point, curve or ribbon edge
 fails with `missing-height`; paths are never bridged over holes.
+
+For `points`, supply an array of XYZ tuples or point objects with a
+`position` XYZ tuple. A wrapper with a `points` or `samples` array is
+also accepted. The `points` output is an array in input order; each
+element keeps its shape and metadata (such as frame axes, scale and
+attributes), with only its Y coordinate replaced. `geometry` contains
+the projected positions as a `points` descriptor, and `feature` is
+`{ kind: 'points', points }`. An empty list is valid; in single-feature
+mode the `points` output is empty.
+
+By default each point uses the rendered terrain height at its XZ
+position. A positive `footprintRadius` (metres) instead uses the lowest
+rendered height within the horizontal disk of that radius, including
+interpolated positions on triangles. The center must still lie on a
+rendered triangle; otherwise the node reports `missing-height` with the
+point's index. Terrain outside the grid window or inside NoData holes
+does not contribute to the minimum. `offset` is added after sampling.
+`spacing` is only used for curves and ribbons.
 
 In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 `sampleHeight(x, z)` (returns `null` on a miss). The host helper
@@ -1551,6 +1575,45 @@ add geo
 name markers
 connect /geo/sample/geometry /obj/markers/geometry
 ```
+
+#### Point jitter
+
+`geo:jitter` moves and rescales points by seeded random amounts, for
+example to vary spacing and size along a street before `geo:copy`. It
+accepts `points` in three shapes and returns the same shape on its
+`points` output:
+
+- a JSON array of `[x, y, z]` tuples or samples with `position`, the
+  same items `geo:copy` reads;
+- an object with a `points` or `samples` array of those items, whose
+  other fields are kept;
+- points geometry `{ primitive: 'points', vertices }` with optional
+  `tangents`, `sides` and `scales` arrays aligned with the vertices,
+  such as the `geo:resample` output.
+
+All amounts are finite and non-negative. `x`, `y` and `z` bound the
+world-axis offset; `along` and `side` bound the offset along the
+point's normalized `tangent` and `side` vectors, which must be present
+and nonzero on every point when that amount is nonzero. `scale` (less
+than 1) bounds the relative scale change: each point's scale is
+multiplied by a factor in `[1 - scale, 1 + scale)`. A sample's numeric
+or XYZ `scale` keeps its type, and a sample without one gets the factor
+as a number. A tuple stays a tuple unless `scale` is nonzero, when it
+becomes `{ position, scale }`. Points geometry gets a `scales` array
+when `scale` is nonzero. Other sample fields, such as `attributes` or
+frames, are kept unchanged.
+
+Each point's jitter depends only on `seed` and its zero-based index.
+Let `h` be the stamped seed hash of `geo:copy` for that index, and for
+channel `c` (`x` = 1, `y` = 2, `z` = 3, `along` = 4, `side` = 5,
+`scale` = 6) let `r(c) = 2 * mix32(h + imul(c, 0x85ebca6b)) / 2³² - 1`,
+a value in `[-1, 1)`. The new position is
+`position + (r(1)·x, r(2)·y, r(3)·z) + r(4)·along·tangent + r(5)·side·side`
+and the scale factor is `1 + r(6)·scale`. The `geometry` output is
+`{ primitive: 'points', vertices }` of the jittered positions, so the
+result can be rendered directly. Invalid points or amounts fail with
+`invalid-jitter`, naming the point index where one applies. See
+[jitter.vim3d](examples/jitter.vim3d).
 
 #### Procedural noise
 

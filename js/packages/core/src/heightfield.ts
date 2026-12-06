@@ -34,6 +34,21 @@ function cellAt(axis: readonly number[], value: number): number {
   return Math.max(0, Math.min(axis.length - 2, upper(axis, value) - 1));
 }
 
+function edgeMinimum(a: Vec3, b: Vec3, x: number, z: number, radius: number): number {
+  const dx = b[0] - a[0], dz = b[2] - a[2];
+  const length = Math.hypot(dx, dz);
+  const ux = dx / length, uz = dz / length;
+  const cx = x - a[0], cz = z - a[2];
+  const distance = Math.abs(cx * uz - cz * ux);
+  if (distance > radius) return Infinity;
+  const along = cx * ux + cz * uz;
+  const half = radius * Math.sqrt(1 - (distance / radius) ** 2);
+  const start = Math.max(0, along - half), end = Math.min(length, along + half);
+  if (start > end) return Infinity;
+  const t = (a[1] <= b[1] ? start : end) / length;
+  return a[1] * (1 - t) + b[1] * t;
+}
+
 export function interpolateXZ(a: Vec3, b: Vec3, t: number): XZ {
   if (t === 0) return [a[0], a[2]];
   if (t === 1) return [b[0], b[2]];
@@ -179,6 +194,37 @@ export class Heightfield {
       }
     }
     return null;
+  }
+
+  /** Minimum rendered height within an XZ disk whose center lies on terrain. */
+  minimumHeight(x: number, z: number, radius: number): number | null {
+    let minimum = this.sampleHeight(x, z);
+    if (minimum === null || radius === 0) return minimum;
+    const [left, top, right, bottom] = this.window;
+    for (let r = Math.max(top, upper(this.z, z - radius) - 2); r <= Math.min(bottom - 1, cellAt(this.z, z + radius)); r++) {
+      const dz = this.z[r + 1] - this.z[r];
+      for (let c = Math.max(left, upper(this.x, x - radius) - 2); c <= Math.min(right - 1, cellAt(this.x, x + radius)); c++) {
+        const dx = this.x[c + 1] - this.x[c];
+        for (const [i, triangle] of this.triangles(c, r).entries()) {
+          if (!this.valid(triangle)) continue;
+          const [a, b, d] = triangle.map(index => this.vertex(index));
+          minimum = Math.min(minimum, edgeMinimum(a, b, x, z, radius),
+            edgeMinimum(b, d, x, z, radius), edgeMinimum(d, a, x, z, radius));
+
+          // An affine triangle reaches its interior minimum on the circle in the downhill direction.
+          const gx = i === 0 ? (d[1] - b[1]) / dx : (d[1] - a[1]) / dx;
+          const gz = i === 0 ? (b[1] - a[1]) / dz : (b[1] - d[1]) / dz;
+          const slope = Math.hypot(gx, gz);
+          if (!slope) continue;
+          const u = (x - this.x[c] - radius * (gx / slope)) / dx;
+          const v = (z - this.z[r] - radius * (gz / slope)) / dz;
+          if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+          if (i === 0 && u <= v) minimum = Math.min(minimum, this.blend(triangle, 1 - v, v - u, u));
+          if (i === 1 && v <= u) minimum = Math.min(minimum, this.blend(triangle, 1 - u, v, u - v));
+        }
+      }
+    }
+    return minimum;
   }
 
   private blend([a, b, c]: readonly number[], u: number, v: number, w: number): number {
