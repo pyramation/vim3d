@@ -6,10 +6,14 @@ import { parseArgs } from 'node:util';
 
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
 
+import { view } from './view.js';
+
 const usage = `Usage:
   vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
   vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
-      [--fps <fps>] [--frame-count <count>] [-o, --output <file>]`;
+      [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
+  vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
+      [--no-open] [--fps <fps>] [--frame-count <count>]`;
 
 function readAsset(path: string): Buffer | null {
   try {
@@ -66,7 +70,7 @@ async function run([command, ...args]: string[]): Promise<number> {
     console.log(usage);
     return 0;
   }
-  if (command !== 'check' && command !== 'eval') throw new Error(usage);
+  if (command !== 'check' && command !== 'eval' && command !== 'view') throw new Error(usage);
 
   const { values, positionals } = parseArgs({
     args,
@@ -80,6 +84,13 @@ async function run([command, ...args]: string[]): Promise<number> {
         frames: { type: 'string' },
         output: { type: 'string', short: 'o' },
       } as const : {}),
+      ...(command === 'view' ? {
+        blocks: { type: 'boolean' },
+        tex: { type: 'string' },
+        port: { type: 'string' },
+        host: { type: 'string' },
+        'no-open': { type: 'boolean' },
+      } as const : {}),
     },
   });
   if (values.help) {
@@ -87,6 +98,21 @@ async function run([command, ...args]: string[]): Promise<number> {
     return 0;
   }
   if (positionals.length !== 1) throw new Error(usage);
+
+  const path = resolve(positionals[0]);
+  const base = dirname(path);
+  const fps = values.fps === undefined ? undefined : Number(values.fps);
+  const frameCount = values['frame-count'] === undefined ? undefined : frameNumber(values['frame-count']);
+  const readFile = (file: string) => readAsset(resolve(base, file));
+
+  if (command === 'view') {
+    if (values.tex !== undefined && !values.blocks) throw new Error('--tex requires --blocks');
+    if (values.port !== undefined && !/^\d+$/.test(values.port)) throw new Error(`Invalid port: ${values.port}`);
+    return view({
+      scene: path, blocks: values.blocks, tex: values.tex, host: values.host, open: !values['no-open'],
+      port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, readFile, report,
+    });
+  }
 
   let start = 0;
   let end = 0;
@@ -100,19 +126,13 @@ async function run([command, ...args]: string[]): Promise<number> {
     start = end = frameNumber(values.frame);
   }
 
-  const path = resolve(positionals[0]);
-  const base = dirname(path);
   const text = new TextDecoder().decode(readFileSync(path));
-  const scene = compileScene({ path, text }, {
-    fps: values.fps === undefined ? undefined : Number(values.fps),
-    frameCount: values['frame-count'] === undefined ? undefined : frameNumber(values['frame-count']),
-    readFile: file => readAsset(resolve(base, file)),
-  });
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
 
-  const { frameCount } = scene.value;
-  const snapshot = evaluateFrame(scene.value, frameCount !== undefined && end >= frameCount ? end : start);
+  const clipLength = scene.value.frameCount;
+  const snapshot = evaluateFrame(scene.value, clipLength !== undefined && end >= clipLength ? end : start);
   if ('diagnostics' in snapshot) return report(snapshot.diagnostics);
   if (values.frames !== undefined) return writeRange(scene.value, snapshot.value, end, values.output);
 
