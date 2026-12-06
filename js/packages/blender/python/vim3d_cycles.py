@@ -46,20 +46,41 @@ def vim3d_axis(v):
     return [v[0], v[2], -v[1]]
 
 
-def emerge(data, reach=5.0):
-    """Move a beam's origin to where it leaves the closed solid it starts in (a fixture head)."""
-    scene = bpy.context.scene
-    depsgraph = bpy.context.evaluated_depsgraph_get()
+def inside(obj, p, d):
+    """True when world point p is enclosed by obj: behind its closest surface, with a back face behind it too."""
+    inverse = obj.matrix_world.inverted()
+    local, back = inverse @ p, -(inverse.to_3x3() @ d).normalized()
+    box = [Vector(c) for c in obj.bound_box]
+    if any(local[i] < min(c[i] for c in box) or local[i] > max(c[i] for c in box) for i in range(3)):
+        return False
+    ok, loc, normal, _ = obj.closest_point_on_mesh(local)
+    if not ok or normal.dot(loc - local) <= 0:
+        return False
+    hit, _, normal, _ = obj.ray_cast(local, back)
+    return hit and normal.dot(back) > 0
+
+
+def exit_distance(obj, p, d, reach):
+    inverse = obj.matrix_world.inverted()
+    local, direction = inverse @ p, (inverse.to_3x3() @ d).normalized()
+    hit, loc, normal, _ = obj.ray_cast(local, direction, distance=reach)
+    if not hit or normal.dot(direction) <= 0:
+        return None
+    return (obj.matrix_world @ loc - p).length
+
+
+def emerge(data, solids, reach=5.0):
+    """Move a beam's origin out of the closed solids it starts in (fixture heads, rigs)."""
     o, d = axis(data["origin"]), axis(data["direction"]).normalized()
-    # Inside a closed solid, rays both ways from the origin meet back faces of that one object.
-    hit, _, normal, _, solid, _ = scene.ray_cast(depsgraph, o - d * 1e-4, -d, distance=reach)
-    if not hit or normal.dot(-d) <= 0:
-        return data
-    hit, loc, normal, _, exit, _ = scene.ray_cast(depsgraph, o + d * 1e-4, d, distance=reach)
-    if not hit or normal.dot(d) <= 0 or exit != solid:
-        return data
-    t = (loc - o).length + 1e-3
-    if t >= data["length"]:
+    t = 0.0
+    for _ in range(8):
+        p = o + d * t
+        exits = [exit_distance(obj, p, d, reach) for obj in solids if inside(obj, p, d)]
+        exits = [e for e in exits if e is not None]
+        if not exits:
+            break
+        t += max(exits) + 1e-3
+    if t == 0.0 or t >= data["length"]:
         return data
     width = data["width"] + 2 * t * math.tan(math.radians(data["spread"]))
     return dict(data, origin=vim3d_axis(o + d * t), length=data["length"] - t, width=width)
@@ -460,8 +481,8 @@ def main():
         raise SystemExit("vim3d-blender: the scene has no camera")
     camera(data["camera"], scene.render.resolution_x, scene.render.resolution_y)
     haze = data.get("haze")
-    bpy.context.view_layer.update()
-    beams = [emerge(b) for b in data.get("beams", [])]
+    solids = [obj for obj in scene.objects if obj.type == "MESH"]
+    beams = [emerge(b, solids) for b in data.get("beams", [])]
     for b in beams:
         beam(b, haze, settings)
         if settings.get("lensGlow", 20.0) > 0:
