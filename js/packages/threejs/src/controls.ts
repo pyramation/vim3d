@@ -181,7 +181,12 @@ export class Vim3DViewControls {
     const camera = this.camera;
     let distance: number;
     if (camera instanceof OrthographicCamera) {
-      const width = camera.right - camera.left, height = camera.top - camera.bottom;
+      const height = camera.top - camera.bottom;
+      const { clientWidth, clientHeight } = this.element;
+      const aspect = clientWidth > 0 && clientHeight > 0 ? clientWidth / clientHeight
+        : this.element instanceof HTMLCanvasElement && this.element.width > 0 && this.element.height > 0
+          ? this.element.width / this.element.height : undefined;
+      const width = aspect === undefined ? camera.right - camera.left : height * aspect;
       camera.left = -width / 2;
       camera.right = width / 2;
       camera.bottom = -height / 2;
