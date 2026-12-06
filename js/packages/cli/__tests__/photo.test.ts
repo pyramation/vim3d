@@ -43,7 +43,10 @@ test('reads standard JPEG EXIF GPS and derives both FOVs from diagonal equivalen
   expect(pose.verticalFov).toBeCloseTo(56.82, 1);
   const portrait = await readPhotoPose(exifFixture('T', 6));
   expect(portrait).toMatchObject({ width: 3000, height: 4000, verticalFov: pose.horizontalFov });
-  await expect(readPhotoPose(exifFixture('M'))).rejects.toThrow('true north');
+  const magnetic = await readPhotoPose(exifFixture('M'));
+  expect(magnetic.heading).toBeUndefined();
+  expect(() => photoView(magnetic)).toThrow('true-north');
+  expect(photoView(magnetic, { heading: 90 }).forward[0]).toBeCloseTo(1);
 });
 
 test('queries only the camera bbox at the requested zoom and drops off-frustum buildings', async () => {

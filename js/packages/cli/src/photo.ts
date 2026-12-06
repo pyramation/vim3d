@@ -19,6 +19,7 @@ interface PhotoViewOptions {
 
 export function photoView(pose: PhotoPose, options: PhotoViewOptions = {}) {
   const { heading = pose.heading, pitch = 0, range = 400, zoom = 15 } = options;
+  if (heading === undefined) throw new Error('Photo needs a true-north EXIF heading or --heading');
   if (!Number.isFinite(heading) || heading < 0 || heading >= 360) throw new Error('Heading must be in [0, 360)');
   if (!Number.isFinite(pitch) || Math.abs(pitch) >= 90) throw new Error('Pitch must be between -90 and 90 degrees');
   if (!Number.isFinite(range) || range <= near || range > 2000) throw new Error('Range must be greater than 0.1 and at most 2000 metres');

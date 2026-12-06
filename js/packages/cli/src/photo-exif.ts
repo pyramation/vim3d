@@ -4,7 +4,7 @@ export interface PhotoPose {
   readonly lat: number;
   readonly lon: number;
   readonly altitude?: number;
-  readonly heading: number;
+  readonly heading?: number;
   readonly width: number;
   readonly height: number;
   readonly horizontalFov: number;
@@ -33,10 +33,9 @@ export async function readPhotoPose(input: string | Uint8Array): Promise<PhotoPo
   if (!tags) throw new Error('Photo has no EXIF metadata');
   const lat = coordinate(tags.GPSLatitude, tags.GPSLatitudeRef, 'N', 'S', 90);
   const lon = coordinate(tags.GPSLongitude, tags.GPSLongitudeRef, 'E', 'W', 180);
-  const heading: number = tags.GPSImgDirection;
-  if (tags.GPSImgDirectionRef !== 'T' || !Number.isFinite(heading) || heading < 0 || heading >= 360) {
-    throw new Error('Photo requires an EXIF GPS image direction relative to true north');
-  }
+  const direction: number = tags.GPSImgDirection;
+  const heading = tags.GPSImgDirectionRef === 'T' && Number.isFinite(direction) && direction >= 0 && direction < 360
+    ? direction : undefined;
   const focal: number = tags.FocalLengthIn35mmFormat;
   if (!Number.isFinite(focal) || focal <= 0) throw new Error('Photo requires an EXIF 35 mm-equivalent focal length');
   let width: number = tags.ExifImageWidth ?? tags.ImageWidth;
