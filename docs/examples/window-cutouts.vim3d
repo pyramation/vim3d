@@ -1,0 +1,47 @@
+view bgcolor 0.25 0.36 0.49
+
+s Cam0
+position 4 3.7 12
+camera lookat 0 2 0
+fovy 33
+
+add light
+light directional
+rotate -30 1 0 0
+rotate 35 0 1 0
+diffuse 1 0.94 0.82 1
+
+node /geo/wall geo:extrude
+set footprint [[-3.5,-0.3],[3.5,-0.3],[3.5,0.3],[-3.5,0.3]]
+set height 4
+
+node /geo/window geo:box
+set width 1.1
+set height 1.7
+set depth 1.5
+
+node /geo/left geo:transform
+connect /geo/window/geometry /geo/left/geometry
+expr /geo/left/tx "-2"
+expr /geo/left/ty "2.3"
+expr /geo/left/ry "12"
+
+node /geo/right geo:transform
+connect /geo/window/geometry /geo/right/geometry
+expr /geo/right/tx "2"
+expr /geo/right/ty "2.3"
+expr /geo/right/ry "-12"
+
+node /geo/windows geo:merge
+connect /geo/left/geometry /geo/windows/a
+connect /geo/right/geometry /geo/windows/b
+
+node /geo/openings geo:difference
+connect /geo/wall/geometry /geo/openings/base
+connect /geo/windows/geometry /geo/openings/cutters
+
+add geo
+name facade
+diffuse 0.92 0.54 0.31 1
+ambient 0.20 0.11 0.06 1
+connect /geo/openings/geometry /obj/facade/geometry
