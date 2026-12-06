@@ -86,3 +86,11 @@ test('hits a triangle vertex at the bounds of an oblique projection', () => {
   'set plane {"origin":[0,0,0],"u":[6,1,3],"v":[6,6,6]}');
   expect(feature(scene)).toMatchObject({ position: [expect.closeTo(-18), expect.closeTo(-35), expect.closeTo(63)] });
 });
+
+test('ignores a triangle parallel to an oblique projection ray despite roundoff', () => {
+  const scene = projection('mesh', ['node /geo/mesh geo:mesh',
+    'set positions [78,-194,36,85,-191,37,117,-291,54]'],
+  { kind: 'point', position: [1, 0] },
+  'set plane {"origin":[0,0,0],"u":[7,3,1],"v":[1,3,14]}');
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'missing-height' }] });
+});

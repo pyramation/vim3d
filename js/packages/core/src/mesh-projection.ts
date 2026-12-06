@@ -1,5 +1,6 @@
 import { drapeFeature, ribbonMesh } from './drape.js';
 import { interpolateXZ, orderedParameters } from './heightfield.js';
+import { cross, dot, length, normalize, sub } from './math.js';
 import { mapDrawing, projectionFrame } from './projection-map.js';
 import { forEachSurfaceTriangle } from './projection-surface.js';
 import { fail, type ContextValues, type Vec3 } from './types.js';
@@ -61,6 +62,8 @@ function projectionIndex(target: unknown, frame: Frame, path: string) {
   const triangles: Triangle[] = [];
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   forEachSurfaceTriangle(target, path, (p, q, r) => {
+    const normal = cross(normalize(sub(q, p)), normalize(sub(r, p)));
+    if (Math.abs(dot(normal, frame.direction)) <= epsilon * length(normal)) return;
     const a = frame.toLocal(p), b = frame.toLocal(q), c = frame.toLocal(r);
     const det = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
     if (![...a, ...b, ...c, det].every(Number.isFinite)) {

@@ -87,7 +87,7 @@ export function projectionFrame(raw: unknown, path: string) {
   };
   const toWorld = ([a, depth, b]: Vec3): Vec3 => add(origin, add(scale(x, a), add(scale(direction, depth), scale(z, b))));
   return {
-    explicit, toLocal, toWorld,
+    explicit, direction, toLocal, toWorld,
     place: ([a, b]: Pair): Vec3 => {
       const relative = add(scale(u, a), scale(v, b));
       return [dot(relative, x), 0, dot(relative, z)];
