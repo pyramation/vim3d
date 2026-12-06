@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, DirectionalLight, DoubleSide, Group, Line, LineBasicMaterial,
+  Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, Line, LineBasicMaterial,
   Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, Scene, SpotLight, Vector3,
 } from 'three';
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
@@ -15,6 +15,7 @@ interface Entry {
   type: string;
   geometry?: GeometrySnapshot;
   proceduralMaterial?: MeshPhongMaterial;
+  roofMaterials?: Map<string, MeshPhongMaterial>;
 }
 
 function renderType(snapshot: ObjectSnapshot): string {
@@ -32,7 +33,11 @@ function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
     case 'spot': return new SpotLight();
     case 'directional': return new DirectionalLight();
     case 'line': return new Line(createGeometry(geometry), new LineBasicMaterial());
-    case 'mesh': return new Mesh(createGeometry(geometry), new MeshPhongMaterial({ side: DoubleSide }));
+    case 'mesh': {
+      const mesh = new Mesh(createGeometry(geometry), new MeshPhongMaterial({ side: DoubleSide }));
+      mesh.castShadow = mesh.receiveShadow = true;
+      return mesh;
+    }
     default: return new Group();
   }
 }
@@ -72,19 +77,27 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial, sample?:
     material.emissive.setRGB(ar, ag, ab);
     material.specular.setRGB(sr, sg, sb);
     material.shininess = sample?.shininess ?? 0;
-    const map = sample?.texture && textures ? textures.get(sample.texture.asset, sample.texture.repeat) ?? null : null;
-    if (material.map !== map) {
+    const texture = sample?.texture;
+    const map = texture && textures ? textures.get(texture.asset, texture.repeat) ?? null : null;
+    const normalMap = texture && textures ? textures.getNormalMap(texture.asset, texture.repeat) ?? null : null;
+    if (material.map !== map || material.normalMap !== normalMap) {
       material.map = map;
+      material.normalMap = normalMap;
       material.needsUpdate = true;
     }
   }
 }
 
-function disposeEntry({ object, proceduralMaterial }: Entry): void {
+function roofSample(sample: MaterialSnapshot | undefined, asset: string): MaterialSnapshot | undefined {
+  return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
+}
+
+function disposeEntry({ object, proceduralMaterial, roofMaterials }: Entry): void {
   object.removeFromParent();
   if (proceduralMaterial) {
     disposeProceduralGeometry(object);
     proceduralMaterial.dispose();
+    for (const material of roofMaterials?.values() ?? []) material.dispose();
   } else if (object instanceof Mesh || object instanceof Line) {
     object.geometry.dispose();
     object.material.dispose();
@@ -136,7 +149,7 @@ export class Vim3DThreeScene {
         this.scene.add(object);
         if (object instanceof SpotLight || object instanceof DirectionalLight) this.scene.add(object.target);
         entry = { object, type, geometry,
-          ...(type === 'procedural' && { proceduralMaterial: new MeshPhongMaterial({ side: DoubleSide }) }) };
+          ...(type === 'procedural' && { proceduralMaterial: new MeshPhongMaterial({ side: DoubleSide }), roofMaterials: new Map() }) };
         this.entries.set(path, entry);
       }
       const { object } = entry;
@@ -150,7 +163,13 @@ export class Vim3DThreeScene {
       object.visible = sample.visible;
       if (entry.proceduralMaterial && object instanceof Group) {
         applyMaterial(entry.proceduralMaterial, sample.material, this.textures);
-        updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial);
+        const roofs = entry.roofMaterials ??= new Map();
+        updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial, asset => {
+          let material = roofs.get(asset ?? '');
+          if (!material) roofs.set(asset ?? '', material = new MeshPhongMaterial({ side: DoubleSide }));
+          return material;
+        });
+        for (const [asset, material] of roofs) applyMaterial(material, roofSample(sample.material, asset), this.textures);
       } else if (object instanceof Mesh || object instanceof Line) {
         if (geometry !== entry.geometry) {
           const next = createGeometry(geometry);
@@ -179,7 +198,16 @@ export class Vim3DThreeScene {
         disposeEntry(entry);
         this.entries.delete(path);
       }
+    }    if (snapshot.world?.sunLight && snapshot.world.sun) this.world.fitShadow(this.bounds());
+  }
+
+  /** World-space bounds of the visible meshes, which the sun's shadow camera covers. */
+  bounds(): Box3 {
+    const box = new Box3();
+    for (const { object } of this.entries.values()) {
+      if (object.visible && (object instanceof Mesh || object instanceof Group)) box.expandByObject(object);
     }
+    return box;
   }
 
   dispose(): void {

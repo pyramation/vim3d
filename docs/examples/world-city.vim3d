@@ -29,6 +29,7 @@ texture builtin:windows
 node /geo/tower geo:extrude
 set footprint [[-10,10],[10,10],[10,-10],[-10,-10]]
 set height 60
+set roof builtin:concrete
 connect /geo/tower/geometry /obj/tower/geometry
 
 add geo
@@ -37,6 +38,7 @@ texture builtin:stone
 node /geo/hall geo:extrude
 set footprint [[25,20],[70,20],[70,-15],[48,-30],[25,-15]]
 set height 18
+set roof builtin:concrete
 connect /geo/hall/geometry /obj/hall/geometry
 
 add geo
@@ -45,6 +47,7 @@ texture builtin:brick
 node /geo/row geo:extrude
 set footprint [[-60,40],[-25,40],[-25,15],[-60,15]]
 set height 12
+set roof builtin:stone
 connect /geo/row/geometry /obj/row/geometry
 
 add cube

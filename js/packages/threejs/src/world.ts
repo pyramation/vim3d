@@ -1,6 +1,6 @@
 import type { WorldSnapshot } from '@vim3d/core';
 import {
-  BackSide, Color, DirectionalLight, Group, HemisphereLight, Mesh, ShaderMaterial, SphereGeometry, Vector3,
+  BackSide, Box3, Color, DirectionalLight, Group, HemisphereLight, Mesh, ShaderMaterial, Sphere, SphereGeometry, Vector3,
 } from 'three';
 
 const skyVertex = /* glsl */`
@@ -56,6 +56,10 @@ export class Vim3DWorld {
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -Infinity;
     this.sun.name = '@world/sun';
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.05;
     this.ambient.name = '@world/ambient';
     this.group.add(this.sky, this.sun, this.sun.target, this.ambient);
   }
@@ -69,9 +73,9 @@ export class Vim3DWorld {
     uniforms.sunVisible.value = sun && sun.elevation > -1 ? 1 : 0;
     this.sky.visible = world.sky;
     this.sun.visible = world.sunLight && Boolean(sun);
-    this.ambient.color.setRGB(0.05, 0.07, 0.14).lerp(new Color(0.62, 0.74, 0.95), daylight);
-    this.ambient.groundColor.setRGB(0.02, 0.02, 0.03).lerp(new Color(0.35, 0.32, 0.28), daylight);
-    this.ambient.intensity = 0.25 + 0.95 * daylight;
+    this.ambient.color.setRGB(0.16, 0.2, 0.34).lerp(new Color(0.62, 0.74, 0.95), daylight);
+    this.ambient.groundColor.setRGB(0.05, 0.05, 0.07).lerp(new Color(0.35, 0.32, 0.28), daylight);
+    this.ambient.intensity = 0.6 + 0.25 * daylight;
     if (!sun) return;
     const direction = new Vector3(...sun.direction).normalize();
     uniforms.sunDirection.value.copy(direction);
@@ -79,13 +83,30 @@ export class Vim3DWorld {
     if (sun.elevation > -2) {
       this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE);
       this.sun.color.copy(warm).lerp(white, above);
-      this.sun.intensity = 3 * above;
+      this.sun.intensity = 1.8 * above;
     } else {
       this.sun.position.set(-direction.x, Math.abs(direction.y), -direction.z).multiplyScalar(SUN_DISTANCE);
       this.sun.color.copy(moon);
-      this.sun.intensity = 0.15;
+      this.sun.intensity = 0.45;
     }
     this.sun.target.position.set(0, 0, 0);
+    this.sun.updateMatrixWorld();
+    this.sun.target.updateMatrixWorld();
+  }
+
+  /** Aims the sun's orthographic shadow camera at `bounds` along the current light direction. */
+  fitShadow(bounds: Box3): void {
+    if (bounds.isEmpty()) return;
+    const { center, radius } = bounds.getBoundingSphere(new Sphere());
+    const direction = this.sun.position.clone().normalize();
+    const camera = this.sun.shadow.camera;
+    camera.left = camera.bottom = -radius;
+    camera.right = camera.top = radius;
+    camera.near = radius * 0.01;
+    camera.far = radius * 4;
+    camera.updateProjectionMatrix();
+    this.sun.position.copy(direction).multiplyScalar(radius * 2).add(center);
+    this.sun.target.position.copy(center);
     this.sun.updateMatrixWorld();
     this.sun.target.updateMatrixWorld();
   }

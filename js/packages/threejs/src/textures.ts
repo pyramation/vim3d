@@ -1,4 +1,6 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import {
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader,
+} from 'three';
 
 export const BUILTIN_TEXTURES = ['asphalt', 'brick', 'concrete', 'grass', 'stone', 'water', 'windows', 'wood'] as const;
 export type BuiltinTexture = typeof BUILTIN_TEXTURES[number];
@@ -40,6 +42,55 @@ const painters: Record<BuiltinTexture, (x: number, y: number) => Rgb> = {
   wood: (x, y) => shade(mix([120, 78, 44], [156, 106, 62], 0.5 + 0.5 * Math.sin(x / 2 + 3 * noise(x >> 3, y >> 4, 11))), 0.9 + 0.1 * noise(x, y, 12)),
 };
 
+const wrap = (v: number) => (v % SIZE + SIZE) % SIZE;
+
+/** Relief for each builtin, 0 (recessed) to 1 (raised), used to derive its normal map. */
+const heights: Record<BuiltinTexture, (x: number, y: number) => number> = {
+  asphalt: (x, y) => noise(x, y, 1),
+  brick: (x, y) => {
+    const offset = Math.floor(y / 4) % 2 ? 4 : 0;
+    return y % 4 === 0 || (x + offset) % 8 === 0 ? 0 : 0.85 + 0.15 * noise(x, y, 3);
+  },
+  concrete: (x, y) => x % 32 === 0 || y % 32 === 0 ? 0.2 : 0.8 + 0.2 * noise(x, y, 4),
+  grass: (x, y) => noise(x, y, 5),
+  stone: (x, y) => x % 16 === 0 || y % 16 === 0 ? 0 : 0.7 + 0.3 * noise(Math.floor(x / 16), Math.floor(y / 16), 6),
+  water: (x, y) => 0.5 + 0.5 * Math.sin((x + 2 * Math.sin(y / 5)) / 3),
+  windows: (x, y) => {
+    const px = x % 32;
+    return px < 5 || px > 26 || y < 14 || y > 54 ? 1 : 0;
+  },
+  wood: (x, y) => 0.5 + 0.5 * Math.sin(x / 2 + 3 * noise(x >> 3, y >> 4, 11)),
+};
+
+const strength: Record<BuiltinTexture, number> = {
+  asphalt: 0.6, brick: 2.5, concrete: 1.5, grass: 0.8, stone: 2, water: 0.5, windows: 3, wood: 0.8,
+};
+
+function mipmapped(data: Uint8Array, color: boolean): DataTexture {
+  const texture = new DataTexture(data, SIZE, SIZE);
+  texture.colorSpace = color ? SRGBColorSpace : NoColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** A tangent-space normal map matching `createBuiltinTexture(name)`: +u right, +v up, +z out of the surface. */
+export function createBuiltinNormalMap(name: BuiltinTexture): DataTexture {
+  const data = new Uint8Array(SIZE * SIZE * 4);
+  const h = heights[name], k = strength[name];
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const dx = (h(wrap(x + 1), y) - h(wrap(x - 1), y)) * k, dy = (h(x, wrap(y + 1)) - h(x, wrap(y - 1))) * k;
+      const length = Math.hypot(dx, dy, 1);
+      const normal = [-dx / length, -dy / length, 1 / length].map(v => Math.round((v * 0.5 + 0.5) * 255));
+      data.set([...normal, 255], (y * SIZE + x) * 4);
+    }
+  }
+  return mipmapped(data, false);
+}
+
 /** A tileable 64x64 procedural texture for a `builtin:NAME` asset; one tile spans 4 m (`windows` is one floor of two bays). */
 export function createBuiltinTexture(name: BuiltinTexture): DataTexture {
   const data = new Uint8Array(SIZE * SIZE * 4);
@@ -50,13 +101,7 @@ export function createBuiltinTexture(name: BuiltinTexture): DataTexture {
       data[(y * SIZE + x) * 4 + 3] = 255;
     }
   }
-  const texture = new DataTexture(data, SIZE, SIZE);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.magFilter = LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
+  return mipmapped(data, true);
 }
 
 export type TextureLoaderFunction = (asset: string) => Texture | undefined;
@@ -64,21 +109,35 @@ export type TextureLoaderFunction = (asset: string) => Texture | undefined;
 export const defaultTextureLoader: TextureLoaderFunction = asset =>
   typeof document === 'undefined' ? undefined : new TextureLoader().load(asset);
 
+const builtin = (asset: string) => asset.startsWith('builtin:')
+  && (BUILTIN_TEXTURES as readonly string[]).includes(asset.slice('builtin:'.length));
+
 export class TextureCache {
   private readonly sources = new Map<string, Texture | undefined>();
   private readonly variants = new Map<string, Texture>();
   constructor(public load: TextureLoaderFunction = defaultTextureLoader) {}
 
-  get(asset: string, [u, v]: readonly [number, number]): Texture | undefined {
-    const key = asset + '\u0000' + u + '\u0000' + v;
+  /** The color texture for `asset`, repeated `u` by `v` times per UV unit. */
+  get(asset: string, repeat: readonly [number, number]): Texture | undefined {
+    return this.variant(asset, repeat, false);
+  }
+
+  /** The normal map for a `builtin:` asset (external assets have none). */
+  getNormalMap(asset: string, repeat: readonly [number, number]): Texture | undefined {
+    return builtin(asset) ? this.variant(asset, repeat, true) : undefined;
+  }
+
+  private variant(asset: string, [u, v]: readonly [number, number], normal: boolean): Texture | undefined {
+    const key = (normal ? 'n' : 'c') + asset + '\u0000' + u + '\u0000' + v;
     const cached = this.variants.get(key);
     if (cached) return cached;
-    if (!this.sources.has(asset)) {
+    const sourceKey = (normal ? 'n' : 'c') + asset;
+    if (!this.sources.has(sourceKey)) {
       const name = asset.startsWith('builtin:') ? asset.slice('builtin:'.length) : undefined;
-      this.sources.set(asset, name !== undefined ? (BUILTIN_TEXTURES as readonly string[]).includes(name)
-        ? createBuiltinTexture(name as BuiltinTexture) : undefined : this.load(asset));
+      this.sources.set(sourceKey, name !== undefined ? builtin(asset)
+        ? (normal ? createBuiltinNormalMap : createBuiltinTexture)(name as BuiltinTexture) : undefined : this.load(asset));
     }
-    const source = this.sources.get(asset);
+    const source = this.sources.get(sourceKey);
     if (!source) return;
     const texture = source.clone();
     texture.wrapS = texture.wrapT = RepeatWrapping;

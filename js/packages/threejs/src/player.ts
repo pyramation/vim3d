@@ -1,6 +1,6 @@
 import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
   type LiveChannelInput, type Result } from '@vim3d/core';
-import { type Camera,Vector2, WebGLRenderer } from 'three';
+import { type Camera, PCFSoftShadowMap, Vector2, WebGLRenderer } from 'three';
 
 import { Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
@@ -29,6 +29,8 @@ export interface PlayerOptions {
   readonly onDiagnostics?: (diagnostics: readonly Diagnostic[]) => void;
   /** Loads non-builtin texture assets; defaults to three's TextureLoader in browsers. */
   readonly loadTexture?: TextureLoaderFunction;
+  /** Renders sun shadows on a WebGLRenderer (default true). */
+  readonly shadows?: boolean;
 }
 
 const browserScheduler: FrameScheduler = {
@@ -62,12 +64,18 @@ export class Vim3DPlayer {
     assertFps(this.fps);
     this.loop = options.loop ?? false;
     if (options.loadTexture) this.adapter.textures.load = options.loadTexture;
+    this.adapter.world.sun.castShadow = options.shadows !== false;
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');
       this.ownedRenderer = new WebGLRenderer({ canvas: options.canvas, antialias: true });
     }
     this.renderer = options.renderer ?? this.ownedRenderer;
+    const { shadowMap } = this.renderer as { shadowMap?: WebGLRenderer['shadowMap'] };
+    if (shadowMap && options.shadows !== false) {
+      shadowMap.enabled = true;
+      shadowMap.type = PCFSoftShadowMap;
+    }
     for (const [name, provider] of Object.entries(options.liveChannels ?? {})) {
       this.liveChannels.set(name, provider);
     }
