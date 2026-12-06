@@ -488,7 +488,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
           : loadSpan({ ...driver, input: timedInput(path, param, driver) })));
       }
       objects.set(path, {
-        id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, ...data.authored, parameters },
+        id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, castsLight: false, ...data.authored, parameters },
         geometry: data.geometry, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
         pathBindings: [], aimBindings: [],
       });
