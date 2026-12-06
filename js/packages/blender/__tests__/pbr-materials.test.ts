@@ -111,7 +111,7 @@ describe('Blender PBR export and texture bindings', () => {
     expect(brick.texture).toEqual({ asset: 'builtin:brick', repeat: [1, 1] });
   });
 
-  it('splits multi-material extruded geometry so wall and roof textures export separately', () => {
+  it('exports multi-material extruded geometry as one watertight mesh with material groups', () => {
     const compiled = value(compileScene({
       path: 'memory',
       text: [
@@ -126,8 +126,28 @@ describe('Blender PBR export and texture bindings', () => {
       ].join('\n'),
     }));
     const scene = toRenderScene(compiled, value(evaluateFrame(compiled, 0)));
-    const textures = scene.meshes.map(m => m.texture?.asset).sort();
-    expect(textures).toEqual(['builtin:brick', 'builtin:stone']);
+    expect(scene.meshes).toHaveLength(1);
+    const mesh = scene.meshes[0]!;
+    expect(mesh.materials?.map(m => m.texture?.asset).sort()).toEqual(['builtin:brick', 'builtin:stone']);
+    expect(mesh.groups?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('exports the referenced material slot when all groups share a non-zero slot', () => {
+    const compiled = value(compileScene({
+      path: 'memory',
+      text: [
+        'add geo',
+        'name tower',
+        'node /geo/s geo:stack',
+        'set footprint [[0,0],[4,0],[4,4],[0,4]]',
+        'set storeys [{"height":4,"material":"builtin:brick"}]',
+        'set roof "builtin:brick"',
+        'connect /geo/s/geometry /obj/tower/geometry',
+      ].join('\n'),
+    }));
+    const scene = toRenderScene(compiled, value(evaluateFrame(compiled, 0)));
+    expect(scene.meshes).toHaveLength(1);
+    expect(scene.meshes[0]!.texture?.asset).toBe('builtin:brick');
   });
 
   it('renders PBR glass, metal, builtin and external textures in Blender Cycles when blender is installed', async () => {

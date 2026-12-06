@@ -66,6 +66,11 @@ interface RenderMaterial {
   readonly normalMap?: RenderTexture;
   readonly roughnessMap?: RenderTexture;
 }
+export interface RenderMaterialGroup {
+  readonly start: number;
+  readonly count: number;
+  readonly materialIndex: number;
+}
 export interface RenderMesh extends RenderMaterial {
   readonly name: string;
   /** World-space xyz triples. */
@@ -74,6 +79,9 @@ export interface RenderMesh extends RenderMaterial {
   /** Vertex UV pairs `[u0, v0, u1, v1, ...]`. */
   readonly uvs?: readonly number[];
   readonly indices: readonly number[];
+  /** Per-group materials when a mesh uses multiple material slots (e.g. extruded walls + roof). */
+  readonly materials?: readonly RenderMaterial[];
+  readonly groups?: readonly RenderMaterialGroup[];
 }
 export interface RenderCurve extends RenderMaterial {
   readonly name: string;
@@ -186,10 +194,10 @@ function materialData(input: Material | Material[], snapshot: ObjectSnapshot, li
   };
 }
 
-function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): RenderMesh[] {
+function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): RenderMesh | undefined {
   const geometry = mesh.geometry as BufferGeometry;
   const position = geometry.getAttribute('position');
-  if (!position || position.count < 3) return [];
+  if (!position || position.count < 3) return undefined;
   mesh.updateWorldMatrix(true, false);
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
   const normal = geometry.getAttribute('normal');
@@ -213,32 +221,37 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
   }
   const baseName = mesh.name || snapshot.path;
   if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
-    const grouped = new Map<number, number[]>();
+    const slotMap = new Map<number, number>();
+    const materials: RenderMaterial[] = [];
+    const groups: RenderMaterialGroup[] = [];
     for (const group of geometry.groups) {
-      const matIndex = group.materialIndex ?? 0;
-      const slice = grouped.get(matIndex) ?? [];
-      const end = Math.min(indices.length, group.start + group.count);
-      for (let i = group.start; i < end; i++) slice.push(indices[i]!);
-      grouped.set(matIndex, slice);
-    }
-    if (grouped.size > 1) {
-      const out: RenderMesh[] = [];
-      for (const [matIndex, groupIndices] of grouped) {
-        if (groupIndices.length < 3) continue;
-        const mat = mesh.material[matIndex] ?? mesh.material[0];
-        out.push({
-          name: matIndex === 0 ? baseName : `${baseName}#${matIndex}`,
-          positions, ...(normal && { normals }), ...(uv && { uvs }), indices: groupIndices,
-          ...materialData(mat, snapshot, false, baseDir),
-        });
+      if (group.count <= 0) continue;
+      const rawIndex = group.materialIndex ?? 0;
+      let compactIndex = slotMap.get(rawIndex);
+      if (compactIndex === undefined) {
+        compactIndex = materials.length;
+        slotMap.set(rawIndex, compactIndex);
+        materials.push(materialData(mesh.material[rawIndex] ?? mesh.material[0], snapshot, false, baseDir));
       }
-      return out;
+      groups.push({ start: group.start, count: group.count, materialIndex: compactIndex });
+    }
+    if (materials.length === 1) {
+      return {
+        name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+        ...materials[0]!,
+      };
+    }
+    if (materials.length > 1) {
+      return {
+        name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+        ...materials[0]!, materials, groups,
+      };
     }
   }
-  return [{
+  return {
     name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
     ...materialData(mesh.material, snapshot, false, baseDir),
-  }];
+  };
 }
 
 function curveData(line: Line, snapshot: ObjectSnapshot): RenderCurve | undefined {
@@ -295,7 +308,8 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
         if (seen.has(node) || !visible(node)) return;
         seen.add(node);
         if ((node as Mesh).isMesh) {
-          meshes.push(...meshData(node as Mesh, object, options.baseDir));
+          const data = meshData(node as Mesh, object, options.baseDir);
+          if (data) meshes.push(data);
         } else if ((node as Line).isLine) {
           const data = curveData(node as Line, object);
           if (data) curves.push(data);

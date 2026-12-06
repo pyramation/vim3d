@@ -419,7 +419,18 @@ def mesh(data, fill, ao):
         for loop in me.loops:
             vi = loop.vertex_index
             uv_layer.data[loop.index].uv = (uvs[2 * vi], uvs[2 * vi + 1])
-    me.materials.append(material(data, fill, ao))
+    if data.get("materials") and data.get("groups"):
+        for i, mat_data in enumerate(data["materials"]):
+            named = dict(mat_data, name=data["name"] if i == 0 else f"{data['name']}#{i}")
+            me.materials.append(material(named, fill, ao))
+        for group in data["groups"]:
+            start = group["start"] // 3
+            end = min(len(me.polygons), (group["start"] + group["count"]) // 3)
+            mat_index = group["materialIndex"]
+            for poly_idx in range(start, end):
+                me.polygons[poly_idx].material_index = mat_index
+    else:
+        me.materials.append(material(data, fill, ao))
     obj = bpy.data.objects.new(data["name"], me)
     bpy.context.scene.collection.objects.link(obj)
 
