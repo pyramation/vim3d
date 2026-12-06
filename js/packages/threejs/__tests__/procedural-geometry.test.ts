@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { compileScene, evaluateFrame, sampleNoise2D, type ContextValue, type Result } from '@vim3d/core';
-import { BoxGeometry, BufferGeometry, Group, Line, Mesh, MeshPhongMaterial, Points, Raycaster, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Group, Line, type LineBasicMaterial, Mesh, MeshPhongMaterial, Points,
+  type PointsMaterial, Raycaster, SphereGeometry, Vector3 } from 'three';
 import { Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -245,6 +246,26 @@ test('renders the sampled positions from geo:resample as points', () => {
   const [markers] = adapter.getObject('/obj/markers').children as Points[];
   expect(markers).toBeInstanceOf(Points);
   expect(Array.from(markers.geometry.getAttribute('position').array)).toEqual([0, 0, 0, 2, 0, 0, 2, 0, 2, 2, 0, 4, 2, 0, 6]);
+  adapter.dispose();
+});
+
+test('adds authored emission to unlit curves and procedural points without changing opacity', () => {
+  const scene = compiled([
+    'add circle 1', 'diffuse 0.25 0.5 0.75 0.5', 'emission 0.5 0.25 0.5 1',
+    'node /geo/sample geo:resample',
+    'set curve {"kind":"curve","vertices":[[0,0,0],[2,0,0]]}', 'set count 2',
+    'add geo', 'name markers', 'diffuse 0.25 0.5 0.75 0.5', 'emission 0.5 0.25 0.5 1',
+    'connect /geo/sample/geometry /obj/markers/geometry',
+  ].join('\n'));
+  const adapter = new Vim3DThreeScene();
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  const curve = adapter.getObject('/obj/geo1') as Line<BufferGeometry, LineBasicMaterial>;
+  const [points] = adapter.getObject('/obj/markers').children as Points<BufferGeometry, PointsMaterial>[];
+  const materialValues = [curve, points].map(({ material }) => {
+    const { color, opacity } = material;
+    return [...color.toArray(), opacity];
+  });
+  expect(materialValues).toEqual([[0.75, 0.75, 1.25, 0.5], [0.75, 0.75, 1.25, 0.5]]);
   adapter.dispose();
 });
 

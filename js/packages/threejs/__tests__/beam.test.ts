@@ -130,3 +130,19 @@ test('a replacement presentation updates an already-applied beam light without a
   third.dispose();
   adapter.dispose();
 });
+
+test('a presentation applies the same host shadow settings to authored spots and beam lights in haze', () => {
+  const adapter = new Vim3DThreeScene();
+  const presentation = new Vim3DPresentation(adapter, { render: jest.fn() }, { shadowMapSize: 1024 });
+  adapter.applyFrameSnapshot(snapshot('world haze density 0.02', 'add cube',
+    'add light', 'light spot', 'light shadow on', 'add beam', 'beam light on'));
+  const spot = adapter.getObject('/obj/light1') as SpotLight;
+  const beamSpot = adapter.getObject('/obj/beam1')!.children.find((child): child is SpotLight => child instanceof SpotLight)!;
+  expect(adapter.scene.fog).toBeInstanceOf(FogExp2);
+  for (const light of [spot, beamSpot]) {
+    expect(light.castShadow).toBe(true);
+    expect(light.shadow.mapSize.toArray()).toEqual([1024, 1024]);
+  }
+  presentation.dispose();
+  adapter.dispose();
+});

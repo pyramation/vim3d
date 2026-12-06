@@ -12,6 +12,27 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
+test('round-trips a tile source config and typed edge without fetching', () => {
+  const config = { kind: 'socrata', url: 'https://example.com/resource/demo.geojson',
+    bounds: [-75.1, 40, -75, 40.1], origin: { lat: 40, lon: -75, elevation: 0 }, minZoom: 12, maxZoom: 17 };
+  const contexts = [{
+    name: 'geo', stage: 'geo' as const,
+    nodeTypes: [{ type: 'acme:builder', inputs: [{ name: 'source', type: 'object' as const }],
+      outputs: [], props: [], evaluate: () => ({}) }],
+  }];
+  const scene = value(compileScene({ path: 'tiles.vim3d', text: [
+    'node /geo/parcels source:tiles', 'set config ' + JSON.stringify(config),
+    'node /geo/buildings acme:builder', 'connect /geo/parcels/source /geo/buildings/source',
+  ].join('\n') }, { contexts }));
+  const storage = toStorageGraph(scene);
+  expect(new Ajv().addKeyword('x-spec-rules').compile(publishedSchema)(storage)).toBe(true);
+  const restored = value(fromStorageGraph(JSON.parse(serializeStorageGraph(storage)), { contexts }));
+  expect(toStorageGraph(restored)).toEqual(storage);
+  expect(value(evaluateFrame(restored, 0)).contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/parcels', outputs: { source: config },
+  }));
+});
+
 test('stores named scenes, routes typed subnet dataflow, and keeps timed bindings distinct', async () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',

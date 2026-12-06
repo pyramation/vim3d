@@ -71,6 +71,7 @@ export class Vim3DPresentation {
       shadowMap.enabled = true;
       shadowMap.type = PCFShadowMap;
     }
+    adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
   }
 
   render(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {

@@ -47,6 +47,77 @@ function renderView(view: TileView) {
   view, or `dispose()` to abort outstanding work and release the cache. The host
   owns any geometry or other renderer resources it creates.
 
+## Standard sources without a tileset manifest
+
+```ts
+import { socrataGeoJSON, TileLoader } from '@vim3d/tiles';
+
+const reader = socrataGeoJSON('https://example.com/resource/abcd-1234.geojson', {
+  geomField: 'the_geom',
+  idField: 'objectid',
+  attribution: 'Example dataset',
+  properties: zoom => zoom < 14 ? ['name'] : ['name', 'height'],
+  maxFeatures: zoom => zoom < 14 ? 500 : 2500,
+});
+const loader = TileLoader.fromSource(reader, { lon: -122.42, lat: 37.78, elevation: 0 }, {
+  onChange: tiles => { /* Render each tile.data FeatureCollection. */ },
+});
+loader.updateSourceView([{ bbox: [-122.43, 37.77, -122.41, 37.79], zoom: 13 }]);
+```
+
+Pass the current WGS84 `[west, south, east, north]` bbox and optional zoom, or multiple
+tile bboxes (split views crossing the antimeridian). Each loaded result has its
+`query`; the manifest origin is available for projection, but source views
+don't use the v1 manifest tree or scene-space tile bounds. The loader aborts
+obsolete queries and deduplicates stable IDs across visible results, keeping
+the first copy. Pass `[]` to clear the view. Each reader exposes its
+`attribution` and a `query(bbox, { signal, zoom, fetch })` async iterable.
+Iterate with `for await` to get one batch at a time without buffering a full
+query. Use `idField` for IDs stored in properties; use sources with IDs stable
+across views. Built-in readers reject features without a usable ID.
+
+For serialized bindings, `createReader(config)` uses the same options with
+`kind` (`flatgeobuf`, `pmtiles`, `ogc-features`, or `socrata`) and a `url` string.
+It accepts numeric limits and arrays of properties or layers, but not
+functions. The caller uses `bounds` and `origin` for view planning and passes
+only selected bboxes to the reader. Optional `minZoom` and `maxZoom` constrain
+the reader's level of detail.
+
+- `flatGeobuf(url)` uses the file's spatial index and HTTP byte ranges. Use an
+  indexed WGS84 file.
+- `pmTiles(url)` decodes MVT from the overlapping XYZ tiles, at the requested
+  zoom clamped to the archive. If zoom is omitted, it chooses a zoom based on
+  the bbox's Web Mercator extent. Tune `maxTiles` (default 64) and optionally
+  select MVT layers for decoding. MVT is tile-granular, so a fetched tile can
+  contain features outside the view. Use IDs stable across tiles within each
+  layer; MVT IDs are namespaced by layer, and duplicate clipped pieces are not
+  merged.
+- `ogcApiFeatures(itemsUrl)` sends `bbox` on the first request and follows
+  same-collection `next` links as provided by the service. An unsuccessful page
+  fails the query. Use `properties` only if the service supports that parameter.
+- `socrataGeoJSON(resourceUrl)` supports DataSF's spatial `.geojson` datasets.
+  It combines the bbox intersection with any existing `$where` and pages with
+  `$limit` and `$offset`. Set `geomField` if the geometry column isn't
+  `the_geom`.
+
+The two API readers default to 1,000 features per page and at most 10,000 per
+query; set a smaller `maxFeatures` or attribute selection for overview zooms.
+They use zoom 0 for level-of-detail options when no zoom is supplied, unless
+the reader is configured with a higher `minZoom`.
+The binary readers require HTTP 206 and `Content-Range` (expose it via CORS
+on cross-origin hosts); they never fall back to downloading the full file.
+
+## Camera-driven query tiles
+
+`openQueryTiles(config, reader, options)` takes a standard reader and a
+serializable `QueryTileSourceConfig` with WGS84 bounds and an origin. Call
+`loader.updateView(view)` to query only visible cells in an implicit quadtree.
+The loader aborts obsolete queries, deduplicates stable feature IDs within
+each tile, and stops reading at the feature limit. An overview covering the
+entire extent does not fetch detail. If a view exceeds the visible-tile
+budget, the loader tries coarser cells within the configured zoom range.
+`elevationBounds` gives the min/max WGS84 ellipsoid heights in metres for culling.
+
 ## Three.js player
 
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:

@@ -1,17 +1,17 @@
 import {
-  Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, Line, LineBasicMaterial,
-  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, PointsMaterial, Scene, SpotLight, Vector3,
+  AmbientLight, Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, LineBasicMaterial,
+  Mesh, MeshPhongMaterial, Object3D, PerspectiveCamera, PointLight, PointsMaterial, Scene, Sphere, SpotLight, Vector3,
 } from 'three';
-import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
+import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, LightSnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import { applyBeam, type BeamMesh, configureBeamLightShadow, createBeam } from './beam.js';
 import { createGeometry, disposeProceduralGeometry, isLine, updateProceduralGeometry } from './geometry.js';
 import { Vim3DHaze } from './haze.js';
+import { applyLight, applyLightShadow, AreaLight, type AuthoredLight, isAuthoredLight } from './lights.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
 import { Vim3DWorld } from './world.js';
 
 type Surface = Mesh<BufferGeometry, MeshPhongMaterial> | Line<BufferGeometry, LineBasicMaterial>;
-type Light = PointLight | SpotLight | DirectionalLight;
-type RenderObject = Surface | Light | Group | PerspectiveCamera | BeamMesh;
+type RenderObject = Surface | AuthoredLight | Group | PerspectiveCamera | BeamMesh;
 interface Entry {
   object: RenderObject;
   type: string;
@@ -38,6 +38,9 @@ function createObject(type: string, geometry?: GeometrySnapshot): RenderObject {
     case 'point': return new PointLight();
     case 'spot': return new SpotLight();
     case 'directional': return new DirectionalLight();
+    case 'ambient': return new AmbientLight();
+    case 'hemisphere': return new HemisphereLight();
+    case 'area': return new AreaLight();
     case 'line': return new Line(createGeometry(geometry), new LineBasicMaterial());
     case 'mesh': {
       const mesh = new Mesh(createGeometry(geometry), new MeshPhongMaterial({ side: DoubleSide }));
@@ -74,6 +77,7 @@ function applyCamera(camera: PerspectiveCamera, sample: CameraSnapshot): void {
 function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsMaterial, sample?: MaterialSnapshot,
   textures?: TextureCache): void {
   const [red, green, blue, alpha] = sample?.diffuse ?? [1, 1, 1, 1];
+  const [er, eg, eb] = sample?.emission ?? [0, 0, 0];
   material.color.setRGB(red, green, blue);
   material.opacity = alpha;
   material.transparent = alpha < 1;
@@ -81,7 +85,7 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsM
   if (material instanceof MeshPhongMaterial) {
     const [ar, ag, ab] = sample?.ambient ?? [0, 0, 0];
     const [sr, sg, sb] = sample?.specular ?? [0, 0, 0];
-    material.emissive.setRGB(ar, ag, ab);
+    material.emissive.setRGB(ar + er, ag + eg, ab + eb);
     material.specular.setRGB(sr, sg, sb);
     material.shininess = sample?.shininess ?? 0;
     const texture = sample?.texture;
@@ -92,6 +96,8 @@ function applyMaterial(material: MeshPhongMaterial | LineBasicMaterial | PointsM
       material.normalMap = normalMap;
       material.needsUpdate = true;
     }
+  } else {
+    material.color.setRGB(red + er, green + eg, blue + eb);
   }
 }
 
@@ -111,8 +117,8 @@ function disposeEntry({ object, type, proceduralMaterial, proceduralLine, proced
   } else if (object instanceof Mesh || object instanceof Line) {
     object.geometry.dispose();
     object.material.dispose();
-  } else if (object instanceof PointLight || object instanceof SpotLight || object instanceof DirectionalLight) {
-    if (!(object instanceof PointLight)) object.target.removeFromParent();
+  } else if (isAuthoredLight(object)) {
+    if (object instanceof SpotLight || object instanceof DirectionalLight) object.target.removeFromParent();
     object.dispose();
   }
 }
@@ -126,6 +132,9 @@ export class Vim3DThreeScene {
   private readonly boundsObjects = new Set<Object3D>();
   private beamShadows = true;
   private beamShadowMapSize?: number;
+  private lights: [AuthoredLight, LightSnapshot][] = [];
+  private shadows = true;
+  private shadowMapSize?: number;
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction } = {}) {
     if (options.loadTexture) this.textures.load = options.loadTexture;
@@ -156,11 +165,17 @@ export class Vim3DThreeScene {
     }
   }
 
+  configureAuthoredShadows(enabled: boolean, mapSize?: number): void {
+    this.shadows = enabled;
+    this.shadowMapSize = mapSize;
+  }
+
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
     if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
     this.world.apply(snapshot.world);
     this.haze.apply(this.scene, snapshot.world);
     const seen = new Set<string>();
+    const lights: [AuthoredLight, LightSnapshot][] = [];
     for (const sample of snapshot.objects) {
       const { path, geometry } = sample;
       seen.add(path);
@@ -217,17 +232,9 @@ export class Vim3DThreeScene {
         applyMaterial(object.material as MeshPhongMaterial | LineBasicMaterial, sample.material, this.textures);
       } else if (object instanceof PerspectiveCamera) {
         object.updateMatrixWorld();
-      } else if (sample.light && (object instanceof PointLight ||
-          object instanceof SpotLight || object instanceof DirectionalLight)) {
-        const { position, direction, enabled } = sample.light;
-        object.position.fromArray(position);
-        object.visible = sample.visible && enabled;
-        const [r, g, b] = sample.material?.diffuse ?? [1, 1, 1];
-        object.color.setRGB(r, g, b);
-        if (object instanceof SpotLight || object instanceof DirectionalLight) {
-          object.target.position.fromArray(direction).add(object.position);
-          object.target.updateMatrixWorld();
-        }
+      } else if (sample.light && isAuthoredLight(object)) {
+        applyLight(object, sample.light, object.matrix);
+        lights.push([object, sample.light]);
       }
     }
     for (const [path, entry] of this.entries) {
@@ -236,6 +243,7 @@ export class Vim3DThreeScene {
         this.entries.delete(path);
       }
     }
+    this.lights = lights;
     this.refitShadows();
   }
 
@@ -246,7 +254,12 @@ export class Vim3DThreeScene {
   }
 
   refitShadows(): void {
-    if (this.world.group.visible && this.world.sun.visible) this.world.fitShadow(this.bounds());
+    const sunShadow = this.shadows && this.world.group.visible && this.world.sun.visible;
+    const bounds = sunShadow || (this.shadows && this.lights.some(([light, sample]) => light.visible && sample.shadow?.enabled))
+      ? this.bounds() : undefined;
+    if (sunShadow && bounds) this.world.fitShadow(bounds);
+    const sphere = bounds && !bounds.isEmpty() ? bounds.getBoundingSphere(new Sphere()) : undefined;
+    for (const [light, sample] of this.lights) applyLightShadow(light, sample, sphere, this.shadows, this.shadowMapSize);
   }
 
   /** World-space bounds of the visible meshes, which the sun's shadow camera covers. */
@@ -266,6 +279,7 @@ export class Vim3DThreeScene {
     this.entries.clear();
     this.haze.apply(this.scene);
     this.boundsObjects.clear();
+    this.lights = [];
     this.world.dispose();
     this.textures.dispose();
   }
