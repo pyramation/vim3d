@@ -27,6 +27,12 @@ function inside(point: Vec3, [a, b, c]: Triangle): boolean {
   return sign * side(a, b, point) >= 0 && sign * side(b, c, point) >= 0 && sign * side(c, a, point) >= 0;
 }
 
+function onEdge(point: Vec3, [a, b]: Edge): boolean {
+  return side(a, b, point) === 0 && withinBounds(point, [
+    Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2]),
+  ]);
+}
+
 function withinBounds([x, , z]: Vec3, [minX, minZ, maxX, maxZ]: Bounds): boolean {
   return x >= minX && x <= maxX && z >= minZ && z <= maxZ;
 }
@@ -79,7 +85,7 @@ function obstacleTest(obstacle: unknown, clearance: number, path: string): Point
       const triangles: Triangle[] = [[a, b, c], [b, d, c]];
       const edges: Edge[] = [[a, b], [a, c], [b, c], [b, d], [c, d]];
       add([a, b, c, d], point => triangles.some(triangle => inside(point, triangle)) ||
-        (clearance > 0 && edges.some(edge => edgeDistance(point, edge) < clearance)));
+        edges.some(edge => onEdge(point, edge) || (clearance > 0 && edgeDistance(point, edge) < clearance)));
     }
   } else fail('invalid-geometry', path + ': expected a curve or ribbon obstacle');
   return boundsTree(pieces);

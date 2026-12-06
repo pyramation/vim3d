@@ -34,6 +34,15 @@ test.each([0, 1])('projects a ribbon strip and applies %p metres of clearance ar
   expect(read(evaluateFrame(scene, 0))).toEqual(clearance ? [[9, 0, 4]] : [[4, 0, 4.5], [9, 0, 4]]);
 });
 
+test('drops points on a vertical ribbon projected to a line at zero clearance', () => {
+  const offLine = [4, 0, 2.125], pastEnd = [10, 0, 5];
+  const scene = compile(
+    filter, obstacle({ kind: 'ribbon', sections: [[[0, 0, 0], [0, 4, 0]], [[8, 0, 4], [8, 4, 4]]] }),
+    points([[0, 25, 0], [4, -25, 2], [8, 0, 4], offLine, pastEnd]),
+  );
+  expect(read(evaluateFrame(scene, 0))).toEqual([offLine, pastEnd]);
+});
+
 test.each(['curve', 'ribbon'])('indexed %s clearance matches brute force', kind => {
   const clearance = 0.5;
   const origins = Array.from({ length: 80 }, (_, i) => i - 40);
