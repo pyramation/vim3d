@@ -2,6 +2,7 @@ import { fromStorageGraph, type StorageGraph } from '@vim3d/core';
 import { type ViewState,Vim3DPlayer, Vim3DViewControls } from '@vim3d/threejs';
 import { Color, WebGLRenderer } from 'three';
 
+import { capturePngs } from './render';
 import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
 type View = { camera?: string; backgroundColor?: [number, number, number] };
@@ -82,5 +83,9 @@ async function load(): Promise<void> {
   };
 }
 
-onSceneChange(() => void load());
-void load();
+if (location.pathname === '/render') {
+  void capturePngs();
+} else {
+  onSceneChange(() => void load());
+  void load();
+}

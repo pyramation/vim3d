@@ -1,0 +1,39 @@
+view bgcolor 0.16 0.24 0.34
+
+begin
+0 0 12
+0 0 0
+12 0 0
+end
+name Rail
+
+add camera
+name Tour
+up 0 1 0
+fovy 65
+camera follow Tour Rail "$F / 240" 0 1.7 0
+view camera Tour
+
+add light
+light directional
+rotate -45 1 0 0
+rotate -30 0 1 0
+
+add cube
+position -4.2 0 5
+scale 0.25 0.32 0.25
+diffuse 0.92 0.43 0.22 1
+
+add cube
+position 1.6 0 3
+scale 0.25 0.45 0.3
+diffuse 0.32 0.63 0.87 1
+
+add cube
+position 6.5 0 -3.4
+scale 0.28 0.3 0.26
+diffuse 0.64 0.76 0.34 1
+
+add grid 41 41 1 -15 -15
+position 0 -0.02 0
+diffuse 0.26 0.32 0.39 1

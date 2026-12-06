@@ -512,6 +512,9 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   }
   for (const [path, object] of objects) {
     const { parent, paths, aims, geometrySource } = prop<ObjectData>(path, dataProp);
+    if (paths.some(binding => binding.follow && (
+      object.kind !== 'camera' || !binding.position || paths.length !== 1 || aims.length
+    ))) invalid('Invalid camera follow constraint for ' + path);
     if (parent) object.parent = objectAt(parent);
     object.pathBindings = paths.map(({ curve, position, freq, ...span }) => loadSpan({
       ...span, curve: objectAt(curve),

@@ -5,8 +5,8 @@ import { applyRange } from './ranges.js';
 import { worldSnapshot } from './world.js';
 import { sampleRamp } from './ramp.js';
 import { evaluateExpression, type Expression } from './expression.js';
-import { add, aim, column, euler, identity, inverseDirection, matrix, multiply, normalize,
-  point, scale, sub, worldUp, wrap } from './math.js';
+import { add, aim, aimDirection, column, euler, identity, inverseDirection, matrix, multiply, normalize,
+  point, sampleOpenPath, scale, sub, worldUp, wrap } from './math.js';
 import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
   scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
 import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot,
@@ -170,15 +170,26 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
   }
 
   const worldPositions = new Map<SceneObject, Vec3>();
+  const cameraTangents = new Map<SceneObject, Vec3>();
   const localMatrices = new Map<SceneObject, Matrix4>();
   const worldMatrices = new Map<SceneObject, Matrix4>();
+  const override = options.cameraProgress;
+  let overrideUsed = false;
   for (const path of plan.order) {
     const positioned = positions.get(path);
     if (positioned) {
       const authored = state.get(positioned);
       const binding = positioned.pathBindings.find(range => active(frame, range));
       let worldPosition: Vec3;
-      if (binding) {
+      if (binding?.follow) {
+        const overridden = override?.camera === objectPath(positioned);
+        const progress = overridden ? override.progress : expr(binding.position, frame, binding.source);
+        if (overridden) overrideUsed = true;
+        const sample = sampleOpenPath(binding.curve.geometry.vertices, worldMatrices.get(binding.curve),
+          finite(progress, 'Camera path progress', binding.source), binding.source);
+        worldPosition = add(sample.position, binding.offset);
+        cameraTangents.set(positioned, sample.tangent);
+      } else if (binding) {
         const vertices = binding.curve.geometry.vertices;
         const sample = binding.position ? expr(binding.position, frame, binding.source) : binding.freq * frame;
         const coordinate = finite(sample + binding.shift, 'Path vertex index', binding.source);
@@ -211,6 +222,9 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
       axes = aim(parent, worldPositions.get(object), worldPositions.get(binding.target), up, forward, sizes, binding.source) ?? axes;
     }
     const pathBinding = object.pathBindings.find(range => active(frame, range));
+    if (pathBinding?.follow) {
+      axes = aimDirection(parent, cameraTangents.get(object), authored.up, -1, sizes, pathBinding.source) ?? axes;
+    }
     const localPosition = pathBinding
       ? inverseDirection(parent, sub(worldPositions.get(object), column(parent, 3)), pathBinding.source)
       : vector(authored.parameters, translations);
@@ -223,6 +237,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     worldMatrices.set(object, world);
   }
 
+  if (override && !overrideUsed) fail('missing-camera-path', 'No active camera follow path for ' + override.camera);
   const objects = plan.objects.map(object => {
     const authored = state.get(object);
     const p = authored.parameters;

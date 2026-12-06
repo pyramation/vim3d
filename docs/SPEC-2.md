@@ -68,6 +68,7 @@ a viewing camera, set the background colour with three finite numbers, and
 request scene-only display without editor overlays, respectively. The
 camera must already exist, and may be named by its bare name or absolute
 object path. Choosing a viewing camera does not change the current node.
+The Three.js player uses this camera unless the host supplies a camera.
 
 The last setting of each kind wins. Core preserves authored settings as
 optional `CompiledScene.view` metadata; the camera is stored as its final
@@ -518,6 +519,28 @@ writing the same component in overlapping ranges is a compile error.
   local translation is the XYZ of `inverse(M_parentWorld) × goalWorld`.
   Use authored vertex order, not arc length. Empty paths or a singular
   parent inverse are errors.
+- **Camera follow.** `camera follow CAMERA CURVE PROGRESS [DX DY DZ]`
+  constrains both position and orientation. Resolve the camera and curve
+  by bare name or absolute object path. Author an open polyline using
+  `begin`, XYZ vertices, and `end`; there is no implicit closing segment.
+  `PROGRESS` is a literal or one scene word containing a §3 expression
+  resolved relative to the camera. Clamp its finite value to [0,1], then
+  multiply it by the total length of the curve in its final world space.
+  Interpolate along that distance and add the optional world-space XYZ
+  offset (default zero). For example,
+  `camera follow Tour Rail "$F / 240" 0 1.7 0` travels the path in 240 frames.
+  For repetition, use a repeating progress expression or loop the clip
+  in the player.
+
+  Camera −Z points along the forward tangent in authored vertex order,
+  even if progress decreases. Skip zero-length segments; use the outgoing
+  tangent at a corner and the last nonzero tangent at the end. A path
+  with no nonzero segment is an error. Use the camera's authored `up`
+  (world +Y by default), the look-at fallback for a parallel or zero hint,
+  and the same parent/scale rules as look-at. The offset does not change
+  the tangent. This is a setup constraint for the whole timeline and
+  cannot be combined with `path` or an object `lookat` on the same camera.
+  See [camera-path.vim3d](examples/camera-path.vim3d).
 - **Look-at.** Let `d = normalize(targetWorld - subjectWorld)` where
   the two positions are the corresponding origins. Coincident origins
   leave the subject's unconstrained orientation unchanged. The up hint

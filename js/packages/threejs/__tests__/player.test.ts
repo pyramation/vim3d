@@ -1,5 +1,5 @@
 import { compileScene, type CompiledScene, type FrameSnapshot } from '@vim3d/core';
-import { Camera, PerspectiveCamera, Vector2 } from 'three';
+import { Camera, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import { Vim3DPlayer, type FrameScheduler } from '../dist/index.js';
 
 function compiled(text: string, frameCount = 4): CompiledScene {
@@ -48,6 +48,27 @@ test('renders evaluated frames, adjusts viewport aspect, and preserves snapshot 
   expect(player.getFrame()).toBe(0);
   player.dispose();
   expect(player.adapter.scene.children).toHaveLength(0);
+});
+
+test('renders through an authored path camera or a named host override', () => {
+  const scene = compiled([
+    'begin', '0 0 0', '0 0 -2', '2 0 -2', 'end', 'name Rail', 'add camera', 'name Tour',
+    'camera follow Tour Rail "$F / 2" 0 1 0', 'view camera Tour',
+  ].join('\n'));
+  const renderer = { render: jest.fn() };
+  const player = new Vim3DPlayer(scene, { renderer });
+  player.seek(0);
+  const camera = player.adapter.getCamera('/obj/Tour')!;
+  expect(renderer.render).toHaveBeenLastCalledWith(player.adapter.scene, camera);
+  expect(camera.position.toArray()).toEqual([0, 1, 0]);
+  player.seek(1);
+  expect(camera.position.toArray()).toEqual([0, 1, -2]);
+  expect(camera.getWorldDirection(new Vector3()).x).toBeCloseTo(1);
+  const override = new Vim3DPlayer(scene, { renderer, camera: 'Cam0' });
+  override.seek(1);
+  expect(renderer.render).toHaveBeenLastCalledWith(override.adapter.scene, override.adapter.getCamera('/obj/Cam0'));
+  player.dispose();
+  override.dispose();
 });
 
 test('play, pause, seek while playing, fps, looping, and reaching the clip end', () => {

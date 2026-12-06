@@ -224,6 +224,14 @@ test('references are literal names, but node paths and value expressions still r
   ]);
 });
 
+test('camera follow is Spec 2 even with bare names and literal progress', () => {
+  const result = expand('s', scene('camera follow Tour Rail 0.5\nat 1 cam follow Tour Rail 0'));
+  expect(result.lines).toEqual([]);
+  expect(result.problems.map(({ message }) => message.split(' is Spec 2')[0])).toEqual([
+    'camera follow', 'camera follow',
+  ]);
+});
+
 test.each(['s', 'select'])('slash-prefixed names stay literal in %s', (select) => {
   const source = scene(`add cube\nname /obj/Deck\n${select} /obj/Deck`);
   expect(check('s', source)).toStrictEqual([]);

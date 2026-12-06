@@ -69,7 +69,12 @@ export function aim(
   parent: Matrix4, origin: Vec3, target: Vec3, up: Vec3, forward: 1 | -1, sizes: Vec3,
   source?: SourceLocation,
 ): Axes | undefined {
-  const delta = sub(target, origin);
+  return aimDirection(parent, sub(target, origin), up, forward, sizes, source);
+}
+
+export function aimDirection(
+  parent: Matrix4, delta: Vec3, up: Vec3, forward: 1 | -1, sizes: Vec3, source?: SourceLocation,
+): Axes | undefined {
   if (length(delta) === 0) return;
   if (!sizes[1] || !sizes[2]) fail('zero-lookat-scale', 'Look-at requires nonzero Y and Z scale', source);
   const d = normalize(delta);
@@ -85,6 +90,25 @@ export function aim(
   const localY = scale(normalize(sub(projected, scale(localZ, dot(localZ, projected)))), Math.sign(sizes[1]));
   const localX = cross(localY, localZ);
   return [localX, cross(localZ, localX), localZ];
+}
+
+export function sampleOpenPath(
+  vertices: readonly Vec3[], transform: Matrix4, progress: number, source: SourceLocation,
+): { position: Vec3; tangent: Vec3 } {
+  const segments: { start: Vec3; delta: Vec3; length: number; end: number }[] = [];
+  let total = 0;
+  for (let i = 1; i < vertices.length; i++) {
+    const delta = direction(transform, sub(vertices[i], vertices[i - 1]));
+    const size = length(delta);
+    if (size === 0) continue;
+    total = finite(total + size, 'Camera path length', source);
+    segments.push({ start: vertices[i - 1], delta, length: size, end: total });
+  }
+  if (!segments.length) fail('invalid-path-curve', 'Camera follow requires a nonzero world-space path length', source);
+  const distance = Math.max(0, Math.min(1, progress)) * total;
+  const segment = segments.find(({ end }) => distance < end) ?? segments[segments.length - 1];
+  const fraction = 1 - (segment.end - distance) / segment.length;
+  return { position: add(point(transform, segment.start), scale(segment.delta, fraction)), tangent: segment.delta };
 }
 
 export function wrap(i: number, count: number): number {

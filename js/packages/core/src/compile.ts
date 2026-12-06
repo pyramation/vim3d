@@ -371,6 +371,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         const [lowered, loweredArgs] = lowerLatLon(inner, values, source);
         timed.push({ frame, source, command: lowered === inner ? eventCommand : lowered, args: loweredArgs, objectCount: nextId });
       }
+    } else if (command === 'camera' && args[0] === 'follow') {
+      pending.push({ command: 'camera-follow', args: args.slice(1), source, current, text: line.text });
     } else if (deferred.has(command)) {
       pending.push({ command, args, source, current, text: line.text });
     } else if (editCommands.has(command)) {
@@ -554,13 +556,25 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       }
       addDriver(path, register ? { kind: 'register', freq, shift, ...common } : { kind: 'ref', ...common });
       depend(path, input);
-    } else if (command === 'path') {
-      checkArity(command, args, [2, 5, 6, 7, 9], source);
+    } else if (command === 'path' || command === 'camera-follow') {
+      const follow = command === 'camera-follow';
+      checkArity(follow ? 'camera follow' : command, args, follow ? [3, 6] : [2, 5, 6, 7, 9], source);
       const object = getObject(args[0], source);
       const target = getObject(args[1], source);
-      if (!target.geometry?.vertices?.length) fail('invalid-path-curve', 'Path requires a nonempty curve', source);
+      const vertices = target.geometry?.vertices;
+      if (!vertices?.length) fail('invalid-path-curve', 'Path requires a nonempty curve', source);
       const pos = positionStep(object);
-      addBinding(object.pathBindings, {
+      if (follow) {
+        if (object.kind !== 'camera') fail('invalid-target', 'Camera follow requires a camera: ' + args[0], source);
+        if (!vertices.some(vertex => vertex.some((value, i) => value !== vertices[0][i]))) {
+          fail('invalid-path-curve', 'Camera follow requires a curve with distinct vertices', source);
+        }
+        if (object.aimBindings.length) fail('overlapping-drivers', 'Overlapping drivers for ' + worldStep(object), source);
+        addBinding(object.pathBindings, {
+          curve: target, follow: true, position: bind(args[2], pos, source),
+          offset: [numberAt(3, 0), numberAt(4, 0), numberAt(5, 0)], shift: 0, ...range([], 0, source),
+        }, pos);
+      } else addBinding(object.pathBindings, {
         curve: target, offset: [numberAt(2, 0), numberAt(3, 0), numberAt(4, 0)],
         ...(args[5] === undefined || isNumberLiteral(args[5]) ? { freq: numberAt(5, 1) }
           : { position: bind(args[5], pos, source) }),
@@ -574,7 +588,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       }
       const activeRange = range(args, 2, source);
       const subjects = command === 'children' ? objects.filter(object => object.parent === current) : [getObject(args[0], source)];
-      for (const object of subjects) addBinding(object.aimBindings, { target, ...activeRange }, worldStep(object));
+      for (const object of subjects) {
+        if (object.pathBindings.some(binding => binding.follow)) {
+          fail('overlapping-drivers', 'Overlapping drivers for ' + worldStep(object), source);
+        }
+        addBinding(object.aimBindings, { target, ...activeRange }, worldStep(object));
+      }
     }
   }
 
@@ -604,7 +623,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
     const { frame, args, source, objectCount } = event;
     const command = commandOf(event.command);
-    if (!editCommands.has(command)) fail('forbidden-event-command', 'at cannot execute ' + event.command, source);
+    if (!editCommands.has(command) || (command === 'camera' && event.args[0] === 'follow')) {
+      fail('forbidden-event-command', 'at cannot execute ' + event.command, source);
+    }
     if (!isObject(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
     const edit = propertyEdit(command, args, selected, source);
     edit(state.get(selected));
@@ -693,6 +714,7 @@ export function finishScene(
     }
     graph.add(pos, 'transform:position', 'vector3', [prop('target', path),
       ...object.pathBindings.map(binding => prop('path', { curve: objectPath(binding.curve),
+        ...(binding.follow && { follow: true }),
         ...(binding.position ? { position: binding.position } : { freq: binding.freq }),
         shift: binding.shift, offset: binding.offset, start: binding.start,
         end: Number.isFinite(binding.end) ? binding.end : null }))], object.pathBindings[0]?.source ?? object.source);
