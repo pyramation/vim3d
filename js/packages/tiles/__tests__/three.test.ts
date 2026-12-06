@@ -70,7 +70,10 @@ test('round-trips streamed builders and mounts fixture features without changing
   const config = { kind: 'ogc-features', url: source, bounds: [-76, 39, -74, 41], origin, minZoom: 7, maxZoom: 8 };
   const build = jest.fn(async () => new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
   const builders = new TileBuilders();
-  builders.register('geo:buildings', build);
+  builders.register('geo:buildings', build, [
+    { name: 'facade', type: 'string', default: 'brick' },
+    { name: 'detail', type: 'number' },
+  ]);
   const contexts = builders.contexts([{
     name: 'geo', stage: 'geo', nodeTypes: [{
       type: 'geo:buildings', inputs: [], outputs: [{ name: 'count', type: 'number' }],
@@ -80,7 +83,7 @@ test('round-trips streamed builders and mounts fixture features without changing
   }]);
   const scene = compileScene({ path: 'acme.vim3d', text: [
     'node /geo/source source:tiles', 'set config ' + JSON.stringify(config),
-    'node /geo/streamed geo:buildings', 'set height 12',
+    'node /geo/streamed geo:buildings', 'set height 12', 'set detail 3',
     'node /geo/static geo:buildings', 'set dataset {"features":[]}',
     'connect /geo/source/source /geo/streamed/source',
   ].join('\n') }, { contexts });
@@ -105,7 +108,8 @@ test('round-trips streamed builders and mounts fixture features without changing
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(new URL(String(fetch.mock.calls[0][0])).searchParams.get('bbox')).toBe('-76,40,-75,41');
   expect(build).toHaveBeenCalledTimes(1);
-  expect(build).toHaveBeenCalledWith({ id: 'r2', source, features: [feature] }, { origin, props: { height: 12 } });
+  expect(build).toHaveBeenCalledWith({ id: 'r2', source, features: [feature] },
+    { origin, props: { height: 12, facade: 'brick', detail: 3 } });
   expect(rendered()).toEqual(['r2']);
   expect(player.adapter.scene.getObjectByName('r2')?.children[0]).toBeInstanceOf(Mesh);
   dispose();

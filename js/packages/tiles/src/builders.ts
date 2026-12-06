@@ -36,7 +36,7 @@ export class TileBuilders {
       const node = types.get(type);
       const source = { name: 'source', type: 'object' } as const;
       types.set(type, {
-        type, props: node?.props ?? props,
+        type, props: [...(node?.props ?? []), ...props.filter(prop => !node?.props.some(existing => existing.name === prop.name))],
         inputs: [...(node?.inputs.filter(port => port.name !== source.name) ?? []), source],
         outputs: node?.outputs ?? [],
         evaluate: node?.evaluate ?? (() => ({})),
