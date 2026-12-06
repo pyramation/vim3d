@@ -1154,7 +1154,11 @@ String spec2(const vector<String> &w, const vector<bool> &quoted) {
     String command = found ? String(found->name) : w[first];
     if (command == "expr") return String("expr (an expression)");
     if (command == "parent") return String("parent");
-    if (command == "add" && first + 1 < w.size() && w[first + 1] == "null") return String("add null");
+    if (command == "add" && first + 1 < w.size()) {
+        const String &kind = w[first + 1];
+        if (kind == "null" || kind == "gable" || kind == "hip" || kind == "baywindow")
+            return String("add ") + kind;
+    }
     if (command == "load" && first + 2 < w.size() && w[first + 1] == "channel") {
         const String &path = w[first + 2];
         if (path.size() >= 5 && path.compare(path.size() - 5, 5, ".json") == 0)

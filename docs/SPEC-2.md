@@ -771,8 +771,9 @@ Use `add gable [WIDTH [DEPTH [HEIGHT [OVERHANG]]]]`,
 geometry object. The equivalent `/geo` nodes use the named props below.
 Both forms produce a descriptor `{ primitive, args }` with the primitive
 name and all four arguments in command order, including defaults. Objects
-use ordinary transforms and materials. The architecture commands require
-Spec 2; `@vim3d/parser` reports and drops them when reading for Spec 1.
+use ordinary transforms and materials. These commands require Spec 2;
+the native Spec 1 engine rejects them, and `@vim3d/parser` reports and
+drops them when reading for Spec 1.
 
 All dimensions are positive finite lengths in local scene units. A roof
 has its underside at `y = 0`, with its rectangular eaves centered on the
