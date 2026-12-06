@@ -234,6 +234,31 @@ test('a stationary isometric click emits one stamp even when the terrain rises u
   surface.dispose();
 });
 
+test('default stamp spacing follows a brush narrower than a grid cell', () => {
+  const element = canvas();
+  const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+  camera.position.set(4, 30, 4);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(4, 0, 4);
+  const surface = new TerraformHeightfieldSurface(plane(9));
+  const radius = surface.cellSpacing / 10;
+  const onCommit = jest.fn();
+  const controller = new TerraformBrushController({ domElement: element, camera, surface,
+    brush: { op: 'raise', radius }, showCursor: false, onCommit });
+
+  pointer(element, 'pointerdown', 50, 200);
+  pointer(element, 'pointermove', 100, 200);
+  pointer(element, 'pointerup', 100, 200);
+  const edits = onCommit.mock.calls[0][0] as TerrainEdit[];
+  expect(edits.length).toBeGreaterThan(2);
+  for (let i = 1; i < edits.length; i++) {
+    expect(Math.hypot(edits[i].x - edits[i - 1].x, edits[i].z - edits[i - 1].z)).toBeLessThanOrEqual(radius * 0.5);
+  }
+  expect(edits.at(-1)!.x).toBeGreaterThan(2 - radius * 0.5);
+  controller.dispose();
+  surface.dispose();
+});
+
 test('the Spec 2 example evaluates to edited terrain with a draped trail', () => {
   const path = resolve(__dirname, '../../../../docs/examples/terraform.vim3d');
   const scene = value(compileScene({ path, text: readFileSync(path, 'utf8') }));

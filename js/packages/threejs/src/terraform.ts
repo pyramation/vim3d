@@ -351,6 +351,8 @@ export class TerraformBrushController {
   private readonly down = (event: PointerEvent): void => {
     if (!this.enabled || this.stroke || event.button !== 0 || event.isPrimary === false || hasModifiers(event) ||
         !(this.brush.radius > 0 && Number.isFinite(this.brush.radius))) return;
+    const spacing = this.options.spacing ?? this.brush.radius * 0.25;
+    if (spacing === 0) return;
     const hit = this.pick(event);
     if (!hit) return;
     this.consume(event);
@@ -359,7 +361,7 @@ export class TerraformBrushController {
     const brush = { ...this.brush };
     this.stroke = { pointer, brush: brush.op === 'level' && brush.targetHeight === undefined
       ? { ...brush, targetHeight: hit.y } : brush,
-    spacing: this.options.spacing ?? Math.max(brush.radius * 0.25, this.options.surface.cellSpacing * 0.5),
+    spacing,
     edits: [], carried: 0, clientX: event.clientX, clientY: event.clientY };
     this.extend(this.stroke, hit);
     this.updateCursor(hit);
