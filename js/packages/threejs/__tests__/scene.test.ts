@@ -197,17 +197,21 @@ test('maps shared light kinds, emitter controls, shadows and material emission',
   expect(light(5)).toBeInstanceOf(HemisphereLight);
   expect((light(5) as HemisphereLight).groundColor.toArray()).toEqual([0.2, 0.3, 0.4]);
   expect(new Vector3().setFromMatrixPosition(light(5).matrixWorld).toArray()).toEqual([0, 1, 0]);
-  const emitters = light(6).children.filter((child): child is SpotLight => child instanceof SpotLight);
-  expect(emitters.map(({ intensity }) => intensity)).toEqual([16, 16, 16, 16]);
-  expect(emitters[0].position.toArray()).toEqual([-0.5, 1, 0]);
-  expect(emitters[0].target.position.toArray()).toEqual([-0.5, 1, -1]);
-  expect(emitters.map(({ castShadow }) => castShadow)).toEqual([true, false, false, false]);
+  const emitters = () => light(6).children.filter((child): child is SpotLight => child instanceof SpotLight);
+  expect(emitters().map(({ intensity, castShadow }) => ({ intensity, castShadow })))
+    .toEqual([{ intensity: 64, castShadow: true }]);
+  expect(emitters()[0].position.toArray()).toEqual([0, 0, 0]);
+  expect(emitters()[0].target.position.toArray()).toEqual([0, 0, -1]);
+  expect(emitters()[0].shadow.radius).toBeGreaterThan(0);
   expect((adapter.getObject('/obj/geo1') as Mesh<never, MeshPhongMaterial>).material.emissive.toArray()).toEqual([2, 1, 0.5]);
   adapter.configureAuthoredShadows(false);
   adapter.applyFrameSnapshot(snapshot);
   expect(light(1).castShadow).toBe(false);
   expect(light(3).castShadow).toBe(false);
-  expect(emitters.every(({ castShadow }) => !castShadow)).toBe(true);
+  expect(emitters().map(({ intensity }) => intensity)).toEqual([16, 16, 16, 16]);
+  expect(emitters()[0].position.toArray()).toEqual([-0.5, 1, 0]);
+  expect(emitters()[0].target.position.toArray()).toEqual([-0.5, 1, -1]);
+  expect(emitters().every(({ castShadow }) => !castShadow)).toBe(true);
   adapter.dispose();
   expect(adapter.scene.children).toHaveLength(0);
 });

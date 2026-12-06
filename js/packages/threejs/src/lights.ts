@@ -33,19 +33,12 @@ export function applyLight(light: AuthoredLight, sample: LightSnapshot, worldMat
   light.position.fromArray(sample.position);
   light.visible &&= sample.enabled;
   if (light instanceof AreaLight) {
-    const [width, height] = sample.size ?? [1, 1];
     const z = new Vector3(...sample.direction).negate().normalize();
     if (!z.lengthSq()) z.set(0, 0, 1);
     const x = new Vector3().setFromMatrixColumn(worldMatrix, 1).cross(z).normalize();
     if (!x.lengthSq()) x.set(Math.abs(z.x) < 0.9 ? 1 : 0, Math.abs(z.x) < 0.9 ? 0 : 1, 0).cross(z).normalize();
     const y = z.clone().cross(x);
     light.matrixWorld.makeBasis(x, y, z).setPosition(light.position);
-    for (const [i, emitter] of light.samples.entries()) {
-      emitter.position.set((i % 2 ? 1 : -1) * width / 4, (i < 2 ? 1 : -1) * height / 4, 0);
-      emitter.target.position.copy(emitter.position).z = -1;
-      emitter.color.setRGB(...sample.color);
-      emitter.intensity = sample.intensity * width * height / light.samples.length;
-    }
     return;
   }
   light.color.setRGB(...sample.color);
@@ -71,10 +64,20 @@ export function applyLightShadow(light: AuthoredLight, sample: LightSnapshot, bo
   const softness = sample.shadow?.softness ?? 0;
   if (light instanceof AreaLight) {
     const [width, height] = sample.size ?? [1, 1];
-    light.updateMatrixWorld(true);
     for (const [i, emitter] of light.samples.entries()) {
-      fitShadow(emitter, casts && i === 0, Math.min(width, height) / 4, bounds, mapSize);
+      if (casts && i !== 0) {
+        if (emitter.parent) light.remove(emitter, emitter.target);
+        continue;
+      }
+      if (!emitter.parent) light.add(emitter, emitter.target);
+      emitter.position.set(casts ? 0 : (i % 2 ? 1 : -1) * width / 4,
+        casts ? 0 : (i < 2 ? 1 : -1) * height / 4, 0);
+      emitter.target.position.copy(emitter.position).z = -1;
+      emitter.color.setRGB(...sample.color);
+      emitter.intensity = sample.intensity * width * height / (casts ? 1 : light.samples.length);
     }
+    light.updateMatrixWorld(true);
+    fitShadow(light.samples[0], casts, Math.min(width, height) / 4, bounds, mapSize);
   } else if (light instanceof DirectionalLight || light instanceof SpotLight || light instanceof PointLight) {
     fitShadow(light, casts, softness, bounds, mapSize);
   }
