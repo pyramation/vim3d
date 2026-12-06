@@ -47,19 +47,22 @@ def vim3d_axis(v):
 
 
 def emerge(data, reach=5.0):
-    """Move a beam's origin to where it leaves the solid it starts in (a fixture head)."""
+    """Move a beam's origin to where it leaves the closed solid it starts in (a fixture head)."""
     scene = bpy.context.scene
     depsgraph = bpy.context.evaluated_depsgraph_get()
     o, d = axis(data["origin"]), axis(data["direction"]).normalized()
-    t = 0.0
-    for _ in range(8):
-        hit, loc, normal, *_ = scene.ray_cast(depsgraph, o + d * (t + 1e-4), d, distance=reach)
-        if not hit or normal.dot(d) <= 0:
-            break
-        t = (loc - o).length + 1e-3
-    if t == 0.0:
+    # Inside a closed solid, rays both ways from the origin meet back faces of that one object.
+    hit, _, normal, _, solid, _ = scene.ray_cast(depsgraph, o - d * 1e-4, -d, distance=reach)
+    if not hit or normal.dot(-d) <= 0:
         return data
-    return dict(data, origin=vim3d_axis(o + d * t), length=max(data["length"] - t, 1e-3))
+    hit, loc, normal, _, exit, _ = scene.ray_cast(depsgraph, o + d * 1e-4, d, distance=reach)
+    if not hit or normal.dot(d) <= 0 or exit != solid:
+        return data
+    t = (loc - o).length + 1e-3
+    if t >= data["length"]:
+        return data
+    width = data["width"] + 2 * t * math.tan(math.radians(data["spread"]))
+    return dict(data, origin=vim3d_axis(o + d * t), length=data["length"] - t, width=width)
 
 
 def lens(data, settings):
