@@ -73,7 +73,7 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:extrude', inputs: [], outputs: ports('object', 'geometry'),
-    props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 })],
+    props: [{ name: 'footprint', type: 'object', required: true }, ...numeric({ height: 1, base: 0 }), { name: 'roof', type: 'string' }],
     evaluate: ({ path, props }) => {
       const footprint = props.footprint;
       if (!Array.isArray(footprint) || footprint.length < 3 || !footprint.every(point => Array.isArray(point)
@@ -89,14 +89,17 @@ const geo: BuiltinNodeType[] = [
       const height = finite(props.height as number, path + '/height');
       const base = finite(props.base as number, path + '/base');
       if (!(height > 0)) fail('invalid-geometry', path + ': height must be positive');
-      return { geometry: { primitive: 'extrude', footprint, height, base } };
+      const roof = props.roof;
+      if (roof !== undefined && (typeof roof !== 'string' || !roof)) fail('invalid-geometry', path + ': roof must be a texture asset');
+      return { geometry: { primitive: 'extrude', footprint, height, base, ...(roof !== undefined && { roof }) } };
     },
   },
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
-    props: [{ name: 'positions', type: 'object', required: true }, { name: 'indices', type: 'object' }, { name: 'uvs', type: 'object' }],
+    props: [{ name: 'positions', type: 'object', required: true }, { name: 'indices', type: 'object' }, { name: 'uvs', type: 'object' },
+      { name: 'normals', type: 'object' }, { name: 'smooth', type: 'boolean' }],
     evaluate: ({ path, props }) => {
-      const { positions, indices, uvs } = props;
+      const { positions, indices, uvs, normals, smooth } = props;
       const numbers = (value: unknown, multiple: number) => Array.isArray(value) && value.length % multiple === 0
         && value.every(item => typeof item === 'number' && Number.isFinite(item));
       if (!numbers(positions, 3) || (positions as number[]).length < 9) {
@@ -113,7 +116,12 @@ const geo: BuiltinNodeType[] = [
       if (uvs !== undefined && (!numbers(uvs, 2) || (uvs as number[]).length !== count * 2)) {
         fail('invalid-geometry', path + ': uvs must hold one u, v pair per vertex');
       }
-      return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }) } };
+      if (normals !== undefined && (!numbers(normals, 3) || (normals as number[]).length !== count * 3)) {
+        fail('invalid-geometry', path + ': normals must hold one x, y, z vector per vertex');
+      }
+      if (smooth !== undefined && typeof smooth !== 'boolean') fail('invalid-geometry', path + ': smooth must be true or false');
+      return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }),
+        ...(normals !== undefined && { normals }), ...(smooth === true && { smooth }) } };
     },
   },
 ];

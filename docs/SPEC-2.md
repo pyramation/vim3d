@@ -113,7 +113,9 @@ there is no sun. `sky` and `sunLight` echo the settings; with no sun (no `dateti
 [`docs/examples/world-city.vim3d`](examples/world-city.vim3d) is a textured city block whose afternoon runs into night (`world timescale 600`).
 `@vim3d/threejs` draws a sky dome (day gradient, twilight glow, sun disc,
 stars at night), a directional sun (moonlight at night) and hemisphere
-ambient light from `world`. Hosts read `geodeticToScene` and
+ambient light from `world`. The sun casts soft shadows from every mesh onto
+every mesh, its shadow camera fitted to the scene each frame (the player's
+`shadows: false` option turns them off). Hosts read `geodeticToScene` and
 `sceneToGeodetic` from `@vim3d/core` to place generated geometry.
 
 ### Textures
@@ -126,7 +128,9 @@ the diffuse colour still multiplies it. `builtin:NAME` names a procedural
 tile every renderer must provide: `asphalt`, `brick`, `concrete`, `grass`,
 `stone`, `water`, `windows` and `wood`. Other assets are host-resolved URLs
 or paths (`@vim3d/threejs` takes a `loadTexture` option); core never reads
-them. An unknown `builtin:` name renders untextured.
+them. An unknown `builtin:` name renders untextured. Renderers also give each builtin a matching tangent-space normal map
+(brick mortar, paving joints, window frames) so lit surfaces show relief;
+host assets get none.
 
 ## 2. Storing the graph
 
@@ -735,8 +739,8 @@ matching type.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
-| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0) | — | `geometry` (object) |
-| `geo:mesh` | `positions` (object, required), `indices`, `uvs` (objects) | — | `geometry` (object) |
+| `geo:extrude` | `footprint` (object, required), `height` (1), `base` (0), `roof` (string) | — | `geometry` (object) |
+| `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
 
 Geometry outputs are immutable descriptors: primitives carry `primitive`
 and `args`, transforms wrap a descriptor with `translate` and `scale`
@@ -748,13 +752,22 @@ descriptor as `proceduralGeometry` and its own object transforms.
 
 `geo:extrude` turns a footprint of at least three `[x, z]` points (scene
 metres in the horizontal plane, so `z` is −north) into
-`{ primitive: 'extrude', footprint, height, base }` (the footprint must enclose
-an area): walls from `base` up
-`height` metres and a flat roof. Renderers texture walls with `u` along the
-perimeter and `v` up, and roofs with `u = x`, `v = −z`, at one tile per
-4 metres. `geo:mesh` carries arbitrary triangles as flat arrays:
-`positions` (x, y, z per vertex), optional `indices` (vertex triples; else
-consecutive triples, so the vertex count must be a multiple of 3) and optional `uvs` (one u, v per vertex), as
-`{ primitive: 'mesh', positions, indices?, uvs? }`. Both validate at
+`{ primitive: 'extrude', footprint, height, base, roof? }` (the footprint must
+enclose an area): walls from `base` up `height` metres and a flat roof, in
+either winding, with outward wall normals. Renderers texture walls at one
+tile per 4 metres with `v = y / 4` (so courses line up across buildings and
+storeys) and `u` running 0 to a whole number of tiles along each wall (so
+window columns and bricks never break at a corner), and roofs with
+`u = x / 4`, `v = −z / 4`. `roof` names a texture asset for the roof only
+(for example `builtin:concrete`); without it the roof uses the object's
+texture. `geo:mesh` carries arbitrary triangles as flat arrays: `positions`
+(x, y, z per vertex), optional `indices` (vertex triples; else consecutive
+triples, so the vertex count must be a multiple of 3), optional `uvs` (one
+u, v per vertex) and optional `normals` (one x, y, z per vertex), as
+`{ primitive: 'mesh', positions, indices?, uvs?, normals?, smooth? }`.
+Without `normals`, faces are flat-shaded, or smooth-shaded across shared
+indexed vertices when `smooth` is true. Without `uvs`, renderers project
+each face onto the axis plane nearest its normal at one tile per 4 metres.
+Both validate at
 evaluation and fail with `invalid-geometry`. Set them with JSON, for
 example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.

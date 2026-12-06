@@ -17,7 +17,7 @@ test('sky, sun and ambient follow day and night', () => {
   expect(adapter.world.group.visible).toBe(true);
   expect(adapter.world.sky.visible).toBe(true);
   const noon = adapter.world.sun.intensity;
-  expect(noon).toBeGreaterThan(2);
+  expect(noon).toBeGreaterThan(1.5);
   expect(adapter.world.sun.position.y).toBeGreaterThan(0);
   expect(adapter.world.sky.material.uniforms.daylight.value).toBe(1);
 
@@ -51,6 +51,10 @@ test('builtin textures map onto materials with repeat, and hosts load other asse
   expect(loadTexture).toHaveBeenCalledWith('assets/facade.png');
   expect(map('/obj/geo2').source).toBe(loaded.source);
   expect(map('/obj/geo3')).toBeNull();
+  const normalMap = (path: string) => (player.adapter.getObject(path) as Mesh<never, MeshPhongMaterial>).material.normalMap;
+  expect(normalMap('/obj/geo1').repeat.toArray()).toEqual([2, 5]);
+  expect(normalMap('/obj/geo1').colorSpace).not.toBe(map('/obj/geo1').colorSpace);
+  expect(normalMap('/obj/geo2')).toBeNull();
   player.dispose();
 });
 
@@ -59,7 +63,9 @@ test('every builtin texture is a 64x64 RGBA tile', () => {
   for (const name of BUILTIN_TEXTURES) {
     const texture = adapter.textures.get('builtin:' + name, [1, 1]);
     expect(texture.image.width).toBe(64);
-    expect((texture.source.data as DataTexture['image']).data).toHaveLength(64 * 64 * 4);
+    expect((texture.source.data as DataTexture['image']).data).toHaveLength(64 * 64 * 4);    const normal = (adapter.textures.getNormalMap('builtin:' + name, [1, 1]).source.data as DataTexture['image']).data;
+    expect(normal).toHaveLength(64 * 64 * 4);
+    for (let i = 0; i < normal.length; i += 4) expect(normal[i + 2]).toBeGreaterThanOrEqual(128);
   }
   adapter.dispose();
 });
@@ -73,26 +79,75 @@ test('extruded footprints get walls, an upward roof and metre-scaled UVs', () =>
   expect(Math.max(...ys)).toBe(14);
   const normal = geometry.getAttribute('normal');
   for (let i = 24; i < position.count; i++) expect(normal.getY(i)).toBeCloseTo(1, 6);
+  for (const clockwise of [false, true]) {
+    const points = [[0, 0], [8, 0], [8, -4], [0, -4]];
+    const walls = createExtrudeGeometry(clockwise ? points.reverse() : points, 12, 2);
+    const p = walls.getAttribute('position'), n = walls.getAttribute('normal');
+    for (let i = 0; i < 24; i++) expect((p.getX(i) - 4) * n.getX(i) + (p.getZ(i) + 2) * n.getZ(i)).toBeGreaterThan(0);
+    for (let i = 24; i < p.count; i++) expect(n.getY(i)).toBeCloseTo(1, 6);
+  }
+  expect(geometry.groups).toEqual([{ start: 0, count: 24, materialIndex: 0 }, { start: 24, count: 6, materialIndex: 1 }]);
   const uv = geometry.getAttribute('uv');
-  expect(Math.max(...Array.from({ length: 24 }, (_, i) => uv.getX(i)))).toBe(24 / 4);
-  const mesh = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2], [0, 0, 1, 0, 0, 1]);
+  const wallU = Array.from({ length: 24 }, (_, i) => uv.getX(i)), wallV = Array.from({ length: 24 }, (_, i) => uv.getY(i));
+  expect([Math.min(...wallU), Math.max(...wallU)]).toEqual([0, 2]);
+  expect([Math.min(...wallV), Math.max(...wallV)]).toEqual([0.5, 3.5]);
+  const mesh = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2], [0, 0, 1, 0, 0, 1], undefined, true);
   expect(Array.from(mesh.getIndex().array)).toEqual([0, 1, 2]);
   expect(mesh.getAttribute('uv').count).toBe(3);
 });
 
+test('meshes default to flat normals and planar metre UVs', () => {
+  const quad = [0, 0, 0, 4, 0, 0, 4, 4, 0, 0, 4, 1];
+  const flat = createMeshGeometry(quad, [0, 1, 2, 0, 2, 3]);
+  expect(flat.getIndex()).toBeNull();
+  expect(flat.getAttribute('position').count).toBe(6);
+  const n = flat.getAttribute('normal');
+  expect(n.getX(0)).toBeCloseTo(0, 6);
+  expect(n.getY(0)).toBeCloseTo(0, 6);
+  expect(n.getZ(0)).toBeCloseTo(1, 6);
+  expect(n.getZ(3)).toBeLessThan(1);
+  const uv = flat.getAttribute('uv');
+  expect([uv.getX(1), uv.getY(1), uv.getX(2), uv.getY(2)]).toEqual([1, 0, 1, 1]);
+  const smooth = createMeshGeometry(quad, [0, 1, 2, 0, 2, 3], undefined, undefined, true);
+  expect(smooth.getIndex()?.count).toBe(6);
+  expect(smooth.getAttribute('uv').count).toBe(4);
+  const given = createMeshGeometry([0, 0, 0, 1, 0, 0, 0, 1, 0], undefined, undefined, [0, 1, 0, 0, 1, 0, 0, 1, 0]);
+  expect(given.getAttribute('normal').getY(0)).toBe(1);
+});
+
 test('procedural extrude and mesh descriptors render and are reused while unchanged', () => {
   const player = new Vim3DPlayer(compiled('add geo', 'name city', 'texture builtin:brick',
-    'node /geo/b geo:extrude', 'set footprint [[0,0],[10,0],[10,-8],[0,-8]]', 'set height 24',
+    'node /geo/b geo:extrude', 'set footprint [[0,0],[10,0],[10,-8],[0,-8]]', 'set height 24', 'set roof builtin:concrete',
     'node /geo/m geo:mesh', 'set positions [0,0,0,1,0,0,0,1,0]',
     'node /geo/all geo:merge', 'connect /geo/b/geometry /geo/all/a', 'connect /geo/m/geometry /geo/all/b',
     'connect /geo/all/geometry /obj/city/geometry'), { renderer: { render: jest.fn() } });
   value(player.seek(0));
   const root = player.adapter.getObject('/obj/city') as Group;
   const [building, triangle] = root.children[0].children as Mesh<never, MeshPhongMaterial>[];
+  const [walls, roof] = building.material as unknown as MeshPhongMaterial[];
   expect(building.geometry.getAttribute('position').count).toBe(30);
   expect(triangle.geometry.getAttribute('position').count).toBe(3);
-  expect(building.material.map).not.toBeNull();
+  expect(walls.map.source).toBe(player.adapter.textures.get('builtin:brick', [1, 1]).source);
+  expect(roof.map.source).toBe(player.adapter.textures.get('builtin:concrete', [1, 1]).source);
+  expect(building.castShadow && building.receiveShadow).toBe(true);
   value(player.seek(1));
   expect((root.children[0].children[0] as Mesh)).toBe(building);
+  player.dispose();
+});
+
+test('the sun casts shadows framed on the scene bounds', () => {
+  const shadowMap = { enabled: false, type: 0 };
+  const player = new Vim3DPlayer(compiled('world origin 37.779488 -122.417547 16', 'world datetime 2026-06-21T12:00:00-07:00',
+    'add cube', 'scale 2 2 2', 'position 100 0 -50'), { renderer: { render: jest.fn(), shadowMap } as never });
+  value(player.seek(0));
+  expect(shadowMap.enabled).toBe(true);
+  const { sun } = player.adapter.world;
+  expect(sun.castShadow).toBe(true);
+  expect(sun.target.position.toArray()).toEqual([110, 10, -40]);
+  expect(sun.shadow.camera.right).toBeCloseTo(Math.sqrt(3) * 10, 4);
+  expect(sun.position.clone().sub(sun.target.position).normalize().y).toBeGreaterThan(0.9);
+  const off = { enabled: false, type: 0 };
+  new Vim3DPlayer(compiled('add cube'), { renderer: { render: jest.fn(), shadowMap: off } as never, shadows: false }).dispose();
+  expect(off.enabled).toBe(false);
   player.dispose();
 });

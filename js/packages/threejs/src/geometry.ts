@@ -79,25 +79,23 @@ const sameNumbers = (a: unknown, b: unknown): boolean => {
   return a.every((value, i) => Array.isArray(value) ? sameNumbers(value, b[i]) : value === b[i]);
 };
 
-/** Walls and a flat roof for a footprint of [x, z] points from `base` up by `height`. */
+/** Walls and a flat roof for a footprint of [x, z] points from `base` up by `height`. Group 0 is the walls, group 1 the roof. */
 export function createExtrudeGeometry(footprint: readonly (readonly number[])[], height: number, base = 0): BufferGeometry {
   const points = footprint.map(([x, z]) => new Vector2(x, z));
   if (points.length > 3 && points[0].equals(points[points.length - 1])) points.pop();
+  if (ShapeUtils.isClockWise(points)) points.reverse();
   const positions: number[] = [], uvs: number[] = [];
   const top = base + height;
-  let distance = 0;
+  const v0 = base / EXTRUDE_TILE, v1 = top / EXTRUDE_TILE;
   for (let i = 0; i < points.length; i++) {
     const a = points[i], b = points[(i + 1) % points.length];
-    const length = a.distanceTo(b);
-    const u0 = distance / EXTRUDE_TILE, u1 = (distance + length) / EXTRUDE_TILE, v1 = height / EXTRUDE_TILE;
-    positions.push(a.x, base, a.y, b.x, base, b.y, b.x, top, b.y, a.x, base, a.y, b.x, top, b.y, a.x, top, a.y);
-    uvs.push(u0, 0, u1, 0, u1, v1, u0, 0, u1, v1, u0, v1);
-    distance += length;
+    const u1 = Math.max(1, Math.round(a.distanceTo(b) / EXTRUDE_TILE));
+    positions.push(a.x, base, a.y, b.x, top, b.y, b.x, base, b.y, a.x, base, a.y, a.x, top, a.y, b.x, top, b.y);
+    uvs.push(0, v0, u1, v1, u1, v0, 0, v0, 0, v1, u1, v1);
   }
+  const walls = positions.length / 3;
   for (const [i, j, k] of ShapeUtils.triangulateShape(points, [])) {
-    const [a, b, c] = [points[i], points[j], points[k]];
-    const upward = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0;
-    for (const p of upward ? [a, b, c] : [a, c, b]) {
+    for (const p of [points[i], points[k], points[j]]) {
       positions.push(p.x, top, p.y);
       uvs.push(p.x / EXTRUDE_TILE, -p.y / EXTRUDE_TILE);
     }
@@ -105,17 +103,58 @@ export function createExtrudeGeometry(footprint: readonly (readonly number[])[],
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geometry.addGroup(0, walls, 0);
+  geometry.addGroup(walls, positions.length / 3 - walls, 1);
   geometry.computeVertexNormals();
   return geometry;
 }
 
-/** An indexed or triangle-soup mesh from flat position, index and UV arrays. */
-export function createMeshGeometry(positions: readonly number[], indices?: readonly number[], uvs?: readonly number[]): BufferGeometry {
-  const geometry = new BufferGeometry();
+/** Planar UVs in metres (one tile per `EXTRUDE_TILE`), projected along each triangle's dominant normal axis. */
+function projectUvs(positions: ArrayLike<number>): number[] {
+  const uvs: number[] = [];
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+  for (let i = 0; i + 8 < positions.length; i += 9) {
+    a.fromArray(positions, i); b.fromArray(positions, i + 3); c.fromArray(positions, i + 6);
+    n.subVectors(b, a).cross(c.clone().sub(b));
+    const [x, y, z] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+    for (const p of [a, b, c]) {
+      if (y >= x && y >= z) uvs.push(p.x / EXTRUDE_TILE, -p.z / EXTRUDE_TILE);
+      else if (x >= z) uvs.push(-Math.sign(n.x) * p.z / EXTRUDE_TILE, p.y / EXTRUDE_TILE);
+      else uvs.push(Math.sign(n.z) * p.x / EXTRUDE_TILE, p.y / EXTRUDE_TILE);
+    }
+  }
+  return uvs;
+}
+
+/**
+ * An indexed or triangle-soup mesh from flat position, index, UV and normal arrays. Without `normals`, faces are
+ * flat-shaded unless `smooth`; without `uvs`, faces get planar UVs in metres.
+ */
+export function createMeshGeometry(positions: readonly number[], indices?: readonly number[], uvs?: readonly number[],
+    normals?: readonly number[], smooth = false): BufferGeometry {
+  let geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   if (uvs) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  if (normals) geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   if (indices) geometry.setIndex([...indices]);
-  geometry.computeVertexNormals();
+  if (indices && !smooth && !normals) {
+    const soup = geometry.toNonIndexed();
+    geometry.dispose();
+    geometry = soup;
+  }
+  if (!uvs) {
+    const soup = geometry.index ? geometry.toNonIndexed() : geometry;
+    const projected = projectUvs(soup.getAttribute('position').array);
+    if (geometry.index) {
+      const perVertex = new Array<number>(positions.length / 3 * 2).fill(0);
+      geometry.index.array.forEach((vertex, i) => { perVertex[vertex * 2] = projected[i * 2]; perVertex[vertex * 2 + 1] = projected[i * 2 + 1]; });
+      geometry.setAttribute('uv', new Float32BufferAttribute(perVertex, 2));
+      soup.dispose();
+    } else {
+      geometry.setAttribute('uv', new Float32BufferAttribute(projected, 2));
+    }
+  }
+  if (!normals) geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -126,7 +165,16 @@ export function disposeProceduralGeometry(root: Object3D): void {
   root.clear();
 }
 
-export function updateProceduralGeometry(root: Group, descriptor: unknown, material: MeshPhongMaterial): void {
+/** Roof material for an extrusion: `asset` is its `roof` texture, or undefined for an untextured roof. */
+export type RoofMaterial = (asset: string | undefined) => MeshPhongMaterial;
+
+function shadowed<T extends Mesh>(mesh: T): T {
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function updateProceduralGeometry(root: Group, descriptor: unknown, material: MeshPhongMaterial,
+    roofMaterial: RoofMaterial = () => material): void {
   const ancestors = new Set<object>();
 
   function updateChildren(group: Group, descriptors: readonly unknown[]): void {
@@ -153,7 +201,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         const p = previous.geometry.parameters;
         if (p.width === width && p.height === height && p.depth === depth) return previous;
       }
-      return new Mesh(new BoxGeometry(width, height, depth), material);
+      return shadowed(new Mesh(new BoxGeometry(width, height, depth), material));
     }
     if (primitive === 'sphere' && numbers(args, 3)) {
       const [radius, , detail] = args;
@@ -162,21 +210,24 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         const p = previous.geometry.parameters;
         if (p.radius === radius && p.widthSegments === widthSegments && p.heightSegments === heightSegments) return previous;
       }
-      return new Mesh(new SphereGeometry(radius, widthSegments, heightSegments), material);
+      return shadowed(new Mesh(new SphereGeometry(radius, widthSegments, heightSegments), material));
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
-      const { footprint, height, base, positions, indices, uvs } = value as Record<string, unknown>;
-      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs];
-      if (previous instanceof Mesh && previous.userData.primitive === primitive && sameNumbers(previous.userData.key, key)) return previous;
+      const { footprint, height, base, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
+      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals];
+      const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
+      if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
+          && sameNumbers(previous.userData.key, key)) return previous;
       if (primitive === 'extrude' && Array.isArray(footprint) && typeof height === 'number') {
-        const mesh = new Mesh(createExtrudeGeometry(footprint, height, typeof base === 'number' ? base : 0), material);
-        mesh.userData = { primitive, key };
+        const mesh = shadowed(new Mesh(createExtrudeGeometry(footprint, height, typeof base === 'number' ? base : 0),
+          [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]));
+        mesh.userData = { primitive, key, flags };
         return mesh;
       }
       if (primitive === 'mesh' && Array.isArray(positions)) {
-        const mesh = new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
-          Array.isArray(uvs) ? uvs : undefined), material);
-        mesh.userData = { primitive, key };
+        const mesh = shadowed(new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
+          Array.isArray(uvs) ? uvs : undefined, Array.isArray(normals) ? normals : undefined, smooth === true), material));
+        mesh.userData = { primitive, key, flags };
         return mesh;
       }
       return;
