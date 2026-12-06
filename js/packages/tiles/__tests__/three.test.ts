@@ -1,5 +1,6 @@
 import {
-  BoxGeometry, type Camera, Group, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Scene, Vector2,
+  BatchedMesh, BoxGeometry, type Camera, Group, InstancedMesh, Mesh, MeshBasicMaterial,
+  OrthographicCamera, PerspectiveCamera, Scene, Sprite, SpriteMaterial, Texture, Vector2,
 } from 'three';
 
 import { attachThreeTiles, type ThreeTilePlayer } from '../dist/three.js';
@@ -165,4 +166,50 @@ test('disposing the exposed loader detaches the render hook and scene group once
   expect(mock.removeBounds).toHaveBeenCalledTimes(1);
   expect(mock.player.adapter.scene.children).toEqual([]);
   expect(mock.disposal.get('root')).toHaveBeenCalledTimes(2);
+});
+
+test('eviction disposes sprite materials and instance resources without disposing shared sprite geometry or host textures', async () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 300);
+  camera.position.z = 100;
+  const mock = mockScene(camera);
+  const texture = new Texture();
+  const sprite = new Sprite(new SpriteMaterial({ map: texture }));
+  const instances = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1);
+  const batch = new BatchedMesh(1, 10, 10, new MeshBasicMaterial());
+  const batchDispose = jest.spyOn(batch, 'dispose');
+  const dispose = {
+    texture: jest.fn(),
+    spriteGeometry: jest.fn(),
+    spriteMaterial: jest.fn(),
+    instanceObject: jest.fn(),
+    instanceGeometry: jest.fn(),
+    instanceMaterial: jest.fn(),
+    batchGeometry: jest.fn(),
+    batchMaterial: jest.fn(),
+  };
+  texture.addEventListener('dispose', dispose.texture);
+  sprite.geometry.addEventListener('dispose', dispose.spriteGeometry);
+  sprite.material.addEventListener('dispose', dispose.spriteMaterial);
+  instances.addEventListener('dispose', dispose.instanceObject);
+  instances.geometry.addEventListener('dispose', dispose.instanceGeometry);
+  instances.material.addEventListener('dispose', dispose.instanceMaterial);
+  batch.geometry.addEventListener('dispose', dispose.batchGeometry);
+  batch.material.addEventListener('dispose', dispose.batchMaterial);
+  const attachment = await attachThreeTiles(mock.player, url, {
+    decode, fetch: mock.fetch, cacheSize: 2,
+    createGroup: ({ tile }) => tile.id === 'root' ? new Group().add(sprite, instances, batch) : new Group(),
+  });
+  await mock.deliver('root');
+  camera.position.z = 2;
+  mock.player.redraw();
+  await mock.finish();
+  await mock.deliver('west', 'east');
+  expect(batchDispose).toHaveBeenCalledTimes(1);
+  for (const key of ['spriteMaterial', 'instanceObject', 'instanceGeometry', 'instanceMaterial', 'batchGeometry', 'batchMaterial'] as const) {
+    expect(dispose[key]).toHaveBeenCalledTimes(1);
+  }
+  expect(dispose.spriteGeometry).not.toHaveBeenCalled();
+  expect(dispose.texture).not.toHaveBeenCalled();
+  sprite.geometry.removeEventListener('dispose', dispose.spriteGeometry);
+  attachment.dispose();
 });

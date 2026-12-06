@@ -64,7 +64,7 @@ const attachment = await attachThreeTiles(player, manifestUrl, {
 Return a fresh Three.js group per tile from `createGroup`. The attachment
 mounts visible groups, keeps cached groups detached, and disposes their
 geometry and materials on eviction; do not share those resources across
-tiles. Textures stay host-owned. Visible tile groups participate in player
+tiles. Textures assigned to materials stay host-owned. Visible tile groups participate in player
 bounds and shadow fitting. If a custom renderer does not implement
 `getSize`, pass `getViewportHeight` in pixels. Call `attachment.dispose()`
 to detach early; disposing the player also cleans it up.

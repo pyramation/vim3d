@@ -1,6 +1,6 @@
 import {
-  type BufferGeometry, type Camera, Frustum, Group, Line, type Material, Matrix4, Mesh,
-  Points, type Scene, Vector2, Vector3,
+  type BufferGeometry, type Camera, Frustum, Group, type Material, Matrix4,
+  type Object3D, type Scene, Vector2, Vector3,
 } from 'three';
 
 import { type LoadedTile, TileLoader, type TileLoaderOptions } from './loader.js';
@@ -32,15 +32,26 @@ export interface ThreeTilesAttachment<T> {
   dispose(): void;
 }
 
+type TileObject = Object3D & {
+  geometry?: BufferGeometry;
+  material?: Material | Material[];
+  isSprite?: boolean;
+  isBatchedMesh?: boolean;
+  dispose?(): void;
+};
+
 function disposeGroup(group: Group): void {
   group.removeFromParent();
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
   group.traverse(object => {
-    if (object instanceof Mesh || object instanceof Line || object instanceof Points) {
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+    const { geometry, material, isSprite, isBatchedMesh, dispose } = object as TileObject;
+    // Sprites share a quad; BatchedMesh.dispose() releases its own geometry.
+    if (geometry && !isSprite && !isBatchedMesh) geometries.add(geometry);
+    if (material) {
+      for (const entry of Array.isArray(material) ? material : [material]) materials.add(entry);
     }
+    dispose?.call(object);
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
