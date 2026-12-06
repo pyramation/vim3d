@@ -1,4 +1,5 @@
 import { architecturalDefaults, architecturalGeometry, isArchitecturalPrimitive } from './architectural-geometry.js';
+import { randomAttributes, setAttributes } from './attributes.js';
 import { channelOperators } from './ch-operators.js';
 import { evaluateCopy } from './copy.js';
 import { type DrapeFeature, drapeFeature, ribbonMesh } from './drape.js';
@@ -361,6 +362,17 @@ const geo: BuiltinNodeType[] = [
       geometry: resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
         props.count as number | undefined, path),
     }),
+  },
+  {
+    type: 'geo:attribute-random', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'seed', type: 'number', required: true }, { name: 'points', type: 'object' },
+      { name: 'attributes', type: 'object', required: true }],
+    evaluate: randomAttributes,
+  },
+  {
+    type: 'geo:attribute-set', inputs: ports('object', 'points'), outputs: ports('object', 'points', 'geometry'),
+    props: [{ name: 'points', type: 'object' }, { name: 'attributes', type: 'object', required: true }],
+    evaluate: setAttributes,
   },
 ];
 

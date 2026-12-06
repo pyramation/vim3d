@@ -11,7 +11,8 @@ export type Expression =
   | { readonly kind: 'unary'; readonly op: UnaryOperator; readonly operand: Expression }
   | { readonly kind: 'binary'; readonly op: BinaryOperator; readonly left: Expression; readonly right: Expression }
   | { readonly kind: 'call'; readonly name: MathFunction; readonly args: readonly Expression[] }
-  | { readonly kind: 'reference'; readonly name: ReferenceFunction; readonly path: string; readonly time?: Expression };
+  | { readonly kind: 'reference'; readonly name: ReferenceFunction; readonly path: string; readonly time?: Expression }
+  | { readonly kind: 'attribute'; readonly name: string; readonly component?: 'x' | 'y' | 'z' };
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 const unit = (u: number) => Math.max(0, Math.min(1, u));
@@ -64,9 +65,9 @@ const functions = {
 } satisfies Record<string, [number, number, (...args: number[]) => number]>;
 export type MathFunction = keyof typeof functions;
 
-export function parseExpression(text: string, source: SourceLocation): Expression {
+export function parseExpression(text: string, source: SourceLocation, options: { attributes?: boolean } = {}): Expression {
   let pos = 0;
-  const token = /[ \t]*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|\$?[a-zA-Z][a-zA-Z0-9]*|'[^'\x00-\x1f\x7f]*'|"[^"\x00-\x1f\x7f]*"|[()+*/%^-]|,)/y;
+  const token = /[ \t]*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|\$?[a-zA-Z][a-zA-Z0-9]*|@[a-zA-Z_][a-zA-Z0-9_]*(?:\.[xyz])?|'[^'\x00-\x1f\x7f]*'|"[^"\x00-\x1f\x7f]*"|[()+*/%^-]|,)/y;
   let current = '';
   function next() {
     token.lastIndex = pos;
@@ -96,6 +97,11 @@ export function parseExpression(text: string, source: SourceLocation): Expressio
     next();
     if (/^[\d.]/.test(word)) return { kind: 'number', value: finite(Number(word), 'Number literal', source) };
     if (variables.includes(word as Variable)) return { kind: 'variable', name: word as Variable };
+    if (word.startsWith('@')) {
+      if (!options.attributes) invalid('Point attributes are only allowed in point expressions');
+      const [name, component] = word.slice(1).split('.');
+      return { kind: 'attribute', name, ...(component && { component: component as 'x' | 'y' | 'z' }) };
+    }
     if (word === 'ch' || word === 'chf' || word === 'cht' || word === 'chramp') {
       expect('(');
       const path = current;
@@ -164,10 +170,11 @@ interface ExpressionContext {
   frameCount?: number;
   source: SourceLocation;
   read: (path: string, frame: number, rampPosition?: number) => number;
+  attribute?: (name: string, component?: 'x' | 'y' | 'z') => number;
 }
 
 export function evaluateExpression(ast: Expression, context: ExpressionContext): number {
-  const { frame, fps, frameCount, source, read } = context;
+  const { frame, fps, frameCount, source, read, attribute } = context;
   const visit = (node: Expression): number => {
     let value: number;
     switch (node.kind) {
@@ -184,6 +191,10 @@ export function evaluateExpression(ast: Expression, context: ExpressionContext):
         if (node.name === 'chramp') return read(node.path, frame, time);
         return read(node.path, finite(node.name === 'cht' ? time * fps : time, 'Sample frame', source));
       }
+      case 'attribute':
+        if (!attribute) fail('expression-syntax', 'Point attributes are only allowed in point expressions', source);
+        value = attribute(node.name, node.component);
+        break;
       case 'unary': return node.op === '-' ? -visit(node.operand) : visit(node.operand);
       case 'binary': {
         const a = visit(node.left);
