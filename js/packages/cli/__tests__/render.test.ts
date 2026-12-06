@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -101,6 +101,11 @@ browserTest('captures authored camera motion and beam animation at each selected
   const scene = join(dir, 'camera.vim3d');
   const png = '89504e470d0a1a0a';
   try {
+    mkdirSync(out);
+    writeFileSync(join(out, 'shot-0004.png'), 'previous capture');
+    writeFileSync(join(out, 'shot-5.png'), 'previous progress capture');
+    writeFileSync(join(out, 'shot-draft.png'), 'unrelated');
+    mkdirSync(join(out, 'shot-9999.png'));
     writeFileSync(scene, readFileSync(example, 'utf8') + '\nadd beam\nname Welcome\nexpr /obj/Welcome/intensity "$F / 120"\n');
     writeFileSync(browser, `#!${process.execPath}
 const fs = require('node:fs');
@@ -132,6 +137,10 @@ const url = new URL(JSON.parse(launch.split('location.replace(')[1].split(')</sc
     expect(readFileSync(join(out, 'shot-0001.png')).toString('hex')).toBe(png + '00');
     expect(readFileSync(join(out, 'shot-0002.png')).toString('hex')).toBe(png + '01');
     expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
+    expect(readdirSync(out).sort()).toEqual([
+      'shot-0001.png', 'shot-0002.png', 'shot-0003.png', 'shot-9999.png', 'shot-draft.png',
+    ]);
+    expect(readFileSync(join(out, 'shot-draft.png'), 'utf8')).toBe('unrelated');
 
     writeFileSync(scene, readFileSync(scene, 'utf8').replace('$F / 120', '1 / (1 - $F)'));
     const failed = spawnSync(process.execPath, [

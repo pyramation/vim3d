@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -141,6 +141,11 @@ export async function renderPngs(
     const diagnostics = await done;
     if (diagnostics) return diagnostics;
     mkdirSync(output, { recursive: true });
+    for (const entry of readdirSync(output, { withFileTypes: true })) {
+      if ((entry.isFile() || entry.isSymbolicLink()) && /^shot-\d+\.png$/.test(entry.name)) {
+        unlinkSync(join(output, entry.name));
+      }
+    }
     for (let index = 0; index < captured; index++) {
       const name = shotName(index);
       const path = join(output, name);
