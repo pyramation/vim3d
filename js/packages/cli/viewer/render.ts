@@ -42,6 +42,7 @@ export async function capturePngs(): Promise<void> {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         if (photo) {
+          if (adapter.toneMapping !== undefined) renderer.toneMapping = adapter.toneMapping;
           await capturePhoto(renderer, adapter.scene, camera, photo, capture, beam);
           break;
         }

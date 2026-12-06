@@ -19,6 +19,7 @@ const usage = `Usage: vim3d-blender <scene.vim3d> -o <out.png> [options]
   --beam-glow N    beam shaft radiance per unit intensity (default 1)
   --lens-glow N    beam lens emission per unit intensity (default 20, 0 = off)
   --bloom N        fog-glow bloom, 0 to 1 (default 0)
+  --view-transform standard|agx   override the scene's display transform
   --blender PATH   Blender executable (default $BLENDER or blender)
   --scene FILE     also write the exported render scene JSON`;
 
@@ -29,11 +30,17 @@ async function main(argv: string[]): Promise<number> {
       samples: { type: 'string' }, 'no-denoise': { type: 'boolean' }, blender: { type: 'string' }, scene: { type: 'string' },
       gpu: { type: 'boolean' }, 'beam-power': { type: 'string' }, 'beam-glow': { type: 'string' }, 'lens-glow': { type: 'string' }, bloom: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
+      'view-transform': { type: 'string' },
     },
   });
   if (values.help || positionals.length !== 1 || !values.out) {
     console.error(usage);
     return values.help ? 0 : 2;
+  }
+  const requestedTransform = values['view-transform'];
+  const viewTransform = requestedTransform === 'standard' || requestedTransform === 'agx' ? requestedTransform : undefined;
+  if (requestedTransform !== undefined && viewTransform === undefined) {
+    throw new Error('Expected standard or agx for --view-transform');
   }
   const integer = (value: string | undefined, fallback: number, label: string) => {
     if (value === undefined) return fallback;
@@ -65,6 +72,7 @@ async function main(argv: string[]): Promise<number> {
     device: values.gpu ? 'GPU' : 'CPU', beamPower: number(values['beam-power'], 1000, 'beam-power'),
     beamGlow: number(values['beam-glow'], 1, 'beam-glow'), lensGlow: number(values['lens-glow'], 20, 'lens-glow'), bloom: Math.min(1, number(values.bloom, 0, 'bloom')),
     ...(values.blender && { blender: values.blender }), ...(values.scene && { sceneFile: values.scene }),
+    ...(viewTransform && { viewTransform }),
   });
   return 0;
 }

@@ -5,17 +5,28 @@ export type {
 export {
   DEFAULT_AUDIO_BANDS, DEFAULT_AUDIO_FEATURE_PORTS, WebAudioChannelSource,
 } from './audio.js';
-export type { DragBinding, DragMode, ViewAction, ViewBindings, ViewControlsOptions, ViewState } from './controls.js';
-export { DEFAULT_VIEW_BINDINGS, Vim3DViewControls } from './controls.js';
 export type { BeamMesh } from './beam.js';
 export { applyBeam, createBeam } from './beam.js';
+export { VIM3D_COMMANDS } from './command-table.js';
+export type {
+  DragBinding, DragMode, ViewAction, ViewBindings, ViewControlsOptions, ViewState, Vim3DControlsEvents, Vim3DEditHandler,
+  Vim3DEditRequest, Vim3DEditResult, Vim3DMenuItem, Vim3DMenuRequest, Vim3DViewerState,
+} from './controls.js';
+export { DEFAULT_VIEW_BINDINGS, Vim3DViewControls } from './controls.js';
+export { DEFAULT_DISPLAY, Vim3DDisplay, type Vim3DDisplayState, type Vim3DDisplayToggle } from './display.js';
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
-export { createIsometricCamera, updateIsometricCameraAspect, type IsometricCameraOptions } from './isometric.js';
+export { createIsometricCamera, type IsometricCameraOptions,updateIsometricCameraAspect } from './isometric.js';
+export { GAME_KEYMAP, rebindKeymap, VI_KEYMAP, type Vim3DKeyBinding, type Vim3DKeymapPreset, type Vim3DMode } from './keymap.js';
+export { mountVim3DOverlay, type Vim3DOverlay, type Vim3DOverlayOptions } from './overlay.js';
+export {
+  Vim3DCommandPalette,   type Vim3DCommandPaletteOptions, type Vim3DCommandRow, type Vim3DPaletteEdit, type Vim3DPaletteEntry,
+  type Vim3DPaletteResult,
+} from './palette.js';
 export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions, PlayerRenderHook } from './player.js';
 export { Vim3DPlayer } from './player.js';
 export { type AmbientOcclusionOptions, type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation } from './presentation.js';
 export { Vim3DThreeScene } from './scene.js';
-export { TerraformBrushController, TerraformHeightfieldSurface, type TerraformBrush, type TerraformBrushOptions } from './terraform.js';
+export { type TerraformBrush, TerraformBrushController, type TerraformBrushOptions,TerraformHeightfieldSurface } from './terraform.js';
 export type { BuiltinTexture, TextureLoaderFunction } from './textures.js';
 export { BUILTIN_TEXTURES, createBuiltinTexture, TextureCache } from './textures.js';
 export { Vim3DWorld } from './world.js';

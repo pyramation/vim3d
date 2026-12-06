@@ -7,7 +7,7 @@ Light units follow SPEC-2 Lighting; three.js and Cycles both reflect albedo * E 
   directional: Sun strength = E (W/m^2)
   point, spot: power = 4 pi I (W), I radiant intensity
   area:        power = pi L w h (W), L radiance
-Environment fill (ambient, hemisphere, sky) is not world light: each material adds
+Approximate fill (ambient, hemisphere, default sky) is not world light: each material adds
 albedo * fill(n) / pi as emission, times 1 - strength * (1 - AO(radius)) when AO is on,
 so it is occluded only as the spec says and direct lights trace shadows and bounces.
 Haze is a Principled Volume box around the scene: density * exp(-height / falloff)
@@ -692,7 +692,7 @@ def camera(data, width, height):
     bpy.context.scene.camera = obj
 
 
-def world(background):
+def world(background, lighting_intensity):
     w = bpy.data.worlds.new("vim3d")
     bpy.context.scene.world = w
     w.use_nodes = True
@@ -711,13 +711,18 @@ def world(background):
     gradient.inputs["A"].default_value = (*background["horizon"], 1.0)
     gradient.inputs["B"].default_value = (*background["zenith"], 1.0)
     path = nodes.new("ShaderNodeLightPath")
+    direct = nodes.new("ShaderNodeMath")
+    direct.operation = "MAXIMUM"
+    links.new(path.outputs["Is Camera Ray"], direct.inputs[0])
+    links.new(path.outputs["Is Transmission Ray"], direct.inputs[1])
     seen = nodes.new("ShaderNodeMath")
-    seen.operation = "MAXIMUM"
-    links.new(path.outputs["Is Camera Ray"], seen.inputs[0])
-    links.new(path.outputs["Is Transmission Ray"], seen.inputs[1])
+    seen.operation = "MULTIPLY_ADD"
+    links.new(direct.outputs[0], seen.inputs[0])
+    seen.inputs[1].default_value = 1.0 - lighting_intensity
+    seen.inputs[2].default_value = lighting_intensity
     links.new(gradient.outputs["Result"], bg.inputs["Color"])
     links.new(seen.outputs[0], bg.inputs["Strength"])
-    w.cycles.sampling_method = "NONE"
+    w.cycles.sampling_method = "AUTOMATIC" if lighting_intensity > 0 else "NONE"
 
 
 def use_gpu(scene):
@@ -755,13 +760,14 @@ def main():
     scene.render.resolution_x = settings.get("width", 1280)
     scene.render.resolution_y = settings.get("height", 720)
     scene.render.resolution_percentage = 100
-    scene.view_settings.view_transform = "Standard"
+    transform = settings.get("viewTransform", data.get("displayTransform", "standard"))
+    scene.view_settings.view_transform = {"standard": "Standard", "agx": "AgX"}[transform]
     scene.view_settings.look = "None"
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = output
     scene.render.use_file_extension = False
     ao = data.get("ambientOcclusion")
-    world(data["background"])
+    world(data["background"], data.get("skyLightingIntensity", 0.0))
     for m in data["meshes"]:
         mesh(m, data["fill"], ao)
     for c in data.get("curves", []):

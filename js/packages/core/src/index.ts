@@ -4,6 +4,7 @@ export { aimForClearance, type AimForClearanceOptions, type AimForClearanceResul
   inspectBeam, type InspectBeamOptions, type InspectBeamResult, minimumTerrainClearance, targetBeamAngle } from './beam-queries.js';
 export { compileScene } from './compile.js';
 export { type DrapeFeature, drapeFeature, type DrapeOptions, ribbonMesh, type RibbonSection } from './drape.js';
+export { applySceneCommand, type SceneEdit } from './edit.js';
 export { evaluateFrame } from './evaluate.js';
 export type { BinaryOperator, Expression, MathFunction, ReferenceFunction, UnaryOperator, Variable } from './expression.js';
 export { Heightfield, type HeightGrid } from './heightfield.js';
@@ -20,7 +21,7 @@ export {
 } from './terraform.js';
 export type {
   AmbientOcclusionSettings,   AudioFrameData, BeamSnapshot, CameraSnapshot, ChannelSnapshot, CompiledScene, CompileOptions, ContextNodeSnapshot, ContextValue,
-  ContextValues, Diagnostic, EvaluateFrameOptions, EvaluateOptions, EvaluationGraph, ExtensionContextDefinition,
+  ContextValues, Diagnostic, DisplayTransform, EvaluateFrameOptions, EvaluateOptions, EvaluationGraph, ExtensionContextDefinition,
   ExtensionContextStage, ExtensionNodeEvalContext, ExtensionNodeType, ExtensionPropDefinition, FrameSnapshot,
   GeometrySnapshot,   GeoOrigin, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, HazeSettings, LightKind,
   LightShadowSnapshot, LightSnapshot, LiveChannelInput, LiveChannelSample, MaterialSnapshot, Matrix4, ObjectKind, ObjectSnapshot,

@@ -59,7 +59,9 @@ export interface StorageGraph extends StorageSubgraph {
   readonly definitions: readonly StorageDefinition[];
 }
 
-type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion'>;
+type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion'> & {
+  readonly displayTransform?: NonNullable<CompiledScene['view']>['transform'];
+};
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
 type StoredDriver = Span<Driver>;
 type StoredPath<T = PathBinding> = T extends PathBinding ? Span<Omit<T, 'curve'> & { curve: string }> : never;
@@ -147,6 +149,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
   const sceneData: SceneData = {
     fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, world: scene.world, ambientOcclusion: scene.ambientOcclusion,
+    displayTransform: scene.view?.transform,
     contexts: plan.extensions.registry.contexts
       .filter(({ stage }) => stage === 'evaluate' || stage === 'output').map(({ name }) => name).sort(comparePaths),
     events: plan.events.map(({ object, frame, command, args, source }) => ({
@@ -325,7 +328,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const settings = graph.nodes.find(node => node.name === '@scene');
   if (!settings) invalid('Missing @scene settings');
   const metadata = propsOf(settings).get(dataProp)?.value as SceneData;
-  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion } = metadata;
+  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion, displayTransform } = metadata;
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
@@ -602,7 +605,11 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     const { enabled, radius, strength } = ambientOcclusion;
     if (typeof enabled !== 'boolean' || !(radius > 0) || !(strength >= 0 && strength <= 1)) invalid('Invalid ambient occlusion settings');
   }
-  return finishScene({ fps, frameCount, ranges, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }) }, {
+  if (displayTransform !== undefined && displayTransform !== 'standard' && displayTransform !== 'agx') {
+    invalid('Invalid display transform');
+  }
+  return finishScene({ fps, frameCount, ranges, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }),
+    ...(displayTransform && { view: { transform: displayTransform } }) }, {
     objects: [...objects.values()], channels: [...channels.values()], drivers, events: loadedEvents, extensions, inputs, contextWires,
   }, offTimeRefs);
 }

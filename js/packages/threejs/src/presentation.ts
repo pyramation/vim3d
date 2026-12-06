@@ -1,10 +1,11 @@
-import { type Camera, Color, DoubleSide, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
+import { type Camera, Color, DoubleSide, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
   type Texture, Vector4, WebGLRenderer } from 'three';
 
+import type { SurfaceMaterial } from './geometry.js';
 import { GTAOPass } from './gtao.js';
 import type { Vim3DThreeScene } from './scene.js';
 
-export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize'>>;
+export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize' | 'toneMapping'>>;
 
 export interface SceneAmbientOcclusion {
   readonly enabled: boolean;
@@ -45,7 +46,7 @@ export class Vim3DPresentation {
   private readonly viewport = { value: new Vector4() };
   private readonly strength = { value: 0 };
   private readonly map = { value: null as Texture | null };
-  private readonly materials = new Map<MeshPhongMaterial | MeshStandardMaterial, () => void>();
+  private readonly materials = new Map<SurfaceMaterial, () => void>();
 
   constructor(private readonly adapter: Vim3DThreeScene, private readonly renderer: FrameRenderer,
     private readonly options: PresentationOptions = {}) {
@@ -75,6 +76,17 @@ export class Vim3DPresentation {
   }
 
   render(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {
+    const { adapter: { toneMapping }, renderer } = this;
+    const previous = renderer.toneMapping;
+    if (toneMapping !== undefined && previous !== undefined) renderer.toneMapping = toneMapping;
+    try {
+      this.renderFrame(camera, sceneAO);
+    } finally {
+      if (toneMapping !== undefined && previous !== undefined) renderer.toneMapping = previous;
+    }
+  }
+
+  private renderFrame(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {
     const { adapter: { scene }, renderer } = this;
     const ao = resolveAO(this.options.ambientOcclusion, sceneAO);
     if (!ao?.strength || !(renderer instanceof WebGLRenderer) ||
@@ -106,16 +118,16 @@ export class Vim3DPresentation {
     this.strength.value = ao.strength;
 
     const excluded: Mesh[] = [];
-    const active = new Set<MeshPhongMaterial | MeshStandardMaterial>();
+    const active = new Set<SurfaceMaterial>();
     scene.traverseVisible(object => {
       if (!(object instanceof Mesh)) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
-      if (materials.some(material => !(material instanceof MeshPhongMaterial || material instanceof MeshStandardMaterial) ||
+      if (materials.some(material => !(material instanceof MeshPhongMaterial || material instanceof MeshPhysicalMaterial) ||
         material.transparent || !material.depthWrite || material.alphaTest > 0 ||
         (material instanceof MeshPhysicalMaterial && material.transmission > 0))) {
         excluded.push(object);
       } else {
-        for (const material of materials as (MeshPhongMaterial | MeshStandardMaterial)[]) active.add(material);
+        for (const material of materials as SurfaceMaterial[]) active.add(material);
       }
     });
     for (const material of active) this.applyAO(material);
@@ -170,7 +182,7 @@ export class Vim3DPresentation {
     this.pass = undefined;
   }
 
-  private applyAO(material: MeshPhongMaterial | MeshStandardMaterial): void {
+  private applyAO(material: SurfaceMaterial): void {
     if (this.materials.has(material)) return;
     const { onBeforeCompile, customProgramCacheKey } = material;
     const cacheKey = customProgramCacheKey.call(material);

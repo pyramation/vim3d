@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import type { AmbientOcclusionSettings, CompiledScene, DisplayTransform, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
 import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
@@ -17,6 +17,8 @@ export interface RenderScene {
   readonly ambientOcclusion?: AmbientOcclusionSettings;
   /** What camera rays see behind the scene. */
   readonly background: { readonly zenith: Vec3; readonly horizon: Vec3 };
+  readonly skyLightingIntensity?: number;
+  readonly displayTransform?: DisplayTransform;
   /** Visible light shafts (SPEC-2 Beams), world space. */
   readonly beams: readonly RenderBeam[];
   readonly haze?: HazeSettings;
@@ -333,10 +335,14 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     }
     const background = scene.view?.backgroundColor ?? zero;
     let sky = { zenith: background, horizon: background };
-    if (snapshot.world) {
-      const world = worldLighting(snapshot.world);
-      c0 = add(c0, world.sky.groundColor, world.sky.intensity);
-      c1 = add(c1, add(world.sky.color, world.sky.groundColor, -1), world.sky.intensity);
+    const worldSnapshot = snapshot.world;
+    const skyLightingIntensity = worldSnapshot?.skyLighting && worldSnapshot.sky ? worldSnapshot.skyLightIntensity : 0;
+    if (worldSnapshot) {
+      const world = worldLighting(worldSnapshot);
+      if (!worldSnapshot.skyLighting) {
+        c0 = add(c0, world.sky.groundColor, world.sky.intensity);
+        c1 = add(c1, add(world.sky.color, world.sky.groundColor, -1), world.sky.intensity);
+      }
       if (world.sun) lights.push(world.sun);
       if (world.background) sky = world.background;
     }
@@ -353,6 +359,8 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
       ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
+      ...(skyLightingIntensity > 0 && { skyLightingIntensity }),
+      ...(snapshot.displayTransform && { displayTransform: snapshot.displayTransform }),
       ...(snapshot.ambientOcclusion?.enabled && { ambientOcclusion: snapshot.ambientOcclusion }), background: sky,
     };
   } finally {

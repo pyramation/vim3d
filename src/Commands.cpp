@@ -470,4 +470,32 @@ void markdown(FILE *out) {
     fprintf(out, ".\n");
 }
 
+static String jsonString(const String &text) {
+    String out = "\"";
+    for (unsigned int k = 0; k < text.size(); k++) {
+        char c = text[k];
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + '"';
+}
+
+void json(FILE *out) {
+    fprintf(out, "[\n");
+    bool first = true;
+    for (int i = 0; i < COUNT; i++) {
+        const Command &c = TABLE[i];
+        if (!c.core) continue;
+        String aliases;
+        vector<String> names = split(c.aliases);
+        for (unsigned int k = 0; k < names.size(); k++) aliases += (k ? ", " : "") + jsonString(names[k]);
+        fprintf(out, "%s  {\"name\": %s, \"aliases\": [%s], \"signature\": %s, \"needs\": %s, \"edits\": %s, "
+                "\"output\": %s, \"summary\": %s}", first ? "" : ",\n", jsonString(c.name).c_str(), aliases.c_str(),
+                jsonString(c.signature).c_str(), jsonString(c.needs).c_str(), c.history ? "true" : "false",
+                c.output ? "true" : "false", jsonString(c.summary).c_str());
+        first = false;
+    }
+    fprintf(out, "\n]\n");
+}
+
 }  // namespace Commands

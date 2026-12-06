@@ -1,10 +1,10 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial,
-  MeshPhysicalMaterial, Object3D, PlaneGeometry, Points, PointsMaterial,
+  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh,
+  type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
+  PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
 } from 'three';
 
-type SurfaceMaterial = MeshPhongMaterial | MeshPhysicalMaterial;
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
 import { subtractMeshes } from './difference.js';
 import { type OpeningLayout, planOpenings } from './openings.js';
@@ -146,6 +146,8 @@ interface StackFloor {
   height: number;
   material?: string;
 }
+
+export type SurfaceMaterial = MeshPhongMaterial | MeshPhysicalMaterial;
 
 function createStack(storeys: StackFloor[], roof: string | undefined, material: SurfaceMaterial,
   texture: RoofMaterial, line: LineBasicMaterial, closeBottom: boolean): Group {

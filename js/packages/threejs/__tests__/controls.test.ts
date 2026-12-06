@@ -36,7 +36,7 @@ function setup(options: Omit<ViewControlsOptions, 'scheduler'> = {}) {
   const canvas = document.createElement('canvas');
   Object.defineProperty(canvas, 'clientHeight', { value: 400 });
   document.body.append(canvas);
-  const controls = new Vim3DViewControls(player, canvas, { scheduler, ...options });
+  const controls = new Vim3DViewControls(player, canvas, { scheduler, preset: 'game', ...options });
   player.renderFrame(0);
   const sceneCamera = player.adapter.getCamera('/obj/shot');
   const view = () => {

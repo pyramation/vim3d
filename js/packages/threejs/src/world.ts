@@ -1,6 +1,7 @@
 import type { WorldSnapshot } from '@vim3d/core';
 import {
-  BackSide, Box3, Color, DirectionalLight, Group, HemisphereLight, Mesh, ShaderMaterial, Sphere, SphereGeometry, Vector3,
+  BackSide, Box3, Color, DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, Group,
+  HalfFloatType, HemisphereLight, LinearFilter, Mesh, RGBAFormat, type Scene, ShaderMaterial, Sphere, SphereGeometry, Vector3,
 } from 'three';
 
 const skyVertex = /* glsl */`
@@ -15,6 +16,7 @@ const skyFragment = /* glsl */`
 uniform vec3 sunDirection;
 uniform float daylight;
 uniform float sunVisible;
+uniform bool transformSky;
 varying vec3 vDirection;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 void main() {
@@ -34,10 +36,35 @@ void main() {
   sky += vec3(star);
   sky = mix(sky, mix(nightHorizon, dayHorizon * 0.8, daylight), smoothstep(0.0, -0.05, h));
   gl_FragColor = vec4(sky, 1.0);
+  if (transformSky) {
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
 }`;
 
 const SUN_DISTANCE = 1000;
 const warm = new Color(1, 0.62, 0.36), white = new Color(1, 0.97, 0.92), moon = new Color(0.55, 0.62, 0.85);
+
+function skyEnvironment(daylight: number): DataTexture {
+  const width = 128, height = 64;
+  const data = new Uint16Array(width * height * 4);
+  const zenith = new Color(0.004, 0.008, 0.03).lerp(new Color(0.18, 0.42, 0.85), daylight);
+  const horizon = new Color(0.02, 0.035, 0.08).lerp(new Color(0.70, 0.82, 0.95), daylight);
+  const ground = new Color(0.02, 0.035, 0.08).lerp(new Color(0.56, 0.656, 0.76), daylight);
+  const color = new Color();
+  for (let y = 0; y < height; y++) {
+    const up = Math.sin(Math.PI * ((y + 0.5) / height - 0.5));
+    const below = Math.min(1, Math.max(0, -up / 0.05));
+    color.copy(horizon).lerp(zenith, Math.pow(Math.max(0, up), 0.45)).lerp(ground, below * below * (3 - 2 * below));
+    const row = [color.r, color.g, color.b, 1].map(DataUtils.toHalfFloat);
+    for (let x = 0; x < width; x++) data.set(row, 4 * (y * width + x));
+  }
+  const texture = new DataTexture(data, width, height, RGBAFormat, HalfFloatType);
+  texture.mapping = EquirectangularReflectionMapping;
+  texture.magFilter = texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 /** Sky dome, sun and ambient light driven by a frame's `world` snapshot. */
 export class Vim3DWorld {
@@ -45,12 +72,15 @@ export class Vim3DWorld {
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   readonly sun = new DirectionalLight();
   readonly ambient = new HemisphereLight();
+  private environment?: DataTexture;
+  private environmentDaylight?: number;
 
   constructor() {
     this.group.name = '@world';
     this.sky = new Mesh(new SphereGeometry(1, 32, 16), new ShaderMaterial({
       vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false,
-      uniforms: { sunDirection: { value: new Vector3(0, 1, 0) }, daylight: { value: 1 }, sunVisible: { value: 1 } },
+      uniforms: { sunDirection: { value: new Vector3(0, 1, 0) }, daylight: { value: 1 }, sunVisible: { value: 1 },
+        transformSky: { value: false } },
     }));
     this.sky.name = '@world/sky';
     this.sky.frustumCulled = false;
@@ -75,7 +105,7 @@ export class Vim3DWorld {
     this.sun.visible = world.sunLight && Boolean(sun);
     this.ambient.color.setRGB(0.16, 0.2, 0.34).lerp(new Color(0.62, 0.74, 0.95), daylight);
     this.ambient.groundColor.setRGB(0.05, 0.05, 0.07).lerp(new Color(0.35, 0.32, 0.28), daylight);
-    this.ambient.intensity = (0.6 + 0.25 * daylight) * (world.skyLightIntensity ?? 1);
+    this.ambient.intensity = world.skyLighting ? 0 : (0.6 + 0.25 * daylight) * (world.skyLightIntensity ?? 1);
     if (!sun) return;
     const direction = new Vector3(...sun.direction).normalize();
     uniforms.sunDirection.value.copy(direction);
@@ -92,6 +122,31 @@ export class Vim3DWorld {
     this.sun.target.position.set(0, 0, 0);
     this.sun.updateMatrixWorld();
     this.sun.target.updateMatrixWorld();
+  }
+
+  applyEnvironment(scene: Scene, world?: WorldSnapshot): boolean {
+    const intensity = world?.skyLighting && world.sky ? world.skyLightIntensity : 0;
+    if (!world || intensity <= 0) {
+      this.clearEnvironment(scene);
+      return false;
+    }
+    if (!this.environment || this.environmentDaylight !== world.daylight) {
+      this.environment?.dispose();
+      this.environment = skyEnvironment(world.daylight);
+      this.environmentDaylight = world.daylight;
+    }
+    scene.environment = this.environment;
+    scene.environmentIntensity = intensity;
+    return true;
+  }
+
+  clearEnvironment(scene: Scene): void {
+    if (this.environment && scene.environment === this.environment) {
+      scene.environment = null;
+      scene.environmentIntensity = 1;
+    }
+    this.environment?.dispose();
+    this.environment = undefined;
   }
 
   /** Aims the sun's orthographic shadow camera at `bounds` along the current light direction. */
