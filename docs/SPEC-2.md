@@ -949,7 +949,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:box` | `width`, `height`, `depth` (1 each) | — | `geometry` (object) |
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
-| `geo:merge` | — | `a`, `b` (objects) | `geometry` (object) |
+| `geo:merge` | — | `a`, `b` (objects), `items` (array of geometries) | `geometry` (object) |
 | `geo:copy` | `seed` (safe integer, required), `points`, `graph` (objects), `orient` (`full`) | `points`, `graph` (objects, override props), `geometry` (object, instead of `graph`) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
@@ -981,6 +981,10 @@ Transforms use `T · R · S`, with `rotate` in degrees in XYZ Euler order
 on an empty `add geo` object. The graph stays in `/geo` and is visible
 in `snapshot.contexts.geo`; the receiving object's snapshot carries the
 descriptor as `proceduralGeometry` and its own object transforms.
+
+`geo:merge` accepts a geometry array on `items`, including nested arrays.
+It flattens the arrays in list order after any connected `a` and `b`
+inputs. Empty arrays contribute no geometry.
 
 `geo:difference` removes one or more closed, consistently outward-wound
 solids from one base solid. For multiple cutters, wire a `geo:merge` (which
