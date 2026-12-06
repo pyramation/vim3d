@@ -56,7 +56,7 @@ const audio: BuiltinNodeType[] = [
   },
 ];
 
-export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, sx: 1, sy: 1, sz: 1 });
+export const geoTransformDefaults = freeze({ tx: 0, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 });
 const { algorithm, axis, ...noiseNumericDefaults } = noiseDefaults;
 const noiseNumbers = { x: 0, z: 0, ...noiseNumericDefaults };
 
@@ -96,15 +96,26 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:transform',
     inputs: [...ports('object', 'geometry'), ...ports('number', ...Object.keys(geoTransformDefaults))],
     outputs: ports('object', 'geometry'), props: [],
-    evaluate: ({ inputs }) => ({ geometry: {
-      kind: 'transform', geometry: inputs.geometry ?? null,
-      translate: [inputs.tx ?? geoTransformDefaults.tx, inputs.ty ?? geoTransformDefaults.ty, inputs.tz ?? geoTransformDefaults.tz],
-      scale: [inputs.sx ?? geoTransformDefaults.sx, inputs.sy ?? geoTransformDefaults.sy, inputs.sz ?? geoTransformDefaults.sz],
-    } }),
+    evaluate: ({ inputs }) => {
+      const rotate = [inputs.rx ?? 0, inputs.ry ?? 0, inputs.rz ?? 0];
+      return { geometry: {
+        kind: 'transform', geometry: inputs.geometry ?? null,
+        translate: [inputs.tx ?? geoTransformDefaults.tx, inputs.ty ?? geoTransformDefaults.ty, inputs.tz ?? geoTransformDefaults.tz],
+        ...(rotate.some(angle => angle !== 0) && { rotate }),
+        scale: [inputs.sx ?? geoTransformDefaults.sx, inputs.sy ?? geoTransformDefaults.sy, inputs.sz ?? geoTransformDefaults.sz],
+      } };
+    },
   },
   {
     type: 'geo:merge', inputs: ports('object', 'a', 'b'), outputs: ports('object', 'geometry'), props: [],
     evaluate: ({ inputs }) => ({ geometry: { kind: 'merge', geometries: [inputs.a, inputs.b].filter(value => value !== undefined) } }),
+  },
+  {
+    type: 'geo:difference', inputs: ports('object', 'base', 'cutters'), outputs: ports('object', 'geometry'), props: [],
+    evaluate: ({ path, inputs }) => {
+      if (!inputs.base || !inputs.cutters) fail('invalid-geometry', path + ': difference requires base and cutters inputs');
+      return { geometry: { kind: 'difference', base: inputs.base, cutters: inputs.cutters } };
+    },
   },
   {
     type: 'geo:extrude', inputs: [...ports('number', 'base'), ...ports('object', 'footprint')], outputs: ports('object', 'geometry'),
