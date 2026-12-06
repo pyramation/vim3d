@@ -1,5 +1,6 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 import { DataTexture, Group, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
+
 import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {

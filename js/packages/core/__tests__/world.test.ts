@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import {
   compileScene, daylight, evaluateFrame, fromStorageGraph, geodeticToScene, type Result, sceneToGeodetic, solarPosition,
   toStorageGraph,
@@ -110,4 +113,12 @@ test('geo:extrude and geo:mesh emit validated descriptors', () => {
   expect(mesh.outputs.geometry).toEqual({ primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] });
   const bad = value(compile('node /geo/m geo:mesh', 'set positions [0,0,0,1,0,0,0,1,0]', 'set indices [0,1,3]'));
   expect(code(evaluateFrame(bad, 0))).toBe('invalid-geometry');
+});
+
+test('the world example in docs compiles and evaluates', () => {
+  const text = readFileSync(join(__dirname, '../../../../docs/examples/world-city.vim3d'), 'utf8');
+  const scene = value(compileScene({ path: 'world-city.vim3d', text }));
+  const frame = value(evaluateFrame(scene, 0));
+  expect(frame.world.sun.elevation).toBeGreaterThan(0);
+  expect(frame.objects.map(object => object.path)).toEqual(expect.arrayContaining(['/obj/tower', '/obj/marker']));
 });

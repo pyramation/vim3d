@@ -64,7 +64,7 @@ function refraction(elevation: number): number {
   const t = Math.tan(elevation * DEG);
   const arcseconds = elevation > 5 ? 58.1 / t - 0.07 / t ** 3 + 0.000086 / t ** 5
     : elevation > -0.575 ? 1735 + elevation * (-518.2 + elevation * (103.4 + elevation * (-12.79 + elevation * 0.711)))
-    : -20.772 / t;
+      : -20.772 / t;
   return arcseconds / 3600;
 }
 

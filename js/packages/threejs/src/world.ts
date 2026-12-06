@@ -32,7 +32,7 @@ void main() {
   vec3 cell = floor(dir * 300.0);
   float star = step(0.9985, hash(cell)) * (1.0 - daylight) * smoothstep(0.0, 0.15, h);
   sky += vec3(star);
-  sky = mix(sky, vec3(0.16, 0.17, 0.18) * (0.15 + 0.85 * daylight), smoothstep(0.0, -0.08, h));
+  sky = mix(sky, mix(nightHorizon, dayHorizon * 0.8, daylight), smoothstep(0.0, -0.05, h));
   gl_FragColor = vec4(sky, 1.0);
 }`;
 

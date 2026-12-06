@@ -1,4 +1,4 @@
-import { DataTexture, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, type Texture, TextureLoader } from 'three';
 
 export const BUILTIN_TEXTURES = ['asphalt', 'brick', 'concrete', 'grass', 'stone', 'water', 'windows', 'wood'] as const;
 export type BuiltinTexture = typeof BUILTIN_TEXTURES[number];
@@ -18,9 +18,9 @@ const shade = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
 const painters: Record<BuiltinTexture, (x: number, y: number) => Rgb> = {
   asphalt: (x, y) => shade([70, 72, 76], 0.8 + 0.4 * noise(x, y, 1)),
   brick: (x, y) => {
-    const row = Math.floor(y / 8), offset = row % 2 ? 8 : 0;
-    const mortar = y % 8 === 0 || (x + offset) % 16 === 0;
-    const brick = mix([150, 62, 45], [178, 88, 60], noise(Math.floor((x + offset) / 16), row, 2));
+    const row = Math.floor(y / 4), offset = row % 2 ? 4 : 0;
+    const mortar = y % 4 === 0 || (x + offset) % 8 === 0;
+    const brick = mix([150, 62, 45], [178, 88, 60], noise(Math.floor((x + offset) / 8), row, 2));
     return mortar ? [196, 188, 172] : shade(brick, 0.9 + 0.2 * noise(x, y, 3));
   },
   concrete: (x, y) => shade([168, 166, 160], 0.88 + 0.2 * noise(x, y, 4) + (x % 32 === 0 || y % 32 === 0 ? -0.15 : 0)),
@@ -32,15 +32,15 @@ const painters: Record<BuiltinTexture, (x: number, y: number) => Rgb> = {
   },
   water: (x, y) => mix([28, 74, 120], [52, 112, 160], 0.5 + 0.5 * Math.sin((x + 2 * Math.sin(y / 5)) / 3) * noise(x >> 2, y >> 2, 8)),
   windows: (x, y) => {
-    const px = x % 16, py = y % 16;
-    const frame = px < 3 || px > 12 || py < 4 || py > 13;
-    const lit = noise(Math.floor(x / 16), Math.floor(y / 16), 9) > 0.65;
-    return frame ? shade([186, 180, 168], 0.92 + 0.1 * noise(x, y, 10)) : lit ? [236, 210, 140] : mix([44, 66, 92], [92, 122, 150], py / 16);
+    const px = x % 32;
+    const frame = px < 5 || px > 26 || y < 14 || y > 54;
+    const lit = noise(Math.floor(x / 32), 0, 9) > 0.6;
+    return frame ? shade([186, 180, 168], 0.92 + 0.1 * noise(x, y, 10)) : lit ? [236, 210, 140] : mix([44, 66, 92], [92, 122, 150], (y - 14) / 40);
   },
   wood: (x, y) => shade(mix([120, 78, 44], [156, 106, 62], 0.5 + 0.5 * Math.sin(x / 2 + 3 * noise(x >> 3, y >> 4, 11))), 0.9 + 0.1 * noise(x, y, 12)),
 };
 
-/** A tileable 64x64 procedural texture for a `builtin:NAME` asset. */
+/** A tileable 64x64 procedural texture for a `builtin:NAME` asset; one tile spans 4 m (`windows` is one floor of two bays). */
 export function createBuiltinTexture(name: BuiltinTexture): DataTexture {
   const data = new Uint8Array(SIZE * SIZE * 4);
   for (let y = 0; y < SIZE; y++) {
@@ -52,6 +52,9 @@ export function createBuiltinTexture(name: BuiltinTexture): DataTexture {
   }
   const texture = new DataTexture(data, SIZE, SIZE);
   texture.colorSpace = SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }

@@ -1,3 +1,4 @@
+vim3d 2
 # A small city block anchored at a real latitude/longitude, with a sun, sky and textures.
 # +X is east, +Y is up, -Z is north; one unit is one metre.
 world origin 37.779488 -122.417547 16
@@ -13,11 +14,14 @@ fovy 50
 zfar 5000
 view camera eye
 
-add grid 400 400 1 1
+add geo
 name ground
-rotate -90 1 0 0
 texture builtin:asphalt
-texture repeat 40 40
+node /geo/ground geo:extrude
+set footprint [[-200,200],[200,200],[200,-200],[-200,-200]]
+set height 0.1
+set base -0.1
+connect /geo/ground/geometry /obj/ground/geometry
 
 add geo
 name tower
@@ -43,7 +47,8 @@ set footprint [[-60,40],[-25,40],[-25,15],[-60,15]]
 set height 12
 connect /geo/row/geometry /obj/row/geometry
 
-add cube 4
+add cube
+scale 1.5 1.5 1.5
 name marker
-latlon 37.7795 -122.4172
+latlon 37.7792 -122.4172
 diffuse 1 0.2 0.1 1
