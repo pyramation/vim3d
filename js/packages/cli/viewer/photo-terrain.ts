@@ -1,7 +1,7 @@
-import { Mesh, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
+import { Mesh, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer } from 'three';
 
 import { retouchPhoto } from '../src/photo-retouch.js';
-import { wideBeamView } from '../src/photo-wide.js';
+import { wideBeamFov, wideBeamView } from '../src/photo-wide.js';
 import type { RenderData } from '../src/render-data.js';
 
 type Beam = NonNullable<RenderData['beam']>;
@@ -105,6 +105,16 @@ function drawMarker(context: CanvasRenderingContext2D, point: Vector3, label: st
   context.fillText(label, left + 10, top + 25, width - 20);
 }
 
+function beamEndpoints(light: Object3D): { center: Vector3; radius: number }[] {
+  if (!(light instanceof Mesh) || !(light.material instanceof ShaderMaterial)) return [];
+  const { beamLength, startRadius, endRadius } = light.material.uniforms;
+  if (!beamLength || !startRadius || !endRadius) return [];
+  return [
+    { center: light.localToWorld(new Vector3()), radius: startRadius.value },
+    { center: light.localToWorld(new Vector3(0, 0, -beamLength.value)), radius: endRadius.value },
+  ];
+}
+
 export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, beam: Beam, unproject: () => void,
   capture: (canvas: HTMLCanvasElement, index: number) => Promise<void>) {
   const lights = scene.children.filter(object => object.name.startsWith('/obj/simulatedBeam'));
@@ -119,10 +129,9 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
   const distance = beam.profile[beam.profile.length - 1].distance;
   const { position, focus } = wideBeamView(beam.origin, beam.target);
   wide.position.set(...position);
-  wide.fov = 62;
   wide.far = distance * 4;
-  wide.updateProjectionMatrix();
   wide.lookAt(...focus);
+  wide.updateMatrixWorld();
   const restore = lights.flatMap(light => {
     if (!(light instanceof Mesh) || !(light.material instanceof ShaderMaterial)) return [];
     const { startRadius, endRadius, intensity } = light.material.uniforms;
@@ -134,8 +143,18 @@ export async function captureTerrainBeam(renderer: WebGLRenderer, scene: Scene, 
     return [() => { [startRadius.value, endRadius.value, intensity.value] = original; }];
   });
   const size = renderer.getSize(new Vector2());
+  const width = Math.round(Math.max(size.x, size.y) * 1.5);
+  const height = Math.round(Math.min(size.x, size.y) * 1.5);
+  wide.aspect = width / height;
+  const bounds = lights.flatMap(beamEndpoints);
+  bounds.push({ center: new Vector3(...beam.target), radius: 0 });
+  if (beam.landmark) bounds.push({ center: new Vector3(...beam.landmark.position), radius: 0 });
+  wide.fov = wideBeamFov(wide.aspect, bounds.map(({ center, radius }) => ({
+    position: center.applyMatrix4(wide.matrixWorldInverse).toArray(), radius,
+  })));
+  wide.updateProjectionMatrix();
   try {
-    renderer.setSize(size.x * 1.5, size.y * 1.5);
+    renderer.setSize(width, height);
     renderer.render(scene, wide);
     await capture(labelWideView(renderer.domElement, wide, beam), 2);
   } finally {

@@ -2,7 +2,7 @@ import { PNG } from 'pngjs';
 
 import { retouchPhoto } from '../dist/photo-retouch.js';
 import { loadPhotoTerrain, planBeam, terrariumHeight } from '../dist/photo-terrain.js';
-import { wideBeamView } from '../dist/photo-wide.js';
+import { wideBeamFov, wideBeamView } from '../dist/photo-wide.js';
 
 test('frames either corridor bearing from the side, lower and nearer to the source than the target', () => {
   for (const [dx, dz] of [[1000, 0], [0, -1000]]) {
@@ -10,6 +10,16 @@ test('frames either corridor bearing from the side, lower and nearer to the sour
     expect(Math.hypot(x, z)).toBeLessThan(Math.hypot(x - dx, z - dz));
     expect(Math.abs(x * dz - z * dx) / 1000).toBeGreaterThan(y);
     expect(focus[1]).toBeGreaterThan(80);
+  }
+});
+
+test.each([0.56, 1.33, 2])('fits the target and beam ribbon inside aspect %s', aspect => {
+  const bounds = [{ position: [-1800, 400, -3800] as const, radius: 20 },
+    { position: [1300, 700, -3200] as const, radius: 35 }];
+  const tangent = Math.tan(wideBeamFov(aspect, bounds) * Math.PI / 360);
+  for (const { position: [x, y, z], radius } of bounds) {
+    expect((Math.abs(x) + radius) / ((-z - radius) * tangent * aspect)).toBeLessThan(0.86);
+    expect((Math.abs(y) + radius) / ((-z - radius) * tangent)).toBeLessThan(0.86);
   }
 });
 
