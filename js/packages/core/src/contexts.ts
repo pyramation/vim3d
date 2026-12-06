@@ -123,7 +123,7 @@ export function validateExpressionSource(
 
 export function validateGeometrySource(target: string, from: ExtensionSource, reject: RejectSource): void {
   if (from.stage !== 'geo') reject('extension-stage', 'connect cannot drive this built-in input: ' + target);
-  if (from.type !== 'object') reject('extension-port-type', 'Expected object geometry at ' + target);
+  if (from.type !== 'object') reject('extension-port-type', 'Expected object ' + (target.endsWith('/points') ? 'points' : 'geometry') + ' at ' + target);
 }
 
 export function validateScalarConnectionSource(

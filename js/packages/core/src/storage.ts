@@ -66,7 +66,7 @@ type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { en
 type StoredDriver = Span<Driver>;
 type StoredPath<T = PathBinding> = T extends PathBinding ? Span<Omit<T, 'curve'> & { curve: string }> : never;
 type Parameter = { value: number; drivers: StoredDriver[] };
-type ObjectData = Pick<SceneObject, 'kind' | 'source' | 'geometry' | 'geometrySource'> & {
+type ObjectData = Pick<SceneObject, 'kind' | 'source' | 'geometry' | 'geometrySource' | 'lightPointsSource'> & {
   authored: Omit<SceneObject['authored'], 'parameters'>;
   parent?: string;
   paths: StoredPath[];
@@ -162,11 +162,12 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   for (const object of plan.objects) {
     const path = objectPath(object);
     const entry = node(path, object.kind);
-    const { source, kind, parent, geometry, geometrySource, pathBindings, aimBindings } = object;
+    const { source, kind, parent, geometry, geometrySource, lightPointsSource, pathBindings, aimBindings } = object;
     const { parameters, ...authored } = object.authored;
     const data: ObjectData = {
       kind, source, authored, parent: parent && objectPath(parent), geometry,
       geometrySource: geometrySource && entry.route(geometrySource),
+      lightPointsSource: lightPointsSource && entry.route(lightPointsSource),
       paths: pathBindings.map(({ curve, position, freq, ...span }) => storeSpan({
         ...span, curve: objectPath(curve), ...(position ? { position: expression(entry, position) } : { freq }),
       })),
@@ -494,6 +495,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       objects.set(path, {
         id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, castsLight: false, ...data.authored, parameters },
         geometry: data.geometry, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
+        lightPointsSource: data.lightPointsSource && resolve(path, data.lightPointsSource),
         pathBindings: [], aimBindings: [],
       });
     } else if (context === 'ch') {
@@ -515,7 +517,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     for (const { port, from } of prop<StoredLink[]>(path, linksProp) ?? []) links.push({ to: path, port, from });
   }
   for (const [path, object] of objects) {
-    const { parent, paths, aims, geometrySource } = prop<ObjectData>(path, dataProp);
+    const { parent, paths, aims, geometrySource, lightPointsSource } = prop<ObjectData>(path, dataProp);
     if (paths.some(binding => binding.follow && (
       object.kind !== 'camera' || !binding.position || paths.length !== 1 || aims.length
     ))) invalid('Invalid camera follow constraint for ' + path);
@@ -529,6 +531,11 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       if (object.kind !== 'geo' || object.geometry) invalid('Invalid geometry destination: ' + path);
       validateGeometrySource(path + '/geometry', sourceAt(object.geometrySource), rejectSource);
       recordRead(JSON.stringify([path, 'wire', memberOf(worldStep(object))]), geometrySource);
+    }
+    if (lightPointsSource) {
+      if (object.kind !== 'light') invalid('Invalid light points destination: ' + path);
+      validateGeometrySource(path + '/points', sourceAt(object.lightPointsSource), rejectSource);
+      recordRead(JSON.stringify([path, 'wire', memberOf(worldStep(object))]), lightPointsSource);
     }
   }
   for (const [path] of extensions.nodes) {
@@ -563,8 +570,9 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       const object = objects.get(to);
       const channel = channels.get(to);
       if (object && target === worldStep(object)) {
-        if (input !== 'geometry') invalid('Invalid geometry wire for ' + target);
-        validateGeometrySource(to + '/geometry', output, rejectSource);
+        const expected = object.kind === 'light' ? 'points' : 'geometry';
+        if (input !== expected) invalid('Invalid ' + expected + ' wire for ' + target);
+        validateGeometrySource(to + '/' + expected, output, rejectSource);
       } else if (object && target === positionStep(object)) {
         if (output.stage !== 'audio') invalid('Invalid path expression wire for ' + target);
       } else {

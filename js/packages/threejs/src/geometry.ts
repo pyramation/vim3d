@@ -223,11 +223,12 @@ function projectUvs(positions: ArrayLike<number>): number[] {
  * UVs in metres, so such meshes are de-indexed to keep faces on different planes from sharing UVs.
  */
 export function createMeshGeometry(positions: readonly number[], indices?: readonly number[], uvs?: readonly number[],
-    normals?: readonly number[], smooth = false): BufferGeometry {
+  normals?: readonly number[], smooth = false, colors?: readonly number[]): BufferGeometry {
   let geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   if (uvs) geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   if (normals) geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  if (colors) geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   if (indices) geometry.setIndex([...indices]);
   if (indices && smooth && !normals) geometry.computeVertexNormals();
   if (indices && (!uvs || !geometry.getAttribute('normal'))) {
@@ -256,7 +257,7 @@ function shadowed<T extends Mesh>(mesh: T): T {
 }
 
 export function updateProceduralGeometry(root: Group, descriptor: unknown, material: SurfaceMaterial,
-  roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial }): void {
+  roofMaterial: RoofMaterial, materials: { line: () => LineBasicMaterial; points: () => PointsMaterial; color: () => SurfaceMaterial }): void {
   const ancestors = new Set<object>();
 
   function updateChildren(group: Group, descriptors: readonly unknown[], closeStack = false): void {
@@ -324,8 +325,8 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       return group;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
-      const { footprint, height, positions, indices, uvs, normals, smooth, roof } = value as Record<string, unknown>;
-      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals];
+      const { footprint, height, positions, indices, uvs, normals, smooth, roof, colors } = value as Record<string, unknown>;
+      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors];
       const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
           && sameNumbers(previous.userData.key, key)) return previous;
@@ -336,8 +337,10 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         return mesh;
       }
       if (primitive === 'mesh' && Array.isArray(positions)) {
+        const vertexColors = Array.isArray(colors) ? colors : undefined;
         const mesh = shadowed(new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
-          Array.isArray(uvs) ? uvs : undefined, Array.isArray(normals) ? normals : undefined, smooth === true), material));
+          Array.isArray(uvs) ? uvs : undefined, Array.isArray(normals) ? normals : undefined, smooth === true, vertexColors),
+        vertexColors ? materials.color() : material));
         mesh.userData = { primitive, key, flags };
         return mesh;
       }

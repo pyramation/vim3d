@@ -183,6 +183,30 @@ frame snapshot's `lights[].light` carries `kind`, `enabled`, `position`,
 `shadow: { enabled, softness }` (every kind but ambient and hemisphere).
 A scene that sets none of these looks as it does without them.
 
+Connect a geo node's object output to `/obj/NAME/points` to instance a
+point light. The points use the same formats as the point attribute nodes
+(an array or wrapper of XYZ positions or samples, or a points primitive).
+The light's world matrix, including any parent transform, places each
+sample's position. A sample can override `color` (linear RGB in [0, 1])
+and `intensity` (finite and nonnegative); direct fields take precedence
+over fields in `attributes`. Missing fields inherit from the light, as
+do enablement, range and shadow settings. The template light itself
+does not emit, and an empty cloud emits no lights. The authored object
+retains its `light` template in the snapshot; `lightInstances` contains
+the world-space copies in point order. A non-point template or an
+invalid sample fails evaluation with `invalid-light-points`.
+
+```text
+add light
+name emitters
+light point
+light intensity 2
+node /geo/cloud geo:attribute-set
+set points [[-1,0,0],[1,0,0]]
+set attributes [{"name":"color","value":[0.3,0.6,1]}]
+connect /geo/cloud/points /obj/emitters/points
+```
+
 `emission R G B A` sets a geometry or curve's emitted radiance (linear,
 unclamped, default 0 0 0 1; ports `emisr emisg emisb emisa`). The material
 snapshot carries `emission` only when any of R, G, B is non-zero.
@@ -1002,7 +1026,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
-| `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals` (objects), `smooth` (boolean) | — | `geometry` (object) |
+| `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
@@ -1013,7 +1037,8 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:place` | `point` (object), `orient` (`full`) | `geometry` (object, required), `point` (object, overrides prop) | `geometry` (object) |
-| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object), `points` (object) |
+| `geo:resample` | `curve` (object), exactly one of `length` or `count` (number), `loop` (boolean), `phase` (number) | `curve` (object), `phase` (number), override props | `geometry` (object), `points` (object) |
+| `geo:point-tint` | `points`, `baseColor` (objects), `radius` (number) | `geometry`, `points` (objects), `radius` (number); inputs override props | `geometry` (object) |
 | `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
 | `geo:attribute-random` | `seed` (safe integer, required), `attributes` (array, required), `points` (object) | `points` (object, overrides prop) | `points`, `geometry` (objects) |
 | `geo:attribute-set` | `attributes` (array, required), `points` (object) | `points` (object, overrides prop) | `points`, `geometry` (objects) |
@@ -1133,6 +1158,25 @@ each face onto the axis plane nearest its normal at one tile per 4 metres.
 Both validate at
 evaluation and fail with `invalid-geometry`. Set them with JSON, for
 example `set footprint [[0,0],[12,0],[12,-9],[0,-9]]`.
+
+`colors` is an optional flat array with one linear RGB triple per
+vertex, each channel in [0, 1]. Renderers interpolate the colors over
+faces and multiply them into the material's base color, including
+any base color texture.
+
+#### Point-cloud tint
+
+`geo:point-tint` writes vertex colors to a `mesh` geometry input
+without changing its topology or other fields. Feed `points` by prop
+or input in the formats accepted by the point attribute nodes. Each
+sample needs a linear RGB `color` in [0, 1] as a field or attribute.
+The mesh and points must use the same coordinate space. At each vertex
+each sample contributes weight `max(0, 1 - distance / radius)`, where
+distance is Euclidean and `radius` is positive in metres (default 1).
+Weights above a total of 1 are normalized; below 1 the unused weight
+is filled by `baseColor` (linear RGB, default white). An empty cloud
+yields `baseColor` at every vertex. Invalid inputs fail with
+`invalid-point-tint`.
 
 `geo:stack` extrudes a single simple footprint into a tower. Supply the
 same `[x, z]` ring as for `geo:extrude` as a prop or via the `footprint`
@@ -1572,6 +1616,15 @@ rather than leaving a short last interval. Both endpoints are included,
 so `count` intervals yield `count + 1` samples. Requests for more than
 100,000 samples fail with `invalid-geometry`. A curve closed by repeating
 its first vertex therefore includes that position twice.
+
+With `loop true`, the sampler closes the polyline back to its first
+vertex and emits one sample per interval without duplicating the seam.
+`phase` offsets the samples by a fraction of the total length before
+wrapping (default 0, one complete revolution per unit). Drive it as a
+numeric input to move the samples along the curve. In loop mode samples
+remain in index order across the seam; their distances wrap and all
+segment junctions use the outgoing tangent. A nonzero phase requires
+loop mode.
 
 The immutable `geometry` output is `{ primitive: 'points', vertices, tangents, sides }`.
 The two vector arrays align with the vertices. The unit tangent follows

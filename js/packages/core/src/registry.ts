@@ -9,6 +9,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { evaluateCopy, evaluatePlace } from './place.js';
+import { tintMesh } from './point-cloud.js';
 import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
 import { resampleCurve } from './resample.js';
@@ -256,9 +257,9 @@ const geo: BuiltinNodeType[] = [
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
     props: [{ name: 'positions', type: 'object', required: true }, { name: 'indices', type: 'object' }, { name: 'uvs', type: 'object' },
-      { name: 'normals', type: 'object' }, { name: 'smooth', type: 'boolean' }],
+      { name: 'normals', type: 'object' }, { name: 'smooth', type: 'boolean' }, { name: 'colors', type: 'object' }],
     evaluate: ({ path, props }) => {
-      const { positions, indices, uvs, normals, smooth } = props;
+      const { positions, indices, uvs, normals, smooth, colors } = props;
       const numbers = (value: unknown, multiple: number) => Array.isArray(value) && value.length % multiple === 0
         && value.every(item => typeof item === 'number' && Number.isFinite(item));
       if (!numbers(positions, 3) || (positions as number[]).length < 9) {
@@ -279,8 +280,12 @@ const geo: BuiltinNodeType[] = [
         fail('invalid-geometry', path + ': normals must hold one x, y, z vector per vertex');
       }
       if (smooth !== undefined && typeof smooth !== 'boolean') fail('invalid-geometry', path + ': smooth must be true or false');
+      if (colors !== undefined && (!numbers(colors, 3) || (colors as number[]).length !== count * 3
+          || !(colors as number[]).every(color => color >= 0 && color <= 1))) {
+        fail('invalid-geometry', path + ': colors must hold one linear RGB triple in [0, 1] per vertex');
+      }
       return { geometry: { primitive: 'mesh', positions, ...(indices !== undefined && { indices }), ...(uvs !== undefined && { uvs }),
-        ...(normals !== undefined && { normals }), ...(smooth === true && { smooth }) } };
+        ...(normals !== undefined && { normals }), ...(smooth === true && { smooth }), ...(colors !== undefined && { colors }) } };
     },
   },
   {
@@ -412,10 +417,19 @@ const geo: BuiltinNodeType[] = [
     evaluate: context => ({ geometry: evaluatePlace(context) }),
   },
   {
-    type: 'geo:resample', inputs: ports('object', 'curve'), outputs: ports('object', 'geometry', 'points'),
-    props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' }],
+    type: 'geo:resample', inputs: [...ports('object', 'curve'), ...ports('number', 'phase')], outputs: ports('object', 'geometry', 'points'),
+    props: [{ name: 'curve', type: 'object' }, { name: 'length', type: 'number' }, { name: 'count', type: 'number' },
+      { name: 'loop', type: 'boolean', default: false }, ...numeric({ phase: 0 })],
     evaluate: ({ path, props, inputs }) => resampleCurve(inputs.curve ?? props.curve, props.length as number | undefined,
-      props.count as number | undefined, path),
+      props.count as number | undefined, path, props.loop === true, (inputs.phase ?? props.phase) as number),
+  },
+  {
+    type: 'geo:point-tint', inputs: [...ports('object', 'geometry', 'points'), ...ports('number', 'radius')],
+    outputs: ports('object', 'geometry'),
+    props: [{ name: 'points', type: 'object' }, { name: 'baseColor', type: 'object', default: [1, 1, 1] }, ...numeric({ radius: 1 })],
+    evaluate: ({ path, props, inputs }) => ({
+      geometry: tintMesh(inputs.geometry, inputs.points ?? props.points, (inputs.radius ?? props.radius) as number, props.baseColor, path),
+    }),
   },
   {
     type: 'geo:jitter', inputs: [...ports('object', 'points'), ...ports('number', ...Object.keys(jitterDefaults))],
