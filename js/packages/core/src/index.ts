@@ -18,7 +18,7 @@ export type {
   AudioFrameData, BeamSnapshot, CameraSnapshot, ChannelSnapshot, CompiledScene, CompileOptions, ContextNodeSnapshot, ContextValue,
   ContextValues, Diagnostic, EvaluateFrameOptions, EvaluateOptions, EvaluationGraph, ExtensionContextDefinition,
   ExtensionContextStage, ExtensionNodeEvalContext, ExtensionNodeType, ExtensionPropDefinition, FrameSnapshot,
-  AmbientOcclusionSettings, GeometrySnapshot, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, LightKind,
+  AmbientOcclusionSettings, GeometrySnapshot, HazeSettings, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, LightKind,
   LightShadowSnapshot, LightSnapshot, LiveChannelInput, LiveChannelSample, MaterialSnapshot, Matrix4, ObjectKind, ObjectSnapshot,
   ParameterRange, Result, SceneSource, SourceLocation, Vec3,
   GeoOrigin, SunSnapshot, TextureSnapshot, WorldSettings, WorldSnapshot,

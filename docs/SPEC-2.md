@@ -89,6 +89,10 @@ Setup accepts:
 | `world timescale N` | world seconds per scene second (default 1; 60 runs a minute per second) |
 | `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
 | `world sky intensity N`, `world sun intensity N` | sky fill and sun (or moon) light multipliers, `N >= 0` (default 1); sky intensity 0 keeps the sky visible but lights nothing |
+| `world haze density N` | scattering coefficient per metre at height 0, `N >= 0` (default 0, clear air; night lasers read well at 0.005 to 0.02) |
+| `world haze color R G B` | scattering albedo, linear RGB, each `>= 0` (default 1 1 1) |
+| `world haze anisotropy G` | Henyey-Greenstein phase `g`, `-1 < G < 1` (default 0.7, forward: shafts glow brightest looking toward their source) |
+| `world haze height N` | exponential falloff height in metres, `N >= 0`; density at height `y` is `density × exp(−y / N)`, and 0 keeps it uniform (default 0) |
 
 The last setting of each kind wins. Like `view`, these are setup only and
 are not allowed in timed events. Unlike `view`, core preserves them as
@@ -184,8 +188,15 @@ fraction of the hemisphere above the surface blocked within `radius`.
 Every frame snapshot carries `ambientOcclusion: { enabled, radius, strength }`
 once any `ao` command is used.
 
-Sample counts, shadow-map sizes, denoising and screen-space versus traced
-AO are renderer options, not scene data: a realtime viewer and an offline
+Haze (`world haze …`) is a participating medium filling the scene: it
+scatters light from every source, so beams, spot cones and the sun show as
+shafts, and it attenuates light and view rays by `exp(−∫ density)`. Every
+frame's `world` carries `haze: { density, color, anisotropy, height }`
+once any `world haze` command is used. With no haze command a scene is in
+clear air.
+
+Sample counts, shadow-map sizes, denoising, screen-space versus traced
+AO, and volume step sizes or raymarched versus fogged haze are renderer options, not scene data: a realtime viewer and an offline
 path tracer render the same scene fields.
 
 ### Textures
@@ -219,17 +230,24 @@ and `lookat` place and aim it. Its colour is `diffr diffg diffb`.
 | `beam intensity N` | brightness multiplier, ≥ 0 (default 1) |
 | `beam haze N` | fade along the beam, 0 (none) to 1 (gone at the far end) (default 0.5) |
 | `beam on\|off` | enables or hides it (default on) |
+| `beam light on\|off` | whether it is also a light (default off): a spot at its origin with cone half-angle `spread`, lighting and shadowing what it hits |
 
 All are edit commands and work in timed events. `length`, `width`, `spread`,
 `intensity` and `haze` are scalar ports, so `expr`, `ref` and channel
 wires animate them like any parameter, and `diffr diffg diffb` can follow a
 fixture's colour channels. The snapshot carries `beam: { origin, direction,
-length, width, spread, color, intensity, haze, enabled }` in world space. A
+length, width, spread, color, intensity, haze, enabled, light }` in world space. A
 renderer draws it additively (emissive, no depth writes) as a cone of radius
 `width / 2` at the origin and `width / 2 + length × tan(spread)` at the end,
 brighter at its core and fading by `1 − haze × t` along its length.
 `@vim3d/threejs` (and so `vim3d-cli view`, `--blocks` and `vim3d:Scene`) draws
-beams this way and leaves them out of shadow bounds.
+beams this way and leaves them out of shadow bounds. In a scene with `world
+haze` a renderer that simulates the medium may instead show the beam as
+light scattered by the haze, and then ignores the per-beam `haze` fade, which
+is the fallback for renderers without a medium. With `beam light on` the
+beam also lights the scene like a `spot` of colour `diffr diffg diffb`.
+Its intensity follows the renderer's beam brightness, since `beam intensity`
+is a brightness multiplier and not a photometric unit.
 
 ## 2. Storing the graph
 
@@ -707,6 +725,7 @@ interface CompiledScene {
     readonly sun: boolean;
     readonly skyLightIntensity?: number;
     readonly sunIntensity?: number;
+    readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
@@ -727,6 +746,7 @@ interface FrameSnapshot {
     readonly sunLight: boolean;
     readonly skyLightIntensity: number;
     readonly sunIntensity: number;
+    readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
 }
