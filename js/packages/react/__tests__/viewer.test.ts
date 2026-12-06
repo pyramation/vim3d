@@ -376,3 +376,97 @@ test('updates pixel ratio, size, and background and releases playback on unmount
   expect(player.adapter.scene.children).toHaveLength(0);
   expect(timer.scheduled.size).toBe(0);
 });
+
+test('navigates with the mouse by default and turns navigation off or down through controls', () => {
+  const { rootRef, renderer, render } = harness();
+  const base = { source: 'add cube\nadd camera\nname shot\nposition 0 0 9\nview camera shot', playing: false, camera: '/obj/shot' };
+  render(base);
+  const sceneCamera = renderer.render.mock.calls.at(-1)![1];
+  const canvas = host.querySelector('canvas')!;
+  Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+  const drag = (init: MouseEventInit = {}) => act(() => {
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10, ...init }));
+    }
+  });
+
+  drag();
+  const orbiting = renderer.render.mock.calls.at(-1)![1];
+  expect(orbiting).not.toBe(sceneCamera);
+  expect(orbiting.position.x).not.toBeCloseTo(0);
+  expect(rootRef.current!.getControls()?.isActive).toBe(true);
+
+  const orbited = orbiting.position.toArray();
+  render({ ...base, controls: { orbit: false } });
+  const kept = renderer.render.mock.calls.at(-1)![1];
+  expect(kept.position.toArray()).toEqual(orbited);
+  drag();
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(orbited);
+  drag({ button: 2 });
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).not.toEqual(orbited);
+
+  render({ ...base, controls: false });
+  expect(rootRef.current!.getControls()).toBeUndefined();
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+  drag({ button: 2 });
+  expect(renderer.render.mock.calls.at(-1)![1]).toBe(sceneCamera);
+});
+
+test('keeps the navigated view when an edited scene replaces the player', () => {
+  const { renderer, render } = harness();
+  render({ source: 'add cube', playing: false });
+  const canvas = host.querySelector('canvas')!;
+  Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+  act(() => {
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 }));
+    }
+  });
+  const navigated = renderer.render.mock.calls.at(-1)![1].position.clone();
+  render({ source: 'add cube\nadd sphere', playing: false });
+  expect(renderer.render.mock.calls.at(-1)![1].position.toArray()).toEqual(navigated.toArray());
+});
+
+test('a camera switch or a reset view is not overridden by an earlier navigated view', () => {
+  const { renderer, rootRef, render } = harness();
+  const source = 'add camera\nname a\nexpr /obj/a/tz "10"\nadd camera\nname b\nexpr /obj/b/tz "30"\nadd cube';
+  const orbit = () => act(() => {
+    const canvas = host.querySelector('canvas')!;
+    if (!canvas.clientHeight) Object.defineProperty(canvas, 'clientHeight', { value: 300 });
+    for (const [type, x] of [['pointerdown', 10], ['pointermove', 90], ['pointerup', 90]] as const) {
+      canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 }));
+    }
+  });
+  const camera = () => renderer.render.mock.calls.at(-1)![1];
+  render({ source, playing: false });
+  orbit();
+  const navigated = camera().position.toArray();
+  render({ source, camera: '/obj/Cam0', playing: false });
+  expect(camera().position.toArray()).toEqual(navigated);
+  render({ source, camera: '/obj/b', playing: false });
+  expect(camera().position.z).toBeCloseTo(30);
+
+  orbit();
+  act(() => rootRef.current!.getControls()!.reset());
+  render({ source, camera: '/obj/b', playing: false, controls: { fly: false } });
+  expect(camera().position.z).toBeCloseTo(30);
+});
+
+test('a Scene block passes its controls prop to the viewer', () => {
+  const compiled = compileScene({ path: 'view.vim3d', text: 'add cube' });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const draw = jest.fn((_scene: Scene, _camera: PerspectiveCamera) => {});
+  jest.spyOn(require('three'), 'WebGLRenderer').mockImplementation(() => ({ render: draw, setSize: jest.fn(), dispose: jest.fn() }));
+  const wheel = (controls: unknown) => {
+    act(() => root.render(createElement(blockRegistry['vim3d:Scene'], {
+      props: { scene: toStorageGraph(compiled.value), playing: false, controls },
+    })));
+    const event = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    act(() => { host.querySelector('canvas')!.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  expect(wheel(undefined)).toBe(true);
+  expect(wheel(false)).toBe(false);
+  expect(wheel({ zoom: false })).toBe(false);
+  expect(blockDefinitions[0].props.map(prop => prop.name)).toContain('controls');
+});

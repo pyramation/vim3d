@@ -1,6 +1,6 @@
 import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
   type LiveChannelInput, type Result } from '@vim3d/core';
-import { type Camera, PCFSoftShadowMap, Vector2, WebGLRenderer } from 'three';
+import { type Camera, PCFSoftShadowMap, PerspectiveCamera, Vector2, WebGLRenderer } from 'three';
 
 import { Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
@@ -58,6 +58,7 @@ export class Vim3DPlayer {
   private handle?: number;
   private startTime?: number;
   private startFrame = 0;
+  private viewCamera?: PerspectiveCamera;
 
   constructor(private readonly scene: CompiledScene, private readonly options: PlayerOptions) {
     this.fps = options.fps ?? scene.fps;
@@ -156,6 +157,39 @@ export class Vim3DPlayer {
     this.ownedRenderer?.dispose();
   }
 
+  /** Renders through `camera` instead of the scene camera until cleared with `undefined`. */
+  setViewCamera(camera: PerspectiveCamera | undefined): void {
+    this.assertActive();
+    this.viewCamera = camera;
+  }
+
+  /** The camera the next frame renders through: the view camera, else the scene camera. */
+  getRenderCamera(): Camera | undefined {
+    if (this.viewCamera) return this.viewCamera;
+    const choice = this.options.camera;
+    if (typeof choice === 'object') return choice;
+    return this.adapter.getCamera(choice);
+  }
+
+  /** Re-renders the current frame without evaluating it, e.g. after moving the view camera. */
+  redraw(): void {
+    this.assertActive();
+    if (!this.rendered) return;
+    const camera = this.getRenderCamera();
+    if (camera) this.present(camera);
+  }
+
+  private present(camera: Camera): void {
+    if (camera instanceof PerspectiveCamera && camera !== this.options.camera && this.renderer.getSize) {
+      const { x, y } = this.renderer.getSize(this.rendererSize);
+      if (x > 0 && y > 0 && camera.aspect !== x / y) {
+        camera.aspect = x / y;
+        camera.updateProjectionMatrix();
+      }
+    }
+    this.renderer.render(this.adapter.scene, camera);
+  }
+
   private assertActive(): void {
     if (this.disposed) throw new Error('Vim3D player has been disposed');
   }
@@ -186,19 +220,12 @@ export class Vim3DPlayer {
     }
     const snapshot = result.value;
     this.adapter.applyFrameSnapshot(snapshot);
-    const choice = this.options.camera;
-    const snapshotCamera = typeof choice === 'string'
-      ? this.adapter.getCamera(choice) : choice === undefined ? this.adapter.getCamera() : undefined;
-    const camera = snapshotCamera ?? (typeof choice === 'object' ? choice : undefined);
-    if (!camera) throw new Error('No render camera found' + (choice ? ': ' + choice : ''));
-    if (snapshotCamera && this.renderer.getSize) {
-      const { x, y } = this.renderer.getSize(this.rendererSize);
-      if (x > 0 && y > 0) {
-        snapshotCamera.aspect = x / y;
-        snapshotCamera.updateProjectionMatrix();
-      }
+    const camera = this.getRenderCamera();
+    if (!camera) {
+      const choice = this.options.camera;
+      throw new Error('No render camera found' + (typeof choice === 'string' ? ': ' + choice : ''));
     }
-    this.renderer.render(this.adapter.scene, camera);
+    this.present(camera);
     this.frame = frame;
     this.rendered = true;
     this.options.onFrame?.(snapshot);

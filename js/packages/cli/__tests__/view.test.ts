@@ -143,6 +143,21 @@ test('sends the authored camera and background to the viewer', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('--no-controls turns camera navigation off in both modes', async () => {
+  const url = await serve();
+  expect((await (await fetch(url + 'scene.json')).json()).controls).toBeUndefined();
+  expect(await stop()).toBe(0);
+
+  const plain = await serve('--no-controls');
+  expect((await (await fetch(plain + 'scene.json')).json()).controls).toBe(false);
+  expect(await stop()).toBe(0);
+
+  const blocks = await serve('--blocks', '--no-controls');
+  const { document } = await (await fetch(blocks + 'document.json')).json();
+  expect(document.page.children[1].props.controls).toBe(false);
+  expect(await stop()).toBe(0);
+});
+
 test('refuses other hostnames and survives malformed requests', async () => {
   const url = new URL(await serve());
   const status = (host: string) => new Promise<number | undefined>((done, fail) => {

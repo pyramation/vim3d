@@ -13,6 +13,7 @@ export interface ViewOptions {
   host?: string;
   port?: number;
   open?: boolean;
+  controls?: boolean;
   fps?: number;
   frameCount?: number;
   readFile(path: string): string | Uint8Array | null;
@@ -40,7 +41,9 @@ export function defaultCaption({ name, fps, frameCount }: { name: string; fps: n
   return `$$\\text{${name.replace(/[\\{}$&#^_%~]/g, '')}}: \\quad t = \\frac{F}{${fps}}, \\quad F = ${frames}$$`;
 }
 
-export function sceneDocument(scene: Extract<ViewedScene, { graph: StorageGraph }>, caption = defaultCaption(scene)): UIDocument {
+export function sceneDocument(
+  scene: Extract<ViewedScene, { graph: StorageGraph }>, caption = defaultCaption(scene), { controls = true } = {},
+): UIDocument {
   return createDocument({
     key: 'page', type: 'vim3d-cli:Page', props: { title: scene.name }, children: [
       { key: 'caption', type: 'latex2js:Tex', props: { content: caption }, children: [] },
@@ -48,6 +51,7 @@ export function sceneDocument(scene: Extract<ViewedScene, { graph: StorageGraph 
         scene: scene.graph, width: '100%', height: '100%', loop: true,
         ...(scene.view?.camera && { camera: scene.view.camera }),
         ...(scene.view?.backgroundColor && { backgroundColor: scene.view.backgroundColor }),
+        ...(!controls && { controls: false }),
       } },
     ],
   }, { id: 'vim3d-cli-view', meta: { title: scene.name } });
@@ -158,12 +162,15 @@ export function view(options: ViewOptions): Promise<number> {
       if (pathname === `/${mode}.js`) {
         return send(response, 200, 'text/javascript; charset=utf-8', readFileSync(join(viewerDirectory, `${mode}.js`)));
       }
-      if (pathname === '/scene.json') return json(response, load());
+      if (pathname === '/scene.json') {
+        const scene = load();
+        return json(response, 'diagnostics' in scene || options.controls !== false ? scene : { ...scene, controls: false });
+      }
       if (pathname === '/document.json') {
         const scene = load();
         if ('diagnostics' in scene) return json(response, scene);
         const caption = texPath === undefined ? undefined : readFileSync(texPath, 'utf8');
-        return json(response, { document: sceneDocument(scene, caption) });
+        return json(response, { document: sceneDocument(scene, caption, { controls: options.controls !== false }) });
       }
       if (pathname === '/events') {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });

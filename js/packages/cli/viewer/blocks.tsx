@@ -53,7 +53,7 @@ function View() {
       </pre>
     );
   }
-  return <DocumentRenderer key={revision} document={payload.document} registry={registry} />;
+  return <DocumentRenderer document={payload.document} registry={registry} />;
 }
 
 createRoot(document.getElementById('root')!).render(<View />);
