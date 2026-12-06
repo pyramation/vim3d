@@ -160,6 +160,17 @@ test('FlatGeobuf reads only the indexed bbox hits, not the far feature or a full
   ]);
 });
 
+test('FlatGeobuf accepts the GDAL patch byte and rejects a different major version', async () => {
+  const { bytes } = await fgbFixture();
+  const read = flatGeobuf(url);
+  bytes[7] = 1;
+  await expect(read(view, { fetch: ranges(bytes).fetch, signal })).resolves.toMatchObject({
+    features: [expect.objectContaining({ id: 0 })],
+  });
+  bytes[3] = 4;
+  await expect(read(view, { fetch: ranges(bytes).fetch, signal })).rejects.toThrow('Not a FlatGeobuf file');
+});
+
 test('PMTiles clamps to archive zoom and requests only the intersecting MVT range', async () => {
   const { bytes, start, tileRanges, zxyToTileId } = await pmFixture();
   const { fetch, requests } = ranges(bytes);

@@ -27,7 +27,7 @@ export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}):
     const prefixSize = magicbytes.length + 4;
     const prefix = await bytes(0, prefixSize);
     const magic = new Uint8Array(prefix, 0, magicbytes.length);
-    if (!magic.every((byte, i) => byte === magicbytes[i])) throw new Error('Not a FlatGeobuf file');
+    if (!magic.subarray(0, -1).every((byte, i) => byte === magicbytes[i])) throw new Error('Not a FlatGeobuf file');
     const headerLength = new DataView(prefix).getUint32(magicbytes.length, true);
     if (headerLength < 8 || headerLength > HEADER_MAX_BUFFER_SIZE) throw new Error('Invalid FlatGeobuf header size');
     const headerBytes = new Uint8Array(4 + headerLength);
