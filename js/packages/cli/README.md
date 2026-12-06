@@ -1,6 +1,7 @@
 # @vim3d/cli
 
-Check, evaluate, render and view Spec 2 scenes:
+The npm package `@vim3d/cli` provides the `vim3d-cli` executable for checking,
+evaluating, rendering and viewing Spec 2 scenes:
 
 ```sh
 npx --package @vim3d/cli vim3d-cli check path/to/scene.vim3d

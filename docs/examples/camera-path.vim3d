@@ -1,3 +1,5 @@
+# From the repository root, with the executable from @vim3d/cli:
+# vim3d-cli render docs/examples/camera-path.vim3d --t 0.05,0.55 --out shots
 view bgcolor 0.16 0.24 0.34
 
 begin

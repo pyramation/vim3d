@@ -540,7 +540,13 @@ writing the same component in overlapping ranges is a compile error.
   and the same parent/scale rules as look-at. The offset does not change
   the tangent. This is a setup constraint for the whole timeline and
   cannot be combined with `path` or an object `lookat` on the same camera.
-  See [camera-path.vim3d](examples/camera-path.vim3d).
+  To render PNGs from the [camera-path example](examples/camera-path.vim3d),
+  run from the repository root with the `vim3d-cli` executable from
+  [`@vim3d/cli`](../js/packages/cli/README.md):
+
+  ```sh
+  npx --package @vim3d/cli vim3d-cli render docs/examples/camera-path.vim3d --t 0.05,0.55 --out shots
+  ```
 - **Look-at.** Let `d = normalize(targetWorld - subjectWorld)` where
   the two positions are the corresponding origins. Coincident origins
   leave the subject's unconstrained orientation unchanged. The up hint
