@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.14.0...@vim3d/core@0.15.0) (2026-12-06)
+
+
+### Features
+
+* **core:** accept geometry lists in geo:merge ([#132](https://github.com/pyramation/vim3d/issues/132)) ([c07811a](https://github.com/pyramation/vim3d/commit/c07811a41c88918feff8eddade0f8b3974d1edcc))
+* **core:** add geo:attribute-random and geo:attribute-set point nodes ([#137](https://github.com/pyramation/vim3d/issues/137)) ([3225c24](https://github.com/pyramation/vim3d/commit/3225c24c1551edfb2b32641a45e28975cda18f53))
+* **core:** add geo:jitter seeded point jitter node ([#133](https://github.com/pyramation/vim3d/issues/133)) ([11a7bc8](https://github.com/pyramation/vim3d/commit/11a7bc8fbc20cb84c116e91e10aaf04916222a55))
+* **core:** add geo:place node for placing geometry at a point frame ([#131](https://github.com/pyramation/vim3d/issues/131)) ([e5f2120](https://github.com/pyramation/vim3d/commit/e5f2120f2017ad0963f023fd9c01bb562036d7d1))
+* **core:** add geo:point-filter node ([#135](https://github.com/pyramation/vim3d/issues/135)) ([5e545a4](https://github.com/pyramation/vim3d/commit/5e545a4f5448efcdc847f7b198ee8c853937bd5b))
+* **core:** add parameterized footprint geometry node ([#130](https://github.com/pyramation/vim3d/issues/130)) ([5208573](https://github.com/pyramation/vim3d/commit/5208573b03428115b2a383b5b1daa9d50ccf0fb0))
+* **core:** drape point lists onto heightfields ([#136](https://github.com/pyramation/vim3d/issues/136)) ([20f977c](https://github.com/pyramation/vim3d/commit/20f977cf1be72f2a6054b32b4069ef7cbad59c7b))
+* **core:** expose placement samples from geo:resample ([#134](https://github.com/pyramation/vim3d/issues/134)) ([e7b9bdb](https://github.com/pyramation/vim3d/commit/e7b9bdbd31857b3c599b835ba265e462f93fe489))
+* **core:** make geo:copy a core:forEach + geo:place + geo:merge shortcut ([#139](https://github.com/pyramation/vim3d/issues/139)) ([ecdac5c](https://github.com/pyramation/vim3d/commit/ecdac5c3850c99c6b67eab0879721c4000cffea9))
+
+
+### BREAKING CHANGES
+
+* **core:** `geo:copy` no longer accepts `graph` or `seed`; write per-point templates as `core:forEach` + `geo:place` + `geo:merge`.
+
+
+
 # [0.14.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.6.0...@vim3d/core@0.14.0) (2026-12-06)
 
 
