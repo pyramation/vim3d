@@ -30,12 +30,15 @@ function lines(geometry: Geometry | null, emit: (line: Position[], closed: boole
 /**
  * Turns every line and polygon ring into a scene-space curve around `origin`,
  * using the same local frame as Vim3D `world` (x east, y up, -z north).
+ * Positions without a finite longitude and latitude are skipped.
  */
 export function toSceneCurves(input: GeoJSON, origin: GeoOrigin, options: SceneCurveOptions = {}): SceneCurve[] {
   const curves: SceneCurve[] = [];
   const elevation = options.elevation ?? origin.elevation;
   const add = (geometry: Geometry | null, properties: Properties, id?: string | number) => lines(geometry, (line, closed) => {
-    const vertices: Vec3[] = line.map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, height ?? elevation));
+    const vertices: Vec3[] = line.filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat))
+      .map(([lon, lat, height]) => geodeticToScene(origin, lat, lon, Number.isFinite(height) ? height : elevation));
+    if (vertices.length < 2) return;
     curves.push({ geometry: { primitive: 'curve', args: [], vertices }, properties, id, closed });
   });
   if (input.type === 'FeatureCollection') input.features.forEach(feature => add(feature.geometry, feature.properties, feature.id));

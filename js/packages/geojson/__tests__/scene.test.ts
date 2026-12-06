@@ -31,3 +31,13 @@ test('lines stay open, points are skipped, elevation defaults apply', () => {
   expect(curves[0].geometry.vertices![0][1]).toBeCloseTo(10, 6);
   expect(curves[0].geometry.vertices![1][1]).toBeGreaterThan(29);
 });
+
+test('positions without a finite longitude and latitude are skipped', () => {
+  const curves = toSceneCurves({
+    type: 'MultiLineString',
+    coordinates: [[[-122.4194, 37.7749], [-122.4184] as unknown as [number, number], [-122.4184, 37.7759]], [[-122.4194, 37.7749]]],
+  }, origin);
+  expect(curves).toHaveLength(1);
+  expect(curves[0].geometry.vertices).toHaveLength(2);
+  expect(curves[0].geometry.vertices!.flat().every(Number.isFinite)).toBe(true);
+});
