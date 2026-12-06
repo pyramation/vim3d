@@ -967,6 +967,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:resample` | `curve` (object), exactly one of `length` or `count` (number) | `curve` (object, overrides prop) | `geometry` (object) |
+| `geo:jitter` | `seed` (safe integer, required), `points` (object), `x`, `y`, `z`, `along`, `side`, `scale` (0 each) | `points` (object), each number prop as an input of the same name; all override props | `points`, `geometry` (objects) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:baywindow` | `width` (2), `depth` (0.5), `height` (1.5), `angle` (45°) | — | `geometry` (object) |
@@ -1524,6 +1525,45 @@ add geo
 name markers
 connect /geo/sample/geometry /obj/markers/geometry
 ```
+
+#### Point jitter
+
+`geo:jitter` moves and rescales points by seeded random amounts, for
+example to vary spacing and size along a street before `geo:copy`. It
+accepts `points` in three shapes and returns the same shape on its
+`points` output:
+
+- a JSON array of `[x, y, z]` tuples or samples with `position`, the
+  same items `geo:copy` reads;
+- an object with a `points` or `samples` array of those items, whose
+  other fields are kept;
+- points geometry `{ primitive: 'points', vertices }` with optional
+  `tangents`, `sides` and `scales` arrays aligned with the vertices,
+  such as the `geo:resample` output.
+
+All amounts are finite and non-negative. `x`, `y` and `z` bound the
+world-axis offset; `along` and `side` bound the offset along the
+point's normalized `tangent` and `side` vectors, which must be present
+and nonzero on every point when that amount is nonzero. `scale` (less
+than 1) bounds the relative scale change: each point's scale is
+multiplied by a factor in `[1 - scale, 1 + scale)`. A sample's numeric
+or XYZ `scale` keeps its type, and a sample without one gets the factor
+as a number. A tuple stays a tuple unless `scale` is nonzero, when it
+becomes `{ position, scale }`. Points geometry gets a `scales` array
+when `scale` is nonzero. Other sample fields, such as `attributes` or
+frames, are kept unchanged.
+
+Each point's jitter depends only on `seed` and its zero-based index.
+Let `h` be the stamped seed hash of `geo:copy` for that index, and for
+channel `c` (`x` = 1, `y` = 2, `z` = 3, `along` = 4, `side` = 5,
+`scale` = 6) let `r(c) = 2 * mix32(h + imul(c, 0x85ebca6b)) / 2³² - 1`,
+a value in `[-1, 1)`. The new position is
+`position + (r(1)·x, r(2)·y, r(3)·z) + r(4)·along·tangent + r(5)·side·side`
+and the scale factor is `1 + r(6)·scale`. The `geometry` output is
+`{ primitive: 'points', vertices }` of the jittered positions, so the
+result can be rendered directly. Invalid points or amounts fail with
+`invalid-jitter`, naming the point index where one applies. See
+[jitter.vim3d](examples/jitter.vim3d).
 
 #### Procedural noise
 
