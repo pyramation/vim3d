@@ -31,6 +31,25 @@ test('rejects invalid progress and a camera with no follow constraint before lau
   expect(missing.stderr).toContain('[missing-camera-path]');
 });
 
+test.each(['shot-0042.png', 'shot-2.png'])('refuses to render over %s before launching Chrome', name => {
+  const out = mkdtempSync(join(tmpdir(), 'vim3d-render-test-'));
+  try {
+    const file = join(out, name);
+    writeFileSync(file, 'existing file');
+    const result = spawnSync(process.execPath, [
+      cli, 'render', example, '--frames', '0-1', '--out', out, '--browser', join(out, 'missing-browser'),
+    ], { encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Output directory already contains ' + name);
+    expect(result.stderr).toContain('Choose an empty directory or remove the old shots first.');
+    expect(result.stdout).toBe('');
+    expect(readdirSync(out)).toEqual([name]);
+    expect(readFileSync(file, 'utf8')).toBe('existing file');
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
 const browserTest = process.platform === 'win32' ? test.skip : test;
 browserTest('sends the selected camera poses to Chrome and writes PNGs in progress order', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vim3d-render-test-'));
@@ -102,10 +121,7 @@ browserTest('captures authored camera motion and beam animation at each selected
   const png = '89504e470d0a1a0a';
   try {
     mkdirSync(out);
-    writeFileSync(join(out, 'shot-0004.png'), 'previous capture');
-    writeFileSync(join(out, 'shot-5.png'), 'previous progress capture');
     writeFileSync(join(out, 'shot-draft.png'), 'unrelated');
-    mkdirSync(join(out, 'shot-9999.png'));
     writeFileSync(scene, readFileSync(example, 'utf8') + '\nadd beam\nname Welcome\nexpr /obj/Welcome/intensity "$F / 120"\n');
     writeFileSync(browser, `#!${process.execPath}
 const fs = require('node:fs');
@@ -138,17 +154,20 @@ const url = new URL(JSON.parse(launch.split('location.replace(')[1].split(')</sc
     expect(readFileSync(join(out, 'shot-0002.png')).toString('hex')).toBe(png + '01');
     expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
     expect(readdirSync(out).sort()).toEqual([
-      'shot-0001.png', 'shot-0002.png', 'shot-0003.png', 'shot-9999.png', 'shot-draft.png',
+      'shot-0001.png', 'shot-0002.png', 'shot-0003.png', 'shot-draft.png',
     ]);
     expect(readFileSync(join(out, 'shot-draft.png'), 'utf8')).toBe('unrelated');
 
     writeFileSync(scene, readFileSync(scene, 'utf8').replace('$F / 120', '1 / (1 - $F)'));
+    const failedOut = join(dir, 'failed-shots');
+    mkdirSync(failedOut);
     const failed = spawnSync(process.execPath, [
-      cli, 'render', scene, '--frames', '0-1', '--out', out, '--browser', browser,
+      cli, 'render', scene, '--frames', '0-1', '--out', failedOut, '--browser', browser,
     ], { encoding: 'utf8', timeout: 5000 });
     expect(failed.status).toBe(1);
     expect(failed.stderr).toContain('[non-finite]');
     expect(failed.stdout).toBe('');
+    expect(readdirSync(failedOut)).toEqual([]);
     expect(readFileSync(join(out, 'shot-0003.png')).toString('hex')).toBe(png + '02');
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -43,12 +43,27 @@ function imageIn(directory: string, url: string): { type: string; body: Buffer }
   }
 }
 
+function checkOutput(output: string): void {
+  let entries: string[];
+  try {
+    entries = readdirSync(output);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  const shot = entries.find(name => /^shot-\d+\.png$/.test(name));
+  if (shot !== undefined) {
+    throw new Error(`Output directory already contains ${shot}: ${output}. Choose an empty directory or remove the old shots first.`);
+  }
+}
+
 export async function renderPngs(
   data: RenderData, frameAt: (index: number) => Result<FrameSnapshot>,
   sceneDirectory: string, output: string, browser = 'google-chrome', digits = 1,
 ): Promise<readonly Diagnostic[] | undefined> {
   let first: Result<FrameSnapshot> | undefined = frameAt(0);
   if ('diagnostics' in first) return first.diagnostics;
+  checkOutput(output);
   const assets = realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
@@ -141,15 +156,11 @@ export async function renderPngs(
     const diagnostics = await done;
     if (diagnostics) return diagnostics;
     mkdirSync(output, { recursive: true });
-    for (const entry of readdirSync(output, { withFileTypes: true })) {
-      if ((entry.isFile() || entry.isSymbolicLink()) && /^shot-\d+\.png$/.test(entry.name)) {
-        unlinkSync(join(output, entry.name));
-      }
-    }
+    checkOutput(output);
     for (let index = 0; index < captured; index++) {
       const name = shotName(index);
       const path = join(output, name);
-      copyFileSync(join(profile, name), path);
+      copyFileSync(join(profile, name), path, constants.COPYFILE_EXCL);
       console.log(path);
     }
   } finally {

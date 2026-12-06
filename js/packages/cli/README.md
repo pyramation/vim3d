@@ -41,8 +41,8 @@ stderr and exit with a nonzero status.
   whole scene uses the same `$F` for every capture: `--frame` (default 0).
   Filenames remain `shot-1.png`, `shot-2.png`, and so on.
 
-After a successful capture, `render` replaces existing `shot-<digits>.png` files
-in `--out` and leaves other files alone.
+If `--out` already contains any `shot-<digits>.png` files, `render` stops
+before capturing. Choose a new directory or remove the old shots yourself.
 
 Rendering requires Chrome or Chromium and runs headlessly with software WebGL;
 pass `--browser PATH` if the executable is not named `google-chrome`.
