@@ -842,6 +842,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
 | `geo:height-sample` | `x`, `z` (0 each) | `heightfield` (object, required), `x`, `z` (override props) | `height` (number) |
 | `geo:drape` | `feature` (object), `spacing` (smaller grid spacing), `offset` (0) | `heightfield` (object, required), `feature` (object, overrides prop) | `feature`, `geometry` (objects) |
+| `geo:offset` | `curve` (object), `distance` (0), `miterLimit` (4) | `curve` (object), `distance` (number); both override props | `curve`, `geometry` (objects) |
 | `geo:noise` | `x`, `z` (0 each), `algorithm` (`perlin`), `seed` (0), `frequency` (1), `amplitude` (1), `octaves` (1), `lacunarity` (2), `persistence` (0.5), `axis` (`y`) | Optional `geometry` (object); each prop can also be driven as an input of the same type | `value` (number), `geometry` (object) |
 | `geo:gable` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
 | `geo:hip` | `width` (4), `depth` (6), `height` (2), `overhang` (0) | — | `geometry` (object) |
@@ -948,6 +949,33 @@ In `@vim3d/core`, `new Heightfield(grid)` exposes `mesh()` and
 same sampling; `onMissing: 'omit'` returns `null` for the affected feature
 instead of throwing. See [terrain.vim3d](examples/terrain.vim3d) for the
 scene wiring.
+
+#### Curve offset
+
+`geo:offset` takes a curve feature, `{"kind":"curve","vertices":[[x,y,z],…]}`,
+as a prop or input. `distance` is signed scene metres in the XZ plane:
+positive goes to the left looking along the path with +Y up (travel along
++X offsets toward −Z); negative goes to the right. Each vertex keeps its Y.
+Use two nodes with opposite distances for both sides.
+
+Consecutive vertices with equal XZ are collapsed, keeping the first Y.
+To close a curve, repeat the first vertex at the end; closure is detected
+in XZ and the output repeats its first XYZ vertex. Open curves need at
+least two vertices after collapsing duplicates, and closed curves need
+at least three before the closing repeat. Invalid curves report
+`invalid-geometry`.
+
+Open endpoints move by the normal of their adjacent segment. Corners
+are mitered unless the miter length divided by the absolute distance
+exceeds `miterLimit` (finite and at least 1); those corners and exact
+reversals bevel by emitting the two adjacent segment offsets in order.
+Zero distance only normalizes duplicates and closure. This is a local,
+linear-time polyline offset; it does not trim self-intersections or
+remove loops in a large inset.
+
+The immutable `curve` output retains feature metadata and can drive
+`geo:drape.feature` or another `geo:offset.curve`. The `geometry` output
+is a renderable curve descriptor. See [curve-offset.vim3d](examples/curve-offset.vim3d).
 
 #### Procedural noise
 
