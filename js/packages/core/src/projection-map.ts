@@ -64,6 +64,14 @@ const vec3 = (value: unknown): value is Vec3 =>
   Array.isArray(value) && value.length === 3 && Array.from(value).every(Number.isFinite);
 const lift = ([x, z]: Pair): Vec3 => [x, 0, z];
 
+function rescaleAxis([x, y, z]: Vec3): Vec3 {
+  const peak = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  if (peak === 0) return [0, 0, 0];
+  // A binary scale keeps proportional axes proportional before the cross product.
+  const divisor = 2 ** Math.min(1023, Math.floor(Math.log2(peak)));
+  return [x / divisor, y / divisor, z / divisor];
+}
+
 export function projectionFrame(raw: unknown, path: string) {
   const plane = raw as { origin?: unknown; u?: unknown; v?: unknown } | undefined;
   const explicit = vec3(plane?.origin);
@@ -74,11 +82,12 @@ export function projectionFrame(raw: unknown, path: string) {
   const origin = flat ? lift(flat.origin) : (plane!.origin as Vec3);
   const u = flat ? lift(flat.u) : (plane!.u as Vec3);
   const v = flat ? lift(flat.v) : (plane!.v as Vec3);
-  const x = normalize(u);
-  const normal = cross(x, normalize(v));
-  if (!Number.isFinite(length(normal)) || length(normal) === 0) {
+  const scaledU = rescaleAxis(u);
+  const normal = cross(scaledU, rescaleAxis(v));
+  if (length(normal) === 0) {
     fail('invalid-geometry', path + ': plane needs independent u and v axes');
   }
+  const x = normalize(scaledU);
   const direction = normalize(normal);
   const z = cross(direction, x);
   const toLocal = (point: Vec3): Vec3 => {

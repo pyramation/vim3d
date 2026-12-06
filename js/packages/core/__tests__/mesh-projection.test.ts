@@ -41,6 +41,14 @@ test('casts along a rotated plane normal against double-sided indexed triangles'
     .toBe(frame.contexts.geo.find(node => node.path === '/geo/wall')!.outputs.geometry);
 });
 
+test.each([{ v: [0, 5, 15] }, { v: [0, -5, -15] }, { v: [0, 0, 0] }])('rejects a degenerate 3D plane axis $v', ({ v }) => {
+  const scene = projection('box', ['node /geo/box geo:box', 'set width 50'],
+    { kind: 'point', position: [0, 0] },
+    'set plane ' + JSON.stringify({ origin: [-30, 0, 0], u: [0, 1, 3], v }));
+  expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'invalid-geometry',
+    message: expect.stringContaining('plane needs independent u and v axes') }] });
+});
+
 test.each([
   ['sphere', ['set radius 2'], [0, 2, 0]],
   ['gable', ['set height 3'], [0, 3, 0]],
