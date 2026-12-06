@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.10.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.9.0...@vim3d/core@0.10.0) (2026-12-06)
+
+
+### Features
+
+* **core:** add `geo:heightfield` for indexed terrain meshes, `geo:height-sample` for matching mesh-height queries, and `geo:drape` for points, curves, and ribbons ([#93](https://github.com/pyramation/vim3d/issues/93)) ([8140ea9](https://github.com/pyramation/vim3d/commit/8140ea9aa684a348fcdd65b9c78e4158915a99a1))
+* **core:** add seeded `geo:noise` sampling and mesh displacement with Perlin and simplex noise helpers ([#94](https://github.com/pyramation/vim3d/issues/94)) ([853f006](https://github.com/pyramation/vim3d/commit/853f00673d97f9e34a23e453c1ad9a9ae21306c8))
+
+
+
+
+
 # [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.8.0...@vim3d/core@0.9.0) (2026-12-06)
 
 

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.5.0...@vim3d/geojson@0.6.0) (2026-12-06)
+
+
+### Features
+
+* **geojson:** optionally drape GeoJSON points, curves, and ribbons over terrain ([#93](https://github.com/pyramation/vim3d/issues/93)) ([8140ea9](https://github.com/pyramation/vim3d/commit/8140ea9aa684a348fcdd65b9c78e4158915a99a1))
+
+
+
+
+
 # 0.5.0 (2026-12-06)
 
 
