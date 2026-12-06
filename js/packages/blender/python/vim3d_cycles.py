@@ -297,8 +297,12 @@ def bounds(data, reach):
 
 
 def bloom(scene, amount):
+    if not hasattr(scene, "node_tree"):
+        print("vim3d: bloom needs the Blender 4.x compositor; skipped")
+        return
     scene.use_nodes = True
     tree = scene.node_tree
+    tree.nodes.clear()
     layers = tree.nodes.new("CompositorNodeRLayers")
     glare = tree.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
