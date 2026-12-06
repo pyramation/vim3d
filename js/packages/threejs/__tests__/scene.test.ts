@@ -243,10 +243,14 @@ test.each([
   adapter.dispose();
 });
 
-test.each([512, 2048])('spot softness 0.12 does not self-shadow a grazing floor at %ipx', mapSize => {
+test.each([
+  { mapSize: 256, cone: 60, range: 5, supportsBlur: false },
+  { mapSize: 512, cone: 30, range: 12, supportsBlur: true },
+  { mapSize: 2048, cone: 30, range: 12, supportsBlur: true },
+])('spot softness 0.12 does not self-shadow a grazing floor at $mapSize px', ({ mapSize, cone, range, supportsBlur }) => {
   const scene = value(compileScene({ path: 'memory', text: [
     'add cube', 'position -3 -0.1 -3', 'scale 0.6 0.01 0.6',
-    'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone 30', 'light range 12',
+    'add light', 'light spot -4 -1 0', 'position 4 1 0', 'light cone ' + cone, 'light range ' + range,
     'light softness 0.12', 'light shadow on',
   ].join('\n') }));
   const adapter = new Vim3DThreeScene();
@@ -254,7 +258,8 @@ test.each([512, 2048])('spot softness 0.12 does not self-shadow a grazing floor 
   adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
   const light = adapter.getObject('/obj/light1') as SpotLight;
   const { shadow } = light;
-  expect(shadow.radius).toBeGreaterThan(1);
+  if (supportsBlur) expect(shadow.radius).toBeGreaterThan(1);
+  else expect(shadow.radius).toBe(0);
   shadow.updateMatrices(light);
   const { camera } = shadow;
   const receiver = new Vector3(0, shadow.normalBias, 0).project(camera);

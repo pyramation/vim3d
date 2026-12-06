@@ -77,14 +77,14 @@ export function applyLightShadow(light: AuthoredLight, sample: LightSnapshot, bo
       emitter.intensity = sample.intensity * width * height / (casts ? 1 : light.samples.length);
     }
     light.updateMatrixWorld(true);
-    fitShadow(light.samples[0], casts, Math.min(width, height) / 4, bounds, mapSize);
+    fitShadow(light.samples[0], casts, Math.min(width, height) / 4, bounds, mapSize, true);
   } else if (light instanceof DirectionalLight || light instanceof SpotLight || light instanceof PointLight) {
     fitShadow(light, casts, softness, bounds, mapSize);
   }
 }
 
 function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds: Sphere | undefined,
-  mapSize?: number): void {
+  mapSize?: number, areaSample = false): void {
   light.castShadow = casts;
   if (!casts || !bounds) return;
   const { shadow } = light;
@@ -125,7 +125,7 @@ function fitShadow(light: ShadowLight, casts: boolean, softness: number, bounds:
       shadow.normalBias = Math.min(2 * far * frustumWidthPerMetre / biasMapSize, 0.01 * far);
       shadow.bias = -1e-7;
       const bilinearMargin = 2 * referenceTexel;
-      const maxSoftness = Math.max(referenceTexel, shadow.normalBias - bilinearMargin);
+      const maxSoftness = Math.max(areaSample ? referenceTexel : 0, shadow.normalBias - bilinearMargin);
       shadow.radius = Math.min(softness, maxSoftness) / texel;
     } else {
       shadow.radius = softness * shadow.mapSize.x / distance;
