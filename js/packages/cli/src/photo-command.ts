@@ -56,7 +56,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
     heading: search.heading, pitch: search.pitch, range: numeric(values.range), search,
     zoom: numeric(values.zoom), heightField: values['height-field'], tileBudget: fgb ? undefined : tileBudget,
   };
-  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget });
+  const source = fgb ? flatGeobuf(input) : pmTiles(input, { layers, idField: 'id', maxTiles: tileBudget, keepTileFragments: true });
   const { text, buildings, sceneText, origin } = await buildPhotoScene(pose, source, { signal: AbortSignal.timeout(30_000) }, options);
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
   const scene = compileScene({ path, text });

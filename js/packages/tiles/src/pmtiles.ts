@@ -7,6 +7,8 @@ import {
 
 export interface PMTilesOptions extends SourceOptions {
   readonly layers?: readonly string[] | ((zoom: number) => readonly string[] | undefined);
+  /** Keep features from different tiles even when they have the same ID. */
+  readonly keepTileFragments?: boolean;
   /** Reject zoom/bbox combinations that would request more than this many tiles. */
   readonly maxTiles?: number;
 }
@@ -78,9 +80,11 @@ export function pmTiles(input: string | URL, options: PMTilesOptions = {}): Tile
           for (let i = 0; i < layer.length; i++) {
             const feature = withId(layer.feature(i).toGeoJSON(x, y, zoom) as Feature, options.idField);
             feature.id = JSON.stringify([name, feature.id]);
-            const key = featureKey(feature);
-            if (seen.has(key)) continue;
-            seen.add(key);
+            if (!options.keepTileFragments) {
+              const key = featureKey(feature);
+              if (seen.has(key)) continue;
+              seen.add(key);
+            }
             features.push(feature);
           }
         }

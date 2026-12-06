@@ -251,6 +251,17 @@ test('PMTiles clamps to archive zoom and requests only the intersecting MVT rang
   expect(requests.slice(6)).toEqual([[0, 126], [127, start - 1], tileRanges.get(zxyToTileId(1, 1, 0))]);
 });
 
+test('PMTiles can stream different geometries with the same ID from adjacent tiles', async () => {
+  const { bytes } = await pmFixture();
+  const { fetch } = ranges(bytes);
+  const query: SourceQuery = { bbox: [-5, 10, 5, 20], zoom: 1 };
+  const defaults = await collect(pmTiles(url), query, { fetch, signal });
+  const fragments = await collect(pmTiles(url, { keepTileFragments: true }), query, { fetch, signal });
+  expect(defaults.features).toHaveLength(1);
+  expect(fragments.features.map(({ id }) => id)).toEqual(['["places",8]', '["places",8]']);
+  expect(fragments.features[0].geometry).not.toEqual(fragments.features[1].geometry);
+});
+
 test('all readers refuse missing bboxes before fetching', async () => {
   const fetch = jest.fn(() => Promise.reject(new Error('Unexpected fetch')));
   for (const create of [flatGeobuf, pmTiles, ogcApiFeatures, socrataGeoJSON]) {
