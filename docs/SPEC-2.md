@@ -70,10 +70,17 @@ camera must already exist, and may be named by its bare name or absolute
 object path. Choosing a viewing camera does not change the current node.
 The Three.js player uses this camera unless the host supplies a camera.
 
+Use `view transform standard|agx` to select the display transform without
+changing the scene's lighting. Standard is the default; AgX compresses
+highlights for display. The Blender CLI can override this choice with
+`--view-transform standard|agx`.
+
 The last setting of each kind wins. Core preserves authored settings as
 optional `CompiledScene.view` metadata; the camera is stored as its final
-canonical object path. These commands do not affect the evaluation graph
-or frame snapshots, and are not allowed in timed events. Other legacy
+canonical object path. An authored transform is also available as
+`FrameSnapshot.displayTransform` and survives storage; the other viewing
+settings are not stored. These commands do not affect the
+evaluation graph and are not allowed in timed events. Other legacy
 interactive view and display modes are outside this contract.
 
 ### World
@@ -89,15 +96,23 @@ Setup accepts:
 | `world timescale N` | world seconds per scene second (default 1; 60 runs a minute per second) |
 | `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
 | `world sky intensity N`, `world sun intensity N` | sky fill and sun (or moon) light multipliers, `N >= 0` (default 1); sky intensity 0 keeps the sky visible but lights nothing |
+| `world sky lighting on\|off` | illuminate and reflect the rendered sky as an environment instead of using approximate sky fill (default off) |
 | `world haze density N` | scattering coefficient per metre at height 0, `N >= 0` (default 0, clear air; night lasers read well at 0.005 to 0.02) |
 | `world haze color R G B` | scattering albedo, linear RGB, each `>= 0` (default 1 1 1) |
 | `world haze anisotropy G` | Henyey-Greenstein phase `g`, `-1 < G < 1` (default 0.7, forward: shafts glow brightest looking toward their source) |
 | `world haze height N` | exponential falloff height in metres, `N >= 0`; density at height `y` is `density × exp(−y / N)`, and 0 keeps it uniform (default 0) |
 
 The last setting of each kind wins. Like `view`, these are setup only and
-are not allowed in timed events. Unlike `view`, core preserves them as
+are not allowed in timed events. Core preserves them as
 `CompiledScene.world` and stores them in the `@scene` settings node, so
 they survive the storage round trip.
+
+With sky lighting on, `world sky intensity` scales illumination and
+reflections but not the visible sky. `world sky off` disables both sky
+visibility and this environment contribution. Explicit lights and the
+automatic sun remain independent of environment lighting. Three.js
+prefilters the underlying sky gradient for image-based lighting; Cycles
+uses it as a sampled world shader.
 
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
@@ -715,6 +730,7 @@ interface CompiledScene {
     readonly camera?: string;
     readonly backgroundColor?: readonly [number, number, number];
     readonly display?: 'none';
+    readonly transform?: 'standard' | 'agx';
   };
   readonly world?: {
     readonly origin?: { readonly lat: number; readonly lon: number; readonly elevation: number };
@@ -722,6 +738,7 @@ interface CompiledScene {
     readonly timezone?: string;
     readonly timescale: number;
     readonly sky: boolean;
+    readonly skyLighting?: boolean;
     readonly sun: boolean;
     readonly skyLightIntensity?: number;
     readonly sunIntensity?: number;
@@ -735,6 +752,7 @@ interface FrameSnapshot {
   readonly objects: readonly ObjectSnapshot[];
   readonly channels: Readonly<Record<string, number>>;
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
+  readonly displayTransform?: 'standard' | 'agx';
   readonly world?: {
     readonly origin?: { readonly lat: number; readonly lon: number; readonly elevation: number };
     readonly timezone?: string;
@@ -743,6 +761,7 @@ interface FrameSnapshot {
     readonly sun?: { readonly azimuth: number; readonly elevation: number; readonly direction: readonly [number, number, number] };
     readonly daylight: number;
     readonly sky: boolean;
+    readonly skyLighting: boolean;
     readonly sunLight: boolean;
     readonly skyLightIntensity: number;
     readonly sunIntensity: number;

@@ -1,7 +1,8 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { BoxGeometry, BufferGeometry, DataTexture, Group, LineSegments, Mesh, MeshPhongMaterial, RepeatWrapping, Texture } from 'three';
+import { AgXToneMapping, BoxGeometry, BufferGeometry, DataTexture, EquirectangularReflectionMapping, Group,
+  LinearToneMapping, LineSegments, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, PerspectiveCamera, RepeatWrapping, Texture } from 'three';
 
-import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DThreeScene } from '../dist/index.js';
+import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -41,6 +42,58 @@ test('sky, sun and ambient follow day and night', () => {
 
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled('add cube'), 0)));
   expect(adapter.world.group.visible).toBe(false);
+  adapter.dispose();
+});
+
+test('uses sky radiance instead of hemisphere fill and releases the environment when disabled', () => {
+  const adapter = new Vim3DThreeScene();
+  const apply = (...world: string[]) => adapter.applyFrameSnapshot(value(evaluateFrame(compiled(
+    'world sky on', 'world sun off', 'add cube', 'name glossy', 'specular 1 1 1 1', 'shininess 100', ...world,
+  ), 0)));
+  apply();
+  expect(adapter.scene.environment).toBeNull();
+  expect(adapter.world.ambient.intensity).toBeGreaterThan(0);
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toBeInstanceOf(MeshPhongMaterial);
+  apply('world sky lighting on', 'world sky intensity 0.5');
+  const environment = adapter.scene.environment;
+  expect(environment?.mapping).toBe(EquirectangularReflectionMapping);
+  expect(adapter.scene.environmentIntensity).toBe(0.5);
+  expect(adapter.world.ambient.intensity).toBe(0);
+  expect(adapter.world.sun.visible).toBe(false);
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toMatchObject({
+    isMeshPhysicalMaterial: true, roughness: Math.sqrt(2 / 102),
+  });
+  apply('world sky lighting on');
+  expect(adapter.scene.environment).toBe(environment);
+  const dispose = jest.fn();
+  environment!.addEventListener('dispose', dispose);
+  apply('world sky lighting on', 'world sky intensity 0');
+  expect(adapter.scene.environment).toBeNull();
+  expect(adapter.world.sky.visible).toBe(true);
+  expect(adapter.world.ambient.intensity).toBe(0);
+  expect(dispose).toHaveBeenCalledTimes(1);
+  apply('world sky lighting on', 'world sky off');
+  expect(adapter.scene.environment).toBeNull();
+  expect(adapter.world.sky.visible).toBe(false);
+  apply('world sky lighting on');
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toBeInstanceOf(MeshPhysicalMaterial);
+  adapter.dispose();
+  expect(adapter.scene.environment).toBeNull();
+});
+
+test('applies the scene display transform only during presentation', () => {
+  const adapter = new Vim3DThreeScene();
+  const observed: number[] = [];
+  const renderer = { toneMapping: LinearToneMapping, render: () => observed.push(renderer.toneMapping) };
+  const presentation = new Vim3DPresentation(adapter, renderer);
+  for (const lines of [['view transform agx'], ['view transform standard'], []]) {
+    adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...lines), 0)));
+    presentation.render(new PerspectiveCamera());
+    expect(renderer.toneMapping).toBe(LinearToneMapping);
+    expect(adapter.scene.environment).toBeNull();
+  }
+  expect(observed).toEqual([AgXToneMapping, NoToneMapping, LinearToneMapping]);
+  presentation.dispose();
   adapter.dispose();
 });
 

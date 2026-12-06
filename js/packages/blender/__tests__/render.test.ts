@@ -36,6 +36,16 @@ describe('renderWithBlender', () => {
     expect(existsSync(args[7])).toBe(false);
   });
 
+  it('sends a display transform override separately from the authored scene', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-blender-test-'));
+    await renderWithBlender({ ...scene, displayTransform: 'agx' }, join(dir, 'out.png'), {
+      blender: fakeBlender(dir), viewTransform: 'standard',
+    });
+    const { args, scene: written } = JSON.parse(readFileSync(join(dir, 'args.json'), 'utf8'));
+    expect(JSON.parse(args[9]).viewTransform).toBe('standard');
+    expect(JSON.parse(written).displayTransform).toBe('agx');
+  });
+
   it('keeps the scene file when asked and reports Blender failures with its log', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'vim3d-blender-test-'));
     const sceneFile = join(dir, 'scene.json');

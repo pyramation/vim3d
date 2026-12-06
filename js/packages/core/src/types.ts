@@ -82,6 +82,7 @@ export interface CompiledScene {
     readonly camera?: string;
     readonly backgroundColor?: Vec3;
     readonly display?: 'none';
+    readonly transform?: DisplayTransform;
   };
   readonly world?: WorldSettings;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
@@ -101,6 +102,7 @@ export interface WorldSettings {
   /** World seconds per scene second. */
   readonly timescale: number;
   readonly sky: boolean;
+  readonly skyLighting?: boolean;
   readonly sun: boolean;
   /** Sky fill multiplier (default 1); 0 keeps the sky visible but unlit. */
   readonly skyLightIntensity?: number;
@@ -136,6 +138,7 @@ export interface WorldSnapshot {
   /** 1 in daylight, 0 at night, smooth through civil twilight. */
   readonly daylight: number;
   readonly sky: boolean;
+  readonly skyLighting: boolean;
   readonly sunLight: boolean;
   readonly skyLightIntensity: number;
   readonly sunIntensity: number;
@@ -248,6 +251,8 @@ export interface ObjectSnapshot {
   readonly beam?: BeamSnapshot;
 }
 
+export type DisplayTransform = 'standard' | 'agx';
+
 export interface FrameSnapshot {
   readonly frame: number;
   readonly time: number;
@@ -258,6 +263,7 @@ export interface FrameSnapshot {
   readonly lights: readonly ObjectSnapshot[];
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
   readonly world?: WorldSnapshot;
+  readonly displayTransform?: DisplayTransform;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
 }
 

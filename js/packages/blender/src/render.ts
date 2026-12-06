@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import type { DisplayTransform } from '@vim3d/core';
+
 import { cyclesSource } from './cycles-source.js';
 import type { RenderScene } from './export.js';
 
@@ -24,6 +26,8 @@ export interface BlenderRenderOptions {
   readonly lensGlow?: number;
   /** Fog-glow bloom around bright beams and lights, 0 (off, default) to 1. */
   readonly bloom?: number;
+  /** Overrides the scene's display transform. */
+  readonly viewTransform?: DisplayTransform;
   /** Keep the exported scene JSON here instead of a temp file. */
   readonly sceneFile?: string;
   /** Path to a Cycles scene builder to run instead of the bundled `vim3d_cycles.py`. */
@@ -42,6 +46,7 @@ export async function renderWithBlender(scene: RenderScene, output: string, opti
   const settings = JSON.stringify({
     width: options.width ?? 1280, height: options.height ?? 720, samples: options.samples ?? 128, denoise: options.denoise ?? true,
     device: options.device ?? 'CPU', beamPower: options.beamPower ?? 1000, beamGlow: options.beamGlow ?? 1, lensGlow: options.lensGlow ?? 20, bloom: options.bloom ?? 0,
+    viewTransform: options.viewTransform,
   });
   const blender = options.blender ?? process.env.BLENDER ?? 'blender';
   try {

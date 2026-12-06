@@ -98,6 +98,23 @@ end
     expect(dim.background.zenith).toEqual(bright.background.zenith);
   });
 
+  it('exports physical sky lighting instead of sky fill, independently of the display transform', () => {
+    const world = `${camera}world sky on\nworld sun off\nworld sky intensity 0.6\n`;
+    const physical = `${world}world sky lighting on\n`;
+    const legacy = render(world);
+    const agx = render(`${physical}view transform agx\n`);
+    expect(legacy.skyLightingIntensity).toBeUndefined();
+    expect(legacy.displayTransform).toBeUndefined();
+    expect(agx).toMatchObject({
+      skyLightingIntensity: 0.6, displayTransform: 'agx', background: legacy.background,
+      fill: { c0: [0, 0, 0], c1: [0, 0, 0] }, lights: [],
+    });
+    expect(render(physical).displayTransform).toBeUndefined();
+    expect(render(`${physical}world sky off\n`).skyLightingIntensity).toBeUndefined();
+    expect(render(`${physical}world sky intensity 0\n`).background).toEqual(legacy.background);
+    expect(render(`${physical}world sky intensity 0\n`).skyLightingIntensity).toBeUndefined();
+  });
+
   it('exports beams and world haze', () => {
     const haze = 'world haze density 0.02\nworld haze height 30\n';
     const beams = `add beam\nname laser\nposition 1 2 3\nbeam aim 0 1 0\nbeam length 200\nbeam spread 0.05\nbeam light on\ndiffuse 0 1 0 1\nadd beam\nname dark\nbeam off\n`;
