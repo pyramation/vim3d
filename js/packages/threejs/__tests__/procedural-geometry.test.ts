@@ -62,7 +62,7 @@ test('renders framed copies and clears rotation when an unframed copy reuses the
   const frame = (point: object, orient = 'full') => value(evaluateFrame(compiled([
     'add geo', 'position 1 0 0',
     'node /geo/block geo:box', 'node /geo/copies geo:copy',
-    'set seed 42', 'set orient ' + orient, 'set points ' + JSON.stringify([point, [7, 8, 9]]),
+    'set orient ' + orient, 'set points ' + JSON.stringify([point, [7, 8, 9]]),
     'connect /geo/block/geometry /geo/copies/geometry', 'connect /geo/copies/geometry /obj/geo1/geometry',
   ].join('\n')), 0));
   const adapter = new Vim3DThreeScene();

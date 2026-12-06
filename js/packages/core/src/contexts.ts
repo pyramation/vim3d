@@ -158,13 +158,6 @@ export class Extensions {
   private readonly streamedOnly = new Set<string>();
   readonly nodes = new Map<string, ExtensionNode>();
 
-  readonly resolveGeoNode = (type: string): ExtensionNodeType | undefined => {
-    const definition = this.types.get('geo')?.get(type);
-    if (!definition) return undefined;
-    const { inputs, outputs, props, evaluate } = definition;
-    return { type, inputs: [...inputs.values()], outputs: [...outputs.values()], props: [...props.values()], evaluate };
-  };
-
   constructor(readonly registry: ContextRegistry) {
     for (const context of registry.contexts) {
       const { name, stage, nodeTypes } = context;
@@ -400,8 +393,7 @@ export function createContextEvaluation(
       const data = stage === 'audio' && audio
         ? Object.hasOwn(audio, path) ? audio[path] : Object.hasOwn(audio, name) ? audio[name] : undefined
         : undefined;
-      const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }),
-        ...(stage === 'geo' && { resolveGeoNode: extensions.resolveGeoNode }) });
+      const ctx = freeze({ path, frame, time, fps, inputs, props, ...(inputSnapshot && { snapshot: inputSnapshot }) });
       let result: ContextValues | void;
       try {
         result = stage === 'audio' ? evaluate(ctx, data) : evaluate(ctx);

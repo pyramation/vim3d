@@ -26,7 +26,6 @@ node /geo/post geo:box
 set width 2
 set height 3
 node /geo/posts geo:copy
-set seed 7
 set orient horizontal
 connect /geo/lots/points /geo/posts/points
 connect /geo/post/geometry /geo/posts/geometry

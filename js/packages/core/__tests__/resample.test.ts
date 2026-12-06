@@ -35,7 +35,7 @@ test('outputs immutable placement samples with arc length and feeds them directl
   const scene = compile(
     resample, curve([[0, 0, 0], [3, 4, 0], [3, 4, 0], [3, 9, 0]]), 'set length 2.5',
     'node /geo/template geo:box',
-    'node /geo/copies geo:copy', 'set seed 0',
+    'node /geo/copies geo:copy',
     'connect /geo/sample/points /geo/copies/points',
     'connect /geo/template/geometry /geo/copies/geometry',
   );

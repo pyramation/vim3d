@@ -281,7 +281,6 @@ export interface ExtensionNodeEvalContext {
   readonly props: ContextValues;
   readonly inputs: ContextValues;
   readonly snapshot?: FrameSnapshot;
-  readonly resolveGeoNode?: (type: string) => ExtensionNodeType | undefined;
 }
 
 export interface AudioFrameData {

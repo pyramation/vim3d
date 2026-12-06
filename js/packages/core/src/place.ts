@@ -83,3 +83,17 @@ export function evaluatePlace({ path, props, inputs }: ExtensionNodeEvalContext)
   if (point === undefined) return invalid('expected a point');
   return { kind: 'transform', geometry, ...placement(point, orient, invalid) };
 }
+
+export function evaluateCopy({ path, props, inputs }: ExtensionNodeEvalContext): ContextValue {
+  const invalid = (message: string): never => fail('invalid-copy', path + ': ' + message);
+  const { orient } = props;
+  if (!isOrient(orient)) return invalid('orient must be full, horizontal or none');
+  const geometry = inputs.geometry;
+  if (!isRecord(geometry)) return invalid('geometry must be a descriptor object');
+  const points = inputs.points ?? props.points;
+  const samples = isRecord(points) ? points.points ?? points.samples : points;
+  if (!Array.isArray(samples)) return invalid('points must be an array or a wrapper with a points or samples array');
+  return { kind: 'merge', geometries: samples.map((point, index) => ({
+    kind: 'transform', geometry, ...placement(point, orient, message => invalid(`point ${index}: ${message}`)),
+  })) };
+}
