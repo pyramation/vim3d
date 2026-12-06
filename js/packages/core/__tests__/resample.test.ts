@@ -21,6 +21,16 @@ test('samples by 3D arc length across unequal segments, including a bend and rep
   expect(value(evaluateFrame(scene, 1)).contexts.geo[0].outputs.geometry).toEqual(geometry);
 });
 
+test('uses the outgoing frame when the computed sample distance rounds below a bend', () => {
+  const scene = compile(resample, curve([[0, 0, 0], [15, 0, 0], [15, 0, 7]]), 'set count 22');
+  const { vertices, tangents, sides } = value(evaluateFrame(scene, 0)).contexts.geo[0].outputs.geometry as {
+    vertices: number[][]; tangents: number[][]; sides: number[][];
+  };
+  expect(vertices[15]).toEqual([15, 0, 0]);
+  expect(tangents[15]).toEqual([0, 0, 1]);
+  expect(sides[15]).toEqual([-1, 0, 0]);
+});
+
 test('length divides the whole curve evenly and a wired draped descriptor overrides the prop', () => {
   const scene = compile(
     'node /geo/grid geo:heightfield',

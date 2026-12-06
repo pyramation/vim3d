@@ -45,13 +45,14 @@ export function resampleCurve(curve: unknown, length: number | undefined, count:
   }
 
   const points: Vec3[] = [], tangents: Vec3[] = [], sides: Vec3[] = [];
+  const epsilon = Number.EPSILON * total;
   let segment = 0;
   for (let i = 0; i <= intervals; i++) {
     const distance = (i / intervals) * total;
-    while (segment + 1 < segments.length && distance >= segments[segment].end) segment++;
+    while (i !== 0 && segment + 1 < segments.length && distance >= segments[segment].end - epsilon) segment++;
     const { from, to, delta: [dx, dy, dz], length: span } = segments[segment];
     const start = segment === 0 ? 0 : segments[segment - 1].end;
-    const t = (distance - start) / span;
+    const t = Math.max(0, (distance - start) / span);
     points.push(i === 0 ? from : i === intervals ? to : [from[0] + t * dx, from[1] + t * dy, from[2] + t * dz]);
     tangents.push([dx / span, dy / span, dz / span]);
     const horizontal = Math.hypot(dx, dz);
