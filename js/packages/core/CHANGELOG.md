@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.8.0...@vim3d/core@0.9.0) (2026-12-06)
+
+
+### Features
+
+* evaluate open-polyline camera paths by world-space distance and align the camera to the path ([#88](https://github.com/pyramation/vim3d/issues/88)) ([445b5ac](https://github.com/pyramation/vim3d/commit/445b5ac85777629bc6d76c64260d907677641b54))
+
+
+
+
+
 # [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.7.0...@vim3d/core@0.8.0) (2026-12-06)
 
 
