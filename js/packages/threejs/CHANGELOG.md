@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.12.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.11.0...@vim3d/threejs@0.12.0) (2026-12-06)
+
+
+### Features
+
+* Share architectural mesh vertices with `geo:projection-map` so the projected target matches the rendered geometry ([#96](https://github.com/pyramation/vim3d/pull/96)).
+* Add isometric terrain editing and preview support ([#97](https://github.com/pyramation/vim3d/pull/97)).
+* Render `geo:difference` boolean subtraction and closed `geo:extrude` solids ([#98](https://github.com/pyramation/vim3d/pull/98)).
+* Verify rendering of geometry placed along `geo:resample` curves ([#100](https://github.com/pyramation/vim3d/pull/100)).
+* Verify rendering of indexed `geo:sweep` meshes ([#102](https://github.com/pyramation/vim3d/pull/102)).
+* Render `geo:stack` storey meshes ([#104](https://github.com/pyramation/vim3d/pull/104)).
+* Verify rendering of merged geometry from seeded `geo:copy` placements ([#105](https://github.com/pyramation/vim3d/pull/105)).
+* Render cut and inset windows from `geo:openings` ([#106](https://github.com/pyramation/vim3d/pull/106)).
+
+
+
+
+
 # [0.11.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.10.0...@vim3d/threejs@0.11.0) (2026-12-06)
 
 
