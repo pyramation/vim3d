@@ -5,8 +5,10 @@ export interface ResampleOptions {
   /** Douglas-Peucker tolerance in coordinate units (degrees for WGS84). */
   tolerance?: number;
   /**
-   * Upper bound on the number of positions kept. The smallest tolerance that
-   * fits is found by bisection; `tolerance`, when given, is the minimum used.
+   * Target number of positions kept. The smallest tolerance that fits is found
+   * by bisection; `tolerance`, when given, is the minimum used. Points are
+   * never dropped, so when they alone exceed the target the result is the
+   * smallest reachable, which can still be over it.
    */
   maxPositions?: number;
 }
@@ -123,7 +125,8 @@ export function resampleGeoJSON<T extends GeoJSON>(input: T, options: ResampleOp
   for (let i = 0; i < 40 && hi - lo > hi * 1e-6; i++) {
     const mid = (lo + hi) / 2;
     const candidate = simplifyAll(input, mid);
-    if (candidate && countPositions(candidate) <= maxPositions) {
+    if (!candidate) hi = mid;
+    else if (countPositions(candidate) <= maxPositions) {
       hi = mid;
       best = candidate;
     } else lo = mid;

@@ -75,6 +75,13 @@ describe('resampleGeoJSON', () => {
     expect(countPositions(resampleGeoJSON(input, { maxPositions: 10_000 })!)).toBe(countPositions(input));
   });
 
+  test('maxPositions keeps a lone polygon that fits at a lower tolerance', () => {
+    const sliver: Position[] = [[0, 0], [10, 0], [10, 0.01], [5, 0.02], [0, 0.01], [0, 0]];
+    const out = resampleGeoJSON({ type: 'Polygon', coordinates: [sliver] }, { maxPositions: 5 });
+    expect(out?.type).toBe('Polygon');
+    expect(countPositions(out!)).toBeLessThanOrEqual(5);
+  });
+
   test('a lone geometry that collapses returns null', () => {
     expect(resampleGeoJSON({ type: 'Polygon', coordinates: [circle(0, 0, 0.001, 10)] }, { tolerance: 1 })).toBeNull();
   });
