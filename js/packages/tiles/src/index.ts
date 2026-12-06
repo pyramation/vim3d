@@ -8,5 +8,7 @@ export type { TileBounds, TileNode, TileOrigin, TilesetManifest, Vec3 } from './
 export { parseTilesetManifest } from './manifest.js';
 export type { PMTilesOptions } from './pmtiles.js';
 export { pmTiles } from './pmtiles.js';
-export type { FeatureIdOptions, FeaturePageOptions, FeatureSource, SourceBBox, SourceQuery, SourceReadOptions } from './source.js';
+export type { FeaturePageOptions, SourceBBox, SourceOptions, SourceQuery, SourceReadOptions, TileSourceReader } from './source.js';
+export type { TileSourceConfig } from './source-config.js';
+export { createReader } from './source-config.js';
 export type { FrustumPlane, TileProjection, TileView } from './view.js';

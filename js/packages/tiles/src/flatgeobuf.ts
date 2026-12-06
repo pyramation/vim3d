@@ -2,7 +2,7 @@ import type { Feature } from '@vim3d/geojson';
 import { ByteBuffer } from 'flatbuffers';
 import type { CrsMeta } from 'flatgeobuf/lib/mjs/crs-meta.js';
 
-import { collection, type FeatureIdOptions, type FeatureSource, readRange, sourceURL, validateQuery, withId } from './source.js';
+import { readRange, type SourceOptions, sourceReader, sourceURL, type TileSourceReader, withId } from './source.js';
 
 async function loadCodec() {
   const { HEADER_MAX_BUFFER_SIZE, magicbytes } = await import('flatgeobuf/lib/mjs/constants.js');
@@ -24,11 +24,9 @@ function isWGS84(crs: CrsMeta | null): boolean {
 }
 
 /** Read an indexed FlatGeobuf file in WGS84. */
-export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}): FeatureSource {
+export function flatGeobuf(input: string | URL, options: SourceOptions = {}): TileSourceReader {
   const url = sourceURL(input);
-  return async (query, context) => {
-    validateQuery(query);
-    context.signal.throwIfAborted();
+  return sourceReader(options, async function* (bbox, context) {
     const {
       HEADER_MAX_BUFFER_SIZE, magicbytes, fromByteBuffer, calcTreeSize, streamSearch, BinaryFeature, fromFeature,
     } = await (codec ??= loadCodec());
@@ -43,13 +41,12 @@ export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}):
     headerBytes.set(new Uint8Array(prefix, magicbytes.length));
     headerBytes.set(new Uint8Array(await bytes(prefixSize, headerLength)), 4);
     const header = fromByteBuffer(new ByteBuffer(headerBytes));
-    if (header.featuresCount === 0) return collection([]);
+    if (header.featuresCount === 0) return;
     if (!header.indexNodeSize) throw new Error('FlatGeobuf bbox queries require a spatial index');
     if (!isWGS84(header.crs)) throw new Error('FlatGeobuf bbox queries require WGS84 coordinates');
     const treeOffset = prefixSize + headerLength;
     const featureOffset = treeOffset + calcTreeSize(header.featuresCount, header.indexNodeSize);
-    const [minX, minY, maxX, maxY] = query.bbox;
-    const features: Feature[] = [];
+    const [minX, minY, maxX, maxY] = bbox;
     for await (const [offset, id] of streamSearch(header.featuresCount, header.indexNodeSize, { minX, minY, maxX, maxY },
       (start, size) => bytes(treeOffset + start, size))) {
       const start = featureOffset + offset;
@@ -59,8 +56,7 @@ export function flatGeobuf(input: string | URL, options: FeatureIdOptions = {}):
       featureBytes.set(new Uint8Array(prefix));
       featureBytes.set(new Uint8Array(await bytes(start + 4, length)), 4);
       const binary = BinaryFeature.getSizePrefixedRootAsFeature(new ByteBuffer(featureBytes));
-      features.push(withId(fromFeature(id, binary, header) as Feature, options.idProperty));
+      yield [withId(fromFeature(id, binary, header) as Feature, options.idField)];
     }
-    return collection(features);
-  };
+  });
 }

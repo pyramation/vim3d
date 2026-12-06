@@ -1,7 +1,7 @@
 import type { FeatureCollection } from '@vim3d/geojson';
 
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
-import { defaultFetch, type FeatureSource, type SourceQuery, validateQuery } from './source.js';
+import { defaultFetch, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
 
 export interface TileDecodeContext {
@@ -91,8 +91,18 @@ export class TileLoader<T> {
     this.fetch = options.fetch ?? defaultFetch;
   }
 
-  static fromSource(reader: FeatureSource, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
-    return new TileLoader<FeatureCollection>(sourceMode, undefined, { ...options, origin, read: reader, selectVisible: dedupeVisible });
+  static fromSource(reader: TileSourceReader, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
+    return new TileLoader<FeatureCollection>(sourceMode, undefined, {
+      ...options, origin, selectVisible: dedupeVisible,
+      async read({ bbox, zoom }, { fetch, signal }) {
+        const features: FeatureCollection['features'] = [];
+        for await (const batch of reader.query(bbox, { fetch, signal, zoom })) {
+          signal.throwIfAborted();
+          for (const feature of batch) features.push(feature);
+        }
+        return { type: 'FeatureCollection', features };
+      },
+    });
   }
 
   static async open<T>(url: string | URL, options: TileLoaderOptions<T> & { readonly signal?: AbortSignal }): Promise<TileLoader<T>> {
@@ -119,7 +129,7 @@ export class TileLoader<T> {
     if (!this.source) throw new Error('updateSourceView requires a standard source');
     const wanted = new Map<string, { tile: TileNode; query: SourceQuery }>();
     for (const query of queries) {
-      validateQuery(query);
+      validateQuery(query?.bbox, query?.zoom);
       const bbox = [...query.bbox] as SourceQuery['bbox'];
       const id = JSON.stringify([bbox, query.zoom]);
       const tile: TileNode = { id, bounds: [0, 0, 0, 0, 0, 0], geometricError: 0 };
