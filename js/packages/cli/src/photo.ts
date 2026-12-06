@@ -1,6 +1,7 @@
 import { type GeoOrigin, sceneToGeodetic, type Vec3 } from '@vim3d/core';
 import { type Feature, type MeshGeometry, type MultiPolygon, type Position, type Properties, toSceneFills } from '@vim3d/geojson';
 import { PMTilesTileBudgetError, type SourceBBox, type SourceQuery, type SourceReadOptions, type TileSourceReader } from '@vim3d/tiles';
+import polygonClipping, { type MultiPolygon as ClipMultiPolygon } from 'polygon-clipping';
 
 import type { PhotoPose } from './photo-exif.js';
 import { cameraBasis, movedPhotoBounds, type PhotoCameraPose, type PhotoSearch } from './photo-fit.js';
@@ -143,6 +144,12 @@ function overlaps(ring: Position[], [west, south, east, north]: SourceBBox): boo
   return xMin <= east && xMax >= west && yMin <= north && yMax >= south;
 }
 
+function mergeFootprints(fragments: readonly MultiPolygon['coordinates'][]): MultiPolygon['coordinates'] {
+  const footprints = fragments.map((polygons): ClipMultiPolygon =>
+    polygons.map(rings => rings.map(ring => ring.map(([lon, lat]) => [lon, lat]))));
+  return polygonClipping.union(footprints[0], ...footprints.slice(1));
+}
+
 export async function buildPhotoScene(
   pose: PhotoPose, source: TileSourceReader, context: SourceReadOptions, options: PhotoViewOptions & { heightField?: string } = {},
 ) {
@@ -161,6 +168,7 @@ export async function buildPhotoScene(
   const readCandidates = async (queries: SourceQuery[]) => {
     const seen = new Set<string>();
     const candidates: Feature<MultiPolygon>[] = [];
+    const fragments = new Map<string | number, MultiPolygon['coordinates'][]>();
     for (const { bbox, zoom } of queries) {
       for await (const features of source.query(bbox, { ...context, zoom })) {
         for (const { id, geometry, properties } of features) {
@@ -173,10 +181,20 @@ export async function buildPhotoScene(
             const key = JSON.stringify([id, coordinates]);
             if (seen.has(key)) continue;
             seen.add(key);
+            const group = fragments.get(id);
+            if (group) {
+              group.push(coordinates);
+              continue;
+            }
+            fragments.set(id, [coordinates]);
           }
-          candidates.push({ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates }, properties });
+          candidates.push({ type: 'Feature', id, geometry: { type: 'MultiPolygon', coordinates }, properties });
         }
       }
+    }
+    for (const { id, geometry } of candidates) {
+      const group = id === undefined ? undefined : fragments.get(id);
+      if (group && group.length > 1) geometry.coordinates = mergeFootprints(group);
     }
     return candidates;
   };

@@ -50,7 +50,8 @@ with photo-only bounds and warns that the moved view may omit buildings.
 FlatGeobuf
 must be indexed and in WGS84. Tile requests are tile-granular; the prototype
 filters candidate polygons by bounds, retaining the search envelope so the
-moved camera has geometry beyond the photo frustum. Footprints use the
+moved camera has geometry beyond the photo frustum. Overlapping fragments with
+the same source ID are unioned before extrusion. Footprints use the
 `height` and `min_height` properties in metres; use `--height-field` for a
 different top-height property. Missing heights fall back to 3 m per mapped
 floor or 9 m.

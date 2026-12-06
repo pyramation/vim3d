@@ -146,6 +146,34 @@ test('retains distinct tile fragments with the same building ID', async () => {
   expect(scene.buildings).toBe(2);
 });
 
+test('unions overlapping buffered fragments before extruding the roof and walls', async () => {
+  const pose = await readPhotoPose(exifFixture());
+  const options = { heading: 0 };
+  const { origin } = photoView(pose, options);
+  const fragment = (left: number, right: number): Feature<Polygon> => ({
+    type: 'Feature', id: 'shared', properties: { height: 8 },
+    geometry: { type: 'Polygon', coordinates: [[[left, -50], [right, -50], [right, -60], [left, -60], [left, -50]]
+      .map(([x, z]) => {
+        const { lat, lon } = sceneToGeodetic(origin, [x, 0, z]);
+        return [lon, lat];
+      })] },
+  });
+  const scene = await buildPhotoScene(pose, {
+    async *query() { yield [fragment(-5, 5)]; yield [fragment(0, 10)]; },
+  }, { signal: new AbortController().signal }, options);
+  expect(scene.buildings).toBe(1);
+  const positions = JSON.parse(scene.text.match(/set positions (\[[^\n]+\])/u)![1]) as number[];
+  const indices = JSON.parse(scene.text.match(/set indices (\[[^\n]+\])/u)![1]) as number[];
+  let area = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.slice(i, i + 3).map(index => index * 3);
+    if ([a, b, c].some(index => positions[index + 1] !== 8)) continue;
+    area += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]) -
+      (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2;
+  }
+  expect(area).toBeCloseTo(150);
+});
+
 test('reduces the PMTiles zoom when a long view would exceed the tile budget', async () => {
   const pose = await readPhotoPose(exifFixture());
   const [{ bbox, zoom }] = photoView(pose, { range: 2000, zoom: 18, tileBudget: 16 }).queries;
