@@ -187,7 +187,7 @@ export class Vim3DThreeScene {
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
     if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
     this.world.apply(snapshot.world);
-    const environment = this.world.applyEnvironment(this.scene, snapshot.world);
+    this.world.applyEnvironment(this.scene, snapshot.world);
     this.transform = snapshot.displayTransform === 'agx' ? AgXToneMapping
       : snapshot.displayTransform === 'standard' ? NoToneMapping : undefined;
     this.world.sky.material.uniforms.transformSky.value = this.transform === AgXToneMapping;
@@ -198,7 +198,7 @@ export class Vim3DThreeScene {
       const { path, geometry } = sample;
       seen.add(path);
       const type = renderType(sample);
-      const useEnvironment = environment && (type === 'mesh' || type === 'procedural');
+      const useEnvironment = snapshot.world?.skyLighting === true && (type === 'mesh' || type === 'procedural');
       let entry = this.entries.get(path);
       if (!entry || entry.type !== type || entry.environment !== useEnvironment) {
         const object = createObject(type, useEnvironment, geometry);

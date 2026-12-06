@@ -60,7 +60,8 @@ test('uses sky radiance instead of hemisphere fill and releases the environment 
   expect(adapter.scene.environmentIntensity).toBe(0.5);
   expect(adapter.world.ambient.intensity).toBe(0);
   expect(adapter.world.sun.visible).toBe(false);
-  expect((adapter.getObject('/obj/glossy') as Mesh).material).toMatchObject({
+  const material = (adapter.getObject('/obj/glossy') as Mesh).material;
+  expect(material).toMatchObject({
     isMeshPhysicalMaterial: true, roughness: Math.sqrt(2 / 102),
   });
   apply('world sky lighting on');
@@ -72,9 +73,14 @@ test('uses sky radiance instead of hemisphere fill and releases the environment 
   expect(adapter.world.sky.visible).toBe(true);
   expect(adapter.world.ambient.intensity).toBe(0);
   expect(dispose).toHaveBeenCalledTimes(1);
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toBe(material);
+  apply('world sky lighting on', 'world sky intensity 0.0001');
+  expect(adapter.scene.environmentIntensity).toBe(0.0001);
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toBe(material);
   apply('world sky lighting on', 'world sky off');
   expect(adapter.scene.environment).toBeNull();
   expect(adapter.world.sky.visible).toBe(false);
+  expect((adapter.getObject('/obj/glossy') as Mesh).material).toBe(material);
   apply('world sky lighting on');
   expect((adapter.getObject('/obj/glossy') as Mesh).material).toBeInstanceOf(MeshPhysicalMaterial);
   adapter.dispose();
