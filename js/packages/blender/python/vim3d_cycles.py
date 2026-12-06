@@ -701,9 +701,9 @@ def world(background):
     gradient.inputs["B"].default_value = (*background["zenith"], 1.0)
     path = nodes.new("ShaderNodeLightPath")
     seen = nodes.new("ShaderNodeMath")
-    seen.operation = "MULTIPLY"
+    seen.operation = "MAXIMUM"
     links.new(path.outputs["Is Camera Ray"], seen.inputs[0])
-    seen.inputs[1].default_value = 1.0
+    links.new(path.outputs["Is Transmission Ray"], seen.inputs[1])
     links.new(gradient.outputs["Result"], bg.inputs["Color"])
     links.new(seen.outputs[0], bg.inputs["Strength"])
     w.cycles.sampling_method = "NONE"
