@@ -1,0 +1,195 @@
+import type { AmbientOcclusionSettings, CompiledScene, FrameSnapshot, LightSnapshot, ObjectSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import { Vim3DThreeScene } from '@vim3d/threejs';
+import { type BufferGeometry, Color, type Material, type Mesh, type Object3D, Vector3 } from 'three';
+
+/** Renderer-neutral frame description a path tracer reads; Y-up scene axes, metres, linear RGB. */
+export interface RenderScene {
+  readonly version: 1;
+  readonly frame: number;
+  readonly camera?: RenderCamera;
+  readonly meshes: readonly RenderMesh[];
+  /** Direct lights with shadows; units follow SPEC-2 Lighting. */
+  readonly lights: readonly RenderLight[];
+  /** Environment fill irradiance for a normal n: `c0 + t × c1`, `t = (n.y + 1) / 2`. */
+  readonly fill: { readonly c0: Vec3; readonly c1: Vec3 };
+  readonly ambientOcclusion?: AmbientOcclusionSettings;
+  /** What camera rays see behind the scene. */
+  readonly background: { readonly zenith: Vec3; readonly horizon: Vec3 };
+}
+export interface RenderCamera {
+  readonly position: Vec3;
+  readonly direction: Vec3;
+  readonly up: Vec3;
+  readonly fovy: number;
+  readonly znear: number;
+  readonly zfar: number;
+}
+export interface RenderMesh {
+  readonly name: string;
+  /** World-space xyz triples. */
+  readonly positions: readonly number[];
+  readonly normals?: readonly number[];
+  readonly indices: readonly number[];
+  readonly color: Vec3;
+  readonly opacity: number;
+  readonly specular: Vec3;
+  readonly shininess: number;
+  readonly emission?: Vec3;
+}
+export interface RenderLight {
+  readonly name: string;
+  readonly kind: 'point' | 'spot' | 'directional' | 'area';
+  readonly position: Vec3;
+  readonly direction: Vec3;
+  readonly color: Vec3;
+  readonly intensity: number;
+  readonly coneAngle?: number;
+  readonly penumbra?: number;
+  readonly size?: readonly [number, number];
+  readonly shadow: { readonly enabled: boolean; readonly softness: number };
+}
+
+const rgb = (c: Color): Vec3 => [c.r, c.g, c.b];
+const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t) as unknown as Vec3;
+const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const zero: Vec3 = [0, 0, 0];
+
+/** Sun, sky fill and sky colours `@vim3d/threejs` derives from `world`, so offline renders match the viewer. */
+export function worldLighting(world: WorldSnapshot): {
+  sun?: RenderLight; sky: { readonly color: Vec3; readonly groundColor: Vec3; readonly intensity: number };
+  background?: { readonly zenith: Vec3; readonly horizon: Vec3 };
+} {
+  const { daylight, sun } = world;
+  const sky = {
+    color: mix([0.16, 0.2, 0.34], [0.62, 0.74, 0.95], daylight),
+    groundColor: mix([0.05, 0.05, 0.07], [0.35, 0.32, 0.28], daylight),
+    intensity: (0.6 + 0.25 * daylight) * world.skyLightIntensity,
+  };
+  const background = world.sky ? {
+    zenith: mix([0.004, 0.008, 0.03], [0.18, 0.42, 0.85], daylight),
+    horizon: mix([0.02, 0.035, 0.08], [0.70, 0.82, 0.95], daylight),
+  } : undefined;
+  if (!world.sunLight || !sun) return { sky, ...(background && { background }) };
+  const toward = new Vector3(...sun.direction).normalize();
+  const above = Math.max(0, Math.min(1, (sun.elevation + 1) / 10));
+  const day = sun.elevation > -2;
+  if (!day) toward.set(-toward.x, Math.abs(toward.y), -toward.z);
+  const color = day ? rgb(new Color(1, 0.62, 0.36).lerp(new Color(1, 0.97, 0.92), above)) : [0.55, 0.62, 0.85] as Vec3;
+  const light: RenderLight = {
+    name: '@world/sun', kind: 'directional', position: zero, direction: [-toward.x, -toward.y, -toward.z], color,
+    intensity: (day ? 1.8 * above : 0.45) * world.sunIntensity, shadow: { enabled: true, softness: 0.53 },
+  };
+  return { sun: light, sky, ...(background && { background }) };
+}
+
+function directLight(object: ObjectSnapshot, light: LightSnapshot): RenderLight | undefined {
+  if (light.kind === 'ambient' || light.kind === 'hemisphere') return undefined;
+  return {
+    name: object.path, kind: light.kind, position: light.position, direction: light.direction, color: light.color,
+    intensity: light.intensity, shadow: light.shadow ?? { enabled: false, softness: 0 },
+    ...(light.kind === 'spot' && { coneAngle: light.coneAngle ?? 60, penumbra: light.penumbra ?? 0 }),
+    ...(light.kind === 'area' && { size: light.size ?? [1, 1] }),
+  };
+}
+
+function visible(object: Object3D): boolean {
+  for (let node: Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+
+function meshData(mesh: Mesh, snapshot: ObjectSnapshot): RenderMesh | undefined {
+  const geometry = mesh.geometry as BufferGeometry;
+  const position = geometry.getAttribute('position');
+  if (!position || position.count < 3) return undefined;
+  mesh.updateWorldMatrix(true, false);
+  const positions: number[] = [], normals: number[] = [];
+  const normal = geometry.getAttribute('normal');
+  const v = new Vector3();
+  const nm = new Vector3();
+  const normalTransform = mesh.matrixWorld.clone().invert().transpose();
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+    positions.push(v.x, v.y, v.z);
+    if (normal) {
+      nm.fromBufferAttribute(normal, i).transformDirection(normalTransform);
+      normals.push(nm.x, nm.y, nm.z);
+    }
+  }
+  const index = geometry.getIndex();
+  const indices = index ? Array.from(index.array as ArrayLike<number>) : Array.from({ length: position.count }, (_, i) => i);
+  if (mesh.matrixWorld.determinant() < 0) {
+    for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+  }
+  const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as Material & {
+    color?: Color; specular?: Color; shininess?: number;
+  };
+  const sample = snapshot.material;
+  const color = material?.color ? rgb(material.color) : sample ? [sample.diffuse[0], sample.diffuse[1], sample.diffuse[2]] as Vec3 : [1, 1, 1] as Vec3;
+  const emission = sample?.emission;
+  return {
+    name: mesh.name || snapshot.path, positions, ...(normal && { normals }), indices, color,
+    opacity: material?.opacity ?? 1,
+    specular: sample ? [sample.specular[0], sample.specular[1], sample.specular[2]] : zero,
+    shininess: sample?.shininess ?? 0,
+    ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
+  };
+}
+
+function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera | undefined {
+  const wanted = scene.view?.camera;
+  const object = snapshot.cameras.find(o => o.path === wanted || o.path.endsWith('/' + wanted)) ?? snapshot.cameras[0];
+  return object?.camera && { ...object.camera };
+}
+
+/** Evaluated frame to a `RenderScene`: geometry tessellated exactly as the Three.js viewer does, lights resolved per SPEC-2. */
+export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot): RenderScene {
+  const three = new Vim3DThreeScene();
+  try {
+    three.applyFrameSnapshot(snapshot);
+    three.scene.updateMatrixWorld(true);
+    const seen = new Set<Object3D>();
+    const meshes: RenderMesh[] = [];
+    for (const object of snapshot.objects) {
+      if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
+      const root = three.getObject(object.path);
+      root?.traverse(node => {
+        const mesh = node as Mesh;
+        if (!mesh.isMesh || seen.has(mesh) || !visible(mesh)) return;
+        seen.add(mesh);
+        const data = meshData(mesh, object);
+        if (data) meshes.push(data);
+      });
+    }
+    let c0 = zero, c1 = zero;
+    const lights: RenderLight[] = [];
+    for (const object of snapshot.lights) {
+      const light = object.light;
+      if (!light?.enabled) continue;
+      if (light.kind === 'ambient') c0 = add(c0, light.color, light.intensity);
+      else if (light.kind === 'hemisphere') {
+        const ground = light.groundColor ?? zero;
+        c0 = add(c0, ground, light.intensity);
+        c1 = add(c1, add(light.color, ground, -1), light.intensity);
+      } else {
+        const direct = directLight(object, light);
+        if (direct) lights.push(direct);
+      }
+    }
+    const background = scene.view?.backgroundColor ?? zero;
+    let sky = { zenith: background, horizon: background };
+    if (snapshot.world) {
+      const world = worldLighting(snapshot.world);
+      c0 = add(c0, world.sky.groundColor, world.sky.intensity);
+      c1 = add(c1, add(world.sky.color, world.sky.groundColor, -1), world.sky.intensity);
+      if (world.sun) lights.push(world.sun);
+      if (world.background) sky = world.background;
+    }
+    const camera = cameraOf(scene, snapshot);
+    return {
+      version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 },
+      ...(snapshot.ambientOcclusion?.enabled && { ambientOcclusion: snapshot.ambientOcclusion }), background: sky,
+    };
+  } finally {
+    three.dispose();
+  }
+}

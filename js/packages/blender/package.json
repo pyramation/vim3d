@@ -1,0 +1,44 @@
+{
+  "name": "@vim3d/blender",
+  "version": "0.1.0",
+  "description": "Render Vim3D scenes headless with Blender Cycles.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/blender",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "vim3d-blender": "cli.js"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json && cp -r python dist/python",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@vim3d/core": "workspace:^",
+    "@vim3d/threejs": "workspace:^",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.4",
+    "makage": "^0.8.0"
+  }
+}
