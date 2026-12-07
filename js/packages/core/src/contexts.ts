@@ -94,6 +94,7 @@ interface NodeDefinition {
   inputs: Map<string, GraphPort>;
   outputs: Map<string, GraphPort>;
   props: Map<string, ExtensionPropDefinition>;
+  tileSourcePorts: ReadonlySet<string>;
   evaluate: (ctx: Parameters<ExtensionNodeType['evaluate']>[0], audio?: AudioFrameData) => ContextValues | void;
 }
 
@@ -179,6 +180,10 @@ export class Extensions {
         if (types.has(type)) fail('duplicate-extension-type', 'Duplicate node type in /' + name + ': ' + type);
         const owner = '/' + name + ' ' + type;
         const inputs = definitions<GraphPort>(definition.inputs, portTypes, 'input', owner);
+        const declaredSources = definition.tileSourcePorts ?? [];
+        if (!Array.isArray(declaredSources) || declaredSources.some(port => inputs.get(port)?.type !== 'object')) {
+          fail('invalid-extension-definition', 'Invalid tile source port on ' + owner);
+        }
         const outputs = definitions<GraphPort>(definition.outputs, portTypes, 'output', owner);
         const props = definitions<ExtensionPropDefinition>(definition.props, propTypes, 'prop', owner);
         for (const [key, prop] of props) {
@@ -189,7 +194,7 @@ export class Extensions {
             props.set(key, { ...prop, default: copyValue(prop.default, invalid) });
           }
         }
-        types.set(type, { type, inputs, outputs, props, evaluate });
+        types.set(type, { type, inputs, outputs, props, evaluate, tileSourcePorts: new Set(['source', ...declaredSources]) });
       }
       this.types.set(name, types);
     }
@@ -271,8 +276,8 @@ export class Extensions {
 
   private streamsWithoutStaticInputs(node: ExtensionNode): boolean {
     if (node.stage !== 'geo' || !node.drivers.has('source')) return false;
-    for (const driver of node.drivers.values()) {
-      if (driver.kind !== 'wire' || driver.from.port !== 'source' ||
+    for (const [port, driver] of node.drivers) {
+      if (!node.definition.tileSourcePorts.has(port) || driver.kind !== 'wire' || driver.from.port !== 'source' ||
           this.nodes.get(driver.from.path)?.definition.type !== 'source:tiles') return false;
     }
     return !node.props.has('dataset') &&

@@ -68,6 +68,7 @@ export class TileBuilders {
           type,
           inputs: [...inputs, ...additionalInputs(type, names, [...builtin.inputs, ...inputs])],
           props: [...extra?.props ?? [], ...extraProps(props, existingProps)],
+          tileSourcePorts: sourcePorts,
         });
         continue;
       }
@@ -76,6 +77,7 @@ export class TileBuilders {
         inputs: [...node?.inputs ?? [], ...additionalInputs(type, names, node?.inputs ?? [])],
         outputs: node?.outputs ?? [],
         evaluate: node?.evaluate ?? (() => ({})),
+        tileSourcePorts: sourcePorts,
       } satisfies ExtensionNodeType);
     }
     return [...base.filter(context => context !== geo), {

@@ -331,6 +331,30 @@ test.each(['geo:extrude', 'geo:stack'])('streams %s with a footprint tile source
   }));
 });
 
+test('evaluates ordinary object inputs wired to tile descriptors when not declared as streaming ports', () => {
+  const builders = new TileBuilders([{ type: 'geo:buildings', build: () => new Group() }]);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [{ name: 'metadata', type: 'object' }],
+      outputs: [{ name: 'metadata', type: 'object' }], props: [],
+      evaluate: ({ inputs }) => ({ metadata: inputs.metadata }),
+    }],
+  }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/metadata source:tiles', 'set config {"kind":"acme"}',
+    'node /geo/buildings geo:buildings',
+    'connect /geo/primary/source /geo/buildings/source',
+    'connect /geo/metadata/source /geo/buildings/metadata',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const frame = evaluateFrame(scene.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/buildings', outputs: { metadata: { kind: 'acme' } },
+  }));
+});
+
 test('aborts query requests and releases an asynchronous group that resolves after disposal', async () => {
   const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
   camera.position.set(-55_000, 10_000, -30_000);

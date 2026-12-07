@@ -327,6 +327,7 @@ export interface ExtensionNodeType {
   readonly inputs: readonly GraphPort[];
   readonly outputs: readonly GraphPort[];
   readonly props: readonly ExtensionPropDefinition[];
+  readonly tileSourcePorts?: readonly string[];
   readonly evaluate: (ctx: ExtensionNodeEvalContext) => ContextValues | void;
 }
 
@@ -338,6 +339,7 @@ export interface ExtensionContextDefinition {
     readonly type: string;
     readonly inputs?: readonly GraphPort[];
     readonly props?: readonly ExtensionPropDefinition[];
+    readonly tileSourcePorts?: readonly string[];
   }[];
 }
 
