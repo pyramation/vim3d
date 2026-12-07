@@ -9,7 +9,7 @@ Light units follow SPEC-2 Lighting; three.js and Cycles both reflect albedo * E 
   area:        power = pi L w h (W), L radiance
 Approximate fill (ambient, hemisphere, default sky) is not world light: each material adds
 albedo * fill(n) / pi as emission, times 1 - strength * (1 - AO(radius)) when AO is on,
-so it is occluded only as the spec says and direct lights trace shadows and bounces.
+while physical sky lighting uses the same AO multiplier on base color as a contact tint.
 Haze is a Principled Volume box around the scene: density * exp(-height / falloff)
 per metre. Beams are camera-only additive shafts; in haze each also casts a narrow
 spot that only the volume sees (so the air glows around it), and `light` beams let
@@ -270,7 +270,28 @@ def tex_node(nodes, links, spec, colorspace, kind="color"):
     return tex
 
 
-def material(data, fill, ao, vertex_colors=False):
+def shade_with_ao(nodes, links, ao, source, color=None):
+    occlusion = nodes.new("ShaderNodeAmbientOcclusion")
+    occlusion.samples = 16
+    occlusion.inputs["Distance"].default_value = ao["radius"]
+    factor = nodes.new("ShaderNodeMath")
+    factor.operation = "MULTIPLY_ADD"
+    factor.inputs[1].default_value = ao["strength"]
+    factor.inputs[2].default_value = 1.0 - ao["strength"]
+    links.new(occlusion.outputs["AO"], factor.inputs[0])
+    shade = nodes.new("ShaderNodeMix")
+    shade.data_type = "RGBA"
+    shade.blend_type = "MULTIPLY"
+    shade.inputs["Factor"].default_value = 1.0
+    if source is None:
+        shade.inputs["A"].default_value = color
+    else:
+        links.new(source, shade.inputs["A"])
+    links.new(factor.outputs[0], shade.inputs["B"])
+    return shade.outputs["Result"]
+
+
+def material(data, fill, ao, vertex_colors=False, physical_sky=False):
     mat = bpy.data.materials.new(data["name"])
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -364,6 +385,10 @@ def material(data, fill, ao, vertex_colors=False):
         links.new(ntex.outputs["Color"], nmap.inputs["Color"])
         links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
+    if physical_sky and ao and ao["strength"] > 0:
+        contact_color = shade_with_ao(nodes, links, ao, albedo_socket, color)
+        links.new(contact_color, bsdf.inputs["Base Color"])
+
     c0, c1 = fill["c0"], fill["c1"]
     diffuse_factor = (1.0 - metalness) * (1.0 - transmission)
     if diffuse_factor <= 0 or max(*c0, *[a + b for a, b in zip(c0, c1)]) <= 0:
@@ -393,21 +418,7 @@ def material(data, fill, ao, vertex_colors=False):
         albedo.inputs["B"].default_value = color
     radiance = albedo.outputs["Result"]
     if ao:
-        occlusion = nodes.new("ShaderNodeAmbientOcclusion")
-        occlusion.samples = 16
-        occlusion.inputs["Distance"].default_value = ao["radius"]
-        factor = nodes.new("ShaderNodeMath")
-        factor.operation = "MULTIPLY_ADD"
-        factor.inputs[1].default_value = ao["strength"]
-        factor.inputs[2].default_value = 1.0 - ao["strength"]
-        links.new(occlusion.outputs["AO"], factor.inputs[0])
-        shade = nodes.new("ShaderNodeMix")
-        shade.data_type = "RGBA"
-        shade.blend_type = "MULTIPLY"
-        shade.inputs["Factor"].default_value = 1.0
-        links.new(radiance, shade.inputs["A"])
-        links.new(factor.outputs[0], shade.inputs["B"])
-        radiance = shade.outputs["Result"]
+        radiance = shade_with_ao(nodes, links, ao, radiance)
     emission = nodes.new("ShaderNodeEmission")
     links.new(radiance, emission.inputs["Color"])
     total = nodes.new("ShaderNodeAddShader")
@@ -417,7 +428,7 @@ def material(data, fill, ao, vertex_colors=False):
     return mat
 
 
-def mesh(data, fill, ao):
+def mesh(data, fill, ao, physical_sky):
     p, n, idx = data["positions"], data.get("normals"), data["indices"]
     verts = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
     faces = [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)]
@@ -443,7 +454,7 @@ def mesh(data, fill, ao):
     if data.get("materials") and data.get("groups"):
         for i, mat_data in enumerate(data["materials"]):
             named = dict(mat_data, name=data["name"] if i == 0 else f"{data['name']}#{i}")
-            me.materials.append(material(named, fill, ao, vertex_colors))
+            me.materials.append(material(named, fill, ao, vertex_colors, physical_sky))
         for group in data["groups"]:
             start = group["start"] // 3
             end = min(len(me.polygons), (group["start"] + group["count"]) // 3)
@@ -451,7 +462,7 @@ def mesh(data, fill, ao):
             for poly_idx in range(start, end):
                 me.polygons[poly_idx].material_index = mat_index
     else:
-        me.materials.append(material(data, fill, ao, vertex_colors))
+        me.materials.append(material(data, fill, ao, vertex_colors, physical_sky))
     obj = bpy.data.objects.new(data["name"], me)
     bpy.context.scene.collection.objects.link(obj)
 
@@ -788,9 +799,11 @@ def main():
     scene.render.filepath = output
     scene.render.use_file_extension = False
     ao = data.get("ambientOcclusion")
-    world(data["background"], data.get("skyLightingIntensity", 0.0))
+    sky_lighting_intensity = data.get("skyLightingIntensity", 0.0)
+    physical_sky = data.get("skyLighting", sky_lighting_intensity > 0)
+    world(data["background"], sky_lighting_intensity)
     for m in data["meshes"]:
-        mesh(m, data["fill"], ao)
+        mesh(m, data["fill"], ao, physical_sky)
     for c in data.get("curves", []):
         curve(c)
     for l in data["lights"]:
