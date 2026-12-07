@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.3.1](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.3.0...@vim3d/blender@0.3.1) (2026-12-07)
+
+### Bug Fixes
+
+* **blender:** authored AO applies under physical sky lighting ([#149](https://github.com/pyramation/vim3d/issues/149)) ([ab976f2](https://github.com/pyramation/vim3d/commit/ab976f2e26c4dfcaa5f14fb0c0ab7264d5cbbbdb))
+
 # [0.3.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.2.0...@vim3d/blender@0.3.0) (2026-12-06)
 
 
