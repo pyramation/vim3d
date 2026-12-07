@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.7.0...@vim3d/tiles@0.8.0) (2026-12-07)
+
+### Features
+
+* Support a per-source bounding-box margin for secondary tile queries, clipped to the source bounds ([#163](https://github.com/pyramation/vim3d/pull/163)).
+* Share a detail budget across all tiles of a builder binding ([#164](https://github.com/pyramation/vim3d/pull/164)).
+
 # [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.6.0...@vim3d/tiles@0.7.0) (2026-12-07)
 
 ### Features
