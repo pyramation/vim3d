@@ -36,8 +36,7 @@ export async function capturePngs(): Promise<void> {
           });
         };
         adapter.applyFrameSnapshot(frame);
-        await loading;
-        await adapter.world.whenEnvironmentReady();
+        await Promise.all([loading, adapter.world.whenEnvironmentReady(), adapter.whenProjectorMediaReady()]);
         const camera = adapter.getCamera(path);
         if (!camera) throw new Error('No render camera found: ' + path);
         camera.aspect = width / height;

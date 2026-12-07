@@ -8,6 +8,7 @@ import { applyBeam, type BeamMesh, configureBeamLightShadow, createBeam } from '
 import { createGeometry, disposeProceduralGeometry, isLine, type SurfaceMaterial, updateProceduralGeometry } from './geometry.js';
 import { Vim3DHaze } from './haze.js';
 import { applyLight, applyLightShadow, AreaLight, type AuthoredLight, isAuthoredLight } from './lights.js';
+import { ProjectorPreviews } from './projector.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
 import { type EnvironmentLoader, Vim3DWorld } from './world.js';
 
@@ -184,15 +185,21 @@ export class Vim3DThreeScene {
   private lights: [AuthoredLight, LightSnapshot][] = [];
   private shadows = true;
   private shadowMapSize?: number;
+  private readonly projectors?: ProjectorPreviews;
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction; readonly loadEnvironment?: EnvironmentLoader;
-    readonly onEnvironmentChange?: () => void } = {}) {
+    readonly onEnvironmentChange?: () => void; readonly onMediaChange?: () => void; readonly previewProjectors?: boolean } = {}) {
     this.world = new Vim3DWorld(options.loadEnvironment, options.onEnvironmentChange);
     if (options.loadTexture) this.textures.load = options.loadTexture;
+    if (options.previewProjectors !== false) this.projectors = new ProjectorPreviews(options.loadTexture, options.onMediaChange);
   }
 
   getObject(path: string): Object3D | undefined {
-    return this.entries.get(path)?.object;
+    return this.entries.get(path)?.object ?? this.projectors?.get(path);
+  }
+
+  whenProjectorMediaReady(): Promise<void> | undefined {
+    return this.projectors?.whenMediaReady();
   }
 
   getCamera(path?: string): PerspectiveCamera | undefined {
@@ -345,6 +352,10 @@ export class Vim3DThreeScene {
       }
     }
     this.lights = lights;
+    if (this.projectors) {
+      const roots = snapshot.objects.flatMap(sample => sample.kind === 'geo' ? [this.entries.get(sample.path).object] : []);
+      this.projectors.apply(snapshot, this.scene, roots);
+    }
     this.refitShadows();
   }
 
@@ -376,6 +387,7 @@ export class Vim3DThreeScene {
   }
 
   dispose(): void {
+    this.projectors?.dispose();
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
     this.cameraPaths = [];

@@ -11,7 +11,7 @@ import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { cloneSubgraph } from './mount.js';
 import { createContextRegistry } from './registry.js';
-import { mapGeometryTextureProp } from './scene-assets.js';
+import { mapContextAssetProp } from './scene-assets.js';
 import { bounceFields, checkPathTracing, clampFields } from './path-tracing.js';
 import { checkEnvironment, checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
 import { rampStops } from './ramp.js';
@@ -270,6 +270,7 @@ function compile(
     return normalizePath(path, '/', source);
   };
   const extensionSource = (address: string, source: SourceLocation): ExtensionSource => {
+    if (extensions.nodes.has(ownerOf(address))) return extensions.output(address, source);
     if (address.startsWith('/ch/')) {
       const path = channelOutput(address, source);
       return { address: path, path, type: 'number', port: 'value', stage: 'ch' };
@@ -627,7 +628,7 @@ function compile(
         if (address.endsWith('/input/value') && chNames.get(address.slice(4, -'/input/value'.length))?.operator) {
           path = address;
         } else path = channelOutput(address, source);
-      } else if (address.startsWith('/obj/')) path = objectScalar(address, source);
+      } else if (address.startsWith('/obj/') && !extensions.nodes.has(ownerOf(address))) path = objectScalar(address, source);
       else path = extensions.numericPort(address, source);
       const min = readNumber(args[1], source), max = readNumber(args[2], source);
       const mode = args[3] ?? 'clamp';
@@ -664,14 +665,17 @@ function compile(
           checkArity(command, args, [2], source);
           node.operator.props[key] = spec.type === 'number' ? readNumber(args[1], source) : args[1];
         }
-      } else extensions.property(address, args.slice(1), lineText, source, hostPath === undefined ? undefined :
-        (type, key, value) => mapGeometryTextureProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, hostPath)));
+      } else extensions.property(address, args.slice(1), lineText, source, (type, key, value) => {
+        const destination = hostPath ?? (type.startsWith('img:') && source.file !== root.file ? root.file : undefined);
+        return destination === undefined ? value :
+          mapContextAssetProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, destination));
+      });
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
       const from = extensionSource(extensionAddress(args[0], source), source);
       const reject = (code: string, message: string) => fail(code, message, source);
-      if (isBuiltInPath(to)) {
+      if (isBuiltInPath(to) && !extensions.nodes.has(ownerOf(to))) {
         if (from.stage === 'audio' || from.stage === 'ch') {
           if (from.type !== 'number') fail('extension-port-type', 'Expected a numeric output at ' + from.address, source);
           const path = to.startsWith('/ch/') ? channelInput(to, source) : objectScalar(to, source);
@@ -705,7 +709,8 @@ function compile(
       const [target, text] = args;
       if (!target.startsWith('/')) fail('invalid-path', 'Expression targets must be absolute', source);
       const address = normalizePath(target, '/', source);
-      if (!isBuiltInPath(address) && (registry.get(address.split('/')[1]) || options.contexts?.length)) {
+      if (extensions.nodes.has(ownerOf(address)) ||
+          (!isBuiltInPath(address) && (registry.get(address.split('/')[1]) || options.contexts?.length))) {
         const references = new Map<string, ExtensionSource>();
         const owner = address.slice(0, address.lastIndexOf('/'));
         const expression = bindExpression(parseExpression(text, source), (ref, name) => {
@@ -907,6 +912,7 @@ export function finishScene(
   }
   for (const object of objects) {
     const path = objectPath(object);
+    if (extensions.nodes.has(path)) fail('duplicate-name', 'Name is already used: ' + path, object.source);
     const pos = positionStep(object), world = worldStep(object);
     for (const param of Object.keys(object.authored.parameters)) {
       const target = path + '/' + param;

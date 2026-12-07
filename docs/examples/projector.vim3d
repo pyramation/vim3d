@@ -1,0 +1,33 @@
+view bgcolor 0.018 0.025 0.041
+view transform agx
+
+s Cam0
+position 1 3 7
+camera lookat 0 2 -12
+fovy 35
+
+node /img/pattern img:video
+set asset pattern.mp4
+
+node /obj/projector obj:projector
+set ty 3
+set tilt -3
+set fovX 48
+set fovY 28
+set roll 4
+set keystoneX 0.12
+set brightness 3
+set range 22
+connect /img/pattern/media /obj/projector/source
+
+add cube
+name facade
+scale 0.46 0.55 0.1
+position -2.3 0 -11
+diffuse 0.55 0.55 0.55 1
+
+add cube
+name rear-wall
+scale 1.6 0.8 0.1
+position -8 0 -17
+diffuse 0.34 0.34 0.34 1

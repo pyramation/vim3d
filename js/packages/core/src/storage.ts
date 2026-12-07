@@ -487,7 +487,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   function readAddress(owner: string, member: string, from: string, name: ReferenceFunction, source: SourceLocation): string {
     const address = resolve(owner, from);
     const scope = scopeOf(owner);
-    const target = scope === 'ch' || scope === 'obj' ? scope : 'extension';
+    const target = (scope === 'ch' || scope === 'obj') && !extensions.nodes.has(owner) ? scope : 'extension';
     const output = sourceAt(address);
     const ramp = output.stage === 'ch' && !!prop<ChannelData>(ownerOf(address), dataProp)?.ramp;
     validateExpressionSource(target, output, name, ramp, rejectSource);
@@ -518,6 +518,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   }
   function sourceAt(path: string): ExtensionSource {
     const owner = ownerOf(path), member = memberOf(path), stage = scopeOf(path);
+    if (extensions.nodes.has(owner)) return extensions.output(path, prop<ExtensionData>(owner, dataProp).source);
     if (stage === 'ch') return { address: path, path, port: 'value', type: 'number', stage };
     if (stage === 'obj') {
       if (member === 'worldMatrix' || member === 'localMatrix' || member === 'snapshot') {
@@ -528,8 +529,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
     }
     return extensions.output(path, prop<ExtensionData>(owner, dataProp).source);
   }
-  for (const path of nodes.keys()) {
-    if (scopeOf(path) === 'obj' || scopeOf(path) === 'ch') continue;
+  for (const [path, { def }] of nodes) {
+    if ((scopeOf(path) === 'obj' && !def.name.startsWith('extension-')) || scopeOf(path) === 'ch') continue;
     const data = prop<ExtensionData>(path, dataProp);
     const node = extensions.add(path, data.type, data.source);
     node.props = new Map(data.props);
@@ -537,7 +538,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   for (const [path, { def }] of nodes) {
     const context = scopeOf(path);
     const name = path.slice(context.length + 2);
-    if (context === 'obj') {
+    if (context === 'obj' && !extensions.nodes.has(path)) {
       const data = prop<ObjectData>(path, dataProp);
       const parameters: Record<string, number> = Object.assign(Object.create(null), defaults(data.kind).parameters);
       for (const { name: param, type } of def.outputs ?? []) {

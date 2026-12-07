@@ -209,6 +209,16 @@ export function applySceneCommand(
       plan.extensions.property(address, rest, line, source);
       return finish(selection);
     }
+    case 'connect': {
+      const [from, to] = args;
+      if (args.length !== 2 || !to.endsWith('/source')) fail('invalid-operands', 'Expected connect SOURCE /obj/NAME/source', source);
+      const node = plan.extensions.nodes.get(to.slice(0, -'/source'.length));
+      if (node?.definition.type !== 'obj:projector') fail('invalid-subject', 'connect editing requires a projector source', source);
+      const output = plan.extensions.output(from, source);
+      node.drivers.delete('source');
+      plan.extensions.input(to, output.type, { kind: 'wire', from: output }, source);
+      return finish(selection);
+    }
     default: {
       const object = current();
       const edit = propertyEdit(command, args, object, source);

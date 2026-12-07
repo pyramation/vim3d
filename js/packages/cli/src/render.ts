@@ -10,13 +10,13 @@ import { pathToFileURL } from 'node:url';
 
 import type { Diagnostic, FrameSnapshot, Result } from '@vim3d/core';
 
-import { assetIn, environmentTypes, imageTypes } from './assets.js';
+import { assetIn, environmentTypes, imageTypes, sendVideo, videoTypes } from './assets.js';
 import type { PhotoFit } from './photo-fit.js';
 import type { RenderData } from './render-data.js';
 import { viewerDirectory } from './view.js';
 
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex');
-const renderAssets = new Map([...imageTypes, ...environmentTypes]);
+const renderAssets = new Map([...imageTypes, ...environmentTypes, ...videoTypes]);
 
 function checkOutput(output: string): void {
   let entries: string[];
@@ -87,7 +87,8 @@ export async function renderPngs(
       }
       if (path.startsWith('/assets/')) {
         const image = assets && assetIn(assets, path.slice('/assets/'.length), renderAssets);
-        return image ? send(200, image.type, image.body) : send(404);
+        if (!image) return send(404);
+        return 'body' in image ? send(200, image.type, image.body) : sendVideo(request, response, image);
       }
     }
     const fit = path === '/photo-fit' && photo && !fitted;

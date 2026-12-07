@@ -23,7 +23,8 @@ signals, math or filter results, or audio features.
 node current for `name`; its values are not object parameters. **`/sim`**
 is reserved for future dynamic, potentially stateful systems; it does not
 define a simulator or an implicit feedback mechanism.
-**`/audio`** supplies frame-local audio features. **`/geo`** builds
+**`/audio`** supplies frame-local audio features. **`/img`** samples image,
+video, or frame-sequence sources at scene time. **`/geo`** builds
 procedural geometry that `/obj` geometry objects can instance. Hosts can
 register additional contexts for plugin nodes (§7).
 
@@ -959,14 +960,14 @@ At frames 0, 1, and 2, `/obj/hero` has local and world translations
 A host supplies plugin definitions through `CompileOptions.contexts`.
 Each definition has a distinct `name` matching `^[a-z][a-z0-9_-]*$` (without
 the slash), a `stage`, and a list of `nodeTypes`. The names `obj`, `ch`,
-`sim`, and `audio` are reserved. One `{ name: 'geo', stage: 'geo', nodeTypes }`
+`sim`, `audio`, and `img` are reserved. One `{ name: 'geo', stage: 'geo', nodeTypes }`
 entry can extend the built-in geometry context. It cannot replace built-in
 node types; the namespace prefix of a type need not match its context.
 `BUILTIN_CONTEXTS` lists the built-ins, including the reserved `sim` entry.
 `createContextRegistry(extensions?)` provides the combined definitions by
 name. There is no fixed limit on the number of contexts.
 
-The order is **audio → channels → geometry → objects → evaluate plugins →
+The order is **audio → channels → geometry → objects → media → projectors → evaluate plugins →
 output plugins**. Dependencies cannot reach a later stage; cycles are
 invalid even within one stage.
 
@@ -1016,7 +1017,7 @@ for each source read by an input, including reads in expressions. Cycles
 are diagnosed with an ordered dependency path. Within each stage, core
 runs nodes in topological order with the canonical tie-break from §4.
 
-When an audio or geometry node is authored or a plugin context is
+When a built-in context node is authored or a plugin context is
 registered, `FrameSnapshot.contexts` maps context names
 (without slashes) to arrays of `ContextNodeSnapshot`, sorted by canonical
 path. Each entry contains `path`, `context`, `type`, `stage`, `props`,
@@ -1049,6 +1050,70 @@ of a channel that depends on audio is not supported. Numeric audio
 ports can drive a channel or object parameter through `connect`. Audio
 and channel ports can also connect to geometry or plugin inputs of
 matching type.
+
+### Media and projectors
+
+The `/img` context is separate from the numeric `/ch` network. Its nodes
+declare a required string prop `asset` and publish an object on `media`.
+Core does not open or decode the asset; paths are relative to the scene
+that declares them, like texture assets.
+
+| Type | Asset and sampling |
+| --- | --- |
+| `img:image` | Still image. Sample `time` is always 0. |
+| `img:video` | MP4 video. Sample `time` is scene time `$T = frame / sceneFps` plus optional nonnegative `start` seconds (default 0); past the end, hold the last frame. |
+| `img:sequence` | Quoted filename pattern with one run of `#`, e.g. `"slides-####.png"`. `fps` (24), `first` (0), `count` (1), and `start` (0 seconds) select `first + min(count - 1, floor(($T + start) * fps))`; the placeholder width is the minimum number of digits. The sample contains the resolved filename, the file's frame number, and its time from the first sequence frame. |
+
+`obj:projector` is a dedicated digital asset, independent of beams. Connect
+an `/img` node's `media` output to its required object input `source`. All
+numeric props have matching numeric input ports for live drivers or `expr`;
+a driven input overrides its prop. Stored graphs retain these settings.
+A panel can use `applySceneCommand(..., 'set KEY VALUE', path)` to edit props
+and `connect /img/NAME/media /obj/NAME/source` to replace the source wire.
+
+| Props | Meaning and defaults |
+| --- | --- |
+| `tx`, `ty`, `tz` | Position in scene metres (all 0). |
+| `pan`, `tilt`, `roll` | Angles in degrees (all 0). With zero angles the projector faces −Z; positive pan turns towards +X, positive tilt towards +Y, and positive roll turns the horizontal raster axis towards its vertical axis. |
+| `fovX`, `fovY` | Full horizontal and vertical fields of view at zero keystone (40°, 25°), strictly between 0° and 180°. |
+| `keystoneX`, `keystoneY` | Perspective correction (both 0), with sum of absolute values below 1. For raster coordinates `u, v` in [−1, 1], the nominal angular slopes are divided by `1 + keystoneX * u + keystoneY * v`. |
+| `brightness` | Nonnegative intensity multiplier (1; 0 disables projection). |
+| `range` | Positive maximum throw distance in metres (100), measured along each ray. |
+
+```
+node /img/pattern img:video
+set asset pattern.mp4
+node /obj/projector obj:projector
+set ty 3
+set fovX 48
+set fovY 28
+connect /img/pattern/media /obj/projector/source
+```
+
+The projector publishes evaluated optics, orientation, and media sample
+on `projector` in `FrameSnapshot.contexts.obj` (read via `frameProjectors`).
+Three.js shows a frustum and an additive surface preview, seeking a
+`THREE.VideoTexture` by scene time for video (serve MP4s with HTTP byte-range
+support). Its preview does not cast
+projector shadows. Blender Cycles renders a textured spot with real shadows;
+video decoding uses `ffmpeg` and `ffprobe` on PATH.
+
+`inspectProjector` in `@vim3d/core` casts a grid through raster cell centers.
+Pass target IDs and world-space triangle meshes and/or the footprints
+and terrain used by `inspectBeam`. The nearest hit per ray is reported:
+target hits are on-target, non-target object hits beyond the nearest
+sampled target plane are overspray, and other hits are obstructions.
+A rear surface in shadow is not counted. With no sampled target depth,
+non-target hits are obstructions. Increase the grid resolution or reduce
+the footprint/terrain sampling interval for small details.
+
+To try [the projector scene](examples/projector.vim3d), copy it into a
+working directory and generate a test clip alongside it:
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -t 2 -pix_fmt yuv420p pattern.mp4
+vim3d-blender projector.vim3d --frame 12 -o projection.png
+```
 
 ### Geometry nodes
 
