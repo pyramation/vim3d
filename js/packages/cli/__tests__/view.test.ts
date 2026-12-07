@@ -261,6 +261,31 @@ test('serves only referenced textures, including timed assets, and refreshes the
   expect(await stop()).toBe(0);
 });
 
+test('serves declared projector images, byte ranges of MP4s, and only named sequence frames', async () => {
+  writeFileSync(join(directory, 'orbit.vim3d'), [
+    'node /img/still img:image', 'set asset still.png',
+    'node /img/clip img:video', 'set asset clip.mp4',
+    'node /img/slides img:sequence', 'set asset "slide-##.png"', 'set first 8', 'set count 2',
+    'node /obj/projector obj:projector', 'connect /img/clip/media /obj/projector/source',
+  ].join('\n'));
+  for (const name of ['still.png', 'clip.mp4', 'private.mp4', 'slide-08.png', 'slide-09.png', 'slide-10.png']) {
+    writeFileSync(join(directory, name), name);
+  }
+  const url = await serve();
+  for (const name of ['still.png', 'slide-08.png', 'slide-09.png']) {
+    const response = await fetch(url + name);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(await response.text()).toBe(name);
+  }
+  const video = await fetch(url + 'clip.mp4', { headers: { Range: 'bytes=1-3' } });
+  expect(video.status).toBe(206);
+  expect(video.headers.get('content-type')).toBe('video/mp4');
+  expect(video.headers.get('content-range')).toBe('bytes 1-3/8');
+  expect(await video.text()).toBe('lip');
+  for (const name of ['private.mp4', 'slide-10.png']) expect((await fetch(url + name)).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
 test('serves rebased storey and roof textures from imported geometry', async () => {
   const parts = join(directory, 'parts');
   const assets = join(parts, 'details');

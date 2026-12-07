@@ -1,15 +1,15 @@
 import { spawn } from 'node:child_process';
 import { type FSWatcher, readFileSync, realpathSync, watch } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { type CompiledScene, compileScene, type Diagnostic, sceneTextureAssets, type StorageGraph, toStorageGraph } from '@vim3d/core';
+import { type CompiledScene, compileScene, type Diagnostic, type SceneMediaAsset, sceneMediaAssets, sceneTextureAssets, type StorageGraph, toStorageGraph } from '@vim3d/core';
 import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
-import { assetIn, environmentTypes, imageTypes, resolveLocalAsset } from './assets.js';
+import { assetIn, environmentTypes, imageTypes, resolveLocalAsset, sendVideo, videoTypes } from './assets.js';
 import { sceneReader } from './read-scene.js';
 
 export interface ViewOptions {
@@ -31,10 +31,29 @@ export type ViewedScene =
   | { diagnostics: readonly Diagnostic[] };
 
 export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
-const viewerAssetTypes = new Map([...environmentTypes, ...imageTypes]);
+const viewerAssetTypes = new Map([...environmentTypes, ...imageTypes, ...videoTypes]);
+
+function sequenceMatcher(directory: string, { asset, first, count }: Extract<SceneMediaAsset, { kind: 'sequence' }>) {
+  if (/^(?:[a-z][a-z\d+.-]*:|[\\/]{2})/i.test(asset)) return;
+  const parts = asset.split(/(#+)/);
+  if (parts.length !== 3 || !Number.isSafeInteger(first) || first < 0 ||
+      !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(first + (count - 1))) return;
+  const pattern = resolve(directory, decodeURIComponent(asset.split('?', 1)[0])
+    .replace(/^[/\\]/, '').replaceAll('\\', '/'));
+  const [prefix, marker, suffix, ...rest] = pattern.split(/(#+)/);
+  if (!marker || rest.length) return;
+  return (path: string) => {
+    if (!path.startsWith(prefix) || !path.endsWith(suffix) || !imageTypes.has(extname(path).toLowerCase())) return false;
+    const digits = path.slice(prefix.length, path.length - suffix.length);
+    if (!/^\d+$/.test(digits)) return false;
+    const frame = Number(digits);
+    return Number.isSafeInteger(frame) && frame >= first && frame - first < count && String(frame).padStart(marker.length, '0') === digits;
+  };
+}
 
 function loadScene(path: string, options: ViewOptions, builders: TileBuilders, readFile: ReturnType<typeof sceneReader>,
-  allowAsset: (asset: string, types: ReadonlyMap<string, string>) => void): ViewedScene {
+  allowAsset: (asset: string, types: ReadonlyMap<string, string>) => void,
+  allowSequence: (asset: Extract<SceneMediaAsset, { kind: 'sequence' }>) => void): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
     fps: options.fps, frameCount: options.frameCount, readFile,
@@ -44,6 +63,10 @@ function loadScene(path: string, options: ViewOptions, builders: TileBuilders, r
   const { fps, frameCount, view, world } = result.value;
   if (world?.environment?.kind === 'hdr') allowAsset(world.environment.asset, environmentTypes);
   for (const asset of sceneTextureAssets(result.value)) allowAsset(asset, imageTypes);
+  for (const media of sceneMediaAssets(result.value)) {
+    if (media.kind === 'sequence') allowSequence(media);
+    else allowAsset(media.asset, media.kind === 'video' ? videoTypes : imageTypes);
+  }
   return { name: basename(path), fps, frameCount, ...(view && { view }), graph: toStorageGraph(result.value) };
 }
 
@@ -147,8 +170,10 @@ export async function view(options: ViewOptions): Promise<number> {
     }
   };
   const allowedAssets = new Map<string, string>();
+  const sequences: ((path: string) => boolean)[] = [];
   const load = () => {
     allowedAssets.clear();
+    sequences.length = 0;
     const read = new Set([path, ...(texPath ? [texPath] : [])]);
     const scene = loadScene(path, options, builders, sceneReader(path, file => read.add(file)), (asset, types) => {
       if (/^(?:[a-z][a-z\d+.-]*:|[\\/]{2})/i.test(asset)) return;
@@ -156,6 +181,11 @@ export async function view(options: ViewOptions): Promise<number> {
         const pathname = asset.split(/[?#]/, 1)[0].replace(/^[\\/]/, '');
         const local = resolveLocalAsset(directory, decodeURIComponent(pathname), types);
         if (local) allowedAssets.set(local.path, local.real);
+      } catch { /* an invalid asset URL is not served */ }
+    }, media => {
+      try {
+        const matches = sequenceMatcher(directory, media);
+        if (matches) sequences.push(matches);
       } catch { /* an invalid asset URL is not served */ }
     });
     watchFiles(read);
@@ -206,7 +236,9 @@ export async function view(options: ViewOptions): Promise<number> {
         request.on('close', () => clients.delete(response));
         return;
       }
-      const asset = assetIn(directory, pathname.slice(1), viewerAssetTypes, allowedAssets);
+      const asset = assetIn(directory, pathname.slice(1), viewerAssetTypes,
+        (path, real) => allowedAssets.get(path) === real || sequences.some(matches => matches(path)));
+      if (asset?.type === 'video/mp4') return sendVideo(request, response, asset.body);
       if (asset) return send(response, 200, asset.type, asset.body);
       send(response, 404, 'text/plain', 'Not found');
     } catch (error) {
