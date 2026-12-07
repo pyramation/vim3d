@@ -9,6 +9,30 @@ const compile = (...lines: string[]) => value(compileScene({ path: 'resample.vim
 const resample = 'node /geo/sample geo:resample';
 const curve = (vertices: unknown) => 'set curve ' + JSON.stringify({ kind: 'curve', vertices });
 
+test('loads a saved resample node that predates the phase and loop props', () => {
+  const scene = compile(resample, curve([[0, 0, 0], [2, 0, 0]]), 'set count 2');
+  const graph = JSON.parse(JSON.stringify(toStorageGraph(scene))) as ReturnType<typeof toStorageGraph>;
+  const data = graph.nodes.find(node => node.name === 'geo').nodes.find(node => node.name === 'sample')
+    .props.find(prop => prop.name === '/data').value as { props: [string, unknown][] };
+  data.props = data.props.filter(([name]) => name !== 'phase' && name !== 'loop');
+  const restored = value(fromStorageGraph(graph));
+  expect(value(evaluateFrame(restored, 0)).contexts.geo[0].outputs.geometry).toMatchObject({
+    vertices: [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+  });
+});
+
+test('moves a fixed number of loop samples by driven phase and wraps without duplicating the seam', () => {
+  const scene = compile(resample, curve([[0, 0, 0], [4, 0, 0], [4, 0, 4], [0, 0, 4]]),
+    'set count 2', 'set loop true', 'expr /geo/sample/phase "$F / 8 - 0.125"');
+  const positions = (frame: number) => (value(evaluateFrame(scene, frame)).contexts.geo[0].outputs.geometry as {
+    vertices: number[][];
+  }).vertices;
+  expect(positions(0)).toEqual([[0, 0, 2], [4, 0, 2]]);
+  expect(positions(1)).toEqual([[0, 0, 0], [4, 0, 4]]);
+  expect(positions(2)).toEqual([[2, 0, 0], [2, 0, 4]]);
+  expect(positions(9)).toEqual(positions(1));
+});
+
 test('samples by 3D arc length across unequal segments, including a bend and repeated vertices', () => {
   const scene = compile(resample, curve([[0, 0, 0], [2, 0, 0], [2, 0, 0], [2, 6, 0], [2, 6, 0]]), 'set count 4');
   const geometry = value(evaluateFrame(scene, 0)).contexts.geo[0].outputs.geometry;

@@ -16,6 +16,22 @@ function render(source: string, frame = 0) {
 const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
 
 describe('toRenderScene', () => {
+  it('exports point lights without the template emitter and retains vertex RGB on meshes', () => {
+    const scene = render(camera + [
+      'add light', 'name lamps', 'light point', 'position 1 2 3',
+      'node /geo/cloud geo:attribute-set', 'set points [[2,0,0],[3,0,0]]',
+      'set attributes [{"name":"color","value":[0.5,0.25,1]},{"name":"intensity","value":2}]',
+      'connect /geo/cloud/points /obj/lamps/points',
+      'add geo', 'name panel', 'node /geo/mesh geo:mesh', 'set positions [0,0,0,2,0,0,0,0,2]',
+      'set colors [0,0.5,1,0.25,1,0.5,1,0.5,0.25]', 'connect /geo/mesh/geometry /obj/panel/geometry',
+    ].join('\n'));
+    expect(scene.lights).toMatchObject([
+      { name: '/obj/lamps/@points/0', kind: 'point', position: [3, 2, 3], color: [0.5, 0.25, 1], intensity: 2 },
+      { name: '/obj/lamps/@points/1', kind: 'point', position: [4, 2, 3], color: [0.5, 0.25, 1], intensity: 2 },
+    ]);
+    expect(scene.meshes[0].colors).toEqual([0, 0.5, 1, 0.25, 1, 0.5, 1, 0.5, 0.25]);
+  });
+
   it('exports the studio example with world-space meshes, lights, fill and AO', () => {
     const scene = render(readFileSync(join(__dirname, '../../../../docs/examples/lighting-studio.vim3d'), 'utf8'));
     expect(scene.version).toBe(1);

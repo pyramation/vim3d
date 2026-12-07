@@ -80,6 +80,8 @@ export interface RenderMesh extends RenderMaterial {
   readonly normals?: readonly number[];
   /** Vertex UV pairs `[u0, v0, u1, v1, ...]`. */
   readonly uvs?: readonly number[];
+  /** Per-vertex linear RGB triples. */
+  readonly colors?: readonly number[];
   readonly indices: readonly number[];
   /** Per-group materials when a mesh uses multiple material slots (e.g. extruded walls + roof). */
   readonly materials?: readonly RenderMaterial[];
@@ -146,10 +148,10 @@ function axisY(object: ObjectSnapshot): Vec3 {
   return [y[0] / length, y[1] / length, y[2] / length];
 }
 
-function directLight(object: ObjectSnapshot, light: LightSnapshot): RenderLight | undefined {
+function directLight(object: ObjectSnapshot, light: LightSnapshot, name = object.path): RenderLight | undefined {
   if (light.kind === 'ambient' || light.kind === 'hemisphere') return undefined;
   return {
-    name: object.path, kind: light.kind, position: light.position, direction: light.direction, color: light.color,
+    name, kind: light.kind, position: light.position, direction: light.direction, color: light.color,
     intensity: light.intensity, shadow: light.shadow ?? { enabled: false, softness: 0 },
     ...(light.kind === 'spot' && { coneAngle: light.coneAngle ?? 60, penumbra: light.penumbra ?? 0 }),
     ...(light.kind === 'area' && { size: light.size ?? [1, 1], up: axisY(object) }),
@@ -201,9 +203,10 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
   const position = geometry.getAttribute('position');
   if (!position || position.count < 3) return undefined;
   mesh.updateWorldMatrix(true, false);
-  const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], colors: number[] = [];
   const normal = geometry.getAttribute('normal');
   const uv = geometry.getAttribute('uv');
+  const color = geometry.getAttribute('color');
   const v = new Vector3();
   const nm = new Vector3();
   const normalTransform = mesh.matrixWorld.clone().invert().transpose();
@@ -215,6 +218,7 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
       normals.push(nm.x, nm.y, nm.z);
     }
     if (uv) uvs.push(uv.getX(i), uv.getY(i));
+    if (color) colors.push(color.getX(i), color.getY(i), color.getZ(i));
   }
   const index = geometry.getIndex();
   const indices = index ? Array.from(index.array as ArrayLike<number>) : Array.from({ length: position.count }, (_, i) => i);
@@ -222,6 +226,7 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
     for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
   }
   const baseName = mesh.name || snapshot.path;
+  const data = { name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
   if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
     const slotMap = new Map<number, number>();
     const materials: RenderMaterial[] = [];
@@ -239,19 +244,19 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
     }
     if (materials.length === 1) {
       return {
-        name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+        ...data,
         ...materials[0]!,
       };
     }
     if (materials.length > 1) {
       return {
-        name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+        ...data,
         ...materials[0]!, materials, groups,
       };
     }
   }
   return {
-    name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), indices,
+    ...data,
     ...materialData(mesh.material, snapshot, false, baseDir),
   };
 }
@@ -321,6 +326,15 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     let c0 = zero, c1 = zero;
     const lights: RenderLight[] = [];
     for (const object of snapshot.lights) {
+      if (object.lightInstances) {
+        if (!object.visible) continue;
+        for (const [index, instance] of object.lightInstances.entries()) {
+          if (!instance.enabled) continue;
+          const direct = directLight(object, instance, object.path + '/@points/' + index);
+          if (direct) lights.push(direct);
+        }
+        continue;
+      }
       const light = object.light;
       if (!light?.enabled) continue;
       if (light.kind === 'ambient') c0 = add(c0, light.color, light.intensity);

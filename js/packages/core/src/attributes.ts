@@ -50,7 +50,7 @@ function writable(name: unknown, sample: Sample, invalid: Invalid): string {
   return name;
 }
 
-function read(sample: Sample, name: string): unknown {
+export function readPointAttribute(sample: Sample, name: string): unknown {
   if (Object.hasOwn(sample, name)) return sample[name];
   return sample.attributes && Object.hasOwn(sample.attributes, name) ? sample.attributes[name] : undefined;
 }
@@ -175,7 +175,7 @@ export function setAttributes({ path, props, inputs }: ExtensionNodeEvalContext)
     const attributes: Record<string, ContextValue> = { ...sample.attributes };
     const current = { ...sample, attributes } as Sample;
     const attribute = (name: string, component?: 'x' | 'y' | 'z') => {
-      const value = name === 'index' ? index : name === 'total' ? total : read(current, name);
+      const value = name === 'index' ? index : name === 'total' ? total : readPointAttribute(current, name);
       if (value === undefined) return at('missing attribute @' + name);
       if (component === undefined) {
         return typeof value === 'number' ? value : at('@' + name + ' must be a number; use .x, .y or .z for a vector');

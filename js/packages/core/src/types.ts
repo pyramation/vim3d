@@ -258,6 +258,8 @@ export interface ObjectSnapshot {
   readonly material?: MaterialSnapshot;
   readonly camera?: CameraSnapshot;
   readonly light?: LightSnapshot;
+  /** When present, these world-space lights replace emission from the authored template. */
+  readonly lightInstances?: readonly LightSnapshot[];
   readonly beam?: BeamSnapshot;
 }
 

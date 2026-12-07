@@ -33,6 +33,7 @@ export interface SceneObject {
   parent?: SceneObject;
   geometry?: GeometrySnapshot;
   geometrySource?: string;
+  lightPointsSource?: string;
   authored: Authored;
   pathBindings: PathBinding[];
   aimBindings: AimBinding[];

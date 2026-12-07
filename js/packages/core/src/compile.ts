@@ -549,14 +549,21 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           continue;
         }
         const [, context, name, input, extra] = to.split('/');
-        if (context !== 'obj' || input !== 'geometry' || extra !== undefined || from.stage !== 'geo') {
+        if (context !== 'obj' || (input !== 'geometry' && input !== 'points') || extra !== undefined || from.stage !== 'geo') {
           fail('extension-stage', 'connect cannot drive this built-in input: ' + to, source);
         }
         const object = getObject(name, source);
-        if (object.kind !== 'geo') fail('invalid-subject', 'A geometry connection requires a geometry object', source);
-        validateGeometrySource(to, from, reject);
-        if (object.geometry || object.geometrySource) fail('overlapping-drivers', 'Geometry already assigned: ' + to, source);
-        object.geometrySource = from.address;
+        if (input === 'points') {
+          if (object.kind !== 'light') fail('invalid-subject', 'A points connection requires a light object', source);
+          validateGeometrySource(to, from, reject);
+          if (object.lightPointsSource) fail('overlapping-drivers', 'Points already assigned: ' + to, source);
+          object.lightPointsSource = from.address;
+        } else {
+          if (object.kind !== 'geo') fail('invalid-subject', 'A geometry connection requires a geometry object', source);
+          validateGeometrySource(to, from, reject);
+          if (object.geometry || object.geometrySource) fail('overlapping-drivers', 'Geometry already assigned: ' + to, source);
+          object.geometrySource = from.address;
+        }
         contextWires.push({ to: worldStep(object), input, from });
       } else extensions.input(to, from.type, { kind: 'wire', from }, source);
     } else if (command === 'expr') {

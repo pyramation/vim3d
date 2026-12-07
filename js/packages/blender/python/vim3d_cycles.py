@@ -270,7 +270,7 @@ def tex_node(nodes, links, spec, colorspace, kind="color"):
     return tex
 
 
-def material(data, fill, ao):
+def material(data, fill, ao, vertex_colors=False):
     mat = bpy.data.materials.new(data["name"])
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -295,6 +295,21 @@ def material(data, fill, ao):
             bsdf.inputs["Base Color"].default_value = color
     else:
         bsdf.inputs["Base Color"].default_value = color
+
+    if vertex_colors:
+        attribute = nodes.new("ShaderNodeVertexColor")
+        attribute.layer_name = "vim3d_color"
+        tinted = nodes.new("ShaderNodeMix")
+        tinted.data_type = "RGBA"
+        tinted.blend_type = "MULTIPLY"
+        tinted.inputs["Factor"].default_value = 1.0
+        if albedo_socket is None:
+            tinted.inputs["A"].default_value = color
+        else:
+            links.new(albedo_socket, tinted.inputs["A"])
+        links.new(attribute.outputs["Color"], tinted.inputs["B"])
+        albedo_socket = tinted.outputs["Result"]
+        links.new(albedo_socket, bsdf.inputs["Base Color"])
 
     metalness = max(0.0, min(1.0, data.get("metalness", 0.0)))
     bsdf.inputs["Metallic"].default_value = metalness
@@ -419,10 +434,16 @@ def mesh(data, fill, ao):
         for loop in me.loops:
             vi = loop.vertex_index
             uv_layer.data[loop.index].uv = (uvs[2 * vi], uvs[2 * vi + 1])
+    colors = data.get("colors")
+    vertex_colors = bool(colors and len(colors) == len(p))
+    if vertex_colors:
+        layer = me.color_attributes.new(name="vim3d_color", type="FLOAT_COLOR", domain="POINT")
+        for i, vertex in enumerate(layer.data):
+            vertex.color = (*colors[3 * i:3 * i + 3], 1.0)
     if data.get("materials") and data.get("groups"):
         for i, mat_data in enumerate(data["materials"]):
             named = dict(mat_data, name=data["name"] if i == 0 else f"{data['name']}#{i}")
-            me.materials.append(material(named, fill, ao))
+            me.materials.append(material(named, fill, ao, vertex_colors))
         for group in data["groups"]:
             start = group["start"] // 3
             end = min(len(me.polygons), (group["start"] + group["count"]) // 3)
@@ -430,7 +451,7 @@ def mesh(data, fill, ao):
             for poly_idx in range(start, end):
                 me.polygons[poly_idx].material_index = mat_index
     else:
-        me.materials.append(material(data, fill, ao))
+        me.materials.append(material(data, fill, ao, vertex_colors))
     obj = bpy.data.objects.new(data["name"], me)
     bpy.context.scene.collection.objects.link(obj)
 

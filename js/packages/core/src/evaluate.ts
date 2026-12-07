@@ -5,13 +5,14 @@ import { applyRange } from './ranges.js';
 import { worldSnapshot } from './world.js';
 import { sampleRamp } from './ramp.js';
 import { evaluateExpression, type Expression } from './expression.js';
+import { instancePointLights } from './point-cloud.js';
 import { add, aim, aimDirection, column, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, sampleOpenPath, scale, sub, worldUp, wrap } from './math.js';
 import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
   scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
 import { EvaluationError, fail, finite, freeze, type CompiledScene, type EvaluateFrameOptions, type FrameSnapshot,
   type LiveChannelInput, type LiveChannelSample, type Matrix4, type ObjectSnapshot, type Result,
-  type LightKind, type SourceLocation, type Vec3 } from './types.js';
+  type LightKind, type LightSnapshot, type SourceLocation, type Vec3 } from './types.js';
 
 const channelHistories = new WeakMap<CompiledScene, Map<string, ChannelHistory>>();
 
@@ -250,6 +251,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     const hasTransmission = Boolean(authored.pbr?.transmission || driven('transmission') || ranged('transmission'));
     const hasIor = Boolean(authored.pbr?.ior || driven('ior') || ranged('ior') || hasTransmission);
     const repeat = authored.textureRepeat ?? [1, 1] as const;
+    const light: LightSnapshot | undefined = object.kind === 'light' ? {
+      kind: authored.light, enabled: authored.enabled, position: column(worldMatrix, 3),
+      direction: normalize(scale(column(worldMatrix, 2), -1)), ...lightSnapshot(authored.light, p, authored.shadow),
+    } : undefined;
     const snapshot: ObjectSnapshot = {
       path, kind: object.kind, ...(object.parent && { parent: objectPath(object.parent) }),
       localMatrix, worldMatrix, parameters: p, visible: authored.visible,
@@ -271,10 +276,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         position: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
         up: normalize(column(worldMatrix, 1)), fovy: p.fovy, znear: p.znear, zfar: p.zfar,
       } }),
-      ...(object.kind === 'light' && { light: {
-        kind: authored.light, enabled: authored.enabled, position: column(worldMatrix, 3),
-        direction: normalize(scale(column(worldMatrix, 2), -1)), ...lightSnapshot(authored.light, p, authored.shadow),
-      } }),
+      ...(light && { light }),
+      ...(object.lightPointsSource && { lightInstances: instancePointLights(
+        contexts.read(object.lightPointsSource, frame), light, worldMatrix, path,
+      ) }),
       ...(object.kind === 'beam' && { beam: {
         origin: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),
         length: Math.max(0, p.length), width: Math.max(0, p.width), spread: Math.min(Math.max(0, p.spread), 89.999),

@@ -18,6 +18,7 @@ interface Entry {
   type: string;
   geometry?: GeometrySnapshot;
   proceduralMaterial?: SurfaceMaterial;
+  proceduralColor?: SurfaceMaterial;
   proceduralLine?: LineBasicMaterial;
   proceduralPoints?: PointsMaterial;
   roofMaterials?: Map<string, SurfaceMaterial>;
@@ -33,6 +34,7 @@ function isPbrMaterial(sample?: MaterialSnapshot): boolean {
 function renderType(snapshot: ObjectSnapshot): string {
   if (snapshot.camera) return 'camera';
   if (snapshot.beam) return 'beam';
+  if (snapshot.lightInstances) return 'light-instances';
   if (snapshot.light) return snapshot.light.kind;
   if (snapshot.proceduralGeometry !== undefined) return 'procedural';
   if (!snapshot.geometry) return 'group';
@@ -144,12 +146,17 @@ function roofSample(sample: MaterialSnapshot | undefined, asset: string): Materi
   return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
 }
 
-function disposeEntry({ object, type, proceduralMaterial, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
+function disposeEntry({ object, type, proceduralMaterial, proceduralColor, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
   object.removeFromParent();
   if (type === 'beam') (object as BeamMesh).spotlight?.dispose();
+  if (type === 'light-instances') {
+    for (const light of object.children as PointLight[]) light.dispose();
+    object.clear();
+  }
   if (proceduralMaterial) {
     disposeProceduralGeometry(object);
     proceduralMaterial.dispose();
+    proceduralColor?.dispose();
     proceduralLine?.dispose();
     proceduralPoints?.dispose();
     for (const material of roofMaterials?.values() ?? []) material.dispose();
@@ -258,6 +265,8 @@ export class Vim3DThreeScene {
         if ((entry.proceduralMaterial instanceof MeshPhysicalMaterial) !== physical) {
           entry.proceduralMaterial.dispose();
           entry.proceduralMaterial = this.haze.use(surfaceMaterial(physical));
+          entry.proceduralColor?.dispose();
+          entry.proceduralColor = undefined;
           for (const material of entry.roofMaterials?.values() ?? []) material.dispose();
           entry.roofMaterials?.clear();
           disposeProceduralGeometry(object);
@@ -271,7 +280,15 @@ export class Vim3DThreeScene {
         }, {
           line: () => entry.proceduralLine ??= this.haze.use(new LineBasicMaterial()),
           points: () => entry.proceduralPoints ??= this.haze.use(new PointsMaterial({ size: 4, sizeAttenuation: false })),
+          color: () => {
+            if (!entry.proceduralColor) {
+              entry.proceduralColor = this.haze.use(surfaceMaterial(physical));
+              entry.proceduralColor.vertexColors = true;
+            }
+            return entry.proceduralColor;
+          },
         });
+        if (entry.proceduralColor) applyMaterial(entry.proceduralColor, sample.material, this.textures);
         if (entry.proceduralLine) applyMaterial(entry.proceduralLine, sample.material);
         if (entry.proceduralPoints) applyMaterial(entry.proceduralPoints, sample.material);
         for (const [asset, material] of roofs) applyMaterial(material, roofSample(sample.material, asset), this.textures);
@@ -289,6 +306,27 @@ export class Vim3DThreeScene {
         applyMaterial(object.material as SurfaceMaterial | LineBasicMaterial, sample.material, this.textures);
       } else if (object instanceof PerspectiveCamera) {
         object.updateMatrixWorld();
+      } else if (sample.lightInstances) {
+        const children = object.children as PointLight[];
+        while (children.length > sample.lightInstances.length) {
+          const light = children[children.length - 1];
+          light.removeFromParent();
+          light.dispose();
+        }
+        for (const [index, instance] of sample.lightInstances.entries()) {
+          let light = children[index];
+          if (!light) {
+            light = new PointLight();
+            light.name = path + '/@points/' + index;
+            light.matrixAutoUpdate = false;
+            light.matrixWorldAutoUpdate = false;
+            object.add(light);
+          }
+          light.matrixWorld.makeTranslation(...instance.position);
+          light.visible = sample.visible;
+          applyLight(light, instance, light.matrixWorld);
+          lights.push([light, instance]);
+        }
       } else if (sample.light && isAuthoredLight(object)) {
         applyLight(object, sample.light, object.matrix);
         lights.push([object, sample.light]);
