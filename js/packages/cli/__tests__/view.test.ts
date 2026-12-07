@@ -272,8 +272,13 @@ test('serves rebased storey and roof textures from imported geometry', async () 
     'set footprint [[0,0],[4,0],[4,4],[0,4]]',
     'set storeys [{"height":4,"material":"wall.png"},{"height":3,"material":"builtin:brick"},{"height":2,"material":"https://example.test/wall.png"}]',
     'set roof "cap tile.png"',
+    'add geo',
+    'connect /geo/hall/geometry /obj/geo1/geometry',
     'node /geo/annex geo:extrude',
+    'set footprint [[0,0],[2,0],[2,2],[0,2]]',
     'set /geo/annex/roof annex.png',
+    'add geo',
+    'connect /geo/annex/geometry /obj/geo2/geometry',
   ].join('\n'));
   for (const asset of ['wall.png', 'cap tile.png', 'annex.png']) writeFileSync(join(assets, asset), asset);
   writeFileSync(join(directory, 'wall.png'), 'unreferenced');
