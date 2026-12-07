@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.10.1](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.10.0...@vim3d/geojson@0.10.1) (2026-12-07)
+
+* Update the core dependency to `^0.19.0` ([#167](https://github.com/pyramation/vim3d/pull/167)).
+
 # [0.10.0](https://github.com/pyramation/vim3d/compare/@vim3d/geojson@0.9.0...@vim3d/geojson@0.10.0) (2026-12-06)
 
 **Note:** Version bump only for package @vim3d/geojson

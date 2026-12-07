@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.21.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.20.0...@vim3d/threejs@0.21.0) (2026-12-07)
+
+### Features
+
+* Render namespaced scenes with core 0.19.0 and prefer host cameras when no camera is selected ([#167](https://github.com/pyramation/vim3d/pull/167)).
+
 # [0.20.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.19.0...@vim3d/threejs@0.20.0) (2026-12-07)
 
 ### Features

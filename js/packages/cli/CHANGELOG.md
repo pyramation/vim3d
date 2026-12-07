@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.17.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.3...@vim3d/cli@0.17.0) (2026-12-07)
+
+### Features
+
+* Use a shared scene reader, watch nested imports, and serve only referenced local viewer assets; rebuild the viewer with core 0.19.0 and Three.js 0.21.0 ([#167](https://github.com/pyramation/vim3d/pull/167)).
+
 ## [0.16.3](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.2...@vim3d/cli@0.16.3) (2026-12-07)
 
 * Rebuild the bundled viewer with tiles 0.9.0 for rank-based detail budgets ([#169](https://github.com/pyramation/vim3d/pull/169)).

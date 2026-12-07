@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.18.0...@vim3d/core@0.19.0) (2026-12-07)
+
+### Features
+
+* Mount namespaced scene imports under `/obj/NAME`, preserve nested StorageGraph subnets, and rebase relative texture paths ([#167](https://github.com/pyramation/vim3d/pull/167)).
+
 # [0.18.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.17.0...@vim3d/core@0.18.0) (2026-12-07)
 
 ### Features

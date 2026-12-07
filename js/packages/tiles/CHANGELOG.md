@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.9.1](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.9.0...@vim3d/tiles@0.9.1) (2026-12-07)
+
+* Update the core and geojson dependencies to `^0.19.0` and `^0.10.1` ([#167](https://github.com/pyramation/vim3d/pull/167)).
+
 # [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.8.0...@vim3d/tiles@0.9.0) (2026-12-07)
 
 ### Features
