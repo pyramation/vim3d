@@ -54,7 +54,7 @@ export class DetailBudget {
   allows(feature: Feature | FeatureId): boolean {
     const id = featureId(feature);
     const rank = this.rank(id, typeof feature === 'object' ? feature : undefined);
-    if (!(rank >= 0 && rank <= 1)) throw new RangeError(`Detail rank for ${id} must be between 0 and 1`);
+    if (!(typeof rank === 'number' && rank >= 0 && rank <= 1)) throw new RangeError(`Detail rank for ${id} must be between 0 and 1`);
     if (rank >= this.share) return false;
     if (this.limit === Infinity) return true;
     const key = `${typeof id}:${id}`;

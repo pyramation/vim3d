@@ -56,6 +56,9 @@ test('a custom rank picks the same features in any load order, limit or not', ()
     .toEqual([true, false]);
   expect(() => new DetailBudget({ rank: () => 2 }).allows('a')).toThrow(RangeError);
   expect(() => new DetailBudget({ rank: () => Number.NaN }).allows('a')).toThrow(RangeError);
+  for (const bad of [null, undefined, true, '0.1']) {
+    expect(() => new DetailBudget({ rank: () => bad as unknown as number }).allows('a')).toThrow(RangeError);
+  }
 });
 
 test('rejects invalid options and features without IDs', () => {
