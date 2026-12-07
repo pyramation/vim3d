@@ -15,6 +15,67 @@ const view: TileView = {
 };
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 
+test('waits for named sources on the primary cell and budgets and deduplicates each input separately', async () => {
+  const feature = (id: string) => ({ type: 'Feature' as const, id, geometry: null, properties: {} });
+  const primary = jest.fn(async function* () { yield [feature('shared')]; });
+  let finish: () => void;
+  const streets = jest.fn(async function* () {
+    await new Promise<void>(resolve => { finish = resolve; });
+    yield [feature('shared'), feature('shared'), feature('street'), feature('over-budget')];
+  });
+  const parks = jest.fn(async function* () {
+    yield [feature('partial')];
+    throw new Error('Secondary request failed');
+  });
+  const outside = jest.fn(async function* () { yield []; });
+  const configFor = (name: string): QueryTileSourceConfig => ({
+    ...config, url: 'https://example.com/' + name, bounds: [-76.5, 39, -74, 41.5], maxZoom: 12,
+  });
+  const loader = openQueryTiles(config, { query: primary }, { maxFeaturesPerTile: 3 }, [
+    { name: 'streets', config: configFor('streets'), reader: { query: streets } },
+    { name: 'parks', config: configFor('parks'), reader: { query: parks } },
+    { name: 'outside', config: { ...configFor('outside'), bounds: [0, 0, 1, 1] }, reader: { query: outside } },
+    { name: 'small', config: { ...configFor('small'), bounds: [-75.9, 40.1, -75.8, 40.2] }, reader: { query: outside } },
+  ]);
+  loader.updateView(view);
+  await settle();
+  expect(loader.visible).toEqual([]);
+  expect(streets.mock.calls).toEqual(primary.mock.calls);
+  expect(primary).toHaveBeenCalledWith([-76, 40, -75, 41], expect.objectContaining({ zoom: 8 }));
+  finish();
+  await settle();
+  expect(parks.mock.calls).toEqual(primary.mock.calls);
+  expect(outside).not.toHaveBeenCalled();
+  expect(loader.visible[0].data).toMatchObject({
+    features: [feature('shared')], sources: { streets: [feature('shared'), feature('street')], parks: [], outside: [], small: [] },
+  });
+  loader.dispose();
+});
+
+test('aborts a secondary reader when its primary cell leaves view', async () => {
+  let signal: AbortSignal;
+  let finish: () => void;
+  const secondary: TileSourceReader['query'] = async function* (_, options) {
+    signal = options.signal;
+    await new Promise<void>(resolve => { finish = resolve; });
+    yield [];
+  };
+  const onChange = jest.fn();
+  const onError = jest.fn();
+  const loader = openQueryTiles(config, { async *query() { yield []; } }, { onChange, onError }, [
+    { name: 'streets', config, reader: { query: secondary } },
+  ]);
+  loader.updateView(view);
+  await settle();
+  loader.updateView(undefined);
+  expect(signal.aborted).toBe(true);
+  finish();
+  await settle();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onError).not.toHaveBeenCalled();
+  loader.dispose();
+});
+
 test('keeps off-origin elevated features inside the query culling bounds', async () => {
   const origin = { lon: 0, lat: 0, elevation: 0 };
   const [x, y, z] = geodeticToScene(origin, 0.005, 30.01, 1000);

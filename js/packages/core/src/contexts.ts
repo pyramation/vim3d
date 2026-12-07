@@ -260,9 +260,11 @@ export class Extensions {
   }
 
   private streamsWithoutStaticInputs(node: ExtensionNode): boolean {
-    const source = node.drivers.get('source');
-    if (node.stage !== 'geo' || source?.kind !== 'wire' || source.from.port !== 'source' ||
-        this.nodes.get(source.from.path)?.definition.type !== 'source:tiles' || node.drivers.size !== 1) return false;
+    if (node.stage !== 'geo' || !node.drivers.has('source')) return false;
+    for (const driver of node.drivers.values()) {
+      if (driver.kind !== 'wire' || driver.from.port !== 'source' ||
+          this.nodes.get(driver.from.path)?.definition.type !== 'source:tiles') return false;
+    }
     return !node.props.has('dataset') &&
       ![...node.definition.inputs.keys()].some(name => name !== 'source' && node.props.has(name));
   }

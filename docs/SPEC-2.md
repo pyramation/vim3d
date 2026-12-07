@@ -979,7 +979,11 @@ set config {"kind":"socrata","url":"https://example.com/resource/demo.geojson","
 
 The required object prop `config` and its output edges round-trip in the
 storage graph. A host supplies the reader for `kind` and connects this
-output to a tile-aware geometry builder's `source` input. Bounds are WGS84
+output to a tile-aware geometry builder's `source` input. If the host
+declares named secondary object inputs on the builder, additional
+`source:tiles` outputs may connect to those inputs with ordinary `connect`
+statements and storage graph edges. The primary `source` input determines
+the viewport grid and scene origin for the builder. Bounds are WGS84
 `[west,south,east,north]`; the origin defines the local scene frame.
 
 #### Architectural primitives

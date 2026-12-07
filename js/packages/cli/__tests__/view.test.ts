@@ -80,6 +80,34 @@ test('compiles a streamed scene with host builder definitions and serves the bro
   expect(await stop()).toBe(0);
 });
 
+test('serves both named source edges for a --builders registration', async () => {
+  const plugin = join(directory, 'builders.mjs');
+  const module = "export default [{ type: 'geo:buildings', sourcePorts: ['streets'], build() {} }];";
+  writeFileSync(plugin, module);
+  const source = (name: string) => [
+    'node /geo/' + name + ' source:tiles',
+    'set config ' + JSON.stringify({ kind: 'ogc-features', url: 'https://example.com/acme/' + name,
+      bounds: [-76, 39, -74, 41], origin: { lat: 40, lon: -75, elevation: 0 } }),
+  ];
+  writeFileSync(join(directory, 'orbit.vim3d'), [
+    ...source('footprints'), ...source('streets'),
+    'node /geo/buildings geo:buildings',
+    'connect /geo/footprints/source /geo/buildings/source',
+    'connect /geo/streets/source /geo/buildings/streets',
+  ].join('\n'));
+  const url = await serve('--builders', plugin);
+  const scene = await (await fetch(url + 'scene.json')).json();
+  const geo = scene.graph.nodes.find((node: { name: string }) => node.name === 'geo');
+  for (const [node, input] of [['footprints', 'source'], ['streets', 'streets']]) {
+    expect(geo.edges).toContainEqual({
+      src: { node, port: 'source' },
+      dst: { node: 'buildings', port: JSON.stringify(['connect', input]) },
+    });
+  }
+  expect(await (await fetch(url + 'tile-builders.mjs')).text()).toBe(module);
+  expect(await stop()).toBe(0);
+});
+
 test('serves a Blocks page that composes the LaTeX2JS and Vim3D registries', async () => {
   const url = await serve('--blocks', '--tex', join(directory, 'orbit.tex'));
 
