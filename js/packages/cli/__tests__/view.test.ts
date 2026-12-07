@@ -261,6 +261,36 @@ test('serves only referenced textures, including timed assets, and refreshes the
   expect(await stop()).toBe(0);
 });
 
+test('serves rebased storey and roof textures from imported geometry', async () => {
+  const parts = join(directory, 'parts');
+  const assets = join(parts, 'details');
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/building.vim3d as hall');
+  writeFileSync(join(parts, 'building.vim3d'), 'include details/geometry');
+  writeFileSync(join(assets, 'geometry'), [
+    'node /geo/hall geo:stack',
+    'set footprint [[0,0],[4,0],[4,4],[0,4]]',
+    'set storeys [{"height":4,"material":"wall.png"},{"height":3,"material":"builtin:brick"},{"height":2,"material":"https://example.test/wall.png"}]',
+    'set roof "cap tile.png"',
+    'node /geo/annex geo:extrude',
+    'set /geo/annex/roof annex.png',
+  ].join('\n'));
+  for (const asset of ['wall.png', 'cap tile.png', 'annex.png']) writeFileSync(join(assets, asset), asset);
+  writeFileSync(join(directory, 'wall.png'), 'unreferenced');
+
+  const url = await serve();
+  const { graph } = await (await fetch(url + 'scene.json')).json();
+  expect(JSON.stringify(graph)).toContain('builtin:brick');
+  expect(JSON.stringify(graph)).toContain('https://example.test/wall.png');
+  for (const asset of ['wall.png', 'cap tile.png', 'annex.png']) {
+    const response = await fetch(url + 'parts/details/' + encodeURIComponent(asset));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(asset);
+  }
+  expect((await fetch(url + 'wall.png')).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
 test('sends the authored camera and background to the viewer', async () => {
   writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
     + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');

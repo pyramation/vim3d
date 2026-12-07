@@ -1,5 +1,17 @@
 import { copyState, plans } from './model.js';
-import type { CompiledScene } from './types.js';
+import type { CompiledScene, ContextValue } from './types.js';
+
+export function mapGeometryTextureProp(
+  type: string, key: string, value: ContextValue, map: (asset: string) => string,
+): ContextValue {
+  if (key === 'roof' && (type === 'geo:extrude' || type === 'geo:stack') && typeof value === 'string') return map(value);
+  if (type === 'geo:stack' && key === 'storeys' && Array.isArray(value)) {
+    return value.map((floor: ContextValue) =>
+      floor && typeof floor === 'object' && 'material' in floor && typeof floor.material === 'string'
+        ? { ...floor, material: map(floor.material) } : floor);
+  }
+  return value;
+}
 
 export function sceneTextureAssets(scene: CompiledScene): readonly string[] {
   const plan = plans.get(scene);
@@ -18,7 +30,10 @@ export function sceneTextureAssets(scene: CompiledScene): readonly string[] {
     textures(state);
   }
   for (const node of plan.extensions.nodes.values()) {
-    if (node.definition.type === 'geo:extrude' || node.definition.type === 'geo:stack') add(node.props.get('roof'));
+    for (const [key, value] of node.props) mapGeometryTextureProp(node.definition.type, key, value, asset => {
+      add(asset);
+      return asset;
+    });
   }
   return [...assets];
 }

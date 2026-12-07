@@ -220,7 +220,8 @@ export class Extensions {
     return node;
   }
 
-  property(address: string, args: string[], text: string, source: SourceLocation): void {
+  property(address: string, args: string[], text: string, source: SourceLocation,
+    mapValue?: (type: string, key: string, value: ContextValue) => ContextValue): void {
     const { node, key } = this.member(address, source);
     const def = node.definition.props.get(key);
     if (!def) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
@@ -234,7 +235,8 @@ export class Extensions {
       if (def.type === 'boolean') value = args[0] === 'true' ? true : args[0] === 'false' ? false : undefined;
     }
     if (!matches(value, def.type)) invalid();
-    node.props.set(key, copyValue(value, invalid));
+    const parsed = copyValue(value, invalid);
+    node.props.set(key, mapValue ? freeze(mapValue(node.definition.type, key, parsed)) : parsed);
   }
 
   input(address: string, type: GraphPort['type'], driver: InputDriver, source: SourceLocation): void {

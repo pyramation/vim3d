@@ -11,6 +11,7 @@ import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { cloneSubgraph } from './mount.js';
 import { createContextRegistry } from './registry.js';
+import { mapGeometryTextureProp } from './scene-assets.js';
 import { bounceFields, checkPathTracing, clampFields } from './path-tracing.js';
 import { checkEnvironment, checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
 import { rampStops } from './ramp.js';
@@ -93,22 +94,25 @@ function resolveScenePath(file: string, from = ''): string {
   return (path.startsWith('/') ? '/' : '') + parts.join('/');
 }
 
+function rebaseTextureAsset(asset: string, from: string, root: string): string {
+  if (!asset || /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return asset;
+  const target = resolveScenePath(asset, from);
+  const base = resolveScenePath(root);
+  const volume = (path: string) => /^(?:[a-z]:)?\//i.exec(path)?.[0];
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(target) || volume(target) !== volume(base)) return target;
+  const directories = base.split('/').slice(0, -1);
+  const path = target.split('/');
+  while (directories.length && path.length > 1 && directories[0] === path[0]) { directories.shift(); path.shift(); }
+  return [...directories.map(() => '..'), ...path].join('/');
+}
+
 function rebaseTexture(args: string[], from: string, root: string): string[] {
   if (args[0] === 'repeat') return args;
   const index = args[0] === 'normal' || args[0] === 'roughness' ? 1 : 0;
   const asset = args[index];
-  if (!asset || asset === 'none' || /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return args;
-  const target = resolveScenePath(asset, from);
-  const base = resolveScenePath(root);
-  const volume = (path: string) => /^(?:[a-z]:)?\//i.exec(path)?.[0];
+  if (!asset || asset === 'none') return args;
   const result = [...args];
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(target) || volume(target) !== volume(base)) result[index] = target;
-  else {
-    const directories = base.split('/').slice(0, -1);
-    const path = target.split('/');
-    while (directories.length && path.length > 1 && directories[0] === path[0]) { directories.shift(); path.shift(); }
-    result[index] = [...directories.map(() => '..'), ...path].join('/');
-  }
+  result[index] = rebaseTextureAsset(asset, from, root);
   return result;
 }
 
@@ -653,7 +657,8 @@ function compile(
           checkArity(command, args, [2], source);
           node.operator.props[key] = spec.type === 'number' ? readNumber(args[1], source) : args[1];
         }
-      } else extensions.property(address, args.slice(1), lineText, source);
+      } else extensions.property(address, args.slice(1), lineText, source, hostPath === undefined ? undefined :
+        (type, key, value) => mapGeometryTextureProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, hostPath)));
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
