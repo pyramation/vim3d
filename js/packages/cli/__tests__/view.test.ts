@@ -62,14 +62,23 @@ test('serves the scene in the Three.js viewer by default', async () => {
   expect(await stop()).toBe(0);
 });
 
-test('serves relative environment maps to the viewer', async () => {
+test('serves only the relative environment map referenced by the loaded scene', async () => {
   const asset = '#?RADIANCE';
+  const scene = join(directory, 'orbit.vim3d');
+  const source = readFileSync(scene, 'utf8');
+  writeFileSync(scene, source + '\nworld environment hdr studio.hdr\n');
   writeFileSync(join(directory, 'studio.hdr'), asset);
+  writeFileSync(join(directory, 'private.exr'), 'unreferenced');
   const url = await serve();
   const response = await fetch(url + 'studio.hdr');
   expect(response.headers.get('content-type')).toBe('application/octet-stream');
   expect(await response.text()).toBe(asset);
+  expect((await fetch(url + 'private.exr')).status).toBe(404);
   expect((await fetch(url + 'orbit.vim3d')).status).toBe(404);
+  writeFileSync(scene, source + '\nworld environment hdr private.exr\n');
+  expect((await fetch(url + 'scene.json')).status).toBe(200);
+  expect((await fetch(url + 'studio.hdr')).status).toBe(404);
+  expect(await (await fetch(url + 'private.exr')).text()).toBe('unreferenced');
   expect(await stop()).toBe(0);
 });
 
