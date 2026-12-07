@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.20.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.19.0...@vim3d/core@0.20.0) (2026-12-07)
+
+### Features
+
+* Add Spec 2 `/img` media sources, the independent `obj:projector` asset, and ray-grid hit and overspray inspection ([#172](https://github.com/pyramation/vim3d/pull/172)).
+
 # [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.18.0...@vim3d/core@0.19.0) (2026-12-07)
 
 ### Features

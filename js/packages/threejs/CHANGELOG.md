@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.22.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.21.0...@vim3d/threejs@0.22.0) (2026-12-07)
+
+### Features
+
+* Preview projector frustums and projected stills, frame sequences, and video textures ([#172](https://github.com/pyramation/vim3d/pull/172)).
+
 # [0.21.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.20.0...@vim3d/threejs@0.21.0) (2026-12-07)
 
 ### Features
