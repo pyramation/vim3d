@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.4.0...@vim3d/blender@0.5.0) (2026-12-07)
+
+### Features
+
+* Use the authored Nishita ground color below the horizon for the Cycles backdrop, lighting, and reflections ([#166](https://github.com/pyramation/vim3d/pull/166)).
+
 # [0.4.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.3.2...@vim3d/blender@0.4.0) (2026-12-07)
 
 ### Features
