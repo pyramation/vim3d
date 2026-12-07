@@ -355,6 +355,23 @@ test('evaluates ordinary object inputs wired to tile descriptors when not declar
   }));
 });
 
+test('replaces a custom builder’s legacy non-object source port', () => {
+  const build = () => new Group();
+  const builders = new TileBuilders([{ type: 'geo:buildings', build }]);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [{ name: 'source', type: 'number' }],
+      outputs: [], props: [], evaluate: () => ({}),
+    }],
+  }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/buildings geo:buildings', 'connect /geo/primary/source /geo/buildings/source',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  expect(builders.bindings(scene.value)).toEqual([{ config: {}, props: {}, build }]);
+});
+
 test('aborts query requests and releases an asynchronous group that resolves after disposal', async () => {
   const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
   camera.position.set(-55_000, 10_000, -30_000);

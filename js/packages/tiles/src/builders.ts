@@ -72,9 +72,10 @@ export class TileBuilders {
         });
         continue;
       }
+      const inputs = node?.inputs.filter(port => port.name !== 'source') ?? [];
       types.set(type, {
         type, props: node ? [...node.props, ...extraProps(props, node.props)] : props,
-        inputs: [...node?.inputs ?? [], ...additionalInputs(type, names, node?.inputs ?? [])],
+        inputs: [...inputs, ...additionalInputs(type, names, inputs)],
         outputs: node?.outputs ?? [],
         evaluate: node?.evaluate ?? (() => ({})),
         tileSourcePorts: sourcePorts,
