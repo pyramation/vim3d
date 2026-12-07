@@ -392,7 +392,7 @@ function compile(
       checkArity(command, args, command === 'load' ? [2] : [1], source);
       if (args[0] !== 'channel') fail('invalid-operands', 'Expected load channel FILE', source);
       const asset = args[1];
-      const file = hostPath !== undefined && asset ? resolveScenePath(asset, source.file) : asset;
+      const file = hostPath !== undefined && asset ? resolveScenePath(asset, root.file) : asset;
       const data = command === 'load' ? loadTable(file, options.readFile?.(file) ?? null, source)
         : { ports: new Map([['value', { source }]]) };
       const channel: Channel = { id: nextId++, name: nextName('channel', chNames), source, ...data };

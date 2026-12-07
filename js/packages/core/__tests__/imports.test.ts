@@ -122,6 +122,21 @@ test('validates host lookat against imported light changes in playback order', (
     .toMatchObject({ diagnostics: [{ code: 'invalid-lookat-subject', source: { file: 'project/main.vim3d', line: 4 } }] });
 });
 
+test('loads channels from the imported scene entry directory even inside includes', () => {
+  const files = {
+    'project/module/entry': 'include parts/track',
+    'project/module/parts/track': 'load channel motion.chan\nname motion',
+    'project/module/motion.chan': '0 7\n1 12',
+    'project/module/parts/motion.chan': '0 100\n1 200',
+  };
+  const standalone = value(compileScene({ path: 'project/module/entry', text: files['project/module/entry'] }, {
+    readFile: path => path === 'motion.chan' ? files['project/module/motion.chan'] : files[path] ?? null,
+  }));
+  const imported = value(compile('import module/entry as hall', files));
+  expect(value(evaluateFrame(imported, 1)).channels['/ch/hall/motion/value'])
+    .toBe(value(evaluateFrame(standalone, 1)).channels['/ch/motion/value']);
+});
+
 test.each([
   ['import ./parts/../main.vim3d as self', {}, 'import-cycle', 'project/main.vim3d', 1,
     ['project/main.vim3d', 'project/main.vim3d']],
