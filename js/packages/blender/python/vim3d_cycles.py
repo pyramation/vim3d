@@ -651,8 +651,10 @@ def projector_image(source):
             command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y"]
             output = ["-map", "0:v:0", "-frames:v", "1", "-threads", "1", frame]
             time = source["time"]
+            inclusive_time = math.nextafter(time, math.inf)
+            # Keep the last presentation timestamp at or before the requested time.
             subprocess.run(command + ["-ss", str(time), "-noaccurate_seek", "-copyts", "-start_at_zero",
-                                      "-i", local, "-vf", f"trim=end={time + 1e-6:.6f},reverse"] + output, check=True)
+                                      "-i", local, "-vf", f"select=lte(t\\,{inclusive_time}),reverse"] + output, check=True)
             if not os.path.isfile(frame):
                 subprocess.run(command + ["-i", local] + output, check=True)
             local = frame

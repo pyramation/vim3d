@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,6 +127,43 @@ describe('renderWithBlender', () => {
       const blank = await render('blank', []);
       expect((await render('lit', exported.projectors)).equals(blank)).toBe(false);
       expect((await render('short', [{ ...exported.projectors[0], range: 5 }])).equals(blank)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('projects the second MP4 frame at its exact presentation timestamp', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender || spawnSync('ffmpeg', ['-version']).status !== 0) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-video-projector-'));
+    try {
+      const clip = join(dir, 'frames.mp4'), still = join(dir, 'second.png');
+      const encode = ['-v', 'error', '-nostdin'];
+      execFileSync('ffmpeg', [...encode, '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=3',
+        '-frames:v', '3', '-c:v', 'mpeg4', '-g', '1', '-threads', '1', clip]);
+      execFileSync('ffmpeg', [...encode, '-i', clip, '-vf', 'select=eq(n\\,1)', '-frames:v', '1', '-threads', '1', still]);
+      const compiled = compileScene({ path: join(dir, 'scene.vim3d'), text: [
+        's Cam0', 'position 0 3 5', 'camera lookat 0 3 -10',
+        'add cube', 'scale 1.2 0.6 0.1', 'position -6 0 -11',
+        'node /img/media img:video', 'set asset frames.mp4',
+        'node /obj/projector obj:projector', 'set ty 3', 'set brightness 3',
+        'connect /img/media/media /obj/projector/source',
+      ].join('\n') }, { fps: 3 });
+      if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+      const snapshot = evaluateFrame(compiled.value, 1);
+      if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+      const exported = toRenderScene(compiled.value, snapshot.value, { baseDir: dir });
+      const projector = exported.projectors![0];
+      const render = async (name: string, source: typeof projector.source) => {
+        const path = join(dir, name + '.png');
+        await renderWithBlender({ ...exported, projectors: [{ ...projector, source }] }, path,
+          { blender, width: 48, height: 32, samples: 4, denoise: false });
+        return pngImageData(path);
+      };
+      const first = await render('first', { ...projector.source, time: 0 });
+      const second = await render('exact', projector.source);
+      expect(second.equals(first)).toBe(false);
+      expect(second.equals(await render('still', { kind: 'image', time: 0, asset: still }))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
