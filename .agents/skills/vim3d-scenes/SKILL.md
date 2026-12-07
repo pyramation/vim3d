@@ -8,6 +8,9 @@ description: Author, edit and check Vim3D scenes (.vim3d), the plain-text 3D sce
 The format is defined in [docs/SPEC.md](../../../docs/SPEC.md). Read it before
 writing a scene; the rules below are the ones that most often go wrong.
 
+For live GIS data, terrain, or a camera-scoped city app, use the companion
+[`vim3d-city-gis`](../vim3d-city-gis/SKILL.md) skill and the JavaScript Spec 2 toolchain.
+
 ## Write a scene
 
 1. **Start from an example** in [scenes/](../../../scenes):

@@ -45,6 +45,8 @@ zoom, or right-drag to pan.
   by frame, as JSON that a converter turns into glTF for Blender.
 - [Agent skills](docs/agent-skills.md) — how agents author, run, and validate
   Vim3D scenes with the same interface as a person.
+- [Build a live San Francisco scene](docs/sf-city.md) — view-scoped terrain
+  and city data, interactive Three.js previews, and Blender Cycles renders.
 
 ## JavaScript data plugins
 
