@@ -3,6 +3,7 @@ import { AgXToneMapping, BoxGeometry, BufferGeometry, DataTexture, Equirectangul
   LinearToneMapping, LineSegments, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, PerspectiveCamera, RepeatWrapping, Texture } from 'three';
 
 import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
+import { isExrEnvironment } from '../dist/world.js';
 
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -10,6 +11,14 @@ function value<T>(result: Result<T>): T {
 }
 const compiled = (...lines: string[]) => value(compileScene({ path: 'memory', text: lines.join('\n') }));
 const sf = (time: string) => ['world origin 37.779488 -122.417547 16', 'world timezone America/Los_Angeles', 'world datetime ' + time];
+
+test.each([
+  ['https://example.test/studio.hdr?x=.exr', false],
+  ['studio.hdr#file.exr?test', false],
+  ['studio.EXR?format=.hdr#tile', true],
+])('selects the EXR decoder from the asset pathname: %s', (asset, exr) => {
+  expect(isExrEnvironment(asset)).toBe(exr);
+});
 
 test('HDRI loads once, applies to lighting and visible background independently, and is disposed', async () => {
   const image = new DataTexture(new Uint8Array(4 * 2 * 4), 4, 2);

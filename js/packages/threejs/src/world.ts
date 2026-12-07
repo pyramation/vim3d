@@ -47,10 +47,14 @@ const warm = new Color(1, 0.62, 0.36), white = new Color(1, 0.97, 0.92), moon = 
 
 export type EnvironmentLoader = (asset: string) => Promise<DataTexture>;
 
+export function isExrEnvironment(asset: string): boolean {
+  return /\.exr$/i.test(asset.split(/[?#]/, 1)[0]);
+}
+
 async function loadEnvironment(asset: string): Promise<DataTexture> {
   const url = DefaultLoadingManager.resolveURL(asset);
   const manager = new LoadingManager();
-  const loader = /\.exr(?:[?#]|$)/i.test(asset)
+  const loader = isExrEnvironment(asset)
     ? new (await import('three/addons/loaders/EXRLoader.js')).EXRLoader(manager)
     : new (await import('three/addons/loaders/RGBELoader.js')).RGBELoader(manager);
   return loader.loadAsync(url);
