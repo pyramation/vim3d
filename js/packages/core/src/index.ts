@@ -25,7 +25,7 @@ export type {
   ExtensionContextStage, ExtensionNodeEvalContext, ExtensionNodeType, ExtensionPropDefinition, FrameSnapshot,
   GeometrySnapshot,   GeoOrigin, GraphEdge, GraphEndpoint, GraphNode, GraphPort, GraphPortType, GraphProp, HazeSettings, LightKind,
   LightShadowSnapshot, LightSnapshot, LiveChannelInput, LiveChannelSample, MaterialSnapshot, Matrix4, ObjectKind, ObjectSnapshot,
-  ParameterRange, Result, SceneSource, SourceLocation, SunSnapshot, TextureSnapshot, Vec3,
+  EnvironmentSettings, ParameterRange, PathTracingSettings, Result, SceneSource, SourceLocation, SunSnapshot, TextureSnapshot, Vec3,
   WorldSettings, WorldSnapshot,
 } from './types.js';
 export { daylight, geodeticToScene, sceneToGeodetic, solarPosition } from './world.js';

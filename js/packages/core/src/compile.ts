@@ -10,14 +10,15 @@ import {
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
 import { createContextRegistry } from './registry.js';
-import { checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
+import { bounceFields, checkPathTracing, clampFields } from './path-tracing.js';
+import { checkEnvironment, checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
 import { rampStops } from './ramp.js';
 import { channelPath, checkArity, copyState, defaults, editCommands, isNumberLiteral, objectPath,
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type ContextWire, type Driver, type Event, type Plan,
   type SceneObject } from './model.js';
 import { EvaluationError, fail, freeze, type CompiledScene, type GeoOrigin, type WorldSettings, type CompileOptions, type GraphProp, type ParameterRange,
-  type ObjectKind, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
+  type EnvironmentSettings, type ObjectKind, type PathTracingSettings, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
 const aliases: Record<string, string> = {
   s: 'select', m: 'translate', mv: 'translate', cam: 'camera', l: 'light',
@@ -226,6 +227,10 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let worldUsed = false, latlonUsed = false, sky = true, sun = true, timescale = 1;
   let skyLighting: boolean | undefined;
   let skyLightIntensity: number | undefined, sunIntensity: number | undefined;
+  let environmentMode: { kind: 'hdr'; asset: string } | { kind: 'nishita' } | undefined;
+  let environmentIntensity = 1, environmentRotation = 0;
+  const nishita = { elevation: 30, altitude: 0, air: 1, dust: 1, ozone: 1 };
+  let pathTracing: PathTracingSettings | undefined;
   let haze: { density: number; color: Vec3; anisotropy: number; height: number } | undefined;
   let ambientOcclusion: { enabled: boolean; radius: number; strength: number } | undefined;
   let origin: GeoOrigin | undefined, datetime: string | undefined, timezone: string | undefined;
@@ -364,6 +369,24 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           if (!ok) fail('invalid-operands', field === 'anisotropy' ? 'world haze anisotropy must be in (-1, 1)' : 'world haze ' + field + ' must be >= 0', source);
           haze = { ...next, [field]: value };
         } else fail('invalid-operands', 'Expected world haze density|anisotropy|height N or world haze color R G B', source);
+      } else if (key === 'environment') {
+        const [field, raw] = values;
+        if (field === 'hdr') {
+          checkArity(command, args, [3], source);
+          const next = { kind: 'hdr', asset: raw } as const;
+          checkEnvironment({ ...next, intensity: 1, rotation: 0 }, source);
+          environmentMode = next;
+        } else if (field === 'nishita' || field === 'off') {
+          checkArity(command, args, [2], source);
+          environmentMode = field === 'off' ? undefined : { kind: 'nishita' };
+        } else if (field === 'rotation' || field === 'intensity' || Object.hasOwn(nishita, field)) {
+          checkArity(command, args, [3], source);
+          const value = readNumber(raw, source);
+          if (field === 'rotation') environmentRotation = value;
+          else if (field === 'intensity') environmentIntensity = value;
+          else nishita[field as keyof typeof nishita] = value;
+          checkEnvironment({ kind: 'nishita', ...nishita, intensity: environmentIntensity, rotation: environmentRotation }, source);
+        } else fail('invalid-operands', 'Expected world environment hdr ASSET, nishita, off or an environment setting', source);
       } else if (key === 'sky' && values[0] === 'lighting') {
         checkArity(command, args, [3], source);
         if (values[1] !== 'on' && values[1] !== 'off') fail('invalid-operands', 'Expected world sky lighting on|off', source);
@@ -379,8 +402,15 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         if (values[0] !== 'on' && values[0] !== 'off') fail('invalid-operands', 'Expected world ' + key + ' on|off or world ' + key + ' intensity N', source);
         if (key === 'sky') sky = values[0] === 'on';
         else sun = values[0] === 'on';
-      } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky, sun or haze', source);
+      } else fail('invalid-operands', 'Expected world origin, datetime, timezone, timescale, sky, environment, sun or haze', source);
       worldUsed = true;
+    } else if (command === 'pathtrace') {
+      checkArity(command, args, [3], source);
+      const [group, field, raw] = args;
+      const fields = group === 'bounces' ? bounceFields : group === 'clamp' ? clampFields : undefined;
+      if (!fields || !Object.hasOwn(fields, field)) fail('invalid-operands', 'Expected pathtrace bounces TYPE N or pathtrace clamp direct|indirect N', source);
+      pathTracing = { ...pathTracing, [fields[field as keyof typeof fields]]: readNumber(raw, source) };
+      checkPathTracing(pathTracing, source);
     } else if (command === 'ao') {
       const [key] = args;
       const next = ambientOcclusion ?? { enabled: false, radius: 1, strength: 1 };
@@ -706,9 +736,14 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 
   function worldSettings(): WorldSettings {
     if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
+    const environment: EnvironmentSettings | undefined = environmentMode && {
+      ...(environmentMode.kind === 'nishita' ? { ...environmentMode, ...nishita } : environmentMode),
+      intensity: environmentIntensity, rotation: environmentRotation,
+    };
     return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),
       ...(timezone !== undefined && { timezone }), timescale, sky, sun,
       ...(skyLighting !== undefined && { skyLighting }),
+      ...(environment && { environment: freeze(environment) }),
       ...(skyLightIntensity !== undefined && { skyLightIntensity }), ...(sunIntensity !== undefined && { sunIntensity }),
       ...(haze && { haze: freeze({ ...haze, color: freeze(haze.color) }) }) });
   }
@@ -722,15 +757,16 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     } }),
     ...(worldUsed && { world: worldSettings() }),
     ...(ambientOcclusion && { ambientOcclusion: freeze(ambientOcclusion) }),
+    ...(pathTracing && { pathTracing: freeze(pathTracing) }),
   }, { objects, channels, drivers, events, extensions, inputs, contextWires }, offTimeRefs);
 }
 
 export function finishScene(
-  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world' | 'ambientOcclusion'>,
+  metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world' | 'ambientOcclusion' | 'pathTracing'>,
   plan: Omit<Plan, 'order' | 'audioChannels'>,
   offTimeRefs: readonly { path: string; source: SourceLocation }[] = [],
 ): CompiledScene {
-  const { fps, frameCount, ranges, view, world, ambientOcclusion } = metadata;
+  const { fps, frameCount, ranges, view, world, ambientOcclusion, pathTracing } = metadata;
   const { objects, channels, drivers, events, extensions, inputs, contextWires } = plan;
   const graph = new GraphBuilder();
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
@@ -831,6 +867,7 @@ export function finishScene(
     ...(view && { view }),
     ...(world && { world }),
     ...(ambientOcclusion && { ambientOcclusion }),
+    ...(pathTracing && { pathTracing }),
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));

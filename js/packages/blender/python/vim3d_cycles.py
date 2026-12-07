@@ -19,6 +19,10 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+from urllib.request import urlretrieve
 
 import bpy
 from mathutils import Matrix, Vector
@@ -728,12 +732,15 @@ def camera(data, width, height):
     bpy.context.scene.camera = obj
 
 
-def world(background, lighting_intensity):
+def world(background, lighting_intensity, environment=None):
     w = bpy.data.worlds.new("vim3d")
     bpy.context.scene.world = w
     w.use_nodes = True
     nodes, links = w.node_tree.nodes, w.node_tree.links
     bg = nodes["Background"]
+    if environment:
+        physical_environment(w, environment, background)
+        return
     coords = nodes.new("ShaderNodeTexCoord")
     split = nodes.new("ShaderNodeSeparateXYZ")
     links.new(coords.outputs["Generated"], split.inputs[0])
@@ -759,6 +766,100 @@ def world(background, lighting_intensity):
     links.new(gradient.outputs["Result"], bg.inputs["Color"])
     links.new(seen.outputs[0], bg.inputs["Strength"])
     w.cycles.sampling_method = "AUTOMATIC" if lighting_intensity > 0 else "NONE"
+
+
+def physical_environment(world, environment, background):
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    intensity = environment["intensity"]
+    if environment["kind"] == "hdr":
+        tex = nodes.new("ShaderNodeTexEnvironment")
+        asset = environment["asset"]
+        if urlsplit(asset).scheme in ("https", "http"):
+            with TemporaryDirectory(prefix="vim3d-hdri-") as directory:
+                local = str(Path(directory) / ("environment" + Path(urlsplit(asset).path).suffix))
+                urlretrieve(asset, local)
+                tex.image = bpy.data.images.load(local)
+                tex.image.pack()
+        else:
+            tex.image = bpy.data.images.load(os.path.abspath(asset))
+        coords = nodes.new("ShaderNodeTexCoord")
+        rotation = nodes.new("ShaderNodeVectorRotate")
+        rotation.rotation_type = "Z_AXIS"
+        rotation.inputs["Angle"].default_value = math.radians(environment["rotation"])
+        links.new(coords.outputs["Generated"], rotation.inputs["Vector"])
+        links.new(rotation.outputs["Vector"], tex.inputs["Vector"])
+        color = tex.outputs["Color"]
+    else:
+        tex = nodes.new("ShaderNodeTexSky")
+        sky_types = tex.bl_rna.properties["sky_type"].enum_items
+        # Blender 5 calls the original Nishita model Single Scattering.
+        tex.sky_type = "NISHITA" if "NISHITA" in sky_types.keys() else "SINGLE_SCATTERING"
+        elevation = environment.get("sunElevation", environment["elevation"])
+        azimuth = environment.get("sunAzimuth", environment["rotation"])
+        tex.sun_elevation = math.radians(max(0, elevation))
+        tex.sun_rotation = math.radians(azimuth % 360)
+        tex.altitude = environment["altitude"]
+        tex.air_density = environment["air"]
+        if hasattr(tex, "aerosol_density"):
+            tex.aerosol_density = environment["dust"]
+        else:
+            tex.dust_density = environment["dust"]
+        tex.ozone_density = environment["ozone"]
+        sun_intensity = environment.get("sunIntensity", 1)
+        tex.sun_disc = sun_intensity > 0 and elevation >= 0
+        tex.sun_intensity = sun_intensity
+        fade = nodes.new("ShaderNodeVectorMath")
+        fade.operation = "SCALE"
+        fade.inputs["Scale"].default_value = environment.get("daylight", 1)
+        links.new(tex.outputs["Color"], fade.inputs[0])
+        color = fade.outputs["Vector"]
+    bg = nodes["Background"]
+    links.new(color, bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = intensity
+    camera_bg = nodes.new("ShaderNodeBackground")
+    if environment["visible"]:
+        links.new(color, camera_bg.inputs["Color"])
+    else:
+        camera_bg.inputs["Color"].default_value = (*background["horizon"], 1)
+    path = nodes.new("ShaderNodeLightPath")
+    # Cycles includes the background emission event in Ray Depth, but not in Transmission Depth.
+    background_depth = nodes.new("ShaderNodeMath")
+    background_depth.operation = "ADD"
+    background_depth.inputs[1].default_value = 1
+    links.new(path.outputs["Transmission Depth"], background_depth.inputs[0])
+    transmission_only = nodes.new("ShaderNodeMath")
+    transmission_only.operation = "COMPARE"
+    transmission_only.inputs[2].default_value = 0.1
+    links.new(path.outputs["Ray Depth"], transmission_only.inputs[0])
+    links.new(background_depth.outputs[0], transmission_only.inputs[1])
+    through_glass = nodes.new("ShaderNodeMath")
+    through_glass.operation = "MULTIPLY"
+    links.new(transmission_only.outputs[0], through_glass.inputs[0])
+    links.new(path.outputs["Is Transmission Ray"], through_glass.inputs[1])
+    seen = nodes.new("ShaderNodeMath")
+    seen.operation = "MAXIMUM"
+    links.new(path.outputs["Is Camera Ray"], seen.inputs[0])
+    links.new(through_glass.outputs[0], seen.inputs[1])
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(seen.outputs[0], mix.inputs[0])
+    links.new(bg.outputs[0], mix.inputs[1])
+    links.new(camera_bg.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], nodes["World Output"].inputs["Surface"])
+    world.cycles.sampling_method = "AUTOMATIC" if intensity > 0 else "NONE"
+
+
+def configure_path_tracing(cycles, settings):
+    for field, (prop, default) in {
+        "maxBounces": ("max_bounces", 12),
+        "diffuseBounces": ("diffuse_bounces", 4),
+        "glossyBounces": ("glossy_bounces", 4),
+        "transmissionBounces": ("transmission_bounces", 12),
+        "volumeBounces": ("volume_bounces", 2),
+        "transparentBounces": ("transparent_max_bounces", 8),
+        "clampDirect": ("sample_clamp_direct", 0),
+        "clampIndirect": ("sample_clamp_indirect", 0),
+    }.items():
+        setattr(cycles, prop, settings.get(field, default))
 
 
 def use_gpu(scene):
@@ -804,8 +905,11 @@ def main():
     scene.render.use_file_extension = False
     ao = data.get("ambientOcclusion")
     sky_lighting_intensity = data.get("skyLightingIntensity", 0.0)
-    physical_sky = data.get("skyLighting", sky_lighting_intensity > 0)
-    world(data["background"], sky_lighting_intensity)
+    environment = data.get("environment")
+    if environment or "pathTracing" in data:
+        configure_path_tracing(scene.cycles, data.get("pathTracing", {}))
+    physical_sky = bool(environment) or data.get("skyLighting", sky_lighting_intensity > 0)
+    world(data["background"], sky_lighting_intensity, environment)
     for m in data["meshes"]:
         mesh(m, data["fill"], ao, physical_sky)
     for c in data.get("curves", []):

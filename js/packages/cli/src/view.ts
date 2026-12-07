@@ -9,6 +9,8 @@ import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
+import { assetIn, environmentTypes, resolveLocalAsset } from './assets.js';
+
 export interface ViewOptions {
   scene: string;
   blocks?: boolean;
@@ -30,14 +32,15 @@ export type ViewedScene =
 
 export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
 
-function loadScene(path: string, options: ViewOptions, builders: TileBuilders): ViewedScene {
+function loadScene(path: string, options: ViewOptions, builders: TileBuilders, allowEnvironment: (asset: string) => void): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
     fps: options.fps, frameCount: options.frameCount, readFile: options.readFile,
     contexts: options.blocks ? builders.contexts() : new ElevationSources().contexts(builders.contexts()),
   });
   if ('diagnostics' in result) return result;
-  const { fps, frameCount, view } = result.value;
+  const { fps, frameCount, view, world } = result.value;
+  if (world?.environment?.kind === 'hdr') allowEnvironment(world.environment.asset);
   return { name: basename(path), fps, frameCount, ...(view && { view }), graph: toStorageGraph(result.value) };
 }
 
@@ -103,6 +106,7 @@ function openBrowser(url: string): void {
 
 export async function view(options: ViewOptions): Promise<number> {
   const path = resolve(options.scene);
+  const directory = realpathSync(dirname(path));
   const builderPath = options.builders === undefined ? undefined : resolve(options.builders);
   const builderModule = builderPath === undefined ? undefined : readFileSync(builderPath);
   const builders = new TileBuilders(builderPath === undefined ? [] : (await import(pathToFileURL(builderPath).href)).default);
@@ -139,12 +143,20 @@ export async function view(options: ViewOptions): Promise<number> {
       } catch { /* a missing include directory is reported by the compiler */ }
     }
   };
+  const allowedEnvironments = new Map<string, string>();
   const load = () => {
+    allowedEnvironments.clear();
     const read = new Set([path, ...(texPath ? [texPath] : [])]);
     const scene = loadScene(path, { ...options, readFile: file => {
       read.add(resolve(dirname(path), file));
       return options.readFile(file);
-    } }, builders);
+    } }, builders, asset => {
+      if (/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return;
+      try {
+        const local = resolveLocalAsset(directory, decodeURIComponent(asset), environmentTypes);
+        if (local) allowedEnvironments.set(local.path, local.real);
+      } catch { /* an invalid asset URL is not served */ }
+    });
     watchFiles(read);
     return scene;
   };
@@ -193,6 +205,8 @@ export async function view(options: ViewOptions): Promise<number> {
         request.on('close', () => clients.delete(response));
         return;
       }
+      const asset = assetIn(directory, pathname.slice(1), environmentTypes, allowedEnvironments);
+      if (asset) return send(response, 200, asset.type, asset.body);
       send(response, 404, 'text/plain', 'Not found');
     } catch (error) {
       send(response, 500, 'text/plain', error instanceof Error ? error.message : String(error));

@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { AmbientOcclusionSettings, CompiledScene, DisplayTransform, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import type { AmbientOcclusionSettings, CompiledScene, DisplayTransform, EnvironmentSettings, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, PathTracingSettings, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
 import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
@@ -19,6 +19,11 @@ export interface RenderScene {
   readonly background: { readonly zenith: Vec3; readonly horizon: Vec3 };
   readonly skyLighting?: boolean;
   readonly skyLightingIntensity?: number;
+  readonly environment?: EnvironmentSettings & {
+    readonly visible: boolean; readonly sunElevation?: number; readonly sunAzimuth?: number;
+    readonly sunIntensity?: number; readonly daylight?: number;
+  };
+  readonly pathTracing?: PathTracingSettings;
   readonly displayTransform?: DisplayTransform;
   /** Visible light shafts (SPEC-2 Beams), world space. */
   readonly beams: readonly RenderBeam[];
@@ -351,15 +356,25 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     const background = scene.view?.backgroundColor ?? zero;
     let sky = { zenith: background, horizon: background };
     const worldSnapshot = snapshot.world;
+    const authoredEnvironment = worldSnapshot?.environment;
+    const environment = authoredEnvironment && worldSnapshot && {
+      ...(authoredEnvironment.kind === 'hdr' ? {
+        ...authoredEnvironment, asset: resolveAsset(authoredEnvironment.asset, options.baseDir),
+      } : {
+        ...authoredEnvironment, sunElevation: worldSnapshot.sun?.elevation, sunAzimuth: worldSnapshot.sun?.azimuth,
+        sunIntensity: worldSnapshot.sunLight ? worldSnapshot.sunIntensity : 0, daylight: worldSnapshot.daylight,
+      }),
+      visible: worldSnapshot.sky,
+    };
     const skyLighting = worldSnapshot?.skyLighting === true && worldSnapshot.sky;
     const skyLightingIntensity = skyLighting ? worldSnapshot.skyLightIntensity : 0;
     if (worldSnapshot) {
       const world = worldLighting(worldSnapshot);
-      if (!worldSnapshot.skyLighting) {
+      if (!worldSnapshot.skyLighting && !environment) {
         c0 = add(c0, world.sky.groundColor, world.sky.intensity);
         c1 = add(c1, add(world.sky.color, world.sky.groundColor, -1), world.sky.intensity);
       }
-      if (world.sun) lights.push(world.sun);
+      if (world.sun && environment?.kind !== 'nishita') lights.push(world.sun);
       if (world.background) sky = world.background;
     }
     const beams: RenderBeam[] = [];
@@ -375,6 +390,8 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
       ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
+      ...(environment && { environment }),
+      ...(snapshot.pathTracing && { pathTracing: snapshot.pathTracing }),
       ...(skyLighting && { skyLighting }),
       ...(skyLightingIntensity > 0 && { skyLightingIntensity }),
       ...(snapshot.displayTransform && { displayTransform: snapshot.displayTransform }),

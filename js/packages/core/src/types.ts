@@ -86,7 +86,25 @@ export interface CompiledScene {
   };
   readonly world?: WorldSettings;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
+  readonly pathTracing?: PathTracingSettings;
 }
+
+export interface PathTracingSettings {
+  readonly maxBounces?: number;
+  readonly diffuseBounces?: number;
+  readonly glossyBounces?: number;
+  readonly transmissionBounces?: number;
+  readonly volumeBounces?: number;
+  readonly transparentBounces?: number;
+  readonly clampDirect?: number;
+  readonly clampIndirect?: number;
+}
+
+export type EnvironmentSettings = { readonly intensity: number; readonly rotation: number } & (
+  { readonly kind: 'hdr'; readonly asset: string }
+  | { readonly kind: 'nishita'; readonly elevation: number; readonly altitude: number;
+    readonly air: number; readonly dust: number; readonly ozone: number }
+);
 
 /** WGS84 latitude and longitude in degrees, elevation in metres above the ellipsoid. */
 export interface GeoOrigin {
@@ -109,6 +127,7 @@ export interface WorldSettings {
   /** Sun and moon multiplier (default 1). */
   readonly sunIntensity?: number;
   readonly haze?: HazeSettings;
+  readonly environment?: EnvironmentSettings;
 }
 /** Participating medium filling the scene: what makes beams and light shafts visible. */
 export interface HazeSettings {
@@ -143,6 +162,7 @@ export interface WorldSnapshot {
   readonly skyLightIntensity: number;
   readonly sunIntensity: number;
   readonly haze?: HazeSettings;
+  readonly environment?: EnvironmentSettings;
 }
 
 export interface ParameterRange {
@@ -277,6 +297,7 @@ export interface FrameSnapshot {
   readonly world?: WorldSnapshot;
   readonly displayTransform?: DisplayTransform;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
+  readonly pathTracing?: PathTracingSettings;
 }
 
 export type ExtensionContextStage = 'geo' | 'evaluate' | 'output';

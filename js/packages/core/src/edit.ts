@@ -100,8 +100,8 @@ export function applySceneCommand(
       ranges = Object.fromEntries(Object.entries(ranges).map(([key, range]) => [rewrite(key, from, to), range]));
     };
     const finish = (next?: string): Result<SceneEdit> => {
-      const { fps, frameCount, world, ambientOcclusion } = scene;
-      const rebuilt = finishScene({ fps, frameCount, ranges, view, world, ambientOcclusion }, plan);
+      const { fps, frameCount, world, ambientOcclusion, pathTracing } = scene;
+      const rebuilt = finishScene({ fps, frameCount, ranges, view, world, ambientOcclusion, pathTracing }, plan);
       const stored = toStorageGraph(rebuilt);
       const checked = fromStorageGraph(stored, options);
       return 'diagnostics' in checked ? checked : { value: { graph: stored, ...(next && { selection: next }) } };

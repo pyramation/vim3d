@@ -79,6 +79,43 @@ describe('renderWithBlender', () => {
     expect(cyclesSource).toBe(readFileSync(join(__dirname, '../python/vim3d_cycles.py'), 'utf8'));
   });
 
+  it('lights surfaces with HDRI and Nishita and changes indirect light with bounce limits', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-gi-'));
+    try {
+      const rgb = Buffer.from([220, 55, 25, 130, 30, 85, 200, 129]);
+      writeFileSync(join(dir, 'studio.hdr'), Buffer.concat([
+        Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n'), rgb, rgb, rgb, rgb,
+      ]));
+      const render = async (name: string, setup: string[]) => {
+        const result = compileScene({ path: join(dir, name + '.vim3d'), text: [
+          ...setup, 'world sky off', 'view transform agx',
+          'add camera', 'name eye', 'position 5 4 7', 'camera lookat 0 0.7 0', 'view camera eye',
+          'add grid 11 11 1 -5 -5', 'diffuse 0.45 0.45 0.45 1',
+          'add cube', 'scale 0.14 0.14 0.14', 'position -1.7 0 -0.7', 'diffuse 0.55 0.15 0.1 1',
+          'add cube', 'scale 0.14 0.14 0.14', 'position 0.3 0 -0.7', 'metalness 1', 'roughness 0.2',
+        ].join('\n') });
+        if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+        const snapshot = evaluateFrame(result.value, 0);
+        if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+        const path = join(dir, name + '.png');
+        await renderWithBlender(toRenderScene(result.value, snapshot.value, { baseDir: dir }), path,
+          { width: 96, height: 64, samples: 8, blender });
+        return pngImageData(path);
+      };
+      const hdri = ['world environment hdr studio.hdr', 'world sun off'];
+      const lit = await render('hdr', hdri);
+      expect(lit.equals(await render('hdr-unlit', [...hdri, 'world environment intensity 0']))).toBe(false);
+      expect(lit.equals(await render('hdr-zero-bounces', [...hdri, 'pathtrace bounces max 0']))).toBe(false);
+      const nishita = ['world environment nishita', 'world environment elevation 35', 'world environment rotation 45'];
+      expect((await render('nishita', nishita)).equals(await render('nishita-unlit',
+        [...nishita, 'world environment intensity 0']))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('adds authored contact shading under a physical sky when Blender is installed', async () => {
     const blender = process.env.BLENDER;
     if (!blender) return;
@@ -113,6 +150,32 @@ describe('renderWithBlender', () => {
       await renderWithBlender(clear, on, options);
       await renderWithBlender({ ...clear, ambientOcclusion: undefined }, off, options);
       expect(pngImageData(on).equals(pngImageData(off))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('shows the zero-intensity environment through refractive glass when visible', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-gi-glass-'));
+    try {
+      const compiled = compileScene({ path: 'glass.vim3d', text: [
+        'world environment nishita', 'world environment intensity 0', 'world sun off',
+        'add camera', 'name eye', 'position 0 0 6', 'camera lookat 0 0 0', 'fovy 20', 'view camera eye',
+        'add cube', 'scale 1 1 0.1', 'position -5 -5 0', 'diffuse 1 1 1 1',
+        'transmission 1', 'ior 1.45', 'roughness 0',
+      ].join('\n') });
+      if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+      const frame = evaluateFrame(compiled.value, 0);
+      if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+      const visible = toRenderScene(compiled.value, frame.value);
+      const options = { width: 96, height: 64, samples: 8, blender };
+      const on = join(dir, 'visible.png'), off = join(dir, 'hidden.png');
+      await renderWithBlender(visible, on, options);
+      await renderWithBlender({ ...visible, environment: { ...visible.environment!, visible: false },
+        background: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, off, options);
+      expect(pngImageData(on).equals(pngImageData(off))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

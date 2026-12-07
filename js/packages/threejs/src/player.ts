@@ -6,6 +6,7 @@ import { isometricTarget } from './isometric.js';
 import { type FrameRenderer, type PresentationOptions, Vim3DPresentation } from './presentation.js';
 import { Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
+import type { EnvironmentLoader } from './world.js';
 
 export type { FrameRenderer } from './presentation.js';
 
@@ -36,6 +37,7 @@ export interface PlayerOptions extends PresentationOptions {
   readonly onDiagnostics?: (diagnostics: readonly Diagnostic[]) => void;
   /** Loads non-builtin texture assets; defaults to three's TextureLoader in browsers. */
   readonly loadTexture?: TextureLoaderFunction;
+  readonly loadEnvironment?: EnvironmentLoader;
 }
 
 const browserScheduler: FrameScheduler = {
@@ -48,7 +50,7 @@ function assertFps(fps: number): void {
 }
 
 export class Vim3DPlayer {
-  readonly adapter = new Vim3DThreeScene();
+  readonly adapter: Vim3DThreeScene;
   readonly renderer: FrameRenderer;
   private readonly presentation: Vim3DPresentation;
   private readonly ownedRenderer?: WebGLRenderer;
@@ -72,7 +74,8 @@ export class Vim3DPlayer {
     this.fps = options.fps ?? scene.fps;
     assertFps(this.fps);
     this.loop = options.loop ?? false;
-    if (options.loadTexture) this.adapter.textures.load = options.loadTexture;
+    this.adapter = new Vim3DThreeScene({ loadTexture: options.loadTexture, loadEnvironment: options.loadEnvironment,
+      onEnvironmentChange: () => { if (!this.disposed) this.redraw(); } });
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');

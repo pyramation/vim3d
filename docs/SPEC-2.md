@@ -97,6 +97,12 @@ Setup accepts:
 | `world sky on\|off`, `world sun on\|off` | whether a renderer draws the sky and the sun light (default on) |
 | `world sky intensity N`, `world sun intensity N` | sky fill and sun (or moon) light multipliers, `N >= 0` (default 1); sky intensity 0 keeps the sky visible but lights nothing |
 | `world sky lighting on\|off` | illuminate and reflect the rendered sky as an environment instead of using approximate sky fill (default off) |
+| `world environment hdr ASSET`, `world environment nishita`, `world environment off` | choose an equirectangular Radiance `.hdr` / OpenEXR `.exr` asset, a physical Nishita atmosphere, or the ordinary sky (default) |
+| `world environment intensity N` | scale environment illumination and reflections, `N >= 0` (default 1); 0 leaves the visible background unchanged |
+| `world environment rotation DEG` | rotate an HDRI clockwise viewed from above, or set the Nishita sun's azimuth clockwise from north (default 0) |
+| `world environment elevation DEG` | Nishita sun elevation in `[0, 90]` degrees without a geographic sun (default 30) |
+| `world environment altitude M` | Nishita observer altitude in `[0, 60000]` metres (default 0) |
+| `world environment air N`, `world environment dust N`, `world environment ozone N` | Nishita density multipliers in `[0, 10]` (default 1 each) |
 | `world haze density N` | scattering coefficient per metre at height 0, `N >= 0` (default 0, clear air; night lasers read well at 0.005 to 0.02) |
 | `world haze color R G B` | scattering albedo, linear RGB, each `>= 0` (default 1 1 1) |
 | `world haze anisotropy G` | Henyey-Greenstein phase `g`, `-1 < G < 1` (default 0.7, forward: shafts glow brightest looking toward their source) |
@@ -120,6 +126,21 @@ darkens. `ao off` leaves only the traced shading.
 Cycles tests geometry for this effect: a fully transparent mesh is
 excluded, but haze boundaries can still occlude surfaces within range.
 
+An explicit environment replaces both sky fill and gradient lighting
+regardless of `world sky lighting`. `world sky off` hides its camera
+background without disabling light or reflections. HDRI assets may be local
+paths (relative to the scene for the Blender and Vim3D CLIs) or HTTP(S) URLs. Browsers
+resolve paths relative to the viewer page unless the host supplies an asset
+loader; cross-origin URLs need CORS. Three.js loads HDRIs asynchronously
+and prefilters them for reflections. It uses an analytic sky gradient
+while loading, if loading fails, and to approximate Nishita.
+
+Cycles uses the Nishita sun disc instead of a second automatic sun light;
+`world sun off` disables the disc and `world sun intensity` scales it.
+A geographic sun overrides the manual azimuth and elevation, and Cycles
+fades the atmosphere through twilight. Authored object lights remain
+independent. Authored contact AO also applies to explicit environments.
+
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
 The edit command `latlon LAT LON [ELEV]` sets the current object's
@@ -136,7 +157,7 @@ refraction) and `direction`, a unit vector toward the sun in scene axes.
 Sun position follows the NOAA solar calculator (within 0.02° of NREL SPA
 for 1900–2100). `daylight` is `smoothstep` of elevation from −6° to +6°
 (0 at night, 1 in daylight, smooth through civil twilight), and 1 when
-there is no sun. `sky`, `sunLight`, `skyLightIntensity` and `sunIntensity` echo the settings (intensities default to 1); with no sun (no `datetime`) a renderer draws the sky in daylight and no sun light.
+there is no sun. `sky`, `sunLight`, `skyLightIntensity` and `sunIntensity` echo the settings (intensities default to 1); without a geographic or Nishita sun the sky is drawn in daylight with no sun light.
 [`docs/examples/world-city.vim3d`](examples/world-city.vim3d) is a textured city block whose afternoon runs into night (`world timescale 600`).
 `@vim3d/threejs` draws a sky dome (day gradient, twilight glow, sun disc,
 stars at night), a directional sun (moonlight at night) and hemisphere
@@ -144,6 +165,26 @@ ambient light from `world`. The sun casts soft shadows from every mesh onto
 every mesh, its shadow camera fitted to the scene each frame (the player's
 `shadows: false` option turns them off). Hosts read `geodeticToScene` and
 `sceneToGeodetic` from `@vim3d/core` to place generated geometry.
+
+### Path tracing
+
+The following setup commands are stored in `CompiledScene.pathTracing`,
+the `@scene` storage node and frame snapshots. Three.js ignores these
+integrator controls.
+
+| Command | Meaning |
+| --- | --- |
+| `pathtrace bounces max N` | total path bounce limit (default 12) |
+| `pathtrace bounces diffuse N`, `pathtrace bounces glossy N` | diffuse and glossy bounce limits (defaults 4 and 4) |
+| `pathtrace bounces transmission N`, `pathtrace bounces volume N` | transmission and volume bounce limits (defaults 12 and 2) |
+| `pathtrace bounces transparent N` | transparent surface bounce limit (default 8) |
+| `pathtrace clamp direct N`, `pathtrace clamp indirect N` | direct/indirect sample intensity caps, `0 <= N <= 100000000`, with 0 disabling the cap (default 0 each) |
+
+Bounce limits are integers from 0 to 1024. The last setting for each limit
+wins. These Cycles defaults apply only when an explicit environment or a
+`pathtrace` command is authored. Otherwise existing Cycles settings are
+unchanged. The controls tune the integrator but do not turn on environment
+lighting by themselves.
 
 ### Lighting
 
