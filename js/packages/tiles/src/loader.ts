@@ -1,5 +1,6 @@
-import type { FeatureCollection } from '@vim3d/geojson';
+import type { Feature, FeatureCollection } from '@vim3d/geojson';
 
+import { manifestFeatureKey } from './geojson.js';
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
 import { defaultFetch, featureKey, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
@@ -41,20 +42,39 @@ interface SourceMode<T> extends LoaderOptions<T> {
   readonly root?: TileNode;
   readonly plan?: (view: TileView) => readonly { tile: TileNode; query: SourceQuery }[];
   readonly read: (query: SourceQuery, options: { signal: AbortSignal; fetch: typeof globalThis.fetch }) => Promise<T>;
-  readonly selectVisible: (visible: readonly LoadedTile<T>[]) => readonly LoadedTile<T>[];
 }
 
-function dedupeVisible(visible: readonly LoadedTile<FeatureCollection>[]): readonly LoadedTile<FeatureCollection>[] {
+function isFeatureCollection(data: unknown): data is FeatureCollection {
+  return !!data && typeof data === 'object' && 'type' in data && data.type === 'FeatureCollection' &&
+    'features' in data && Array.isArray(data.features);
+}
+
+function dedupeVisible<T>(
+  visible: readonly LoadedTile<T>[], filtered: WeakMap<LoadedTile<T>, LoadedTile<T>>, keyFor: (feature: Feature) => string,
+): readonly LoadedTile<T>[] {
   const seen = new Set<string>();
   return visible.map(entry => {
-    const features = entry.data.features.filter(feature => {
+    const { data } = entry;
+    if (!isFeatureCollection(data)) return entry;
+    const features = data.features.filter(feature => {
       if (feature.id === undefined) return true;
-      const key = featureKey(feature);
+      const key = keyFor(feature);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    return features.length === entry.data.features.length ? entry : { ...entry, data: { ...entry.data, features } };
+    if (features.length === data.features.length) {
+      filtered.delete(entry);
+      return entry;
+    }
+    const previous = filtered.get(entry);
+    if (previous && isFeatureCollection(previous.data)) {
+      const old = previous.data.features;
+      if (features.length === old.length && features.every((feature, i) => feature === old[i])) return previous;
+    }
+    const selection = { ...entry, data: { ...data, features } };
+    filtered.set(entry, selection);
+    return selection;
   });
 }
 
@@ -66,6 +86,7 @@ function count(value: number, name: string, minimum: number): number {
 export class TileLoader<T> {
   readonly manifest: TilesetManifest;
   private readonly cache = new Map<string, LoadedTile<T>>();
+  private readonly filtered = new WeakMap<LoadedTile<T>, LoadedTile<T>>();
   private readonly active = new Map<string, AbortController>();
   private readonly failed = new Set<string>();
   private readonly maxConcurrent: number;
@@ -98,7 +119,7 @@ export class TileLoader<T> {
 
   static fromSource(reader: TileSourceReader, origin: TileOrigin, options: SourceTileLoaderOptions = {}): TileLoader<FeatureCollection> {
     return new TileLoader<FeatureCollection>(sourceMode, undefined, {
-      ...options, origin, selectVisible: dedupeVisible,
+      ...options, origin,
       async read({ bbox, zoom }, { fetch, signal }) {
         const features: FeatureCollection['features'] = [];
         for await (const batch of reader.query(bbox, { fetch, signal, zoom })) {
@@ -229,7 +250,7 @@ export class TileLoader<T> {
 
     if (visible.length !== this.rawVisible.length || visible.some((entry, i) => entry !== this.rawVisible[i])) {
       this.rawVisible = visible;
-      this.current = this.source?.selectVisible(visible) ?? visible;
+      this.current = dedupeVisible(visible, this.filtered, this.source ? featureKey : manifestFeatureKey);
       this.options.onChange?.(this.current);
     }
     for (const entry of evicted) this.options.onEvict?.(entry);

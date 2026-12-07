@@ -171,8 +171,9 @@ function prepareAttachment<T>(
   }
   const root = new Group();
   root.name = '@tiles';
-  const groups = new Map<LoadedTile<T>, { group?: Group; release?: () => void }>();
-  let visible = new Set<LoadedTile<T>>();
+  type TileGroup = { entry: LoadedTile<T>; group?: Group; release?: () => void };
+  const groups = new Map<string, TileGroup>();
+  let visible = new Map<string, LoadedTile<T>>();
   const resources = new TileResources();
   let disposed = false;
   let redrawQueued = false;
@@ -189,35 +190,39 @@ function prepareAttachment<T>(
   };
   const callbacks: Pick<TileLoaderOptions<T>, 'onChange' | 'onEvict' | 'onDispose'> = {
     onChange: entries => {
-      for (const entry of visible) {
-        if (!entries.includes(entry)) groups.get(entry)?.group?.removeFromParent();
+      const next = new Map(entries.map(entry => [entry.tile.id, entry]));
+      for (const [id, entry] of visible) {
+        if (next.get(id) !== entry) groups.get(id)?.group?.removeFromParent();
       }
-      visible = new Set(entries);
+      visible = next;
+      const replaced: TileGroup[] = [];
       for (const entry of entries) {
-        const tracked = groups.get(entry);
-        if (!tracked) {
-          const pending: { group?: Group; release?: () => void } = {};
-          groups.set(entry, pending);
+        const { id } = entry.tile;
+        const tracked = groups.get(id);
+        if (tracked?.entry !== entry) {
+          if (tracked) replaced.push(tracked);
+          const pending: TileGroup = { entry };
+          groups.set(id, pending);
           const accept = (group: Group): void => {
             const release = resources.track(group);
-            if (disposed || groups.get(entry) !== pending) {
+            if (disposed || groups.get(id) !== pending) {
               release();
               return;
             }
             pending.group = group;
             pending.release = release;
-            if (visible.has(entry)) root.add(group);
+            if (visible.get(id) === entry) root.add(group);
           };
           const fail = (error: unknown) => {
-            if (disposed || groups.get(entry) !== pending) return;
-            groups.delete(entry);
+            if (disposed || groups.get(id) !== pending) return;
+            groups.delete(id);
             onError?.(error, entry.tile);
           };
           try {
             const result = options.createGroup(entry, loader.manifest.origin);
             if ('then' in result) void Promise.resolve(result).then(group => {
               accept(group);
-              if (!disposed && visible.has(entry)) requestRedraw();
+              if (!disposed && visible.get(id) === entry) requestRedraw();
             }).catch(fail);
             else accept(result);
           } catch (error) {
@@ -225,12 +230,13 @@ function prepareAttachment<T>(
           }
         } else if (tracked.group && tracked.group.parent !== root) root.add(tracked.group);
       }
+      for (const tracked of replaced) tracked.release?.();
       requestRedraw();
     },
-    onEvict: entry => {
-      const tracked = groups.get(entry);
+    onEvict: ({ tile: { id } }) => {
+      const tracked = groups.get(id);
       if (!tracked) return;
-      groups.delete(entry);
+      groups.delete(id);
       tracked.group?.removeFromParent();
       tracked.release?.();
     },

@@ -38,7 +38,11 @@ function renderView(view: TileView) {
   `@vim3d/geojson`; pass resampling options to `geoJSONDecoder(options)`.
 - `loader.visible` and `onChange` give the complete renderable set, not a
   partial update. A parent stays visible until its visible child branches have
-  coverage. Obsolete work is aborted; custom decoders should honor
+  coverage. For GeoJSON manifest tiles, the first visible copy of a feature
+  with the same stable ID and pre-resampling geometry wins; distinct clipped pieces of the
+  same feature are kept. If the owning tile leaves view, another visible tile
+  can take over from its cached data. Features without IDs are not deduplicated.
+  Obsolete work is aborted; custom decoders should honor
   `context.signal`. Failed tiles are retried on leaving and re-entering
   selection, not on every frame.
 - The cache keeps the least recently used inactive tiles up to `cacheSize`
@@ -177,7 +181,7 @@ per frame or expanded with camera movement. Its grid also works with
 serializable `QueryTileSourceConfig` with WGS84 bounds and an origin. Call
 `loader.updateView(view)` to query only visible cells in an implicit quadtree.
 The loader aborts obsolete queries, deduplicates stable feature IDs within
-each tile, and stops reading at the feature limit. An overview covering the
+and across visible tiles, and stops reading at the feature limit. An overview covering the
 entire extent does not fetch detail. If a view exceeds the visible-tile
 budget, the loader tries coarser cells within the configured zoom range.
 `elevationBounds` gives the min/max WGS84 ellipsoid heights in metres for culling.
@@ -220,7 +224,8 @@ const attachment = await attachThreeTiles(player, manifestUrl, {
 
 Return a fresh Three.js group per tile from `createGroup` and keep its resource
 references stable. The attachment mounts visible groups, keeps cached groups
-detached, and disposes their geometry, materials and textures after no mounted
+detached, rebuilds a group when its owned features change, and disposes its
+geometry, materials and textures after no mounted
 or cached tile group uses them. It does not invoke custom object disposers.
 Visible tile groups participate in player
 bounds and shadow fitting. If a custom renderer does not implement
