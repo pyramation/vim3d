@@ -102,6 +102,8 @@ request scene-only display without editor overlays, respectively. The
 camera must already exist, and may be named by its bare name or absolute
 object path. Choosing a viewing camera does not change the current node.
 The Three.js player uses this camera unless the host supplies a camera.
+When no camera is selected, cameras in the host scene take precedence
+over imported cameras.
 
 Use `view transform standard|agx` to select the display transform without
 changing the scene's lighting. Standard is the default; AgX compresses

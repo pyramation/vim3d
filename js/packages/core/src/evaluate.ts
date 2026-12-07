@@ -290,7 +290,10 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     };
     return snapshot;
   });
-  const snapshot = freeze({ frame, time, fps, objects, channels, cameras: objects.filter(o => o.kind === 'camera'),
+  const cameras = objects.filter(object => object.kind === 'camera');
+  const importedCamera = ({ path }: ObjectSnapshot) => Number(path.indexOf('/', '/obj/'.length) !== -1);
+  cameras.sort((a, b) => importedCamera(a) - importedCamera(b));
+  const snapshot = freeze({ frame, time, fps, objects, channels, cameras,
     lights: objects.filter(o => o.kind === 'light'), ...(scene.world && { world: worldSnapshot(scene.world, time) }),
     ...(scene.view?.transform && { displayTransform: scene.view.transform }),
     ...(scene.pathTracing && { pathTracing: scene.pathTracing }),

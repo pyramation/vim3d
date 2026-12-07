@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
+import { compileScene, evaluateFrame, type FrameSnapshot, fromStorageGraph, type Result, toStorageGraph } from '@vim3d/core';
 import {
   AmbientLight, BoxGeometry, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
   SpotLight, Texture, Vector3,
@@ -75,6 +75,21 @@ test('draws nested imported instances with independent animation and scene-relat
     adapter.applyFrameSnapshot(value(evaluateFrame(scene, 2)));
     expect([roof('left').matrix.elements[12], roof('right').matrix.elements[12]]).toEqual([16, -2]);
     expect(loadTexture).toHaveBeenCalledWith('shared/images/night.png');
+  } finally {
+    adapter.dispose();
+  }
+});
+
+test('defaults to a host camera rather than a lexically earlier imported camera after loading', () => {
+  const scene = value(compileScene({ path: 'main.vim3d', text: 'import room.vim3d as Building' }, {
+    readFile: () => 'add camera\nname eye',
+  }));
+  const restored = value(fromStorageGraph(toStorageGraph(scene)));
+  const adapter = new Vim3DThreeScene();
+  try {
+    adapter.applyFrameSnapshot(value(evaluateFrame(restored, 0)));
+    expect(adapter.getCamera()).toBe(adapter.getCamera('/obj/Cam0'));
+    expect(adapter.getCamera('/obj/Building/eye')).toBeInstanceOf(PerspectiveCamera);
   } finally {
     adapter.dispose();
   }

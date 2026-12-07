@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { compileScene, evaluateFrame } from '@vim3d/core';
+import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
 
 import { toRenderScene } from '../src/export';
 
@@ -16,6 +16,18 @@ function render(source: string, frame = 0) {
 const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
 
 describe('toRenderScene', () => {
+  it('defaults to a host camera after round-tripping a graph with imported cameras', () => {
+    const compiled = compileScene({ path: 'main.vim3d', text: 'position 1 2 3\nimport room.vim3d as Building' }, {
+      readFile: () => 'position 9 8 7',
+    });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const restored = fromStorageGraph(toStorageGraph(compiled.value));
+    if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+    const snapshot = evaluateFrame(restored.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    expect(toRenderScene(restored.value, snapshot.value).camera?.position).toEqual([1, 2, 3]);
+  });
+
   it('exports animated nested instances and uses the camera at the qualified path', () => {
     const files = new Map([
       ['/project/parts/wing.vim3d', 'import ../shared/room.vim3d as room'],
