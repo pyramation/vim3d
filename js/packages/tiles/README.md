@@ -181,9 +181,11 @@ per frame or expanded with camera movement. Its grid also works with
 serializable `QueryTileSourceConfig` with WGS84 bounds and an origin. Call
 `loader.updateView(view)` to query only visible cells in an implicit quadtree.
 The loader aborts obsolete queries, deduplicates stable feature IDs within
-and across visible tiles, and stops reading at the feature limit. An overview covering the
-entire extent does not fetch detail. If a view exceeds the visible-tile
-budget, the loader tries coarser cells within the configured zoom range.
+and across visible tiles, and stops reading at the feature limit. A view
+that frames the entire extent or is too coarse for detail queries uses the
+first bounded query level at or above `minZoom`. The loader never queries
+the unsplit root extent. If finer cells exceed the visible-tile budget,
+the loader tries coarser cells within the configured zoom range.
 `elevationBounds` gives the min/max WGS84 ellipsoid heights in metres for culling.
 
 ## Three.js player
