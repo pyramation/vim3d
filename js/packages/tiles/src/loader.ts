@@ -1,4 +1,4 @@
-import type { FeatureCollection } from '@vim3d/geojson';
+import type { Feature, FeatureCollection, Geometry } from '@vim3d/geojson';
 
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
 import { defaultFetch, featureKey, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
@@ -48,14 +48,27 @@ function isFeatureCollection(data: unknown): data is FeatureCollection {
     'features' in data && Array.isArray(data.features);
 }
 
-function dedupeVisible<T>(visible: readonly LoadedTile<T>[], filtered: WeakMap<LoadedTile<T>, LoadedTile<T>>): readonly LoadedTile<T>[] {
+function geometryParts(geometry: Geometry | null): unknown {
+  if (!geometry) return null;
+  return [geometry.type, geometry.type === 'GeometryCollection'
+    ? geometry.geometries.map(geometryParts)
+    : geometry.coordinates];
+}
+
+function manifestFeatureKey(feature: Feature): string {
+  return JSON.stringify([featureKey(feature), geometryParts(feature.geometry)]);
+}
+
+function dedupeVisible<T>(
+  visible: readonly LoadedTile<T>[], filtered: WeakMap<LoadedTile<T>, LoadedTile<T>>, keyFor: (feature: Feature) => string,
+): readonly LoadedTile<T>[] {
   const seen = new Set<string>();
   return visible.map(entry => {
     const { data } = entry;
     if (!isFeatureCollection(data)) return entry;
     const features = data.features.filter(feature => {
       if (feature.id === undefined) return true;
-      const key = featureKey(feature);
+      const key = keyFor(feature);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -247,7 +260,7 @@ export class TileLoader<T> {
 
     if (visible.length !== this.rawVisible.length || visible.some((entry, i) => entry !== this.rawVisible[i])) {
       this.rawVisible = visible;
-      this.current = dedupeVisible(visible, this.filtered);
+      this.current = dedupeVisible(visible, this.filtered, this.source ? featureKey : manifestFeatureKey);
       this.options.onChange?.(this.current);
     }
     for (const entry of evicted) this.options.onEvict?.(entry);

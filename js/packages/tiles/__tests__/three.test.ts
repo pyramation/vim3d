@@ -157,6 +157,31 @@ test('transfers a shared manifest feature without re-fetching cached tiles', asy
   attachment.dispose();
 });
 
+test('keeps distinct clipped manifest geometries with the same ID', async () => {
+  const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 300);
+  const { player, finish } = mockScene(camera);
+  const road = (coordinates: [number, number][]): FeatureCollection['features'][number] => ({
+    type: 'Feature', id: 'road', properties: {}, geometry: { type: 'LineString', coordinates },
+  });
+  const west = road([[-75.001, 40], [-75, 40]]);
+  const east = road([[-75, 40], [-74.999, 40]]);
+  const [shared] = overlappingFeatures.features;
+  const attachment = await attachThreeTiles(player, url, {
+    fetch: async input => {
+      if (input === url) return Response.json({ ...manifest, root: { ...manifest.root, url: undefined } });
+      const features = String(input).endsWith('/west')
+        ? [west, shared]
+        : [east, { ...shared, geometry: { coordinates: [-75, 40], type: 'Point' } }];
+      return Response.json({ type: 'FeatureCollection', features });
+    },
+    decode: async response => await response.json() as FeatureCollection,
+    createGroup: () => new Group(),
+  });
+  await finish();
+  expect(attachment.loader.visible.map(({ data }) => data.features)).toEqual([[west, shared], [east]]);
+  attachment.dispose();
+});
+
 test('round-trips streamed builders and mounts fixture features without changing static dataset evaluation', async () => {
   const source = 'https://example.com/acme/items';
   const origin = { lat: 40, lon: -75, elevation: 0 };
