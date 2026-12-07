@@ -30,6 +30,8 @@ test('limit grants at most that many IDs and keeps every decision', () => {
   expect(['a', 'b', 'a', 'c', 'd', 'b'].map(id => budget.allows(id))).toEqual([true, true, true, true, false, true]);
   expect(budget.allows('d')).toBe(false);
   expect(budget.allows('e')).toBe(false);
+  const typed = new DetailBudget({ limit: 1 });
+  expect([42, '42', 42].map(id => typed.allows(id))).toEqual([true, false, true]);
   const shared = new DetailBudget({ share: 0.5, limit: 1 });
   const eligible = ids.filter(id => detailRank(id) < 0.5);
   expect(shared.allows(ids.find(id => detailRank(id) >= 0.5))).toBe(false);

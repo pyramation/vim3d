@@ -31,8 +31,7 @@ function featureId(feature: Feature | FeatureId): FeatureId {
 export class DetailBudget {
   readonly share: number;
   readonly limit: number;
-  private readonly decisions = new Map<string, boolean>();
-  private granted = 0;
+  private readonly granted = new Set<string>();
 
   constructor({ share = 1, limit = Infinity }: DetailBudgetOptions = {}) {
     if (!(share >= 0 && share <= 1)) throw new RangeError('Detail budget share must be between 0 and 1');
@@ -48,12 +47,10 @@ export class DetailBudget {
     const id = featureId(feature);
     if (detailRank(id) >= this.share) return false;
     if (this.limit === Infinity) return true;
-    const key = String(id);
-    const decided = this.decisions.get(key);
-    if (decided !== undefined) return decided;
-    const allowed = this.granted < this.limit;
-    if (allowed) this.granted++;
-    this.decisions.set(key, allowed);
-    return allowed;
+    const key = `${typeof id}:${id}`;
+    if (this.granted.has(key)) return true;
+    if (this.granted.size >= this.limit) return false;
+    this.granted.add(key);
+    return true;
   }
 }
