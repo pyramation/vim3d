@@ -16,6 +16,22 @@ function render(source: string, frame = 0) {
 const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
 
 describe('toRenderScene', () => {
+  it('resolves HDRI assets and exports path tracing independently of sky visibility', () => {
+    const compiled = compileScene({ path: 'scene.vim3d', text: camera + [
+      'world environment hdr skies/studio.hdr', 'world environment intensity 0', 'world sky off',
+      'pathtrace bounces diffuse 3', 'pathtrace clamp indirect 2',
+    ].join('\n') });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    const scene = toRenderScene(compiled.value, snapshot.value, { baseDir: __dirname });
+    expect(scene.environment).toEqual({ kind: 'hdr', asset: join(__dirname, 'skies/studio.hdr'), intensity: 0, rotation: 0, visible: false });
+    expect(scene.pathTracing).toEqual({ diffuseBounces: 3, clampIndirect: 2 });
+    expect(scene.fill.c0).toEqual([0, 0, 0]);
+    const nishita = render(camera + 'world environment nishita\nworld environment rotation 125\nworld environment elevation 45');
+    expect(nishita.environment).toMatchObject({ kind: 'nishita', sunAzimuth: 125, sunElevation: 45, sunIntensity: 1 });
+    expect(nishita.lights.some(light => light.name === '@world/sun')).toBe(false);
+  });
   it('moves the Point Cloud Christmas lights and mesh colors together', () => {
     const path = join(__dirname, '../../../../docs/examples/point-cloud-christmas.vim3d');
     const compiled = compileScene({ path, text: readFileSync(path, 'utf8') },

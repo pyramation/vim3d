@@ -11,6 +11,7 @@ import {
   objectPath, type PathBinding, plans, positionStep, propertyEdit, type SceneObject, worldStep,
 } from './model.js';
 import { createContextRegistry } from './registry.js';
+import { checkPathTracing } from './path-tracing.js';
 import { checkWorld } from './world.js';
 import {
   type CompiledScene, type CompileOptions, type ContextValue, EvaluationError, fail, type GraphEdge,
@@ -59,7 +60,7 @@ export interface StorageGraph extends StorageSubgraph {
   readonly definitions: readonly StorageDefinition[];
 }
 
-type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion'> & {
+type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion' | 'pathTracing'> & {
   readonly viewCamera?: NonNullable<CompiledScene['view']>['camera'];
   readonly displayTransform?: NonNullable<CompiledScene['view']>['transform'];
 };
@@ -150,6 +151,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
   const sceneData: SceneData = {
     fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, world: scene.world, ambientOcclusion: scene.ambientOcclusion,
+    pathTracing: scene.pathTracing,
     viewCamera: scene.view?.camera,
     displayTransform: scene.view?.transform,
     contexts: plan.extensions.registry.contexts
@@ -331,7 +333,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const settings = graph.nodes.find(node => node.name === '@scene');
   if (!settings) invalid('Missing @scene settings');
   const metadata = propsOf(settings).get(dataProp)?.value as SceneData;
-  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion, viewCamera, displayTransform } = metadata;
+  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion, viewCamera, displayTransform, pathTracing } = metadata;
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
@@ -618,10 +620,17 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   if (displayTransform !== undefined && displayTransform !== 'standard' && displayTransform !== 'agx') {
     invalid('Invalid display transform');
   }
+  if (pathTracing !== undefined) {
+    try {
+      checkPathTracing(pathTracing);
+    } catch {
+      invalid('Invalid path tracing settings');
+    }
+  }
   if (viewCamera !== undefined && objects.get(viewCamera)?.kind !== 'camera') {
     invalid('Invalid view camera');
   }
-  return finishScene({ fps, frameCount, ranges, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }),
+  return finishScene({ fps, frameCount, ranges, pathTracing, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }),
     ...((viewCamera || displayTransform) && { view: {
       ...(viewCamera && { camera: viewCamera }),
       ...(displayTransform && { transform: displayTransform }),

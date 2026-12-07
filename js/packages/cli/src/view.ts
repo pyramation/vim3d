@@ -9,6 +9,8 @@ import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
+import { assetIn, environmentTypes } from './assets.js';
+
 export interface ViewOptions {
   scene: string;
   blocks?: boolean;
@@ -103,6 +105,7 @@ function openBrowser(url: string): void {
 
 export async function view(options: ViewOptions): Promise<number> {
   const path = resolve(options.scene);
+  const directory = realpathSync(dirname(path));
   const builderPath = options.builders === undefined ? undefined : resolve(options.builders);
   const builderModule = builderPath === undefined ? undefined : readFileSync(builderPath);
   const builders = new TileBuilders(builderPath === undefined ? [] : (await import(pathToFileURL(builderPath).href)).default);
@@ -193,6 +196,8 @@ export async function view(options: ViewOptions): Promise<number> {
         request.on('close', () => clients.delete(response));
         return;
       }
+      const asset = assetIn(directory, pathname.slice(1), environmentTypes);
+      if (asset) return send(response, 200, asset.type, asset.body);
       send(response, 404, 'text/plain', 'Not found');
     } catch (error) {
       send(response, 500, 'text/plain', error instanceof Error ? error.message : String(error));

@@ -9,7 +9,7 @@ import { createGeometry, disposeProceduralGeometry, isLine, type SurfaceMaterial
 import { Vim3DHaze } from './haze.js';
 import { applyLight, applyLightShadow, AreaLight, type AuthoredLight, isAuthoredLight } from './lights.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
-import { Vim3DWorld } from './world.js';
+import { type EnvironmentLoader, Vim3DWorld } from './world.js';
 
 type Surface = Mesh<BufferGeometry, SurfaceMaterial> | Line<BufferGeometry, LineBasicMaterial>;
 type RenderObject = Surface | AuthoredLight | Group | PerspectiveCamera | BeamMesh;
@@ -171,7 +171,7 @@ function disposeEntry({ object, type, proceduralMaterial, proceduralColor, proce
 
 export class Vim3DThreeScene {
   readonly scene: Scene = new Scene();
-  readonly world = new Vim3DWorld();
+  readonly world: Vim3DWorld;
   readonly textures = new TextureCache();
   private transform?: ToneMapping;
   get toneMapping(): ToneMapping | undefined { return this.transform; }
@@ -184,7 +184,9 @@ export class Vim3DThreeScene {
   private shadows = true;
   private shadowMapSize?: number;
 
-  constructor(options: { readonly loadTexture?: TextureLoaderFunction } = {}) {
+  constructor(options: { readonly loadTexture?: TextureLoaderFunction; readonly loadEnvironment?: EnvironmentLoader;
+    readonly onEnvironmentChange?: () => void } = {}) {
+    this.world = new Vim3DWorld(options.loadEnvironment, options.onEnvironmentChange);
     if (options.loadTexture) this.textures.load = options.loadTexture;
   }
 
@@ -232,7 +234,8 @@ export class Vim3DThreeScene {
       const { path, geometry } = sample;
       seen.add(path);
       const type = renderType(sample);
-      const physical = (snapshot.world?.skyLighting === true && (type === 'mesh' || type === 'procedural')) || isPbrMaterial(sample.material);
+      const physical = ((snapshot.world?.skyLighting === true || Boolean(snapshot.world?.environment))
+        && (type === 'mesh' || type === 'procedural')) || isPbrMaterial(sample.material);
       let entry = this.entries.get(path);
       if (!entry || entry.type !== type) {
         const object = createObject(type, physical, geometry);

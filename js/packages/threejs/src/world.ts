@@ -1,7 +1,7 @@
 import type { WorldSnapshot } from '@vim3d/core';
 import {
-  BackSide, Box3, Color, DataTexture, DataUtils, DirectionalLight, EquirectangularReflectionMapping, Group,
-  HalfFloatType, HemisphereLight, LinearFilter, Mesh, RGBAFormat, type Scene, ShaderMaterial, Sphere, SphereGeometry, Vector3,
+  BackSide, Box3, Color, DataTexture, DataUtils, DefaultLoadingManager, DirectionalLight, EquirectangularReflectionMapping, Group,
+  HalfFloatType, HemisphereLight, LinearFilter, LoadingManager, Mesh, RGBAFormat, type Scene, ShaderMaterial, Sphere, SphereGeometry, Vector3,
 } from 'three';
 
 const skyVertex = /* glsl */`
@@ -45,6 +45,36 @@ void main() {
 const SUN_DISTANCE = 1000;
 const warm = new Color(1, 0.62, 0.36), white = new Color(1, 0.97, 0.92), moon = new Color(0.55, 0.62, 0.85);
 
+export type EnvironmentLoader = (asset: string) => Promise<DataTexture>;
+
+async function loadEnvironment(asset: string): Promise<DataTexture> {
+  const url = DefaultLoadingManager.resolveURL(asset);
+  const manager = new LoadingManager();
+  const loader = /\.exr(?:[?#]|$)/i.test(asset)
+    ? new (await import('three/addons/loaders/EXRLoader.js')).EXRLoader(manager)
+    : new (await import('three/addons/loaders/RGBELoader.js')).RGBELoader(manager);
+  return loader.loadAsync(url);
+}
+
+function prepareEnvironment(texture: DataTexture): void {
+  const { data, width, height } = texture.image;
+  // Three's PMREM generator needs at least a 16px cube face (64px equirectangular width).
+  if (width < 64 && width > 0 && height > 0 && data && texture.format === RGBAFormat) {
+    const scale = Math.ceil(64 / width), w = width * scale, h = height * scale;
+    const result = data.slice(0, 0);
+    const resized = new (result.constructor as { new(size: number): typeof result })(4 * w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const index = 4 * (Math.floor(y / scale) * width + Math.floor(x / scale));
+        resized.set(data.subarray(index, index + 4), 4 * (y * w + x));
+      }
+    }
+    texture.image = { data: resized, width: w, height: h };
+    texture.needsUpdate = true;
+  }
+  texture.mapping = EquirectangularReflectionMapping;
+}
+
 function skyEnvironment(daylight: number): DataTexture {
   const width = 128, height = 64;
   const data = new Uint16Array(width * height * 4);
@@ -74,8 +104,15 @@ export class Vim3DWorld {
   readonly ambient = new HemisphereLight();
   private environment?: DataTexture;
   private environmentDaylight?: number;
+  private image?: DataTexture;
+  private savedBackground: Scene['background'] = null;
+  private savedBackgroundRotation = 0;
+  private asset?: string;
+  private loading?: Promise<void>;
+  private currentWorld?: WorldSnapshot;
 
-  constructor() {
+  constructor(private readonly loadImage: EnvironmentLoader | undefined = typeof document === 'undefined' ? undefined : loadEnvironment,
+    private readonly onEnvironmentChange?: () => void) {
     this.group.name = '@world';
     this.sky = new Mesh(new SphereGeometry(1, 32, 16), new ShaderMaterial({
       vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false,
@@ -100,12 +137,12 @@ export class Vim3DWorld {
     const { daylight, sun } = world;
     const uniforms = this.sky.material.uniforms;
     uniforms.daylight.value = daylight;
-    uniforms.sunVisible.value = sun && sun.elevation > -1 ? 1 : 0;
+    uniforms.sunVisible.value = sun && sun.elevation > -1 && (world.environment?.kind !== 'nishita' || world.sunLight && world.sunIntensity > 0) ? 1 : 0;
     this.sky.visible = world.sky;
-    this.sun.visible = world.sunLight && Boolean(sun);
+    this.sun.visible = world.sunLight && Boolean(sun) && (world.environment?.kind !== 'nishita' || sun.elevation >= 0);
     this.ambient.color.setRGB(0.16, 0.2, 0.34).lerp(new Color(0.62, 0.74, 0.95), daylight);
     this.ambient.groundColor.setRGB(0.05, 0.05, 0.07).lerp(new Color(0.35, 0.32, 0.28), daylight);
-    this.ambient.intensity = world.skyLighting ? 0 : (0.6 + 0.25 * daylight) * (world.skyLightIntensity ?? 1);
+    this.ambient.intensity = world.skyLighting || world.environment ? 0 : (0.6 + 0.25 * daylight) * (world.skyLightIntensity ?? 1);
     if (!sun) return;
     const direction = new Vector3(...sun.direction).normalize();
     uniforms.sunDirection.value.copy(direction);
@@ -113,7 +150,7 @@ export class Vim3DWorld {
     if (sun.elevation > -2) {
       this.sun.position.copy(direction).multiplyScalar(SUN_DISTANCE);
       this.sun.color.copy(warm).lerp(white, above);
-      this.sun.intensity = 1.8 * above * (world.sunIntensity ?? 1);
+      this.sun.intensity = 1.8 * above * (world.sunIntensity ?? 1) * (world.environment?.kind === 'nishita' ? world.environment.intensity : 1);
     } else {
       this.sun.position.set(-direction.x, Math.abs(direction.y), -direction.z).multiplyScalar(SUN_DISTANCE);
       this.sun.color.copy(moon);
@@ -125,15 +162,53 @@ export class Vim3DWorld {
   }
 
   applyEnvironment(scene: Scene, world?: WorldSnapshot): boolean {
-    const intensity = world?.skyLighting && world.sky ? world.skyLightIntensity : 0;
+    this.currentWorld = world;
+    const settings = world?.environment;
+    const asset = settings?.kind === 'hdr' ? settings.asset : undefined;
+    if (asset !== this.asset) {
+      this.clearImage(scene);
+      this.asset = asset;
+      if (asset && this.loadImage) {
+        const loading = Promise.resolve().then(() => this.loadImage(asset)).then(texture => {
+          if (this.loading !== loading) {
+            texture.dispose();
+            return;
+          }
+          prepareEnvironment(texture);
+          this.image = texture;
+          this.applyEnvironment(scene, this.currentWorld);
+          this.onEnvironmentChange?.();
+        }, () => {});
+        this.loading = loading;
+      }
+    }
+    const intensity = settings?.intensity ?? (world?.skyLighting && world.sky ? world.skyLightIntensity : 0);
+    const rotation = this.image && settings ? -settings.rotation * Math.PI / 180 : 0;
+    this.sky.visible = Boolean(world?.sky && !this.image);
+    if (this.image && world?.sky) {
+      if (scene.background !== this.image) {
+        this.savedBackground = scene.background;
+        this.savedBackgroundRotation = scene.backgroundRotation.y;
+      }
+      scene.background = this.image;
+      scene.backgroundRotation.y = rotation;
+    } else this.restoreBackground(scene);
+    if (this.image) {
+      scene.environment = this.image;
+      scene.environmentRotation.y = rotation;
+      scene.environmentIntensity = intensity;
+      this.clearSkyEnvironment(scene);
+      return true;
+    }
     if (!world || intensity <= 0) {
-      this.clearEnvironment(scene);
+      this.clearSkyEnvironment(scene);
       return false;
     }
-    if (!this.environment || this.environmentDaylight !== world.daylight) {
+    const daylight = settings ? Math.round(world.daylight * 32) / 32 : world.daylight;
+    if (!this.environment || this.environmentDaylight !== daylight) {
       this.environment?.dispose();
-      this.environment = skyEnvironment(world.daylight);
-      this.environmentDaylight = world.daylight;
+      this.environment = skyEnvironment(daylight);
+      this.environmentDaylight = daylight;
     }
     scene.environment = this.environment;
     scene.environmentIntensity = intensity;
@@ -141,6 +216,36 @@ export class Vim3DWorld {
   }
 
   clearEnvironment(scene: Scene): void {
+    this.clearImage(scene);
+    this.clearSkyEnvironment(scene);
+    this.currentWorld = undefined;
+  }
+
+  whenEnvironmentReady(): Promise<void> | undefined {
+    return this.loading;
+  }
+
+  private restoreBackground(scene: Scene): void {
+    if (this.image && scene.background === this.image) {
+      scene.background = this.savedBackground;
+      scene.backgroundRotation.y = this.savedBackgroundRotation;
+    }
+  }
+
+  private clearImage(scene: Scene): void {
+    this.restoreBackground(scene);
+    if (this.image && scene.environment === this.image) {
+      scene.environment = null;
+      scene.environmentIntensity = 1;
+      scene.environmentRotation.y = 0;
+    }
+    this.image?.dispose();
+    this.image = undefined;
+    this.asset = undefined;
+    this.loading = undefined;
+  }
+
+  private clearSkyEnvironment(scene: Scene): void {
     if (this.environment && scene.environment === this.environment) {
       scene.environment = null;
       scene.environmentIntensity = 1;

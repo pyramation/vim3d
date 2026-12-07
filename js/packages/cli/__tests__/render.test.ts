@@ -68,6 +68,7 @@ browserTest('sends the selected camera poses to Chrome and writes PNGs in progre
     copyFileSync(example, scene);
     appendFileSync(scene, '\nao on\nao radius 2\n');
     writeFileSync(join(sceneDir, 'texture.png'), Buffer.from(png, 'hex'));
+    writeFileSync(join(sceneDir, 'studio.exr'), 'environment');
     writeFileSync(join(dir, 'outside.png'), Buffer.from(png, 'hex'));
     symlinkSync(join(dir, 'outside.png'), join(sceneDir, 'linked.png'));
     writeFileSync(browser, `#!${process.execPath}
@@ -86,6 +87,9 @@ const route = path => new URL(path, url);
   const texture = await fetch(route('assets/texture.png'));
   assert.equal(texture.headers.get('content-type'), 'image/png');
   assert.equal(Buffer.from(await texture.arrayBuffer()).toString('hex'), '${png}');
+  const environment = await fetch(route('assets/studio.exr'));
+  assert.equal(environment.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(await environment.text(), 'environment');
   assert.equal((await fetch(route('assets/..%2Foutside.png'))).status, 404);
   assert.equal((await fetch(route('assets/linked.png'))).status, 404);
   const data = await (await fetch(route('render.json'))).json();

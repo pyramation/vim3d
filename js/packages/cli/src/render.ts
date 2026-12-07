@@ -1,15 +1,16 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { constants, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { Diagnostic, FrameSnapshot, Result } from '@vim3d/core';
 
+import { assetIn, environmentTypes } from './assets.js';
 import type { PhotoFit } from './photo-fit.js';
 import type { RenderData } from './render-data.js';
 import { viewerDirectory } from './view.js';
@@ -20,24 +21,7 @@ const imageTypes = new Map([
   ['.gif', 'image/gif'], ['.avif', 'image/avif'], ['.bmp', 'image/bmp'], ['.svg', 'image/svg+xml'],
 ]);
 
-function imageIn(directory: string, url: string): { type: string; body: Buffer } | undefined {
-  const within = (path: string) => {
-    const tail = relative(directory, path);
-    return tail && !isAbsolute(tail) && tail !== '..' && !tail.startsWith('..' + sep);
-  };
-  try {
-    const asset = decodeURIComponent(url.split('?')[0]);
-    const type = imageTypes.get(extname(asset).toLowerCase());
-    if (!type || isAbsolute(asset)) return;
-    const path = resolve(directory, asset);
-    if (!within(path)) return;
-    const real = realpathSync(path);
-    if (!within(real) || !statSync(real).isFile()) return;
-    return { type, body: readFileSync(real) };
-  } catch {
-    return undefined;
-  }
-}
+const renderAssets = new Map([...imageTypes, ...environmentTypes]);
 
 function checkOutput(output: string): void {
   let entries: string[];
@@ -107,7 +91,7 @@ export async function renderPngs(
         }
       }
       if (path.startsWith('/assets/')) {
-        const image = imageIn(assets, path.slice('/assets/'.length));
+        const image = assetIn(assets, path.slice('/assets/'.length), renderAssets);
         return image ? send(200, image.type, image.body) : send(404);
       }
     }

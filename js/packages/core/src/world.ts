@@ -1,4 +1,4 @@
-import { fail, type GeoOrigin, type SourceLocation, type SunSnapshot, type Vec3, type WorldSettings, type WorldSnapshot } from './types.js';
+import { fail, type EnvironmentSettings, type GeoOrigin, type SourceLocation, type SunSnapshot, type Vec3, type WorldSettings, type WorldSnapshot } from './types.js';
 
 const WGS84_A = 6378137;
 const WGS84_F = 1 / 298.257223563;
@@ -127,15 +127,37 @@ export function checkOrigin(origin: GeoOrigin, source?: SourceLocation): void {
 }
 
 export function worldSnapshot(world: WorldSettings, time: number): WorldSnapshot {
-  const { origin, datetime, timezone, timescale, sky, skyLighting = false, sun: sunLight, skyLightIntensity = 1, sunIntensity = 1, haze } = world;
+  const { origin, datetime, timezone, timescale, sky, skyLighting = false, sun: sunLight, skyLightIntensity = 1, sunIntensity = 1, haze, environment } = world;
   const epochMs = datetime === undefined ? undefined : parseDatetime(datetime) + time * 1000 * timescale;
-  const sun = origin && epochMs !== undefined ? solarPosition(epochMs, origin.lat, origin.lon) : undefined;
+  const sun = origin && epochMs !== undefined ? solarPosition(epochMs, origin.lat, origin.lon)
+    : environment?.kind === 'nishita' ? environmentSun(environment.elevation, environment.rotation) : undefined;
   return {
     ...(origin && { origin }), ...(timezone && { timezone }),
     ...(epochMs !== undefined && { time: new Date(epochMs).toISOString(), epochMs }),
     ...(sun && { sun }), daylight: sun ? daylight(sun.elevation) : 1, sky, skyLighting, sunLight, skyLightIntensity, sunIntensity,
     ...(haze && { haze }),
+    ...(environment && { environment }),
   };
+}
+
+function environmentSun(elevation: number, azimuth: number): SunSnapshot {
+  const alt = elevation * DEG, bearing = azimuth * DEG;
+  return { elevation, azimuth, direction: [Math.cos(alt) * Math.sin(bearing), Math.sin(alt), -Math.cos(alt) * Math.cos(bearing)] };
+}
+
+export function checkEnvironment(env: EnvironmentSettings, source?: SourceLocation): void {
+  if (env && Number.isFinite(env.intensity) && env.intensity >= 0 && Number.isFinite(env.rotation)) {
+    if (env.kind === 'hdr' && typeof env.asset === 'string') {
+      if (/^https?:\/\//i.test(env.asset)) {
+        if (/^https?:\/\/[^/?#]+\/[^?#]*\.(hdr|exr)(?:[?#].*)?$/i.test(env.asset)) return;
+      } else if ((!/^[a-z][a-z\d+.-]*:/i.test(env.asset) || /^[a-z]:[\\/]/i.test(env.asset))
+        && !env.asset.startsWith('//') && /\.(hdr|exr)$/i.test(env.asset)) return;
+    }
+    const inRange = (value: number, max: number) => Number.isFinite(value) && value >= 0 && value <= max;
+    if (env.kind === 'nishita' && inRange(env.elevation, 90) && inRange(env.altitude, 60000)
+      && [env.air, env.dust, env.ozone].every(value => inRange(value, 10))) return;
+  }
+  fail('invalid-operands', 'Invalid world environment settings', source);
 }
 
 export function checkWorld(world: WorldSettings, source?: SourceLocation): void {
@@ -159,4 +181,5 @@ export function checkWorld(world: WorldSettings, source?: SourceLocation): void 
   }
   if (typeof world.sky !== 'boolean' || typeof world.sun !== 'boolean') fail('invalid-operands', 'world sky and sun must be on or off', source);
   if (world.skyLighting !== undefined && typeof world.skyLighting !== 'boolean') fail('invalid-operands', 'world sky lighting must be on or off', source);
+  if (world.environment !== undefined) checkEnvironment(world.environment, source);
 }

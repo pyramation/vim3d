@@ -62,6 +62,17 @@ test('serves the scene in the Three.js viewer by default', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('serves relative environment maps to the viewer', async () => {
+  const asset = '#?RADIANCE';
+  writeFileSync(join(directory, 'studio.hdr'), asset);
+  const url = await serve();
+  const response = await fetch(url + 'studio.hdr');
+  expect(response.headers.get('content-type')).toBe('application/octet-stream');
+  expect(await response.text()).toBe(asset);
+  expect((await fetch(url + 'orbit.vim3d')).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
 test('compiles a streamed scene with host builder definitions and serves the browser module', async () => {
   const plugin = join(directory, 'builders.mjs');
   const module = "export default [{ type: 'geo:buildings', props: [{ name: 'height', type: 'number' }], build() {} }];";

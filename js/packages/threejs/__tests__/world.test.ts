@@ -11,6 +11,52 @@ function value<T>(result: Result<T>): T {
 const compiled = (...lines: string[]) => value(compileScene({ path: 'memory', text: lines.join('\n') }));
 const sf = (time: string) => ['world origin 37.779488 -122.417547 16', 'world timezone America/Los_Angeles', 'world datetime ' + time];
 
+test('HDRI loads once, applies to lighting and visible background independently, and is disposed', async () => {
+  const image = new DataTexture(new Uint8Array(4 * 2 * 4), 4, 2);
+  const dispose = jest.spyOn(image, 'dispose');
+  const loadEnvironment = jest.fn(async () => image);
+  const changed = jest.fn();
+  const adapter = new Vim3DThreeScene({ loadEnvironment, onEnvironmentChange: changed });
+  const setup = ['world environment hdr studio.exr', 'world environment intensity 2', 'world environment rotation 90',
+    'pathtrace bounces max 2', 'add cube'];
+  const scene = compiled(...setup);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+  expect(adapter.scene.environment).toBeInstanceOf(DataTexture);
+  adapter.applyFrameSnapshot(value(evaluateFrame(scene, 1)));
+  await adapter.world.whenEnvironmentReady();
+  expect(loadEnvironment).toHaveBeenCalledTimes(1);
+  expect(loadEnvironment).toHaveBeenCalledWith('studio.exr');
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(adapter.scene.environment).toBe(image);
+  expect(image.image).toMatchObject({ width: 64, height: 32 });
+  expect(adapter.scene.background).toBe(image);
+  expect(adapter.scene.environmentIntensity).toBe(2);
+  expect(adapter.scene.environmentRotation.y).toBeCloseTo(-Math.PI / 2);
+  adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...setup, 'world sky off'), 0)));
+  expect(adapter.scene.background).toBeNull();
+  expect(adapter.scene.environment).toBe(image);
+  adapter.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+test('HDRI failure keeps its sky fallback and Nishita uses cached gradient lighting', async () => {
+  const loadEnvironment = jest.fn(async () => { throw new Error('offline'); });
+  const adapter = new Vim3DThreeScene({ loadEnvironment });
+  const missing = compiled('world environment hdr missing.hdr');
+  adapter.applyFrameSnapshot(value(evaluateFrame(missing, 0)));
+  const fallback = adapter.scene.environment;
+  await adapter.world.whenEnvironmentReady();
+  adapter.applyFrameSnapshot(value(evaluateFrame(missing, 1)));
+  expect(adapter.scene.environment).toBe(fallback);
+  expect(loadEnvironment).toHaveBeenCalledTimes(1);
+  const nishita = compiled('world environment nishita', 'world environment elevation 45', 'world sun off');
+  adapter.applyFrameSnapshot(value(evaluateFrame(nishita, 0)));
+  expect(adapter.scene.environment).toBe(fallback);
+  expect(adapter.world.sun.visible).toBe(false);
+  expect(adapter.world.sky.visible).toBe(true);
+  adapter.dispose();
+});
+
 test('sky, sun and ambient follow day and night', () => {
   const adapter = new Vim3DThreeScene();
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T13:00:00-07:00')), 0)));

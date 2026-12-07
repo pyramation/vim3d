@@ -15,6 +15,37 @@ const code = (result: Result<unknown>) => 'diagnostics' in result ? result.diagn
 const civic = { lat: 37.779488, lon: -122.417547, elevation: 16 };
 const sf = ['world origin 37.779488 -122.417547 16', 'world timezone America/Los_Angeles'];
 
+test('environment and integrator settings survive JSON storage and evaluation', () => {
+  const scene = value(compile('world environment intensity 0', 'world environment hdr studio.hdr', 'world environment rotation 45',
+    'pathtrace bounces max 8', 'pathtrace bounces diffuse 6', 'pathtrace bounces diffuse 3',
+    'pathtrace bounces glossy 2', 'pathtrace bounces transmission 7', 'pathtrace bounces volume 1',
+    'pathtrace bounces transparent 4', 'pathtrace clamp direct 0', 'pathtrace clamp indirect 2.5'));
+  const restored = value(fromStorageGraph(JSON.parse(JSON.stringify(toStorageGraph(scene)))));
+  const frame = value(evaluateFrame(restored, 0));
+  expect(frame.world.environment).toEqual({ kind: 'hdr', asset: 'studio.hdr', intensity: 0, rotation: 45 });
+  expect(frame.pathTracing).toEqual({ maxBounces: 8, diffuseBounces: 3, glossyBounces: 2, transmissionBounces: 7,
+    volumeBounces: 1, transparentBounces: 4, clampDirect: 0, clampIndirect: 2.5 });
+  expect(value(compile('world environment hdr studio.exr', 'world environment off')).world.environment).toBeUndefined();
+  expect(value(compile('world sky lighting on')).pathTracing).toBeUndefined();
+});
+
+test('Nishita uses the authored sun absent a geographic sun', () => {
+  const settings = ['world environment nishita', 'world environment rotation 90', 'world environment elevation 15',
+    'world environment dust 4', 'world environment altitude 200'];
+  const frame = value(evaluateFrame(value(compile(...settings)), 0));
+  expect(frame.world.environment).toMatchObject({ kind: 'nishita', intensity: 1, dust: 4, altitude: 200, air: 1, ozone: 1 });
+  expect(frame.world.sun).toMatchObject({ azimuth: 90, elevation: 15 });
+  expect(frame.world.sun.direction[0]).toBeGreaterThan(0.95);
+  const date = '2026-06-21T12:00:00-07:00';
+  const timed = value(evaluateFrame(value(compile(...settings, ...sf, 'world datetime ' + date)), 0));
+  expect(timed.world.sun).toEqual(solarPosition(Date.parse(date), civic.lat, civic.lon));
+});
+
+test.each(['world environment hdr studio.png', 'world environment hdr ftp://host/studio.hdr',
+  'world environment intensity -1', 'world environment elevation 91', 'world environment air 11',
+  'pathtrace bounces max 2.5', 'pathtrace bounces volume 1025', 'pathtrace clamp indirect -1', 'pathtrace clamp typo 1',
+])('rejects invalid GI setup: %s', line => expect(code(compile(line))).toBe('invalid-operands'));
+
 // Reference values: NREL SPA via pvlib 0.16 (apparent elevation above the horizon).
 test.each([
   ['2026-06-21T12:00:00-07:00', 128.0462, 69.0373],
