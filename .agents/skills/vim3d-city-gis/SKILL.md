@@ -1,17 +1,26 @@
 ---
 name: vim3d-city-gis
-description: Build view-scoped Vim3D Spec 2 city apps using live public GIS data, especially San Francisco. Use for AWS Terrarium elevation, DataSF footprints, street trees, parks and neighborhood GeoJSON, reusable FBP scene nodes, Three.js previews, or Blender Cycles city renders.
+description: Build view-scoped Vim3D Spec 2 city apps using live public GIS data. Use for projecting elevation, footprints, trees, parks or boundaries, composing reusable scene nodes, previewing in Three.js, or baking a Blender Cycles view.
 ---
 
 # Build a Vim3D city view
 
-1. **Start with one view.** Run the [San Francisco quickstart](../../../docs/sf-city.md#start-with-one-view) using the JavaScript workspace, not the native scene runner. Prove a small view works before adding city-wide navigation or more layers.
-2. **Keep one coordinate frame.** Queries use WGS84 `[west, south, east, north]`; GeoJSON positions are `[lon, lat]`. Project geometry, terrain, and camera into the same local frame: +X east, +Y up, −Z north, metres. Terrarium heights from `readTerrarium` are relative to the sampled DEM height at the origin, not ellipsoid heights. Use that grid to place feature bases; don't mix absolute elevations into it without conversion.
-3. **Fetch only what's visible.** Follow the [verified source table](../../../docs/sf-city.md#public-sf-sources). Use spatial Socrata queries for buildings, parks, and neighborhoods. The tree inventory's `point` column is text; query its numeric longitude and latitude instead and construct GeoJSON points. Cap pages, features and DEM tiles, abort obsolete views, deduplicate stable IDs per dataset, show source attribution, and never commit the fetched data.
-4. **Separate data from geometry.** Keep readers in the host and connect typed ports in Spec 2. Use `geo:heightfield`, `geo:height-sample`, `geo:drape`, `geo:extrude`, and `geo:mesh` as appropriate. Keep projection, styling, and geometry conversion reusable between the live preview and the bake. Treat missing data and estimated heights explicitly.
-5. **Preview live, then bake the shot.** Use `vim3d-cli view` or `Vim3DPlayer` with `Vim3DViewControls`, and wire `source:tiles` to host-provided tile builders for streamed vectors. The Terrarium scene binding loads its declared bbox once; it doesn't follow the camera. Bake the chosen view into ordinary Spec 2 geometry for `vim3d-blender`; a Three.js tile group won't be exported to Cycles.
-6. **Check the result.** Inspect the requests while panning, compare a terrain point against its marker or building base, and open a small Cycles frame before spending time on a final render. Report the bbox, source coverage and caps, any fallback heights or omitted features, and what was or wasn't verified.
+1. **Start with one view.** Use the JavaScript [Spec 2 toolchain](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md) for GIS graphs, not the native scene runner. Pick a small starting bbox and use the city's local data catalog alongside [`vim3d-public-data`](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-public-data/SKILL.md). Prove terrain and one vector layer work before adding city-wide navigation.
+2. **Keep one coordinate frame.** GeoJSON positions are `[lon, lat]`; project them with `geodeticToScene(origin, lat, lon)` from `@vim3d/core`, or use [`@vim3d/geojson` conversion helpers](https://github.com/pyramation/vim3d/blob/master/js/packages/geojson/README.md). Use the same origin for geometry, terrain and camera: +X east, +Y up, −Z north, metres. Terrarium heights from `readTerrarium` are relative to the sampled DEM height at the origin, not ellipsoid heights. Don't mix absolute heights into that frame without conversion.
+3. **Build reusable geometry.** Keep readers in the host and connect typed ports in Spec 2. Feed the grid to `geo:heightfield`; use its `heightfield` output for `geo:height-sample` or `geo:drape`. Use a sampled base for `geo:extrude` on simple footprint rings; use a hole-aware `geo:mesh` for courtyard footprints. Point markers and boundary lines can drape; polygon fill interiors don't drape automatically. Decide how to handle missing terrain and label estimated building heights.
+4. **Preview the moving view.** Use [`vim3d-cli view`](https://github.com/pyramation/vim3d/blob/master/js/packages/cli/README.md#view) or [`Vim3DPlayer` with `Vim3DViewControls`](https://github.com/pyramation/vim3d/blob/master/js/packages/threejs/README.md). For streamed vectors, wire `source:tiles` to compatible host-provided tile builders. The `geo:terrarium` scene binding loads its declared bbox once; the host must load a new bounded grid to follow camera motion.
+5. **Bake the shot.** Share projection and geometry conversion between preview and export. Bake the chosen view into ordinary Spec 2 geometry and render it with [`vim3d-blender`](https://github.com/pyramation/vim3d/blob/master/js/packages/blender/README.md). Browser-only tile groups and live terrain bindings aren't picked up by that CLI.
+6. **Check the result.** Inspect requests while panning, compare a terrain point against its marker or building base, and open a small Cycles frame before a full render. Report the bbox, source coverage and caps, fallback heights or omitted features, and what was or wasn't verified.
 
-See the [full guide](../../../docs/sf-city.md) for the build and render commands,
-the live wiring, and a ready-to-paste brief. Use
-[`vim3d-scenes`](../vim3d-scenes/SKILL.md) for general scene authoring.
+## Extend in a city repository
+
+Install this skill unchanged. In the downstream repository, add a separate
+`<city>-data` skill beside it with the city's endpoints, field mappings,
+default bbox, local quirks and attribution. Point that skill back to this
+workflow rather than copying it. Keep project-specific styling and scene code
+in the city app.
+
+See the [San Francisco walkthrough](https://github.com/pyramation/vim3d/blob/master/docs/sf-city.md)
+for a worked example, not a required dataset. Use
+[`vim3d-scenes`](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-scenes/SKILL.md)
+for general scene authoring.
