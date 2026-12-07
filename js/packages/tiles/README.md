@@ -39,7 +39,7 @@ function renderView(view: TileView) {
 - `loader.visible` and `onChange` give the complete renderable set, not a
   partial update. A parent stays visible until its visible child branches have
   coverage. For GeoJSON manifest tiles, the first visible copy of a feature
-  with the same stable ID and geometry wins; distinct clipped pieces of the
+  with the same stable ID and pre-resampling geometry wins; distinct clipped pieces of the
   same feature are kept. If the owning tile leaves view, another visible tile
   can take over from its cached data. Features without IDs are not deduplicated.
   Obsolete work is aborted; custom decoders should honor

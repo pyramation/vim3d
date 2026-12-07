@@ -1,5 +1,6 @@
-import type { Feature, FeatureCollection, Geometry } from '@vim3d/geojson';
+import type { Feature, FeatureCollection } from '@vim3d/geojson';
 
+import { manifestFeatureKey } from './geojson.js';
 import { parseTilesetManifest, type TileNode, type TileOrigin, type TilesetManifest } from './manifest.js';
 import { defaultFetch, featureKey, type SourceQuery, type TileSourceReader, validateQuery } from './source.js';
 import { planView, type TilePlan, type TileView } from './view.js';
@@ -46,17 +47,6 @@ interface SourceMode<T> extends LoaderOptions<T> {
 function isFeatureCollection(data: unknown): data is FeatureCollection {
   return !!data && typeof data === 'object' && 'type' in data && data.type === 'FeatureCollection' &&
     'features' in data && Array.isArray(data.features);
-}
-
-function geometryParts(geometry: Geometry | null): unknown {
-  if (!geometry) return null;
-  return [geometry.type, geometry.type === 'GeometryCollection'
-    ? geometry.geometries.map(geometryParts)
-    : geometry.coordinates];
-}
-
-function manifestFeatureKey(feature: Feature): string {
-  return JSON.stringify([featureKey(feature), geometryParts(feature.geometry)]);
 }
 
 function dedupeVisible<T>(

@@ -7,7 +7,7 @@ import {
 
 import { TileBuilders, type TileBuilder } from '../dist/builders.js';
 import { attachThreeQueryTiles, attachThreeTiles, attachTileBuilders, type ThreeTilePlayer } from '../dist/three.js';
-import type { LoadedTile } from '../dist/index.js';
+import { geoJSONDecoder, type LoadedTile } from '../dist/index.js';
 
 const url = 'https://example.com/acme/tileset.json';
 const manifest = {
@@ -179,6 +179,37 @@ test('keeps distinct clipped manifest geometries with the same ID', async () => 
   });
   await finish();
   expect(attachment.loader.visible.map(({ data }) => data.features)).toEqual([[west, shared], [east]]);
+  attachment.dispose();
+});
+
+test('deduplicates manifest features whose tile budgets simplify the same geometry differently', async () => {
+  const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 300);
+  const { player, finish } = mockScene(camera);
+  const road: FeatureCollection['features'][number] = {
+    type: 'Feature', id: 'road', properties: {},
+    geometry: { type: 'LineString', coordinates: [[-75.001, 40], [-75, 40.001], [-74.999, 40]] },
+  };
+  const [point] = overlappingFeatures.features;
+  const attachment = await attachThreeTiles(player, url, {
+    fetch: async input => {
+      if (input === url) return Response.json({ ...manifest, root: { ...manifest.root, url: undefined } });
+      const features = String(input).endsWith('/west') ? [road] : [road, point];
+      return Response.json({ type: 'FeatureCollection', features });
+    },
+    decode: geoJSONDecoder({ maxPositions: 3 }),
+    createGroup: () => new Group(),
+  });
+  await finish();
+  expect(attachment.loader.visible.map(({ data }) => data?.features)).toEqual([[road], [point]]);
+
+  camera.left = -0.75;
+  camera.right = 0.75;
+  camera.position.x = 1.25;
+  camera.updateProjectionMatrix();
+  player.redraw();
+  expect(attachment.loader.visible[0].data?.features).toEqual([{
+    ...road, geometry: { type: 'LineString', coordinates: [[-75.001, 40], [-74.999, 40]] },
+  }, point]);
   attachment.dispose();
 });
 
