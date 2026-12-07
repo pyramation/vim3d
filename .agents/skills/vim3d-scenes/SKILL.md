@@ -1,26 +1,30 @@
 ---
 name: vim3d-scenes
-description: Author, edit and check Vim3D scenes (.vim3d), the plain-text 3D scene format of vi-style commands; animate them with channels, record frames, and export them for Blender. Use when asked to "write a Vim3D scene", "make a 3D scene in text", "animate the Constructive logo", "build something cube by cube", "make a scene move to music", "record a Vim3D scene", "export a Vim3D scene to Blender", "fix a Vim3D scene", or to check what a scene draws.
+description: Author, edit and check Vim3D scenes (.vim3d), the plain-text 3D scene format of vi-style commands; animate them with channels, record frames, or export them for Blender.
 ---
 
 # Use Vim3D
 
-The format is defined in [docs/SPEC.md](../../../docs/SPEC.md). Read it before
-writing a scene; the rules below are the ones that most often go wrong.
+Read the [scene specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md)
+before writing a scene. These examples use the native executable; follow the
+[build guide](https://github.com/pyramation/vim3d/blob/master/docs/build.md)
+and put `vim3d` on your PATH (or invoke it by absolute path). Installing the
+skill does not install the executable or the example scenes.
 
 For live GIS data, terrain, or a camera-scoped city app, use the companion
-[`vim3d-city-gis`](../vim3d-city-gis/SKILL.md) skill and the JavaScript Spec 2 toolchain.
+[`vim3d-city-gis`](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md)
+skill and the JavaScript Spec 2 toolchain.
 
 ## Write a scene
 
-1. **Start from an example** in [scenes/](../../../scenes):
-   [`constructive.vim3d`](../../../scenes/constructive.vim3d) (six cubes, a
+1. **Start from an example** in [the upstream scenes directory](https://github.com/pyramation/vim3d/tree/master/scenes):
+   [`constructive.vim3d`](https://github.com/pyramation/vim3d/blob/master/scenes/constructive.vim3d) (six cubes, a
    background colour, two lights and a camera) and
-   [`record-demo`](../../../scenes/record-demo) are short and current. Name new
+   [`record-demo`](https://github.com/pyramation/vim3d/blob/master/scenes/record-demo) are short and current. Name new
    files `*.vim3d`.
 2. **One command a line, words split on spaces or tabs.** `# …` comments may
    follow a command; quote a path with spaces (`file "my models/ship.obj"`).
-   What each command takes is in [docs/commands.md](../../../docs/commands.md),
+   What each command takes is in the [command reference](https://github.com/pyramation/vim3d/blob/master/docs/commands.md),
    made from the same table Vim3D runs and checks from.
 3. **Create, name, set.** `add`, `file`, `load channel` and `begin draw … end`
    make the new thing current; `name` it at once, then set it. Use `s NAME`
@@ -50,7 +54,8 @@ For live GIS data, terrain, or a camera-scoped city app, use the companion
    … `end` for a command of your own, its lines put in place with each `$PARAM`
    filled in. No arithmetic: place repeated things with arguments, a channel
    each (`x$i.chan`), a curve, or `copy … align`. Keep a scene flat unless the
-   repetition is real. For example (`scenes/constructive-v2.vim3d`):
+   repetition is real. For example
+   ([`constructive-v2.vim3d`](https://github.com/pyramation/vim3d/blob/master/scenes/constructive-v2.vim3d)):
 
    ```
    define dropcube NAME X Y LAND
@@ -85,9 +90,9 @@ a missing name), so check every scene:
    so a run with a problem stops (exit 2) instead of drawing something wrong.
 2. Make a fresh folder and end the scene with `record DIR 3 320 180 png`
    (PNG frames you can open; leave off `png` for PPM, which the media engine reads). Run it
-   with a timeout (`timeout 60 ./src/vim3d scene.vim3d`). It draws off screen at
+   with a timeout (`timeout 60 vim3d scene.vim3d`). It draws off screen at
    any size, with no window showing; it needs a display for OpenGL (Xvfb on a
-   Linux machine with none). An export does not: `./src/vim3d --no-window scene`. Exit 0 and three `frame00000N.png` files of the right size mean
+   Linux machine with none). An export does not: `vim3d --no-window scene.vim3d`. Exit 0 and three `frame00000N.png` files of the right size mean
    it ran.
 3. **Open a frame and look**: the objects, the framing, the light. For motion,
    compare frames far apart.
@@ -96,7 +101,7 @@ a missing name), so check every scene:
 5. Report the paths of what you made and anything you could not check.
 
 When you change Vim3D itself, run `tests/check-scenes.sh` and `tests/record-demo.sh`
-(see [docs/build.md](../../../docs/build.md#tests)); CI runs them on every pull request.
+in the Vim3D checkout (see the [build guide](https://github.com/pyramation/vim3d/blob/master/docs/build.md#tests)).
 
 ## Animate here, render there
 
@@ -119,9 +124,9 @@ exactly what the Vim3D preview showed.
 
 ## Render it well
 
-See [docs/blender.md](../../../docs/blender.md) for the whole path to Blender,
-its lighting and what carries over. Vim3D is the quick preview. For final frames, the
-[Constructive Media Engine](https://github.com/constructive-io/media-engine)
+See the [native Blender workflow](https://github.com/pyramation/vim3d/blob/master/docs/blender.md)
+for how to install the optional media tools, light the scene, and run the
+export. Vim3D is the quick preview. For final frames, the media engine
 renders the same file with Blender, exporting it to glTF on the way:
 
 ```sh
@@ -133,5 +138,5 @@ media visualize song.wav out/song.mp4 --scene scene.vim3d                     # 
 Under `media visualize` the scene gets the recording's channels by name
 (`loudness`, `bass`, `mid`, `treble`, `onset`, `travel`) before its own lines.
 
-For command spelling see the [cheat sheet](../../../docs/cheet-sheet.md); for
-the interactive window see the [controls guide](../../../docs/basic-commands.md).
+For command spelling see the [cheat sheet](https://github.com/pyramation/vim3d/blob/master/docs/cheet-sheet.md);
+for the interactive window see the [controls guide](https://github.com/pyramation/vim3d/blob/master/docs/basic-commands.md).
