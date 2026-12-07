@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/tiles",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Stream spatial tiles for Vim3D scenes on demand.",
   "license": "BSD-3-Clause",
   "main": "index.js",

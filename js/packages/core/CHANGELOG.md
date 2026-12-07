@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.16.2](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.16.1...@vim3d/core@0.16.2) (2026-12-07)
+
+### Bug Fixes
+
+* Use declared tile-source ports to skip static evaluation of streamed builders, even when their props have defaults ([#155](https://github.com/pyramation/vim3d/pull/155)).
+
 ## [0.16.1](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.16.0...@vim3d/core@0.16.1) (2026-12-07)
 
 ### Bug Fixes
