@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.16.1](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.0...@vim3d/cli@0.16.1) (2026-12-07)
+
+* Rebuild the bundled viewer with tiles 0.8.0 for per-source bounding-box margins and shared builder detail budgets ([#163](https://github.com/pyramation/vim3d/pull/163), [#164](https://github.com/pyramation/vim3d/pull/164)).
+
 # [0.16.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.15.0...@vim3d/cli@0.16.0) (2026-12-07)
 
 ### Features
