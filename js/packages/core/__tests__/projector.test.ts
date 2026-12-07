@@ -35,6 +35,28 @@ test('samples media and retains editable projector properties and source wires t
     .toEqual({ kind: 'image', asset: 'still.png', time: 0 });
 });
 
+test('rebases media declared in nested textual includes to the root scene', () => {
+  const compiled = value(compileScene({ path: 'project/root.vim3d', text: [
+    'include parts/scene.vim3d', 'node /obj/projector obj:projector', 'connect /img/frames/media /obj/projector/source',
+  ].join('\n') }, { readFile: path => ({
+    'project/parts/scene.vim3d': 'include media/setup.vim3d',
+    'project/parts/media/setup.vim3d': [
+      'node /img/frames img:sequence', 'set asset "../slides/frame-##.png"', 'set first 5',
+      'node /img/video img:video', 'set asset clip.mp4',
+      'node /img/still img:image', 'set asset https://example.org/still.png',
+    ].join('\n'),
+  })[path] ?? null }));
+  const loaded = value(fromStorageGraph(toStorageGraph(compiled)));
+  const snapshot = value(evaluateFrame(loaded, 0));
+  expect(frameProjectors(snapshot)[0].source.asset).toBe('parts/slides/frame-05.png');
+  expect(snapshot.contexts.img.map(node => node.outputs.media)).toContainEqual({
+    kind: 'video', asset: 'parts/media/clip.mp4', time: 0,
+  });
+  expect(snapshot.contexts.img.map(node => node.outputs.media)).toContainEqual({
+    kind: 'image', asset: 'https://example.org/still.png', time: 0,
+  });
+});
+
 test('requires a media wire and rejects degenerate projector optics', () => {
   expect(scene('node /obj/projector obj:projector')).toMatchObject({ diagnostics: [{ code: 'missing-projector-source' }] });
   const compiled = value(scene([

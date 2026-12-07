@@ -665,8 +665,11 @@ function compile(
           checkArity(command, args, [2], source);
           node.operator.props[key] = spec.type === 'number' ? readNumber(args[1], source) : args[1];
         }
-      } else extensions.property(address, args.slice(1), lineText, source, hostPath === undefined ? undefined :
-        (type, key, value) => mapContextAssetProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, hostPath)));
+      } else extensions.property(address, args.slice(1), lineText, source, (type, key, value) => {
+        const destination = hostPath ?? (type.startsWith('img:') && source.file !== root.file ? root.file : undefined);
+        return destination === undefined ? value :
+          mapContextAssetProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, destination));
+      });
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
