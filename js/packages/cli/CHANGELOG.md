@@ -6,6 +6,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ## [0.14.1](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.14.0...@vim3d/cli@0.14.1) (2026-12-07)
 
 * Bundle the updated viewer with mesh vertex colors and point light instances ([#146](https://github.com/pyramation/vim3d/pull/146)).
+* Bundle tiles 0.5.1 so features shared by visible tiles mount only once and remain visible when the owning tile leaves view ([#151](https://github.com/pyramation/vim3d/pull/151)).
 
 # [0.14.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.13.0...@vim3d/cli@0.14.0) (2026-12-06)
 
