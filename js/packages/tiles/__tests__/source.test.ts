@@ -92,19 +92,38 @@ test('keeps off-origin elevated features inside the query culling bounds', async
   loader.dispose();
 });
 
-test('does not query the full extent below the first query level detail threshold', async () => {
+test('queries bounded coarse cells for a fully framed district', async () => {
   const query = jest.fn(async function* () { yield []; });
-  const loader = openQueryTiles({ ...config, minZoom: 8 }, { query });
-  const overview: TileView = {
-    frustum: [[1, 0, 0, 90_000], [-1, 0, 0, 90_000], [0, 0, 1, 120_000], [0, 0, -1, 120_000]],
-    projection: { type: 'orthographic', pixelsPerMetre: 0.0006 }, maxScreenSpaceError: 16,
+  const district = {
+    ...config, bounds: [-75.01, 39.99, -74.99, 40.01] as const, minZoom: 15, maxZoom: 17,
   };
-  loader.updateView(overview);
-  await settle();
-  expect(query).not.toHaveBeenCalled();
-  loader.updateView({ ...overview, projection: { type: 'orthographic', pixelsPerMetre: 0.001 } });
+  const loader = openQueryTiles(district, { query }, { maxVisibleTiles: 4 });
+  loader.updateView({
+    ...view, frustum: [[1, 0, 0, 1_000], [-1, 0, 0, 1_000], [0, 0, 1, 1_200], [0, 0, -1, 1_200]],
+  });
   await settle();
   expect(query).toHaveBeenCalledTimes(4);
+  expect(loader.visible.map(({ data }) => [data.bbox, data.zoom])).toEqual([
+    [[-75.01, 39.99, -75, 40], 15], [[-75, 39.99, -74.99, 40], 15],
+    [[-75.01, 40, -75, 40.01], 15], [[-75, 40, -74.99, 40.01], 15],
+  ]);
+  loader.dispose();
+});
+
+test('queries a visible coarse cell when the root is below the screen-space error threshold', async () => {
+  const features = [1, 2].map(id => ({ type: 'Feature' as const, id, geometry: null, properties: {} }));
+  const query = jest.fn(async function* () { yield features; });
+  const loader = openQueryTiles(config, { query }, { maxFeaturesPerTile: 1 });
+  const coarseView: TileView = { ...view, projection: { type: 'orthographic', pixelsPerMetre: 0.00001 } };
+  loader.updateView(coarseView);
+  await settle();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(query).toHaveBeenCalledWith([-76, 40, -75, 41], expect.objectContaining({ zoom: 8 }));
+  expect(loader.visible[0].data.features).toEqual(features.slice(0, 1));
+  loader.updateView({ ...coarseView, frustum: [[1, 0, 0, -1_000_000]] });
+  await settle();
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(loader.visible).toEqual([]);
   loader.dispose();
 });
 
@@ -128,9 +147,6 @@ test('queries only cells visible at detail zoom with bounded bboxes, stable IDs 
   const fetch = jest.fn();
   const loader = openQueryTiles(config, { query, attribution: 'Acme' }, { fetch });
   loader.updateView({ ...view, frustum: [] });
-  await settle();
-  expect(query).not.toHaveBeenCalled();
-  loader.updateView({ ...view, projection: { type: 'orthographic', pixelsPerMetre: 0.00001 } });
   await settle();
   expect(query).not.toHaveBeenCalled();
   loader.updateView(view);
@@ -236,7 +252,7 @@ test('keeps street-scale bounds tight and falls back to coarser cells under the 
   loader.dispose();
 });
 
-test('queries a close-up at a four-cell junction but not a view containing the source', async () => {
+test('queries a close-up at a four-cell junction', async () => {
   const query = jest.fn(async function* () { yield []; });
   const loader = openQueryTiles(config, { query });
   loader.updateView({
@@ -246,12 +262,5 @@ test('queries a close-up at a four-cell junction but not a view containing the s
   await settle();
   expect(query).toHaveBeenCalledTimes(4);
   expect(loader.visible).toHaveLength(4);
-  loader.updateView({
-    ...view,
-    frustum: [[1, 0, 0, 200_000], [-1, 0, 0, 200_000], [0, 0, 1, 200_000], [0, 0, -1, 200_000]],
-  });
-  expect(loader.visible).toHaveLength(0);
-  await settle();
-  expect(query).toHaveBeenCalledTimes(4);
   loader.dispose();
 });

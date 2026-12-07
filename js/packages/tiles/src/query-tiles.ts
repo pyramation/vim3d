@@ -134,12 +134,12 @@ export function openQueryTiles(
   const root = cell(config.bounds, 'r', baseZoom);
 
   function plan(view: TileView): readonly Cell[] {
+    if (!view.frustum.length || !intersects(root.bounds, view.frustum)) return [];
     const bounds = root.bounds;
     const coversExtent = view.frustum.every(([a, b, c, d]) =>
       a * bounds[a < 0 ? 3 : 0] + b * bounds[b < 0 ? 4 : 1] + c * bounds[c < 0 ? 5 : 2] + d >= 0);
-    if (coversExtent || screenSpaceError(root, view.projection) <= view.maxScreenSpaceError) return [];
     const firstQueryZoom = Math.max(minZoom, baseZoom + 1);
-    for (let zoomLimit = maxZoom; zoomLimit >= firstQueryZoom; zoomLimit--) {
+    function select(zoomLimit: number, coarse = false): Cell[] | undefined {
       const selected: Cell[] = [];
       let visited = 0;
       let overBudget = false;
@@ -149,10 +149,9 @@ export function openQueryTiles(
           overBudget = true;
           return;
         }
-        const error = screenSpaceError(tile, view.projection);
-        const refine = error > view.maxScreenSpaceError;
-        if (tile.zoom <= firstQueryZoom && error < view.maxScreenSpaceError) return;
-        if (tile.zoom >= firstQueryZoom && (!refine || tile.zoom === zoomLimit)) {
+        const error = coarse ? 0 : screenSpaceError(tile, view.projection);
+        if (!coarse && tile.zoom <= firstQueryZoom && error < view.maxScreenSpaceError) return;
+        if (tile.zoom >= firstQueryZoom && (error <= view.maxScreenSpaceError || tile.zoom === zoomLimit)) {
           if (selected.length === maxTiles) overBudget = true;
           else selected.push(tile);
           return;
@@ -164,9 +163,16 @@ export function openQueryTiles(
         for (const [i, box] of boxes.entries()) visit(cell(box, tile.id + i, tile.zoom + 1));
       }
       visit(root);
-      if (!overBudget) return selected;
+      return overBudget ? undefined : selected;
     }
-    return [];
+    if (!coversExtent && screenSpaceError(root, view.projection) > view.maxScreenSpaceError) {
+      for (let zoomLimit = maxZoom; zoomLimit >= firstQueryZoom; zoomLimit--) {
+        const selected = select(zoomLimit);
+        if (selected?.length) return selected;
+        if (selected) break;
+      }
+    }
+    return select(firstQueryZoom, true) ?? [];
   }
 
   return new TileLoader<QueryTile>(sourceMode, undefined, {
