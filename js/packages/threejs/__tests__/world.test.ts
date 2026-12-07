@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { AgXToneMapping, BoxGeometry, BufferGeometry, DataTexture, EquirectangularReflectionMapping, Group,
+import { AgXToneMapping, BoxGeometry, BufferGeometry, DataTexture, DataUtils, EquirectangularReflectionMapping, Group,
   LinearToneMapping, LineSegments, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, PerspectiveCamera, RepeatWrapping, Texture } from 'three';
 
 import { BUILTIN_TEXTURES, createExtrudeGeometry, createMeshGeometry, Vim3DPlayer, Vim3DPresentation, Vim3DThreeScene } from '../dist/index.js';
@@ -63,6 +63,48 @@ test('HDRI failure keeps its sky fallback and Nishita uses cached gradient light
   expect(adapter.scene.environment).toBe(fallback);
   expect(adapter.world.sun.visible).toBe(false);
   expect(adapter.world.sky.visible).toBe(true);
+  adapter.dispose();
+});
+
+test('Nishita ground sets the visible sky uniform and is cached in the lighting texture', () => {
+  const adapter = new Vim3DThreeScene();
+  const apply = (ground: string, ...settings: string[]) => adapter.applyFrameSnapshot(value(evaluateFrame(
+    compiled('world environment nishita', 'world environment ground ' + ground, ...settings), 0)));
+  apply('0.5 0.25 0.125');
+  const environment = adapter.scene.environment as DataTexture;
+  const pixel = (texture: DataTexture, offset: number) =>
+    Array.from((texture.image.data as Uint16Array).slice(offset, offset + 3), DataUtils.fromHalfFloat);
+  expect(adapter.world.sky.material.uniforms.hasGround.value).toBe(true);
+  expect(adapter.world.sky.material.uniforms.groundColor.value.toArray()).toEqual([0.5, 0.25, 0.125]);
+  expect(pixel(environment, 0)).toEqual([0.5, 0.25, 0.125]);
+  const top = (environment.image.height - 1) * environment.image.width * 4;
+  apply('0.5 0.25 0.125', 'world sky off');
+  expect(adapter.scene.environment).toBe(environment);
+  expect(adapter.world.sky.visible).toBe(false);
+  apply('0.125 0.25 0.5');
+  expect(adapter.scene.environment).not.toBe(environment);
+  const changed = adapter.scene.environment as DataTexture;
+  expect(pixel(changed, 0)).toEqual([0.125, 0.25, 0.5]);
+  expect(pixel(changed, top)).toEqual(pixel(environment, top));
+  apply('0.125 0.25 0.5', 'world environment intensity 0');
+  expect(adapter.scene.environment).toBeNull();
+  expect(adapter.world.sky.visible).toBe(true);
+  expect(adapter.world.sky.material.uniforms.groundColor.value.toArray()).toEqual([0.125, 0.25, 0.5]);
+  adapter.dispose();
+});
+
+test('converts authored ground fragments to output color space in Standard and AgX', () => {
+  const adapter = new Vim3DThreeScene();
+  const material = adapter.world.sky.material;
+  const settings = ['world environment nishita', 'world environment ground 0.5 0.25 0.125'];
+  expect(material.fragmentShader).toMatch(/bool useGround = hasGround && h < 0\.0;/);
+  expect(material.fragmentShader).toMatch(/if \(transformSky\) \{\s*#include <tonemapping_fragment>\s*\}/);
+  expect(material.fragmentShader).toMatch(/if \(transformSky \|\| useGround\) \{\s*#include <colorspace_fragment>\s*\}/);
+  for (const transform of [undefined, 'standard', 'agx']) {
+    adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...settings, ...(transform ? ['view transform ' + transform] : [])), 0)));
+    expect(material.uniforms.transformSky.value).toBe(transform === 'agx');
+    expect(material.uniforms.groundColor.value.toArray()).toEqual([0.5, 0.25, 0.125]);
+  }
   adapter.dispose();
 });
 

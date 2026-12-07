@@ -103,7 +103,7 @@ export interface PathTracingSettings {
 export type EnvironmentSettings = { readonly intensity: number; readonly rotation: number } & (
   { readonly kind: 'hdr'; readonly asset: string }
   | { readonly kind: 'nishita'; readonly elevation: number; readonly altitude: number;
-    readonly air: number; readonly dust: number; readonly ozone: number }
+    readonly air: number; readonly dust: number; readonly ozone: number; readonly ground?: Vec3 }
 );
 
 /** WGS84 latitude and longitude in degrees, elevation in metres above the ellipsoid. */

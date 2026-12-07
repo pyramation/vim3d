@@ -813,6 +813,20 @@ def physical_environment(world, environment, background):
         fade.inputs["Scale"].default_value = environment.get("daylight", 1)
         links.new(tex.outputs["Color"], fade.inputs[0])
         color = fade.outputs["Vector"]
+        if "ground" in environment:
+            coords = nodes.new("ShaderNodeTexCoord")
+            split = nodes.new("ShaderNodeSeparateXYZ")
+            links.new(coords.outputs["Generated"], split.inputs[0])
+            below = nodes.new("ShaderNodeMath")
+            below.operation = "LESS_THAN"
+            links.new(split.outputs["Z"], below.inputs[0])
+            below.inputs[1].default_value = 0
+            hemisphere = nodes.new("ShaderNodeMix")
+            hemisphere.data_type = "RGBA"
+            links.new(below.outputs[0], hemisphere.inputs["Factor"])
+            links.new(color, hemisphere.inputs["A"])
+            hemisphere.inputs["B"].default_value = (*environment["ground"], 1.0)
+            color = hemisphere.outputs["Result"]
     bg = nodes["Background"]
     links.new(color, bg.inputs["Color"])
     bg.inputs["Strength"].default_value = intensity
