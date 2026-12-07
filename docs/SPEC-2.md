@@ -77,11 +77,11 @@ highlights for display. The Blender CLI can override this choice with
 
 The last setting of each kind wins. Core preserves authored settings as
 optional `CompiledScene.view` metadata; the camera is stored as its final
-canonical object path. An authored transform is also available as
-`FrameSnapshot.displayTransform` and survives storage; the other viewing
-settings are not stored. These commands do not affect the
-evaluation graph and are not allowed in timed events. Other legacy
-interactive view and display modes are outside this contract.
+canonical object path. The authored camera path and display transform survive
+storage; background colour and overlay settings are not stored. An authored
+transform is also available as `FrameSnapshot.displayTransform`. These commands
+do not affect the evaluation graph and are not allowed in timed events. Other
+legacy interactive view and display modes are outside this contract.
 
 ### World
 
@@ -330,10 +330,10 @@ const loaded = fromStorageGraph(JSON.parse(text));
 
 `fromStorageGraph` returns the same result shape as `compileScene`. The saved
 scene includes authored state, channel samples, drivers, constraints, timed
-events, and timing settings, so loading needs neither the original scene
-text nor its asset files. View state, including camera selection, background
-color, and overlay visibility, is not saved. Supply the original host context definitions
-as `{ contexts }` if the scene uses plugins; the graph stores their data and
+events, timing settings, the authored camera path, and the display transform,
+so loading needs neither the original scene text nor its asset files.
+Background color and overlay visibility are not saved. Supply the original
+host context definitions as `{ contexts }` if the scene uses plugins; the graph stores their data and
 type names, not executable implementations. Live inputs still come from the
 host at evaluation time.
 
