@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.8.0...@vim3d/tiles@0.9.0) (2026-12-07)
+
+### Features
+
+* Let a detail budget take its own stable `rank`, so detailed features never depend on tile load order ([#169](https://github.com/pyramation/vim3d/pull/169)).
+
 # [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.7.0...@vim3d/tiles@0.8.0) (2026-12-07)
 
 ### Features

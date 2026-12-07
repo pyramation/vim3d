@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.16.3](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.2...@vim3d/cli@0.16.3) (2026-12-07)
+
+* Rebuild the bundled viewer with tiles 0.9.0 for rank-based detail budgets ([#169](https://github.com/pyramation/vim3d/pull/169)).
+
 ## [0.16.2](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.1...@vim3d/cli@0.16.2) (2026-12-07)
 
 * Rebuild the bundled viewer with Three.js 0.20.0 to display authored Nishita ground colors ([#166](https://github.com/pyramation/vim3d/pull/166)).
