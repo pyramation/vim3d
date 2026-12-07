@@ -244,6 +244,23 @@ test('watches nested imports and serves their rebased textures without following
   }
 });
 
+test('serves only referenced textures, including timed assets, and refreshes the allowlist', async () => {
+  const scene = join(directory, 'orbit.vim3d');
+  for (const name of ['day.png', 'night.png', 'private.png']) writeFileSync(join(directory, name), name);
+  writeFileSync(scene, 'add cube\ntexture day.png\nat 2 texture night.png');
+  const url = await serve();
+  const status = async (name: string) => (await fetch(url + name)).status;
+  expect(await status('private.png')).toBe(404);
+  expect(await status('day.png')).toBe(200);
+  expect(await status('night.png')).toBe(200);
+  writeFileSync(scene, 'add cube\ntexture private.png');
+  expect(await status('scene.json')).toBe(200);
+  expect(await status('day.png')).toBe(404);
+  expect(await status('night.png')).toBe(404);
+  expect(await status('private.png')).toBe(200);
+  expect(await stop()).toBe(0);
+});
+
 test('sends the authored camera and background to the viewer', async () => {
   writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
     + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');
