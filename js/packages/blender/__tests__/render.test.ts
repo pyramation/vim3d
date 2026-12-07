@@ -89,7 +89,7 @@ describe('renderWithBlender', () => {
         'ao on', 'ao radius 2', 'ao strength 1',
         'add camera', 'name eye', 'position 5 4.1 6.6',
         'camera lookat 0 0.55 0', 'fovy 36', 'view camera eye',
-        'add grid 11 11 1 -5 -5', 'diffuse 0.56 0.54 0.51 1',
+        'add grid 11 11 1 -5 -5', 'name ground', 'diffuse 0.56 0.54 0.51 1',
         'add cube', 'position -1.7 0 -0.9', 'scale 0.16 0.2 0.15', 'diffuse 0.65 0.46 0.27 1',
         'add cube', 'position 0.15 0 -0.95', 'scale 0.12 0.13 0.12', 'diffuse 0.67 0.46 0.29 1',
       ].join('\n') });
@@ -103,6 +103,16 @@ describe('renderWithBlender', () => {
       await renderWithBlender(physical, on, options);
       await renderWithBlender({ ...physical, ambientOcclusion: undefined }, off, options);
       expect(pngImageData(on).equals(pngImageData(off))).toBe(false);
+
+      const ground = physical.meshes.find(mesh => mesh.name.endsWith('/ground'))!;
+      const transparentPlane = {
+        ...ground, name: 'transparent plane', opacity: 0,
+        positions: ground.positions.map((value, i) => i % 3 === 1 ? value + 0.5 : value),
+      };
+      const clear = { ...physical, meshes: [ground, transparentPlane] };
+      await renderWithBlender(clear, on, options);
+      await renderWithBlender({ ...clear, ambientOcclusion: undefined }, off, options);
+      expect(pngImageData(on).equals(pngImageData(off))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -451,8 +451,10 @@ def mesh(data, fill, ao, physical_sky):
         layer = me.color_attributes.new(name="vim3d_color", type="FLOAT_COLOR", domain="POINT")
         for i, vertex in enumerate(layer.data):
             vertex.color = (*colors[3 * i:3 * i + 3], 1.0)
-    if data.get("materials") and data.get("groups"):
-        for i, mat_data in enumerate(data["materials"]):
+    grouped = data.get("materials") and data.get("groups")
+    materials = data["materials"] if grouped else [data]
+    if grouped:
+        for i, mat_data in enumerate(materials):
             named = dict(mat_data, name=data["name"] if i == 0 else f"{data['name']}#{i}")
             me.materials.append(material(named, fill, ao, vertex_colors, physical_sky))
         for group in data["groups"]:
@@ -465,6 +467,8 @@ def mesh(data, fill, ao, physical_sky):
         me.materials.append(material(data, fill, ao, vertex_colors, physical_sky))
     obj = bpy.data.objects.new(data["name"], me)
     bpy.context.scene.collection.objects.link(obj)
+    if physical_sky and ao and ao["strength"] > 0 and all(mat.get("opacity", 1.0) <= 0 for mat in materials):
+        obj.visible_shadow = False
 
 
 def line_material(data):

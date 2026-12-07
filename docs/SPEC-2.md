@@ -117,6 +117,8 @@ Cycles traces the sky's natural occlusion in this mode. To add stronger
 contact shading, `ao on` also darkens mesh base colours near occluders
 within `ao radius`, with `ao strength` controlling how much the colour
 darkens. `ao off` leaves only the traced shading.
+Cycles tests geometry for this effect: a fully transparent mesh is
+excluded, but haze boundaries can still occlude surfaces within range.
 
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
