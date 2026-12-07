@@ -132,25 +132,30 @@ describe('renderWithBlender', () => {
     }
   }, 60_000);
 
-  it('projects the second MP4 frame at its exact presentation timestamp', async () => {
+  it.each([
+    ['3', 3, 12288, 1],
+    ['24', 24, 12288, 7],
+    ['30000/1001', 30000 / 1001, 30000, 31],
+    ['24000/1001', 24000 / 1001, 120000, 3045],
+  ])('projects the frame at and just past its presentation timestamp (%s fps)', async (rate, fps, timescale, index) => {
     const blender = process.env.BLENDER;
     if (!blender || ['ffmpeg', 'ffprobe'].some(name => spawnSync(name, ['-version']).status !== 0)) return;
     const dir = mkdtempSync(join(tmpdir(), 'vim3d-video-projector-'));
     try {
-      const clip = join(dir, 'frames.mp4'), still = join(dir, 'second.png');
+      const clip = join(dir, 'frames.mp4'), still = join(dir, 'expected.png');
       const encode = ['-v', 'error', '-nostdin'];
-      execFileSync('ffmpeg', [...encode, '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=3',
-        '-frames:v', '3', '-c:v', 'mpeg4', '-g', '1', '-threads', '1', clip]);
-      execFileSync('ffmpeg', [...encode, '-i', clip, '-vf', 'select=eq(n\\,1)', '-frames:v', '1', '-threads', '1', still]);
+      execFileSync('ffmpeg', [...encode, '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=' + rate,
+        '-frames:v', String(index + 2), '-c:v', 'mpeg4', '-g', '1', '-threads', '1', '-video_track_timescale', String(timescale), clip]);
+      execFileSync('ffmpeg', [...encode, '-i', clip, '-vf', `select=eq(n\\,${index})`, '-frames:v', '1', '-threads', '1', still]);
       const compiled = compileScene({ path: join(dir, 'scene.vim3d'), text: [
         's Cam0', 'position 0 3 5', 'camera lookat 0 3 -10',
         'add cube', 'scale 1.2 0.6 0.1', 'position -6 0 -11',
         'node /img/media img:video', 'set asset frames.mp4',
         'node /obj/projector obj:projector', 'set ty 3', 'set brightness 3',
         'connect /img/media/media /obj/projector/source',
-      ].join('\n') }, { fps: 3 });
+      ].join('\n') }, { fps });
       if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
-      const snapshot = evaluateFrame(compiled.value, 1);
+      const snapshot = evaluateFrame(compiled.value, index);
       if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
       const exported = toRenderScene(compiled.value, snapshot.value, { baseDir: dir });
       const projector = exported.projectors![0];
@@ -161,10 +166,10 @@ describe('renderWithBlender', () => {
         return pngImageData(path);
       };
       const first = await render('first', { ...projector.source, time: 0 });
-      const second = await render('exact', projector.source);
-      expect(second.equals(first)).toBe(false);
-      expect(second.equals(await render('still', { kind: 'image', time: 0, asset: still }))).toBe(true);
-      expect(second.equals(await render('between', { ...projector.source, time: 0.5 }))).toBe(true);
+      const exact = await render('exact', projector.source);
+      expect(exact.equals(first)).toBe(false);
+      expect(exact.equals(await render('still', { kind: 'image', time: 0, asset: still }))).toBe(true);
+      expect(exact.equals(await render('between', { ...projector.source, time: (index + 0.5) / fps }))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

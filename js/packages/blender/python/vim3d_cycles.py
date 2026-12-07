@@ -654,8 +654,9 @@ def projector_image(source):
             time_base = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
                                                 "-show_entries", "stream=time_base", "-of", "csv=p=0", local], text=True)
             num, den = map(int, time_base.strip().split("/"))
-            # trim stops at the first excluded frame; set its exclusive end one tick past the sample.
-            end_pts = math.floor(math.nextafter(time, math.inf) / (num / den)) + 1
+            # Allow time arithmetic at frame boundaries, then floor in exact PTS units.
+            target_num, target_den = (time + 4 * math.ulp(time)).as_integer_ratio()
+            end_pts = (target_num * den) // (target_den * num) + 1
             subprocess.run(command + ["-ss", str(time), "-noaccurate_seek", "-copyts", "-start_at_zero",
                                       "-i", local, "-vf", f"trim=end_pts={end_pts},reverse"] + output, check=True)
             if not os.path.isfile(frame):
