@@ -113,8 +113,12 @@ visibility and this environment contribution. Explicit lights and the
 automatic sun remain independent of environment lighting. Three.js
 prefilters the underlying sky gradient for image-based lighting; Cycles
 uses it as a sampled world shader.
-Cycles traces the sky's occlusion directly in this mode, so `ao radius`
-and `ao strength` do not affect its contribution.
+Cycles traces the sky's natural occlusion in this mode. To add stronger
+contact shading, `ao on` also darkens mesh base colours near occluders
+within `ao radius`, with `ao strength` controlling how much the colour
+darkens. `ao off` leaves only the traced shading.
+Cycles tests geometry for this effect: a fully transparent mesh is
+excluded, but haze boundaries can still occlude surfaces within range.
 
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
@@ -240,8 +244,9 @@ When any of these is authored or driven, the material snapshot carries
 | `ao strength N` | 0 to 1 (default 1): how much fully occluded fill is removed |
 
 Like `world`, `ao` is setup only; the last setting of each kind wins and
-it survives the storage round trip (on the `@scene` node). AO darkens
-environment fill only (ambient, hemisphere, sky), never direct lights:
+it survives the storage round trip (on the `@scene` node). Except for the
+Cycles physical sky base-colour tint described above, AO darkens only
+environment fill (ambient, hemisphere, sky), never direct lights:
 `fill × (1 − strength × occlusion)`, where `occlusion` is the cosine-weighted
 fraction of the hemisphere above the surface blocked within `radius`.
 Every frame snapshot carries `ambientOcclusion: { enabled, radius, strength }`

@@ -17,6 +17,7 @@ export interface RenderScene {
   readonly ambientOcclusion?: AmbientOcclusionSettings;
   /** What camera rays see behind the scene. */
   readonly background: { readonly zenith: Vec3; readonly horizon: Vec3 };
+  readonly skyLighting?: boolean;
   readonly skyLightingIntensity?: number;
   readonly displayTransform?: DisplayTransform;
   /** Visible light shafts (SPEC-2 Beams), world space. */
@@ -350,7 +351,8 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     const background = scene.view?.backgroundColor ?? zero;
     let sky = { zenith: background, horizon: background };
     const worldSnapshot = snapshot.world;
-    const skyLightingIntensity = worldSnapshot?.skyLighting && worldSnapshot.sky ? worldSnapshot.skyLightIntensity : 0;
+    const skyLighting = worldSnapshot?.skyLighting === true && worldSnapshot.sky;
+    const skyLightingIntensity = skyLighting ? worldSnapshot.skyLightIntensity : 0;
     if (worldSnapshot) {
       const world = worldLighting(worldSnapshot);
       if (!worldSnapshot.skyLighting) {
@@ -373,6 +375,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
       ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
+      ...(skyLighting && { skyLighting }),
       ...(skyLightingIntensity > 0 && { skyLightingIntensity }),
       ...(snapshot.displayTransform && { displayTransform: snapshot.displayTransform }),
       ...(snapshot.ambientOcclusion?.enabled && { ambientOcclusion: snapshot.ambientOcclusion }), background: sky,

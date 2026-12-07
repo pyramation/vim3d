@@ -1,9 +1,11 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { compileScene, evaluateFrame } from '@vim3d/core';
+
 import { cyclesSource } from '../src/cycles-source';
-import type { RenderScene } from '../src/export';
+import { toRenderScene, type RenderScene } from '../src/export';
 import { renderWithBlender } from '../src/render';
 
 const scene: RenderScene = {
@@ -22,6 +24,19 @@ if (${write}) fs.writeFileSync(args[args.indexOf('--') + 2], 'png');
 `);
   chmodSync(path, 0o755);
   return path;
+}
+
+function pngImageData(path: string): Buffer {
+  const png = readFileSync(path);
+  const data: Buffer[] = [];
+  for (let offset = 8; offset < png.length;) {
+    const size = png.readUInt32BE(offset);
+    if (png.toString('ascii', offset + 4, offset + 8) === 'IDAT') {
+      data.push(png.subarray(offset + 8, offset + 8 + size));
+    }
+    offset += size + 12;
+  }
+  return Buffer.concat(data);
 }
 
 describe('renderWithBlender', () => {
@@ -63,4 +78,43 @@ describe('renderWithBlender', () => {
   it('bundles the current python/vim3d_cycles.py', () => {
     expect(cyclesSource).toBe(readFileSync(join(__dirname, '../python/vim3d_cycles.py'), 'utf8'));
   });
+
+  it('adds authored contact shading under a physical sky when Blender is installed', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-sky-ao-'));
+    try {
+      const compiled = compileScene({ path: 'scene.vim3d', text: [
+        'world sky on', 'world sun off', 'world sky lighting on', 'view transform agx',
+        'ao on', 'ao radius 2', 'ao strength 1',
+        'add camera', 'name eye', 'position 5 4.1 6.6',
+        'camera lookat 0 0.55 0', 'fovy 36', 'view camera eye',
+        'add grid 11 11 1 -5 -5', 'name ground', 'diffuse 0.56 0.54 0.51 1',
+        'add cube', 'position -1.7 0 -0.9', 'scale 0.16 0.2 0.15', 'diffuse 0.65 0.46 0.27 1',
+        'add cube', 'position 0.15 0 -0.95', 'scale 0.12 0.13 0.12', 'diffuse 0.67 0.46 0.29 1',
+      ].join('\n') });
+      if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+      const frame = evaluateFrame(compiled.value, 0);
+      if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+      const physical = toRenderScene(compiled.value, frame.value);
+      const options = { width: 96, height: 64, samples: 4, blender };
+      const on = join(dir, 'on.png');
+      const off = join(dir, 'off.png');
+      await renderWithBlender(physical, on, options);
+      await renderWithBlender({ ...physical, ambientOcclusion: undefined }, off, options);
+      expect(pngImageData(on).equals(pngImageData(off))).toBe(false);
+
+      const ground = physical.meshes.find(mesh => mesh.name.endsWith('/ground'))!;
+      const transparentPlane = {
+        ...ground, name: 'transparent plane', opacity: 0,
+        positions: ground.positions.map((value, i) => i % 3 === 1 ? value + 0.5 : value),
+      };
+      const clear = { ...physical, meshes: [ground, transparentPlane] };
+      await renderWithBlender(clear, on, options);
+      await renderWithBlender({ ...clear, ambientOcclusion: undefined }, off, options);
+      expect(pngImageData(on).equals(pngImageData(off))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

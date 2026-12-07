@@ -154,6 +154,19 @@ end
     expect(render(`${physical}world sky intensity 0\n`).skyLightingIntensity).toBeUndefined();
   });
 
+  it('exports authored AO independently of the physical sky contribution', () => {
+    const world = `${camera}world sky on\nworld sun off\nworld sky lighting on\nworld sky intensity 0\nao radius 2.1\nao strength 0.6\n`;
+    const on = render(`${world}ao on\n`);
+    const off = render(`${world}ao off\n`);
+    expect(on).toEqual({ ...off, ambientOcclusion: { enabled: true, radius: 2.1, strength: 0.6 } });
+    expect(off.ambientOcclusion).toBeUndefined();
+    expect(on.skyLighting).toBe(true);
+    expect(on.skyLightingIntensity).toBeUndefined();
+    expect(on.fill).toEqual({ c0: [0, 0, 0], c1: [0, 0, 0] });
+    expect(render(`${world}ao on\nworld sky lighting off\n`).skyLighting).toBeUndefined();
+    expect(render(`${world}ao on\nworld sky off\n`).skyLighting).toBeUndefined();
+  });
+
   it('exports beams and world haze', () => {
     const haze = 'world haze density 0.02\nworld haze height 30\n';
     const beams = `add beam\nname laser\nposition 1 2 3\nbeam aim 0 1 0\nbeam length 200\nbeam spread 0.05\nbeam light on\ndiffuse 0 1 0 1\nadd beam\nname dark\nbeam off\n`;
