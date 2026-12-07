@@ -2,7 +2,10 @@ import { BUILTIN_CONTEXTS, type CompiledScene, type ContextValues, type Extensio
 import type { Feature } from '@vim3d/geojson';
 import type { Object3D } from 'three';
 
+import { DetailBudget, type DetailBudgetOptions } from './detail-budget.js';
 import type { TileOrigin } from './manifest.js';
+
+export { DetailBudget, type DetailBudgetOptions, detailRank } from './detail-budget.js';
 
 export type TileBuilder = (
   tile: {
@@ -11,7 +14,7 @@ export type TileBuilder = (
     readonly features: readonly Feature[];
     readonly sources?: Readonly<Partial<Record<string, readonly Feature[]>>>;
   },
-  ctx: { readonly origin: TileOrigin; readonly props: ContextValues },
+  ctx: { readonly origin: TileOrigin; readonly props: ContextValues; readonly budget?: DetailBudget },
 ) => Object3D | Promise<Object3D>;
 
 export interface TileBuilderRegistration {
@@ -19,6 +22,8 @@ export interface TileBuilderRegistration {
   readonly build: TileBuilder;
   readonly props?: readonly ExtensionPropDefinition[];
   readonly sourcePorts?: readonly string[];
+  /** Detail budget shared by all tiles of a binding, fixed or derived from the builder node's props. */
+  readonly detailBudget?: DetailBudgetOptions | ((props: ContextValues) => DetailBudgetOptions | undefined);
 }
 
 function extraProps(props: readonly ExtensionPropDefinition[], existing: readonly ExtensionPropDefinition[]) {
@@ -38,16 +43,22 @@ export class TileBuilders {
   private readonly builders = new Map<string, TileBuilderRegistration>();
 
   constructor(registrations: readonly TileBuilderRegistration[] = []) {
-    for (const { type, build, props, sourcePorts } of registrations) this.register(type, build, props, sourcePorts);
+    for (const { type, build, props, sourcePorts, detailBudget } of registrations) {
+      this.register(type, build, props, sourcePorts, detailBudget);
+    }
   }
 
-  register(type: string, build: TileBuilder, props: readonly ExtensionPropDefinition[] = [], sourcePorts: readonly string[] = []): void {
+  register(
+    type: string, build: TileBuilder, props: readonly ExtensionPropDefinition[] = [], sourcePorts: readonly string[] = [],
+    detailBudget?: TileBuilderRegistration['detailBudget'],
+  ): void {
     if (typeof build !== 'function') throw new TypeError('Missing tile builder for ' + type);
     if (this.builders.has(type)) throw new Error('Duplicate tile builder: ' + type);
     if (!Array.isArray(sourcePorts) || sourcePorts.includes('source') || new Set(sourcePorts).size !== sourcePorts.length) {
       throw new TypeError('Expected unique secondary tile source ports for ' + type);
     }
-    this.builders.set(type, { type, build, props, sourcePorts: [...sourcePorts] });
+    if (detailBudget !== undefined && typeof detailBudget !== 'function') void new DetailBudget(detailBudget);
+    this.builders.set(type, { type, build, props, sourcePorts: [...sourcePorts], ...(detailBudget && { detailBudget }) });
   }
 
   contexts(base: readonly ExtensionContextDefinition[] = []): readonly ExtensionContextDefinition[] {
@@ -114,8 +125,11 @@ export class TileBuilders {
         }
       }
       const sources = [...ports].filter(([name]) => name !== 'source');
+      const { detailBudget } = registration;
+      const budget = typeof detailBudget === 'function' ? detailBudget(props) : detailBudget;
       return {
         config: ports.get('source'), props, build: registration.build,
+        ...(budget && { budget: new DetailBudget(budget) }),
         ...(sources.length && { sources: Object.fromEntries(sources) as Readonly<Record<string, unknown>> }),
       };
     });

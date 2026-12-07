@@ -123,6 +123,52 @@ test('builds a shared query feature once and transfers it to the remaining visib
   dispose();
 });
 
+test('shares one detail budget across the tiles and camera moves of a binding', async () => {
+  const camera = new OrthographicCamera(-60_000, 60_000, 10_000, -10_000, 1, 200_000);
+  camera.position.set(0, 10_000, -30_000);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, -30_000);
+  const { player, rendered, finish } = mockScene(camera);
+  const config = {
+    kind: 'ogc-features', url: 'https://example.com/acme/items', bounds: [-76, 39, -74, 41],
+    origin: manifest.origin, minZoom: 7, maxZoom: 8,
+  };
+  const detailed: Record<string, string[]> = {};
+  const budgets = new Set<unknown>();
+  const build: TileBuilder = ({ id, features }, { budget }) => {
+    budgets.add(budget);
+    detailed[id] = features.filter(feature => budget.allows(feature)).map(feature => String(feature.id));
+    return featureGroup(features);
+  };
+  const builders = new TileBuilders([{ type: 'geo:buildings', build, props: [{ name: 'detailLimit', type: 'number' }],
+    detailBudget: props => ({ limit: props.detailLimit as number }) }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/source source:tiles', 'set config ' + JSON.stringify(config),
+    'node /geo/buildings geo:buildings', 'set detailLimit 2',
+    'connect /geo/source/source /geo/buildings/source',
+  ].join('\n') }, { contexts: builders.contexts() });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const point = (id: string) => ({ type: 'Feature', id, properties: {}, geometry: { type: 'Point', coordinates: [-75, 40] } });
+  const fetch = jest.fn(async (input: URL) => Response.json({ type: 'FeatureCollection',
+    features: input.searchParams.get('bbox').startsWith('-76') ? [point('a'), point('b')] : [point('c'), point('d')] }));
+  const dispose = attachTileBuilders(player, scene.value, builders, { fetch, cacheSize: 0 });
+  await finish();
+  expect(rendered().sort()).toEqual(['r2', 'r3']);
+  expect(budgets.size).toBe(1);
+  expect(Object.values(detailed).flat().sort()).toEqual(['a', 'b']);
+
+  camera.position.x = 65_000;
+  player.redraw();
+  await finish();
+  camera.position.x = 0;
+  player.redraw();
+  await finish();
+  expect(fetch.mock.calls.length).toBeGreaterThan(2);
+  expect(budgets.size).toBe(1);
+  expect(detailed).toEqual({ r2: ['a', 'b'], r3: [] });
+  dispose();
+});
+
 test('transfers a shared manifest feature without re-fetching cached tiles', async () => {
   const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 300);
   const { player, finish, rendered } = mockScene(camera);

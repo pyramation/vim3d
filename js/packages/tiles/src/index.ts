@@ -1,3 +1,5 @@
+export type { DetailBudgetOptions } from './detail-budget.js';
+export { DetailBudget, detailRank } from './detail-budget.js';
 export { ElevationSources } from './elevation-source.js';
 export type { SocrataOptions } from './feature-api.js';
 export { ogcApiFeatures, socrataGeoJSON } from './feature-api.js';

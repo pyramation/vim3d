@@ -52,7 +52,7 @@ export function attachTileBuilders(
     for (const attachment of attachments.splice(0)) attachment.dispose();
   };
   try {
-    for (const { config, props, build, sources } of builders.bindings(scene)) {
+    for (const { config, props, build, sources, budget } of builders.bindings(scene)) {
       validateTileSource(config);
       const reader = createReader(config);
       const secondary = Object.entries(sources ?? {}).map(([name, config]) => {
@@ -65,7 +65,7 @@ export function attachTileBuilders(
           const result = build({
             id: tile.id, source: data.sourceId, features: data.features,
             ...(data.sources && { sources: { ...data.sources, source: data.features } }),
-          }, { origin, props });
+          }, { origin, props, ...(budget && { budget }) });
           const wrap = (object: Object3D): Group => {
             const group = new Group();
             group.name = tile.id;
