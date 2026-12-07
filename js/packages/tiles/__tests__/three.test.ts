@@ -310,6 +310,27 @@ test('round-trips named builder sources and passes their cell features to one bu
   dispose();
 });
 
+test.each(['geo:extrude', 'geo:stack'])('streams %s with a footprint tile source and default base', type => {
+  const builders = new TileBuilders([{ type, sourcePorts: ['footprint'], build: () => new Group() }]);
+  const contexts = builders.contexts();
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/footprints source:tiles', 'set config {}',
+    'node /geo/buildings ' + type,
+    ...(type === 'geo:stack' ? ['set storeys [{"height":4}]'] : []),
+    'connect /geo/primary/source /geo/buildings/source',
+    'connect /geo/footprints/source /geo/buildings/footprint',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  const frame = evaluateFrame(restored.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/buildings', props: expect.objectContaining({ base: 0 }), outputs: {},
+  }));
+});
+
 test('aborts query requests and releases an asynchronous group that resolves after disposal', async () => {
   const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
   camera.position.set(-55_000, 10_000, -30_000);

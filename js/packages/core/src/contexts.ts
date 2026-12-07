@@ -65,6 +65,16 @@ export function copyValue(value: unknown, invalid: () => never, geometry = false
   return visit(value);
 }
 
+function samePropValue(actual: unknown, expected: unknown): boolean {
+  if (Object.is(actual, expected)) return true;
+  if (Array.isArray(actual) || Array.isArray(expected)) {
+    return Array.isArray(actual) && Array.isArray(expected) && actual.length === expected.length &&
+      actual.every((value, i) => samePropValue(value, expected[i]));
+  }
+  return isRecord(actual) && isRecord(expected) && Object.keys(actual).length === Object.keys(expected).length &&
+    Object.entries(actual).every(([key, value]) => Object.hasOwn(expected, key) && samePropValue(value, expected[key]));
+}
+
 function definitions<T extends GraphPort | ExtensionPropDefinition>(
   entries: readonly T[], types: Set<string>, kind: string, owner: string,
 ): Map<string, T> {
@@ -266,7 +276,8 @@ export class Extensions {
           this.nodes.get(driver.from.path)?.definition.type !== 'source:tiles') return false;
     }
     return !node.props.has('dataset') &&
-      ![...node.definition.inputs.keys()].some(name => name !== 'source' && node.props.has(name));
+      ![...node.definition.inputs.keys()].some(name => !node.drivers.has(name) && node.props.has(name) &&
+        !samePropValue(node.props.get(name), node.definition.props.get(name)?.default));
   }
 
   addToGraph(graph: GraphBuilder, consumed: Set<string>): void {
