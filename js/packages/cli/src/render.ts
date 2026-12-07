@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { constants, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -10,17 +10,12 @@ import { pathToFileURL } from 'node:url';
 
 import type { Diagnostic, FrameSnapshot, Result } from '@vim3d/core';
 
-import { assetIn, environmentTypes } from './assets.js';
+import { assetIn, environmentTypes, imageTypes } from './assets.js';
 import type { PhotoFit } from './photo-fit.js';
 import type { RenderData } from './render-data.js';
 import { viewerDirectory } from './view.js';
 
 const pngHeader = Buffer.from('89504e470d0a1a0a', 'hex');
-const imageTypes = new Map([
-  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'], ['.avif', 'image/avif'], ['.bmp', 'image/bmp'], ['.svg', 'image/svg+xml'],
-]);
-
 const renderAssets = new Map([...imageTypes, ...environmentTypes]);
 
 function checkOutput(output: string): void {
@@ -45,7 +40,7 @@ export async function renderPngs(
   let first: Result<FrameSnapshot> | undefined = frameAt(0);
   if ('diagnostics' in first) return first.diagnostics;
   checkOutput(output);
-  const assets = realpathSync(sceneDirectory);
+  const assets = photo && !existsSync(sceneDirectory) ? undefined : realpathSync(sceneDirectory);
   const bundle = readFileSync(join(viewerDirectory, 'threejs.js'));
   const payload = JSON.stringify(data);
   const photoType = photo && imageTypes.get(extname(photo.path).toLowerCase());
@@ -91,7 +86,7 @@ export async function renderPngs(
         }
       }
       if (path.startsWith('/assets/')) {
-        const image = assetIn(assets, path.slice('/assets/'.length), renderAssets);
+        const image = assets && assetIn(assets, path.slice('/assets/'.length), renderAssets);
         return image ? send(200, image.type, image.body) : send(404);
       }
     }

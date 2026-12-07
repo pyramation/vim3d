@@ -211,6 +211,39 @@ test('reloads for nested includes but not for unrelated files', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('watches nested imports and serves their rebased textures without following symlink escapes', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'vim3d-view-outside-'));
+  try {
+    mkdirSync(join(directory, 'parts', 'shared'), { recursive: true });
+    writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/wing.vim3d as west');
+    writeFileSync(join(directory, 'parts', 'wing.vim3d'), 'import shared/room.vim3d as room');
+    const room = join(directory, 'parts', 'shared', 'room.vim3d');
+    writeFileSync(room, 'add cube\nname roof\ntexture "roof tile.png"\ntexture normal escape.png');
+    writeFileSync(join(directory, 'parts', 'shared', 'roof tile.png'), 'texture');
+    writeFileSync(join(outside, 'private.png'), 'outside');
+    symlinkSync(join(outside, 'private.png'), join(directory, 'parts', 'shared', 'escape.png'));
+
+    const url = await serve();
+    const graph = async () => JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph);
+    expect(await graph()).toContain('parts/shared/roof tile.png');
+    const texture = await fetch(url + 'parts/shared/roof%20tile.png');
+    expect(texture.headers.get('content-type')).toBe('image/png');
+    expect(await texture.text()).toBe('texture');
+    expect((await fetch(url + 'parts/shared/escape.png')).status).toBe(404);
+    expect((await fetch(url + 'parts/shared/room.vim3d')).status).toBe(404);
+    const reader = (await fetch(url + 'events')).body!.getReader();
+    const events = collect(reader);
+    expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+    writeFileSync(room, 'add cube\nname new-roof');
+    expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+    expect(await graph()).toContain('new-roof');
+    await reader.cancel();
+    expect(await stop()).toBe(0);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('sends the authored camera and background to the viewer', async () => {
   writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
     + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');

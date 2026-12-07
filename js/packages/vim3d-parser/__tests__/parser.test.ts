@@ -66,6 +66,31 @@ test('include recursion stops at the native depth limit', () => {
   expect(problems).toStrictEqual([{ file: 'loop', line: 2, message: 'include: more than 16 deep; does a file include itself?' }]);
 });
 
+test('Spec 2 imports are located commands, not textual expansion', () => {
+  const files = new Map([
+    ['scenes/main', 'include macros\nmount "museum wing.vim3d" east\n'],
+    ['scenes/macros', 'define mount PATH NAME\nimport $PATH as $NAME # a module\nend\n'],
+  ]);
+  const options = { readFile: (path: string) => files.get(path) ?? null, expandDirectives: true };
+  expect(expand('scenes/main', options)).toEqual({
+    lines: [{ file: 'scenes/macros', line: 2, words: ['import', 'museum wing.vim3d', 'as', 'east'] }],
+    problems: [],
+  });
+  expect(check('scenes/main', options)).toEqual([]);
+  expect(check('legacy', scene('import x.vim3d as x'))).toEqual([
+    { file: 'legacy', line: 1, message: expect.stringContaining('import is Spec 2') },
+  ]);
+});
+
+test('reports malformed, scheduled, and shadowed imports in Spec 2', () => {
+  const options = { ...scene('import "" as wing\nimport wing under a\nimport wing as ../a\nat 5 import wing as a\n'
+    + 'define import A\nadd cube\nend'), expandDirectives: true };
+  expect(check('s', options).map(({ line, message }) => [line, message])).toEqual([
+    [1, 'Expected import PATH as NAME'], [2, 'Expected import PATH as NAME'], [3, 'Expected import PATH as NAME'],
+    [4, 'at cannot execute import'], [5, "define: 'import' is a command already"],
+  ]);
+});
+
 test('macro parameter replacement is literal and re-scans for later parameters', () => {
   const result = expand('s', scene(
     'vim3d 2\ndefine x A BBB\nname $BBB\nname $A\nend\nx final $A\nx $& $BBB\n',

@@ -301,7 +301,9 @@ function curveData(line: Line, snapshot: ObjectSnapshot): RenderCurve | undefine
 
 function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera | undefined {
   const wanted = scene.view?.camera;
-  const object = snapshot.cameras.find(o => o.path === wanted || o.path.endsWith('/' + wanted)) ?? snapshot.cameras[0];
+  const object = snapshot.cameras.find(o => o.path === wanted)
+    ?? (wanted && !wanted.startsWith('/') ? snapshot.cameras.find(o => o.path.endsWith('/' + wanted)) : undefined)
+    ?? snapshot.cameras[0];
   return object?.camera && { ...object.camera };
 }
 

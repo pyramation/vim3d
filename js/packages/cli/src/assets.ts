@@ -2,6 +2,10 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 export const environmentTypes = new Map([['.hdr', 'application/octet-stream'], ['.exr', 'application/octet-stream']]);
+export const imageTypes = new Map([
+  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'], ['.avif', 'image/avif'], ['.bmp', 'image/bmp'], ['.svg', 'image/svg+xml'],
+]);
 
 export function resolveLocalAsset(directory: string, asset: string, types: ReadonlyMap<string, string>): { path: string; real: string; type: string } | undefined {
   const within = (path: string) => {

@@ -9,7 +9,8 @@ import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { createDocument, type UIDocument } from 'blocks-schema';
 
-import { assetIn, environmentTypes, resolveLocalAsset } from './assets.js';
+import { assetIn, environmentTypes, imageTypes, resolveLocalAsset } from './assets.js';
+import { sceneReader } from './read-scene.js';
 
 export interface ViewOptions {
   scene: string;
@@ -22,7 +23,6 @@ export interface ViewOptions {
   controls?: boolean;
   fps?: number;
   frameCount?: number;
-  readFile(path: string): string | Uint8Array | null;
   report(diagnostics: readonly Diagnostic[]): number;
 }
 
@@ -32,10 +32,11 @@ export type ViewedScene =
 
 export const viewerDirectory = join(typeof __dirname === 'string' ? __dirname : dirname(process.argv[1]), 'viewer');
 
-function loadScene(path: string, options: ViewOptions, builders: TileBuilders, allowEnvironment: (asset: string) => void): ViewedScene {
+function loadScene(path: string, options: ViewOptions, builders: TileBuilders, readFile: ReturnType<typeof sceneReader>,
+  allowEnvironment: (asset: string) => void): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
-    fps: options.fps, frameCount: options.frameCount, readFile: options.readFile,
+    fps: options.fps, frameCount: options.frameCount, readFile,
     contexts: options.blocks ? builders.contexts() : new ElevationSources().contexts(builders.contexts()),
   });
   if ('diagnostics' in result) return result;
@@ -147,10 +148,7 @@ export async function view(options: ViewOptions): Promise<number> {
   const load = () => {
     allowedEnvironments.clear();
     const read = new Set([path, ...(texPath ? [texPath] : [])]);
-    const scene = loadScene(path, { ...options, readFile: file => {
-      read.add(resolve(dirname(path), file));
-      return options.readFile(file);
-    } }, builders, asset => {
+    const scene = loadScene(path, options, builders, sceneReader(path, file => read.add(file)), asset => {
       if (/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return;
       try {
         const local = resolveLocalAsset(directory, decodeURIComponent(asset), environmentTypes);
@@ -205,7 +203,8 @@ export async function view(options: ViewOptions): Promise<number> {
         request.on('close', () => clients.delete(response));
         return;
       }
-      const asset = assetIn(directory, pathname.slice(1), environmentTypes, allowedEnvironments);
+      const asset = assetIn(directory, pathname.slice(1), environmentTypes, allowedEnvironments)
+        ?? assetIn(directory, pathname.slice(1), imageTypes);
       if (asset) return send(response, 200, asset.type, asset.body);
       send(response, 404, 'text/plain', 'Not found');
     } catch (error) {

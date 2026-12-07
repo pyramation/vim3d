@@ -8,6 +8,7 @@ import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type 
 import { ElevationSources } from '@vim3d/tiles';
 
 import { runPhoto } from './photo-command.js';
+import { sceneReader } from './read-scene.js';
 import { renderPngs } from './render.js';
 import { tileGeoJSON } from './tile.js';
 import { view } from './view.js';
@@ -34,16 +35,6 @@ const usage = `Usage:
       [--beam-clearance <metres above target>] [--beam-mask <normalized x,y pairs>]
       [--beam-target-label <label>] [--wide-landmark <lat,lon,label>]
       Use --flag=value for coordinates starting with a minus sign (e.g. --beam-target=-37.8,144.9).`;
-
-function readAsset(path: string): Buffer | null {
-  try {
-    return readFileSync(path);
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
-    throw error;
-  }
-}
 
 function report(diagnostics: readonly Diagnostic[]): number {
   for (const { source, code, message, dependencyPath } of diagnostics) {
@@ -172,7 +163,6 @@ async function run([command, ...args]: string[]): Promise<number> {
   const base = dirname(path);
   const fps = values.fps === undefined ? undefined : Number(values.fps);
   const frameCount = values['frame-count'] === undefined ? undefined : frameNumber(values['frame-count']);
-  const readFile = (file: string) => readAsset(resolve(base, file));
 
   if (command === 'view') {
     if (values.builders !== undefined && values.blocks) throw new Error('--builders requires the Three.js viewer');
@@ -182,7 +172,7 @@ async function run([command, ...args]: string[]): Promise<number> {
     }
     return view({
       scene: path, blocks: values.blocks, builders: values.builders, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
-      port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, readFile, report,
+      port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, report,
     });
   }
 
@@ -210,7 +200,7 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   const text = new TextDecoder().decode(readFileSync(path));
   const elevation = new ElevationSources();
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile, contexts: elevation.contexts() });
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts() });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });

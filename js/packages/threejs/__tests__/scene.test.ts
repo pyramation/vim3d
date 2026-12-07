@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { compileScene, evaluateFrame, type FrameSnapshot, type Result } from '@vim3d/core';
 import {
   AmbientLight, BoxGeometry, DirectionalLight, Group, HemisphereLight, Line, Mesh, MeshPhongMaterial, PerspectiveCamera, PointLight,
-  SpotLight, Vector3,
+  SpotLight, Texture, Vector3,
 } from 'three';
 import { Vim3DThreeScene } from '../dist/index.js';
 
@@ -47,6 +47,38 @@ function verifySnapshot(adapter: Vim3DThreeScene, snapshot: FrameSnapshot): void
     }
   }
 }
+
+test('draws nested imported instances with independent animation and scene-relative textures', () => {
+  const files = new Map([
+    ['project/parts/wing.vim3d', 'import ../shared/room.vim3d as room'],
+    ['project/shared/room.vim3d', [
+      'add cube', 'name roof', 'texture "images/roof tile.png"', 'texture normal images/roof-normal.png',
+      'texture roughness https://example.test/roof.png', 'at 2 s roof', 'at 2 m 3 0 0',
+      'at 2 texture images/night.png', 'add cube', 'name wall', 'texture builtin:brick',
+    ].join('\n')],
+  ]);
+  const scene = value(compileScene({
+    path: 'project/main.vim3d',
+    text: 'import parts/wing.vim3d as left\nm 10 0 0\nscale 2 2 2\nimport parts/wing.vim3d as right\nm -5 0 0',
+  }, { readFile: path => files.get(path) ?? null }));
+  const loadTexture = jest.fn<Texture, [string]>(() => new Texture());
+  const adapter = new Vim3DThreeScene({ loadTexture });
+  try {
+    const roof = (side: string) => adapter.getObject('/obj/' + side + '/room/roof') as Mesh;
+    adapter.applyFrameSnapshot(value(evaluateFrame(scene, 0)));
+    expect(adapter.getObject('/obj/left')).toBeInstanceOf(Group);
+    expect([roof('left').matrix.elements[12], roof('right').matrix.elements[12]]).toEqual([10, -5]);
+    expect(loadTexture.mock.calls.map(([asset]) => asset)).toEqual(expect.arrayContaining([
+      'shared/images/roof tile.png', 'shared/images/roof-normal.png', 'https://example.test/roof.png',
+    ]));
+    expect(loadTexture).not.toHaveBeenCalledWith('builtin:brick');
+    adapter.applyFrameSnapshot(value(evaluateFrame(scene, 2)));
+    expect([roof('left').matrix.elements[12], roof('right').matrix.elements[12]]).toEqual([16, -2]);
+    expect(loadTexture).toHaveBeenCalledWith('shared/images/night.png');
+  } finally {
+    adapter.dispose();
+  }
+});
 
 test.each(['channels', 'audio', 'events', 'constraints'])('draws every frame in the %s fixture', name => {
   const path = name + '.vim3d';

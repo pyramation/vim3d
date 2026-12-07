@@ -6,7 +6,7 @@ import { worldSnapshot } from './world.js';
 import { sampleRamp } from './ramp.js';
 import { evaluateExpression, type Expression } from './expression.js';
 import { instancePointLights } from './point-cloud.js';
-import { add, aim, aimDirection, column, euler, identity, inverseDirection, matrix, multiply, normalize,
+import { add, aim, aimDirection, column, direction, euler, identity, inverseDirection, matrix, multiply, normalize,
   point, sampleOpenPath, scale, sub, worldUp, wrap } from './math.js';
 import { active, channelPath, copyState, isColor, objectPath, plans, positionStep, rotations,
   scales, translations, vector, worldStep, type Channel, type ChannelPort, type SceneObject } from './model.js';
@@ -181,6 +181,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
     if (positioned) {
       const authored = state.get(positioned);
       const binding = positioned.pathBindings.find(range => active(frame, range));
+      const offset = binding?.offsetSpace ? direction(worldMatrices.get(binding.offsetSpace), binding.offset) : binding?.offset;
       let worldPosition: Vec3;
       if (binding?.follow) {
         const overridden = override?.camera === objectPath(positioned);
@@ -188,7 +189,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         if (overridden) overrideUsed = true;
         const sample = sampleOpenPath(binding.curve.geometry.vertices, worldMatrices.get(binding.curve),
           finite(progress, 'Camera path progress', binding.source), binding.source);
-        worldPosition = add(sample.position, binding.offset);
+        worldPosition = add(sample.position, offset);
         cameraTangents.set(positioned, sample.tangent);
       } else if (binding) {
         const vertices = binding.curve.geometry.vertices;
@@ -199,7 +200,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         const weight = coordinate - left;
         const vertex = !weight || vertices.length === 1 ? vertices[index]
           : add(scale(vertices[index], 1 - weight), scale(vertices[(index + 1) % vertices.length], weight));
-        worldPosition = add(point(worldMatrices.get(binding.curve), vertex), binding.offset);
+        worldPosition = add(point(worldMatrices.get(binding.curve), vertex), offset);
       } else {
         const parent = positioned.parent ? worldMatrices.get(positioned.parent) : identity;
         worldPosition = point(parent, vector(authored.parameters, translations));

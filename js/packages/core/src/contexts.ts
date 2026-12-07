@@ -201,13 +201,18 @@ export class Extensions {
   }
 
   add(path: string, type: string, source: SourceLocation): ExtensionNode {
-    const [root, context, name, ...extra] = path.split('/');
-    if (root || !context || !validSegment(name) || extra.length) fail('invalid-path', 'Expected an extension node path: ' + path, source);
+    const [root, context, ...names] = path.split('/');
+    if (root || !context || !names.length || !names.every(validSegment)) {
+      fail('invalid-path', 'Expected an extension node path: ' + path, source);
+    }
     const registered = this.registry.get(context);
     if (!registered) fail('unknown-extension-context', 'Unknown extension context: /' + context, source);
     const definition = this.types.get(context)?.get(type);
     if (!definition) fail('unknown-extension-type', 'Unknown node type in /' + context + ': ' + type, source);
     if (this.nodes.has(path)) fail('duplicate-name', 'Name is already used: ' + path, source);
+    if ([...this.nodes.keys()].some(other => path.startsWith(other + '/') || other.startsWith(path + '/'))) {
+      fail('duplicate-name', 'A node and a namespace cannot share a path: ' + path, source);
+    }
     const props = new Map<string, ContextValue>();
     for (const [key, def] of definition.props) if (def.default !== undefined) props.set(key, def.default);
     const node: ExtensionNode = { path, context, stage: registered.stage, definition, source, props, drivers: new Map() };
@@ -261,10 +266,11 @@ export class Extensions {
   }
 
   private member(address: string, source: SourceLocation): { node: ExtensionNode; key: string } {
-    const [root, context, name, key, ...extra] = address.split('/');
-    if (root || !context || !name || !key || extra.length) fail('invalid-path', 'Expected an extension member path: ' + address, source);
+    const [root, context, ...names] = address.split('/');
+    const key = names.pop();
+    if (root || !context || !names.length || !key) fail('invalid-path', 'Expected an extension member path: ' + address, source);
     if (!this.registry.get(context)) fail('unknown-extension-context', 'Unknown extension context: /' + context, source);
-    const path = '/' + context + '/' + name;
+    const path = address.slice(0, address.lastIndexOf('/'));
     const node = this.nodes.get(path);
     if (!node) fail('missing-target', 'Unknown extension node: ' + path, source);
     return { node, key };
