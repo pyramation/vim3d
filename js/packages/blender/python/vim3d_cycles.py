@@ -791,14 +791,19 @@ def physical_environment(world, environment, background):
         color = tex.outputs["Color"]
     else:
         tex = nodes.new("ShaderNodeTexSky")
-        tex.sky_type = "NISHITA"
+        sky_types = tex.bl_rna.properties["sky_type"].enum_items
+        # Blender 5 calls the original Nishita model Single Scattering.
+        tex.sky_type = "NISHITA" if "NISHITA" in sky_types.keys() else "SINGLE_SCATTERING"
         elevation = environment.get("sunElevation", environment["elevation"])
         azimuth = environment.get("sunAzimuth", environment["rotation"])
         tex.sun_elevation = math.radians(max(0, elevation))
         tex.sun_rotation = math.radians(azimuth % 360)
         tex.altitude = environment["altitude"]
         tex.air_density = environment["air"]
-        tex.dust_density = environment["dust"]
+        if hasattr(tex, "aerosol_density"):
+            tex.aerosol_density = environment["dust"]
+        else:
+            tex.dust_density = environment["dust"]
         tex.ozone_density = environment["ozone"]
         sun_intensity = environment.get("sunIntensity", 1)
         tex.sun_disc = sun_intensity > 0 and elevation >= 0
