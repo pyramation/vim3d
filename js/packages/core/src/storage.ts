@@ -60,6 +60,7 @@ export interface StorageGraph extends StorageSubgraph {
 }
 
 type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'world' | 'ambientOcclusion'> & {
+  readonly viewCamera?: NonNullable<CompiledScene['view']>['camera'];
   readonly displayTransform?: NonNullable<CompiledScene['view']>['transform'];
 };
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
@@ -149,6 +150,7 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
   const sceneData: SceneData = {
     fps: scene.fps, frameCount: scene.frameCount, ranges: scene.ranges, world: scene.world, ambientOcclusion: scene.ambientOcclusion,
+    viewCamera: scene.view?.camera,
     displayTransform: scene.view?.transform,
     contexts: plan.extensions.registry.contexts
       .filter(({ stage }) => stage === 'evaluate' || stage === 'output').map(({ name }) => name).sort(comparePaths),
@@ -329,7 +331,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const settings = graph.nodes.find(node => node.name === '@scene');
   if (!settings) invalid('Missing @scene settings');
   const metadata = propsOf(settings).get(dataProp)?.value as SceneData;
-  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion, displayTransform } = metadata;
+  const { contexts, events, fps, frameCount, ranges, world, ambientOcclusion, viewCamera, displayTransform } = metadata;
   if (!(fps > 0) || !Number.isFinite(fps) || (frameCount !== undefined && (!Number.isSafeInteger(frameCount) || frameCount < 0))) {
     invalid('Invalid scene timing');
   }
@@ -616,8 +618,14 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   if (displayTransform !== undefined && displayTransform !== 'standard' && displayTransform !== 'agx') {
     invalid('Invalid display transform');
   }
+  if (viewCamera !== undefined && objects.get(viewCamera)?.kind !== 'camera') {
+    invalid('Invalid view camera');
+  }
   return finishScene({ fps, frameCount, ranges, ...(world && { world }), ...(ambientOcclusion && { ambientOcclusion }),
-    ...(displayTransform && { view: { transform: displayTransform } }) }, {
+    ...((viewCamera || displayTransform) && { view: {
+      ...(viewCamera && { camera: viewCamera }),
+      ...(displayTransform && { transform: displayTransform }),
+    } }) }, {
     objects: [...objects.values()], channels: [...channels.values()], drivers, events: loadedEvents, extensions, inputs, contextWires,
   }, offTimeRefs);
 }

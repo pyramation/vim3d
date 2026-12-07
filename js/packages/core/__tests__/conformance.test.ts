@@ -59,8 +59,10 @@ test.each(caseNames)('%s', async name => {
   const serialized = serializeStorageGraph(stored);
   const loaded = success(fromStorageGraph(JSON.parse(serialized), fixture.options));
   const resaved = toStorageGraph(loaded);
-  expect(loaded).toEqual({ ...compiled, view: undefined });
-  expect(loaded).not.toHaveProperty('view');
+  const { camera, transform } = compiled.view ?? {};
+  const view = camera || transform ? { ...(camera && { camera }), ...(transform && { transform }) } : undefined;
+  expect(loaded).toEqual({ ...compiled, view });
+  if (!view) expect(loaded).not.toHaveProperty('view');
   expect(serializeStorageGraph(resaved)).toBe(serialized);
   expect(await hashStorageGraph(resaved)).toBe(await hashStorageGraph(stored));
   compare(compiled.view, fixture.view);

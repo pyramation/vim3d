@@ -73,6 +73,7 @@ export function applySceneCommand(
       return 'authored' in found ? objectPath(found) : channelPath(found);
     };
     let ranges: Record<string, ParameterRange> = { ...scene.ranges };
+    let view = scene.view;
     const rangesUnder = (path: string) => Object.entries(ranges).filter(([key]) => under(key, path));
     const readers = (path: string) => [
       ...[...plan.drivers].filter(([key, drivers]) => !under(key, path) && mentions(drivers, path)).map(([key]) => key),
@@ -99,7 +100,7 @@ export function applySceneCommand(
       ranges = Object.fromEntries(Object.entries(ranges).map(([key, range]) => [rewrite(key, from, to), range]));
     };
     const finish = (next?: string): Result<SceneEdit> => {
-      const { fps, frameCount, view, world, ambientOcclusion } = scene;
+      const { fps, frameCount, world, ambientOcclusion } = scene;
       const rebuilt = finishScene({ fps, frameCount, ranges, view, world, ambientOcclusion }, plan);
       const stored = toStorageGraph(rebuilt);
       const checked = fromStorageGraph(stored, options);
@@ -149,6 +150,7 @@ export function applySceneCommand(
       const from = objectPath(object), to = '/obj/' + args[0];
       object.name = args[0];
       movePaths(from, to);
+      if (view?.camera === from) view = { ...view, camera: to };
       return finish(to);
     }
     case 'delete': {

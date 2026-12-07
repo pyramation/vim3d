@@ -12,6 +12,16 @@ function value<T>(result: Result<T>): T {
   return result.value;
 }
 
+test.each(['', '\nview transform agx'])('round-trips the authored view camera with view suffix %j', suffix => {
+  const scene = value(compileScene({ path: 'camera.vim3d', text: 'add camera\nname hero\nview camera hero' + suffix }));
+  const storage = toStorageGraph(scene);
+  expect(storage.nodes.find(node => node.name === '@scene')?.props).toContainEqual({
+    name: '/data', value: expect.objectContaining({ viewCamera: '/obj/hero' }),
+  });
+  const restored = value(fromStorageGraph(JSON.parse(serializeStorageGraph(storage))));
+  expect(restored.view).toEqual(scene.view);
+});
+
 test('round-trips a tile source config and typed edge without fetching', () => {
   const config = { kind: 'socrata', url: 'https://example.com/resource/demo.geojson',
     bounds: [-75.1, 40, -75, 40.1], origin: { lat: 40, lon: -75, elevation: 0 }, minZoom: 12, maxZoom: 17 };
@@ -168,7 +178,7 @@ test('rejects chramp reads rewired to an ordinary channel', () => {
   }
 });
 
-test('canonical bytes and hash ignore graph ordering and view state', async () => {
+test('canonical bytes and hash ignore graph ordering and omit transient view settings', async () => {
   const scene = value(compileScene({ path: 'storage.vim3d', text: [
     'add channel', 'name ramp', 'expr /ch/ramp "2"',
     'add channel', 'name other', 'expr /ch/other "3"',
@@ -188,7 +198,7 @@ test('canonical bytes and hash ignore graph ordering and view state', async () =
   expect(serializeStorageGraph(reordered)).toBe(serializeStorageGraph(stored));
   expect(await hashStorageGraph(reordered)).toBe(await hashStorageGraph(stored));
   expect(scene.view).toBeDefined();
-  expect(value(fromStorageGraph(reordered))).not.toHaveProperty('view');
+  expect(value(fromStorageGraph(reordered)).view).toEqual({ camera: '/obj/Cam0' });
   expect(serializeStorageGraph(toStorageGraph(value(fromStorageGraph(reordered))))).toBe(serializeStorageGraph(stored));
 });
 

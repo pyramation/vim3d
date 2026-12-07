@@ -12,6 +12,15 @@ const object = (graph: StorageGraph, path: string) =>
   value(evaluateFrame(value(fromStorageGraph(graph)), 0)).objects.find(o => o.path === path);
 const run = (graph: StorageGraph, line: string, selection?: string) => value(applySceneCommand(graph, line, selection));
 
+test('keeps the authored view camera after editing and follows camera renames', () => {
+  const graph = stored('add camera\nname hero\nview camera hero\nadd cube');
+  const moved = run(graph, 'm 1 0 0', '/obj/geo1');
+  expect(value(fromStorageGraph(moved.graph)).view?.camera).toBe('/obj/hero');
+  const renamed = run(moved.graph, 'name shot', '/obj/hero');
+  expect(value(fromStorageGraph(renamed.graph)).view?.camera).toBe('/obj/shot');
+  expect(value(fromStorageGraph(graph)).view?.camera).toBe('/obj/hero');
+});
+
 test('moves and rotates the selected object without changing the input graph', () => {
   const graph = stored('add cube\nname box\ntranslate 1 2 3');
   const before = JSON.stringify(graph);
