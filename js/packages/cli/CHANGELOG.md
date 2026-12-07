@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.14.1...@vim3d/cli@0.15.0) (2026-12-07)
+
+### Features
+
+* The bundled viewer and `--builders` support multiple named tile sources per builder ([#155](https://github.com/pyramation/vim3d/pull/155)).
+
 ## [0.14.1](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.14.0...@vim3d/cli@0.14.1) (2026-12-07)
 
 * Bundle the updated viewer with mesh vertex colors and point light instances ([#146](https://github.com/pyramation/vim3d/pull/146)).
