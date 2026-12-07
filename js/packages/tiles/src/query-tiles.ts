@@ -4,7 +4,7 @@ import type { Feature, FeatureCollection } from '@vim3d/geojson';
 import { sourceMode, TileLoader, type LoaderOptions } from './loader.js';
 import type { TileBounds, TileNode, TileOrigin } from './manifest.js';
 import type { TileSourceConfig } from './source-config.js';
-import { featureKey, withId, type SourceBBox, type TileSourceReader } from './source.js';
+import { featureKey, withId, type SourceBBox, type SourceReadOptions, type TileSourceReader } from './source.js';
 import { intersects, screenSpaceError, type TileView } from './view.js';
 
 export type QueryTileSourceConfig = TileSourceConfig & {
@@ -19,6 +19,13 @@ export interface QueryTile extends FeatureCollection {
   readonly attribution?: string;
   readonly bbox: SourceBBox;
   readonly zoom: number;
+  readonly sources?: Readonly<Record<string, readonly Feature[]>>;
+}
+
+export interface NamedQueryTileSource {
+  readonly name: string;
+  readonly config: QueryTileSourceConfig;
+  readonly reader: TileSourceReader;
 }
 
 export interface QueryLoaderOptions extends LoaderOptions<QueryTile> {
@@ -56,8 +63,46 @@ export function validateTileSource(config: unknown): asserts config is QueryTile
   }
 }
 
-export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSourceReader, options: QueryLoaderOptions = {}): TileLoader<QueryTile> {
+function overlapsDetailCell([w, s, e, n]: SourceBBox, [sw, ss, se, sn]: SourceBBox): boolean {
+  return w < se && s < sn && e > sw && n > ss && !(w <= sw && s <= ss && e >= se && n >= sn);
+}
+
+async function readFeatures(
+  reader: TileSourceReader, config: QueryTileSourceConfig, bbox: SourceBBox, context: SourceReadOptions, limit: number,
+): Promise<Feature[]> {
+  const features: Feature[] = [];
+  const seen = new Set<string>();
+  let count = 0;
+  context.signal.throwIfAborted();
+  for await (const page of reader.query(bbox, context)) {
+    context.signal.throwIfAborted();
+    for (const feature of page) {
+      count++;
+      const propertyId = config.idField ? feature.properties?.[config.idField] : undefined;
+      const identified = feature.id === undefined
+        && ((typeof propertyId === 'string' && propertyId.trim()) || Number.isFinite(propertyId))
+        ? withId(feature, config.idField) : feature;
+      if (identified.id !== undefined) {
+        const key = featureKey(identified);
+        if (!seen.has(key)) {
+          seen.add(key);
+          features.push(identified);
+        }
+      } else features.push(identified);
+      if (count === limit) break;
+    }
+    if (count === limit) break;
+  }
+  context.signal.throwIfAborted();
+  return features;
+}
+
+export function openQueryTiles(
+  config: QueryTileSourceConfig, reader: TileSourceReader, options: QueryLoaderOptions = {},
+  secondarySources: readonly NamedQueryTileSource[] = [],
+): TileLoader<QueryTile> {
   validateTileSource(config);
+  for (const source of secondarySources) validateTileSource(source.config);
   const minZoom = boundedInteger(config.minZoom ?? 1, 'minZoom', 1, 24);
   const maxZoom = boundedInteger(config.maxZoom ?? 16, 'maxZoom', minZoom, 24);
   const maxTiles = boundedInteger(options.maxVisibleTiles ?? 64, 'maxVisibleTiles', 1);
@@ -128,29 +173,24 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
     ...options, origin, root,
     plan: view => plan(view).map(tile => ({ tile, query: { bbox: tile.bbox, zoom: tile.zoom } })),
     async read({ bbox, zoom = minZoom }, { signal, fetch }) {
-      const features: Feature[] = [];
-      const seen = new Set<string>();
-      let count = 0;
-      for await (const page of reader.query(bbox, { signal, zoom, fetch })) {
-        signal.throwIfAborted();
-        for (const feature of page) {
-          count++;
-          const propertyId = config.idField ? feature.properties?.[config.idField] : undefined;
-          const identified = feature.id === undefined
-            && ((typeof propertyId === 'string' && propertyId.trim()) || Number.isFinite(propertyId))
-            ? withId(feature, config.idField) : feature;
-          if (identified.id !== undefined) {
-            const key = featureKey(identified);
-            if (!seen.has(key)) {
-              seen.add(key);
-              features.push(identified);
-            }
-          } else features.push(identified);
-          if (count === maxFeatures) break;
+      const context = { signal, zoom, fetch };
+      const features = await readFeatures(reader, config, bbox, context, maxFeatures);
+      const sources: [string, Feature[]][] = [];
+      for (const source of secondarySources) {
+        let secondary: Feature[] = [];
+        if (overlapsDetailCell(bbox, source.config.bounds)) {
+          try {
+            secondary = await readFeatures(source.reader, source.config, bbox, context, maxFeatures);
+          } catch {
+            signal.throwIfAborted();
+          }
         }
-        if (count === maxFeatures) break;
+        sources.push([source.name, secondary]);
       }
-      return { type: 'FeatureCollection', features, bbox, zoom, sourceId, attribution };
+      return {
+        type: 'FeatureCollection', features, bbox, zoom, sourceId, attribution,
+        ...(sources.length && { sources: Object.fromEntries(sources) }),
+      };
     },
   });
 }

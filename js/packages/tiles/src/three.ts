@@ -8,7 +8,9 @@ import type { CompiledScene } from '@vim3d/core';
 import type { TileBuilders } from './builders.js';
 import { type LoadedTile, TileLoader, type TileLoaderOptions } from './loader.js';
 import type { TileOrigin } from './manifest.js';
-import { openQueryTiles, type QueryLoaderOptions, type QueryTile, type QueryTileSourceConfig, validateTileSource } from './query-tiles.js';
+import {
+  type NamedQueryTileSource, openQueryTiles, type QueryLoaderOptions, type QueryTile, type QueryTileSourceConfig, validateTileSource,
+} from './query-tiles.js';
 import { createReader } from './source-config.js';
 import type { TileSourceReader } from './source.js';
 import type { FrustumPlane } from './view.js';
@@ -50,13 +52,20 @@ export function attachTileBuilders(
     for (const attachment of attachments.splice(0)) attachment.dispose();
   };
   try {
-    for (const { config, props, build } of builders.bindings(scene)) {
+    for (const { config, props, build, sources } of builders.bindings(scene)) {
       validateTileSource(config);
       const reader = createReader(config);
+      const secondary = Object.entries(sources ?? {}).map(([name, config]) => {
+        validateTileSource(config);
+        return { name, config, reader: createReader(config) };
+      });
       attachments.push(attachThreeQueryTiles(player, config, reader, {
         ...options,
         createGroup({ tile, data }, origin) {
-          const result = build({ id: tile.id, source: data.sourceId, features: data.features }, { origin, props });
+          const result = build({
+            id: tile.id, source: data.sourceId, features: data.features,
+            ...(data.sources && { sources: { ...data.sources, source: data.features } }),
+          }, { origin, props });
           const wrap = (object: Object3D): Group => {
             const group = new Group();
             group.name = tile.id;
@@ -65,7 +74,7 @@ export function attachTileBuilders(
           };
           return 'then' in result ? Promise.resolve(result).then(wrap) : wrap(result);
         },
-      }));
+      }, secondary));
     }
   } catch (error) {
     dispose();
@@ -157,9 +166,10 @@ export async function attachThreeTiles<T>(
 
 export function attachThreeQueryTiles(
   player: ThreeTilePlayer, config: QueryTileSourceConfig, reader: TileSourceReader, options: ThreeQueryTilesOptions,
+  secondarySources: readonly NamedQueryTileSource[] = [],
 ): ThreeTilesAttachment<QueryTile> {
   const start = prepareAttachment(player, options, options.onError);
-  return start(openQueryTiles(config, reader, { ...options, ...start.callbacks }));
+  return start(openQueryTiles(config, reader, { ...options, ...start.callbacks }, secondarySources));
 }
 
 function prepareAttachment<T>(

@@ -210,6 +210,34 @@ object or a promise for one. The adapter owns the returned render resources.
 It exposes a detach function and also detaches when the player is disposed
 or the optional `signal` aborts.
 
+To use more than one dataset in a builder, declare named secondary object
+inputs with `builders.register('geo:buildings', build, props, ['streets'])`.
+For `vim3d-cli view --builders`, the equivalent registration is
+`{ type: 'geo:buildings', build, props, sourcePorts: ['streets'] }`. Use
+ordinary Spec 2 connections (and ordinary storage-graph connect edges):
+
+```vim3d
+connect /geo/footprints/source /geo/buildings/source
+connect /geo/streets/source /geo/buildings/streets
+```
+
+With both inputs wired, the builder receives
+`{ id, source, features, sources: { source: features, streets } }`.
+`source` and `features` still describe the primary dataset. Unwired secondary
+ports are omitted. With no secondary connection, the tile object is unchanged.
+
+The primary source sets the grid, scene origin and cell bbox and zoom.
+Secondary readers receive that exact bbox and requested zoom, subject to
+their usual reader zoom limits. Secondary bounds are an eligibility check:
+skip a cell outside those bounds or one that would query the entire secondary
+extent in one request. Reads share the cell's abort signal and run in sequence
+within the existing concurrent-cell budget. Each input has its own feature
+budget and ID deduplication within a cell. Primary features are also deduplicated
+across visible cells; secondary features remain available in every cell that
+needs them for context. A cell waits for all its reads. Secondary query
+failures or skipped reads supply an empty array; a primary failure still fails
+the cell.
+
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:
 `@vim3d/tiles/esm/three.js`). This optional entry uses the player's render
 camera and viewport, including camera-only redraws. Install `three` when

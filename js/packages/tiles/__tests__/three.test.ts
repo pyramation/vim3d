@@ -265,6 +265,113 @@ test('round-trips streamed builders and mounts fixture features without changing
   expect(rendered()).toBeUndefined();
 });
 
+test('round-trips named builder sources and passes their cell features to one build', async () => {
+  const build = jest.fn(() => new Group());
+  const builders = new TileBuilders();
+  builders.register('geo:difference', build, [], ['streets']);
+  const contexts = builders.contexts();
+  const config = {
+    kind: 'ogc-features', url: 'https://example.com/acme/items', bounds: [-76, 39, -74, 41],
+    origin: manifest.origin, minZoom: 7, maxZoom: 8,
+  };
+  const streets = { ...config, url: 'https://example.com/acme/streets' };
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/footprints source:tiles', 'set config ' + JSON.stringify(config),
+    'node /geo/streets source:tiles', 'set config ' + JSON.stringify(streets),
+    'node /geo/buildings geo:difference',
+    'connect /geo/streets/source /geo/buildings/streets',
+    'connect /geo/footprints/source /geo/buildings/source',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  expect(builders.bindings(restored.value)).toEqual([{ config, sources: { streets }, build, props: {} }]);
+  expect(evaluateFrame(restored.value, 0)).not.toHaveProperty('diagnostics');
+
+  const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
+  camera.position.set(-55_000, 10_000, -30_000);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(-55_000, 0, -30_000);
+  const { player, finish } = mockScene(camera);
+  const [footprint] = overlappingFeatures.features;
+  const street = { ...footprint, id: 'street' };
+  const fetch = jest.fn(async (input: URL) => Response.json({
+    type: 'FeatureCollection', features: [input.pathname.endsWith('/streets') ? street : footprint],
+  }));
+  const dispose = attachTileBuilders(player, restored.value, builders, { fetch });
+  await finish();
+  expect(fetch.mock.calls.map(([request]) => request.searchParams.get('bbox'))).toEqual([
+    '-76,40,-75,41', '-76,40,-75,41',
+  ]);
+  expect(build).toHaveBeenCalledTimes(1);
+  expect(build).toHaveBeenCalledWith({
+    id: 'r2', source: config.url, features: [footprint], sources: { source: [footprint], streets: [street] },
+  }, { origin: config.origin, props: {} });
+  dispose();
+});
+
+test.each(['geo:extrude', 'geo:stack'])('streams %s with a footprint tile source and default base', type => {
+  const builders = new TileBuilders([{ type, sourcePorts: ['footprint'], build: () => new Group() }]);
+  const contexts = builders.contexts();
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/footprints source:tiles', 'set config {}',
+    'node /geo/buildings ' + type,
+    ...(type === 'geo:stack' ? ['set storeys [{"height":4}]'] : []),
+    'connect /geo/primary/source /geo/buildings/source',
+    'connect /geo/footprints/source /geo/buildings/footprint',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const restored = fromStorageGraph(toStorageGraph(scene.value), { contexts });
+  if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+  const frame = evaluateFrame(restored.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/buildings', props: expect.objectContaining({ base: 0 }), outputs: {},
+  }));
+});
+
+test('evaluates ordinary object inputs wired to tile descriptors when not declared as streaming ports', () => {
+  const builders = new TileBuilders([{ type: 'geo:buildings', build: () => new Group() }]);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [{ name: 'metadata', type: 'object' }],
+      outputs: [{ name: 'metadata', type: 'object' }], props: [],
+      evaluate: ({ inputs }) => ({ metadata: inputs.metadata }),
+    }],
+  }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/metadata source:tiles', 'set config {"kind":"acme"}',
+    'node /geo/buildings geo:buildings',
+    'connect /geo/primary/source /geo/buildings/source',
+    'connect /geo/metadata/source /geo/buildings/metadata',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const frame = evaluateFrame(scene.value, 0);
+  if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+  expect(frame.value.contexts.geo).toContainEqual(expect.objectContaining({
+    path: '/geo/buildings', outputs: { metadata: { kind: 'acme' } },
+  }));
+});
+
+test('replaces a custom builder’s legacy non-object source port', () => {
+  const build = () => new Group();
+  const builders = new TileBuilders([{ type: 'geo:buildings', build }]);
+  const contexts = builders.contexts([{
+    name: 'geo', stage: 'geo', nodeTypes: [{
+      type: 'geo:buildings', inputs: [{ name: 'source', type: 'number' }],
+      outputs: [], props: [], evaluate: () => ({}),
+    }],
+  }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/primary source:tiles', 'set config {}',
+    'node /geo/buildings geo:buildings', 'connect /geo/primary/source /geo/buildings/source',
+  ].join('\n') }, { contexts });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  expect(builders.bindings(scene.value)).toEqual([{ config: {}, props: {}, build }]);
+});
+
 test('aborts query requests and releases an asynchronous group that resolves after disposal', async () => {
   const camera = new OrthographicCamera(-15_000, 15_000, 10_000, -10_000, 1, 200_000);
   camera.position.set(-55_000, 10_000, -30_000);

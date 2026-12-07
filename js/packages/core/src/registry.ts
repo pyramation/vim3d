@@ -512,6 +512,7 @@ export function createContextRegistry(extensions: readonly ExtensionContextDefin
       return { ...node,
         inputs: [...node.inputs, ...extra.inputs ?? []],
         props: [...node.props, ...extra.props ?? []],
+        tileSourcePorts: extra.tileSourcePorts ?? node.tileSourcePorts,
       };
     }) : [];
     const nodeTypes = [...builtins, ...context.nodeTypes];
