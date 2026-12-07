@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -283,6 +283,26 @@ test('serves declared projector images, byte ranges of MP4s, and only named sequ
   expect(video.headers.get('content-range')).toBe('bytes 1-3/8');
   expect(await video.text()).toBe('lip');
   for (const name of ['private.mp4', 'slide-10.png']) expect((await fetch(url + name)).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
+test('streams an MP4 byte range beyond the 2 GiB Buffer limit', async () => {
+  writeFileSync(join(directory, 'orbit.vim3d'), 'node /img/clip img:video\nset asset large.mp4\n');
+  const start = 2 ** 31;
+  const file = openSync(join(directory, 'large.mp4'), 'w');
+  try {
+    writeSync(file, 'tail', start);
+  } finally {
+    closeSync(file);
+  }
+  const url = await serve();
+  const video = await fetch(url + 'large.mp4', { headers: { Range: 'bytes=-4' } });
+  expect(video.status).toBe(206);
+  expect(video.headers.get('content-range')).toBe(`bytes ${start}-${start + 3}/${start + 4}`);
+  expect(await video.text()).toBe('tail');
+  const invalid = await fetch(url + 'large.mp4', { headers: { Range: `bytes=${start + 4}-` } });
+  expect(invalid.status).toBe(416);
+  expect(invalid.headers.get('content-range')).toBe(`bytes */${start + 4}`);
   expect(await stop()).toBe(0);
 });
 

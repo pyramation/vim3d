@@ -238,8 +238,7 @@ export async function view(options: ViewOptions): Promise<number> {
       }
       const asset = assetIn(directory, pathname.slice(1), viewerAssetTypes,
         (path, real) => allowedAssets.get(path) === real || sequences.some(matches => matches(path)));
-      if (asset?.type === 'video/mp4') return sendVideo(request, response, asset.body);
-      if (asset) return send(response, 200, asset.type, asset.body);
+      if (asset) return 'body' in asset ? send(response, 200, asset.type, asset.body) : sendVideo(request, response, asset);
       send(response, 404, 'text/plain', 'Not found');
     } catch (error) {
       send(response, 500, 'text/plain', error instanceof Error ? error.message : String(error));

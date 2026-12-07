@@ -87,8 +87,8 @@ export async function renderPngs(
       }
       if (path.startsWith('/assets/')) {
         const image = assets && assetIn(assets, path.slice('/assets/'.length), renderAssets);
-        if (image?.type === 'video/mp4') return sendVideo(request, response, image.body);
-        return image ? send(200, image.type, image.body) : send(404);
+        if (!image) return send(404);
+        return 'body' in image ? send(200, image.type, image.body) : sendVideo(request, response, image);
       }
     }
     const fit = path === '/photo-fit' && photo && !fitted;
