@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.18.0...@vim3d/threejs@0.19.0) (2026-12-07)
+
+### Features
+
+* Load HDR and EXR environment maps and approximate Nishita skies for interactive viewing of the same scenes used by Blender ([#158](https://github.com/pyramation/vim3d/pull/158)).
+
 ## [0.18.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.17.0...@vim3d/threejs@0.18.0) (2026-12-07)
 
 ### Features

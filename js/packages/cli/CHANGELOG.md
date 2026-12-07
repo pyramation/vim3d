@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.16.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.15.0...@vim3d/cli@0.16.0) (2026-12-07)
+
+### Features
+
+* The bundled viewer supports HDRI and Nishita environments and serves only scene-referenced local environment maps ([#158](https://github.com/pyramation/vim3d/pull/158)).
+
 # [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.14.1...@vim3d/cli@0.15.0) (2026-12-07)
 
 ### Features
