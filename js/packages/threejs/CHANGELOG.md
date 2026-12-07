@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.18.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.17.0...@vim3d/threejs@0.18.0) (2026-12-07)
+
+### Features
+
+* Render mesh vertex colors and point light instances ([#146](https://github.com/pyramation/vim3d/pull/146)).
+
 # [0.17.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.16.0...@vim3d/threejs@0.17.0) (2026-12-06)
 
 
