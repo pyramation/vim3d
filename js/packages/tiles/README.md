@@ -228,11 +228,14 @@ With both inputs wired, the builder receives
 `source` and `features` still describe the primary dataset. Unwired secondary
 ports are omitted. With no secondary connection, the tile object is unchanged.
 
-The primary source sets the grid, scene origin and cell bbox and zoom.
-Secondary readers receive that exact bbox and requested zoom, subject to
-their usual reader zoom limits. Secondary bounds are an eligibility check:
-skip a cell outside those bounds or one that would query the entire secondary
-extent in one request. Reads share the cell's abort signal and run in sequence
+The primary source sets the grid, scene origin, cell bbox and requested zoom.
+By default, secondary readers receive that exact bbox. Set `"marginMeters": 250`
+in a secondary source's `config` to also fetch context near the cell edges.
+The finite, nonnegative margin is an approximate WGS84 distance in metres;
+a positive margin expands the bbox without wrapping and clips it to the
+secondary bounds. It never changes the primary bbox or requested zoom.
+Skip secondary requests with no overlap or that would query the entire
+secondary extent. Reads share the cell's abort signal and run in sequence
 within the existing concurrent-cell budget. Each input has its own feature
 budget and ID deduplication within a cell. Primary features are also deduplicated
 across visible cells; secondary features remain available in every cell that

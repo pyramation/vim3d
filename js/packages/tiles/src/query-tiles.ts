@@ -11,6 +11,7 @@ export type QueryTileSourceConfig = TileSourceConfig & {
   readonly bounds: SourceBBox;
   readonly origin: TileOrigin;
   readonly elevationBounds?: readonly [number, number];
+  readonly marginMeters?: number;
 };
 
 export type CreateTileSourceReader = (config: QueryTileSourceConfig) => TileSourceReader | Promise<TileSourceReader>;
@@ -34,6 +35,7 @@ export interface QueryLoaderOptions extends LoaderOptions<QueryTile> {
 }
 
 const radians = Math.PI / 180;
+const wgs84Radius = 6_378_137;
 type Cell = TileNode & { readonly bbox: SourceBBox; readonly zoom: number };
 
 function boundedInteger(value: number, name: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -49,7 +51,7 @@ export function validateTileSource(config: unknown): asserts config is QueryTile
   if (typeof candidate.url !== 'string' || !['http:', 'https:'].includes(new URL(candidate.url).protocol)) {
     throw new TypeError('Expected an HTTP(S) tile source URL');
   }
-  const { bounds, origin, elevationBounds } = candidate;
+  const { bounds, origin, elevationBounds, marginMeters } = candidate;
   const minZoom = boundedInteger(candidate.minZoom ?? 1, 'minZoom', 1, 24);
   boundedInteger(candidate.maxZoom ?? 16, 'maxZoom', minZoom, 24);
   const [w, s, e, n] = Array.isArray(bounds) ? bounds : [];
@@ -61,10 +63,28 @@ export function validateTileSource(config: unknown): asserts config is QueryTile
       !elevationBounds.every(Number.isFinite) || elevationBounds[0] > elevationBounds[1])) {
     throw new RangeError('Invalid tile source elevationBounds');
   }
+  if (marginMeters !== undefined && (!Number.isFinite(marginMeters) || marginMeters < 0)) {
+    throw new RangeError('Invalid tile source marginMeters');
+  }
 }
 
 function overlapsDetailCell([w, s, e, n]: SourceBBox, [sw, ss, se, sn]: SourceBBox): boolean {
   return w < se && s < sn && e > sw && n > ss && !(w <= sw && s <= ss && e >= se && n >= sn);
+}
+
+function secondaryBBox(bbox: SourceBBox, { bounds, marginMeters = 0 }: QueryTileSourceConfig): SourceBBox | undefined {
+  if (marginMeters === 0) return overlapsDetailCell(bbox, bounds) ? bbox : undefined;
+  const [w, s, e, n] = bbox;
+  const latMargin = marginMeters / (wgs84Radius * radians);
+  const south = s - latMargin, north = n + latMargin;
+  const latitude = Math.max(Math.abs(south), Math.abs(north));
+  const lonMargin = latitude >= 90 ? 360 : Math.min(360, latMargin / Math.cos(latitude * radians));
+  const expanded: SourceBBox = [w - lonMargin, south, e + lonMargin, north];
+  if (!overlapsDetailCell(expanded, bounds)) return undefined;
+  return [
+    Math.max(expanded[0], bounds[0]), Math.max(expanded[1], bounds[1]),
+    Math.min(expanded[2], bounds[2]), Math.min(expanded[3], bounds[3]),
+  ];
 }
 
 async function readFeatures(
@@ -127,7 +147,7 @@ export function openQueryTiles(
     const [xs, ys, zs] = [0, 1, 2].map(axis => points.map(point => point[axis]));
     const bounds: TileBounds = [Math.min(...xs) - padding, Math.min(...ys) - padding, Math.min(...zs) - padding,
       Math.max(...xs) + padding, Math.max(...ys) + padding, Math.max(...zs) + padding];
-    return { id, bbox, zoom, bounds, geometricError: span * 6_378_137 / 8 };
+    return { id, bbox, zoom, bounds, geometricError: span * wgs84Radius / 8 };
   }
   const [west, south, east, north] = config.bounds;
   const baseZoom = Math.max(0, Math.min(maxZoom - 1, Math.floor(Math.log2(360 / Math.max(east - west, north - south)))));
@@ -184,9 +204,10 @@ export function openQueryTiles(
       const sources: [string, Feature[]][] = [];
       for (const source of secondarySources) {
         let secondary: Feature[] = [];
-        if (overlapsDetailCell(bbox, source.config.bounds)) {
+        const queryBBox = secondaryBBox(bbox, source.config);
+        if (queryBBox) {
           try {
-            secondary = await readFeatures(source.reader, source.config, bbox, context, maxFeatures);
+            secondary = await readFeatures(source.reader, source.config, queryBBox, context, maxFeatures);
           } catch {
             signal.throwIfAborted();
           }
