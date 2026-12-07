@@ -788,8 +788,6 @@ function compile(
     }
   }
   for (const object of objects) validateState(object, object.authored, object.source);
-  const state = new Map(objects.map(object => [object, copyState(object.authored)]));
-  const lightChanges = new Map<SceneObject, Map<number, boolean>>();
   let selected: Selection = current;
   for (const event of timed.sort((a, b) => a.frame - b.frame)) {
     if ('selection' in event) {
@@ -803,12 +801,18 @@ function compile(
     }
     if (!isObject(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
     const edit = propertyEdit(command, args, selected, source);
-    edit(state.get(selected));
-    validateState(selected, state.get(selected), source);
     events.push({ frame, object: selected, command, args, source, edit });
-    if (selected.kind === 'light' && command === 'light') {
-      if (!lightChanges.has(selected)) lightChanges.set(selected, new Map());
-      lightChanges.get(selected).set(frame, ['spot', 'area'].includes(state.get(selected).light));
+  }
+  events.sort((a, b) => a.frame - b.frame);
+  const state = new Map(objects.map(object => [object, copyState(object.authored)]));
+  const lightChanges = new Map<SceneObject, Map<number, boolean>>();
+  for (const { frame, object, command, source, edit } of events) {
+    const authored = state.get(object);
+    edit(authored);
+    validateState(object, authored, source);
+    if (object.kind === 'light' && command === 'light') {
+      if (!lightChanges.has(object)) lightChanges.set(object, new Map());
+      lightChanges.get(object).set(frame, ['spot', 'area'].includes(authored.light));
     }
   }
   for (const object of objects) {
@@ -850,7 +854,7 @@ function compile(
     ...(worldUsed && { world: worldSettings() }),
     ...(ambientOcclusion && { ambientOcclusion: freeze(ambientOcclusion) }),
     ...(pathTracing && { pathTracing: freeze(pathTracing) }),
-  }, { objects, channels, drivers, events: events.sort((a, b) => a.frame - b.frame), extensions, inputs, contextWires }, offTimeRefs);
+  }, { objects, channels, drivers, events, extensions, inputs, contextWires }, offTimeRefs);
 }
 
 export function finishScene(

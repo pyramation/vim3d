@@ -113,6 +113,15 @@ test('transforms authored path offsets with the entire mount', () => {
     .toEqual([4, 4, 6]);
 });
 
+test('validates host lookat against imported light changes in playback order', () => {
+  const host = 'import lights as hall\nadd null\nname target\nlookat /obj/hall/lamp target 2 4';
+  const lights = 'add light\nname lamp\nlight point\nat 2 light spot';
+  const scene = value(compile(host, { 'project/lights': lights }));
+  expect(value(evaluateFrame(scene, 2)).objects.find(object => object.path === '/obj/hall/lamp')?.light?.kind).toBe('spot');
+  expect(compile(host, { 'project/lights': lights.replace('light point\nat', 'light spot\nat') + '\nat 3 light point' }))
+    .toMatchObject({ diagnostics: [{ code: 'invalid-lookat-subject', source: { file: 'project/main.vim3d', line: 4 } }] });
+});
+
 test.each([
   ['import ./parts/../main.vim3d as self', {}, 'import-cycle', 'project/main.vim3d', 1,
     ['project/main.vim3d', 'project/main.vim3d']],
