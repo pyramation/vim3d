@@ -8,6 +8,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 ### Features
 
 * The bundled viewer supports HDRI and Nishita environments and serves only scene-referenced local environment maps ([#158](https://github.com/pyramation/vim3d/pull/158)).
+* The bundled viewer selects bounded coarse query tiles for overview views ([#161](https://github.com/pyramation/vim3d/pull/161)).
 
 # [0.15.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.14.1...@vim3d/cli@0.15.0) (2026-12-07)
 
