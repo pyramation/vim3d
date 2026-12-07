@@ -240,6 +240,37 @@ needs them for context. A cell waits for all its reads. Secondary query
 failures or skipped reads supply an empty array; a primary failure still fails
 the cell.
 
+### Detail budget across tiles
+
+A per-build cap ("detail the first 200 buildings") resets in every cell, so
+the same feature can be detailed in one tile and plain in another. Declare
+`detailBudget` on a registration instead, either fixed or derived from the
+builder node's props:
+
+```ts
+const builders = new TileBuilders([{
+  type: 'geo:buildings', build, props: [{ name: 'detailShare', type: 'number' }],
+  detailBudget: props => ({ share: props.detailShare as number }),
+}]);
+```
+
+`attachTileBuilders` then creates one `DetailBudget` per binding and passes it
+to every build of that binding as `ctx.budget`, for as long as the attachment
+lives (all cells, tile evictions and camera moves). Call
+`budget.allows(feature)` (or pass the stable ID) to decide whether a feature
+gets detail:
+
+- `share` (0–1, default 1) admits a feature when `detailRank(id) < share`.
+  `detailRank` is a stable hash of the ID in [0, 1), so the answer is the same
+  in every cell, view and load order, and in a static build that uses
+  `new DetailBudget({ share })` over the whole district. No unseen features
+  are fetched or counted.
+- `limit` (default unlimited) caps the distinct IDs granted over the budget's
+  lifetime. The first answer for each ID stands, so a feature never changes
+  detail between cells, but which features fill the limit depends on the
+  order cells load. Use `share` when output must match a static build, and
+  `limit` as a ceiling.
+
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:
 `@vim3d/tiles/esm/three.js`). This optional entry uses the player's render
 camera and viewport, including camera-only redraws. Install `three` when
