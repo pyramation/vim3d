@@ -36,14 +36,17 @@ void main() {
   vec3 cell = floor(dir * 300.0);
   float star = step(0.9985, hash(cell)) * (1.0 - daylight) * smoothstep(0.0, 0.15, h);
   sky += vec3(star);
-  if (hasGround) {
-    if (h < 0.0) sky = groundColor;
-  } else {
+  bool useGround = hasGround && h < 0.0;
+  if (useGround) {
+    sky = groundColor;
+  } else if (!hasGround) {
     sky = mix(sky, mix(nightHorizon, dayHorizon * 0.8, daylight), smoothstep(0.0, -0.05, h));
   }
   gl_FragColor = vec4(sky, 1.0);
   if (transformSky) {
     #include <tonemapping_fragment>
+  }
+  if (transformSky || useGround) {
     #include <colorspace_fragment>
   }
 }`;

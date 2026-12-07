@@ -93,6 +93,21 @@ test('Nishita ground sets the visible sky uniform and is cached in the lighting 
   adapter.dispose();
 });
 
+test('converts authored ground fragments to output color space in Standard and AgX', () => {
+  const adapter = new Vim3DThreeScene();
+  const material = adapter.world.sky.material;
+  const settings = ['world environment nishita', 'world environment ground 0.5 0.25 0.125'];
+  expect(material.fragmentShader).toMatch(/bool useGround = hasGround && h < 0\.0;/);
+  expect(material.fragmentShader).toMatch(/if \(transformSky\) \{\s*#include <tonemapping_fragment>\s*\}/);
+  expect(material.fragmentShader).toMatch(/if \(transformSky \|\| useGround\) \{\s*#include <colorspace_fragment>\s*\}/);
+  for (const transform of [undefined, 'standard', 'agx']) {
+    adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...settings, ...(transform ? ['view transform ' + transform] : [])), 0)));
+    expect(material.uniforms.transformSky.value).toBe(transform === 'agx');
+    expect(material.uniforms.groundColor.value.toArray()).toEqual([0.5, 0.25, 0.125]);
+  }
+  adapter.dispose();
+});
+
 test('sky, sun and ambient follow day and night', () => {
   const adapter = new Vim3DThreeScene();
   adapter.applyFrameSnapshot(value(evaluateFrame(compiled(...sf('2026-06-21T13:00:00-07:00')), 0)));
