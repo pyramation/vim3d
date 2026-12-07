@@ -127,7 +127,6 @@ export function openQueryTiles(config: QueryTileSourceConfig, reader: TileSource
   return new TileLoader<QueryTile>(sourceMode, undefined, {
     ...options, origin, root,
     plan: view => plan(view).map(tile => ({ tile, query: { bbox: tile.bbox, zoom: tile.zoom } })),
-    selectVisible: visible => visible,
     async read({ bbox, zoom = minZoom }, { signal, fetch }) {
       const features: Feature[] = [];
       const seen = new Set<string>();

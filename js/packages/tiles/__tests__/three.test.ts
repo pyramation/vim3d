@@ -1,10 +1,11 @@
 import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
+import type { FeatureCollection } from '@vim3d/geojson';
 import {
   BatchedMesh, BoxGeometry, type Camera, Group, InstancedMesh, Mesh, MeshBasicMaterial,
   OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, Sprite, SpriteMaterial, Texture, Vector2,
 } from 'three';
 
-import { TileBuilders } from '../dist/builders.js';
+import { TileBuilders, type TileBuilder } from '../dist/builders.js';
 import { attachThreeQueryTiles, attachThreeTiles, attachTileBuilders, type ThreeTilePlayer } from '../dist/three.js';
 import type { LoadedTile } from '../dist/index.js';
 
@@ -63,6 +64,98 @@ function mockScene(camera: Camera) {
 }
 
 const decode = (response: Response) => response.text();
+
+const overlappingFeatures: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [{ type: 'Feature', id: 'shared', properties: {}, geometry: { type: 'Point', coordinates: [-75, 40] } }],
+};
+
+function featureGroup(features: FeatureCollection['features']) {
+  const group = new Group();
+  for (const feature of features) {
+    const object = new Group();
+    object.name = String(feature.id);
+    group.add(object);
+  }
+  return group;
+}
+
+function renderedOwners(scene: Scene) {
+  const owners: string[] = [];
+  for (const root of scene.children) {
+    for (const tile of root.children) {
+      tile.traverse(object => { if (object.name === 'shared') owners.push(tile.name); });
+    }
+  }
+  return owners;
+}
+
+test('builds a shared query feature once and transfers it to the remaining visible tile', async () => {
+  const camera = new OrthographicCamera(-60_000, 60_000, 10_000, -10_000, 1, 200_000);
+  camera.position.set(0, 10_000, -30_000);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, -30_000);
+  const { player, rendered, finish } = mockScene(camera);
+  const config = {
+    kind: 'ogc-features', url: 'https://example.com/acme/items', bounds: [-76, 39, -74, 41],
+    origin: manifest.origin, minZoom: 7, maxZoom: 8,
+  };
+  const build = jest.fn<ReturnType<TileBuilder>, Parameters<TileBuilder>>(async ({ features }) => featureGroup(features));
+  const builders = new TileBuilders([{ type: 'geo:buildings', build }]);
+  const scene = compileScene({ path: 'acme.vim3d', text: [
+    'node /geo/source source:tiles', 'set config ' + JSON.stringify(config),
+    'node /geo/buildings geo:buildings', 'connect /geo/source/source /geo/buildings/source',
+  ].join('\n') }, { contexts: builders.contexts() });
+  if ('diagnostics' in scene) throw new Error(JSON.stringify(scene.diagnostics));
+  const fetch = jest.fn(async () => Response.json(overlappingFeatures));
+  const dispose = attachTileBuilders(player, scene.value, builders, { fetch, cacheSize: 1 });
+  await finish();
+  expect(rendered().sort()).toEqual(['r2', 'r3']);
+  expect(renderedOwners(player.adapter.scene)).toEqual(['r2']);
+  expect(build.mock.calls.flatMap(([tile]) => tile.features)).toEqual(overlappingFeatures.features);
+
+  camera.position.x = 65_000;
+  player.redraw();
+  await finish();
+  expect(rendered()).toEqual(['r3']);
+  expect(renderedOwners(player.adapter.scene)).toEqual(['r3']);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  dispose();
+});
+
+test('transfers a shared manifest feature without re-fetching cached tiles', async () => {
+  const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 300);
+  const { player, finish, rendered } = mockScene(camera);
+  const fetch = jest.fn(async (input: RequestInfo | URL) => Response.json(input === url
+    ? { ...manifest, root: { ...manifest.root, url: undefined } } : overlappingFeatures));
+  const attachment = await attachThreeTiles(player, url, {
+    fetch, decode: async response => await response.json() as FeatureCollection,
+    createGroup({ tile, data }) {
+      const group = featureGroup(data.features);
+      group.name = tile.id;
+      return group;
+    },
+  });
+  await finish();
+  expect(rendered().sort()).toEqual(['east', 'west']);
+  expect(renderedOwners(player.adapter.scene)).toEqual(['west']);
+
+  camera.left = -0.75;
+  camera.right = 0.75;
+  camera.position.x = 1.25;
+  camera.updateProjectionMatrix();
+  player.redraw();
+  expect(renderedOwners(player.adapter.scene)).toEqual(['east']);
+
+  camera.left = -3;
+  camera.right = 3;
+  camera.position.x = 0;
+  camera.updateProjectionMatrix();
+  player.redraw();
+  expect(renderedOwners(player.adapter.scene)).toEqual(['west']);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  attachment.dispose();
+});
 
 test('round-trips streamed builders and mounts fixture features without changing static dataset evaluation', async () => {
   const source = 'https://example.com/acme/items';
