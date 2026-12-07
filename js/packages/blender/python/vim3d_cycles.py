@@ -822,8 +822,26 @@ def physical_environment(world, environment, background):
     else:
         camera_bg.inputs["Color"].default_value = (*background["horizon"], 1)
     path = nodes.new("ShaderNodeLightPath")
+    # Cycles includes the background emission event in Ray Depth, but not in Transmission Depth.
+    background_depth = nodes.new("ShaderNodeMath")
+    background_depth.operation = "ADD"
+    background_depth.inputs[1].default_value = 1
+    links.new(path.outputs["Transmission Depth"], background_depth.inputs[0])
+    transmission_only = nodes.new("ShaderNodeMath")
+    transmission_only.operation = "COMPARE"
+    transmission_only.inputs[2].default_value = 0.1
+    links.new(path.outputs["Ray Depth"], transmission_only.inputs[0])
+    links.new(background_depth.outputs[0], transmission_only.inputs[1])
+    through_glass = nodes.new("ShaderNodeMath")
+    through_glass.operation = "MULTIPLY"
+    links.new(transmission_only.outputs[0], through_glass.inputs[0])
+    links.new(path.outputs["Is Transmission Ray"], through_glass.inputs[1])
+    seen = nodes.new("ShaderNodeMath")
+    seen.operation = "MAXIMUM"
+    links.new(path.outputs["Is Camera Ray"], seen.inputs[0])
+    links.new(through_glass.outputs[0], seen.inputs[1])
     mix = nodes.new("ShaderNodeMixShader")
-    links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
+    links.new(seen.outputs[0], mix.inputs[0])
     links.new(bg.outputs[0], mix.inputs[1])
     links.new(camera_bg.outputs[0], mix.inputs[2])
     links.new(mix.outputs[0], nodes["World Output"].inputs["Surface"])

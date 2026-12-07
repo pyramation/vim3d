@@ -154,4 +154,30 @@ describe('renderWithBlender', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it('shows the zero-intensity environment through refractive glass when visible', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-gi-glass-'));
+    try {
+      const compiled = compileScene({ path: 'glass.vim3d', text: [
+        'world environment nishita', 'world environment intensity 0', 'world sun off',
+        'add camera', 'name eye', 'position 0 0 6', 'camera lookat 0 0 0', 'fovy 20', 'view camera eye',
+        'add cube', 'scale 1 1 0.1', 'position -5 -5 0', 'diffuse 1 1 1 1',
+        'transmission 1', 'ior 1.45', 'roughness 0',
+      ].join('\n') });
+      if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+      const frame = evaluateFrame(compiled.value, 0);
+      if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+      const visible = toRenderScene(compiled.value, frame.value);
+      const options = { width: 96, height: 64, samples: 8, blender };
+      const on = join(dir, 'visible.png'), off = join(dir, 'hidden.png');
+      await renderWithBlender(visible, on, options);
+      await renderWithBlender({ ...visible, environment: { ...visible.environment!, visible: false },
+        background: { zenith: [0, 0, 0], horizon: [0, 0, 0] } }, off, options);
+      expect(pngImageData(on).equals(pngImageData(off))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
