@@ -1,5 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { AmbientOcclusionSettings, CompiledScene, DisplayTransform, EnvironmentSettings, FrameSnapshot, HazeSettings, LightSnapshot, ObjectSnapshot, PathTracingSettings, TextureSnapshot, Vec3, WorldSnapshot } from '@vim3d/core';
+import { frameProjectors, type AmbientOcclusionSettings, type CompiledScene, type DisplayTransform, type EnvironmentSettings,
+  type FrameSnapshot, type HazeSettings, type LightSnapshot, type ObjectSnapshot, type PathTracingSettings,
+  type ProjectorSnapshot, type TextureSnapshot, type Vec3, type WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
 import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
 
@@ -27,6 +29,7 @@ export interface RenderScene {
   readonly displayTransform?: DisplayTransform;
   /** Visible light shafts (SPEC-2 Beams), world space. */
   readonly beams: readonly RenderBeam[];
+  readonly projectors?: readonly ProjectorSnapshot[];
   readonly haze?: HazeSettings;
 }
 export interface RenderBeam {
@@ -309,7 +312,7 @@ function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera |
 
 /** Evaluated frame to a `RenderScene`: geometry tessellated exactly as the Three.js viewer does, lights resolved per SPEC-2. */
 export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, options: ExportRenderSceneOptions = {}): RenderScene {
-  const three = new Vim3DThreeScene();
+  const three = new Vim3DThreeScene({ previewProjectors: false });
   try {
     three.applyFrameSnapshot(snapshot);
     three.scene.updateMatrixWorld(true);
@@ -386,10 +389,14 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       beams.push({ name: object.path, origin: beam.origin, direction: beam.direction, length: beam.length, width: beam.width,
         spread: beam.spread, color: beam.color, intensity: beam.intensity, haze: beam.haze, light: beam.light });
     }
+    const projectors = frameProjectors(snapshot).filter(projector => projector.brightness > 0).map(projector => ({
+      ...projector, source: { ...projector.source, asset: resolveAsset(projector.source.asset, options.baseDir) },
+    }));
     const camera = cameraOf(scene, snapshot);
     const haze = snapshot.world?.haze;
     return {
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
+      ...(projectors.length && { projectors }),
       ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
       ...(environment && { environment }),

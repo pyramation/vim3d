@@ -42,7 +42,7 @@ const compile = (text: string, options: CompileOptions = { contexts: [rig, out] 
   compileScene({ path: 'scene.vim3d', text }, options);
 
 test('the registry includes built-ins and plugins by name, without modifying the built-ins', () => {
-  expect(BUILTIN_CONTEXTS.map(context => context.name)).toEqual(['audio', 'ch', 'geo', 'obj', 'sim']);
+  expect(BUILTIN_CONTEXTS.map(context => context.name)).toEqual(['audio', 'ch', 'geo', 'img', 'obj', 'sim']);
   const registry = createContextRegistry([rig, out]);
   expect(registry.get('audio').nodeTypes.map(node => node.type)).toEqual([
     'audio:file', 'audio:mic', 'audio:fft', 'audio:envelope',

@@ -13,6 +13,8 @@ export { displaceMeshWithNoise, perlin2D, sampleNoise2D, simplex2D } from './noi
 export type { ContextDefinition, ContextRegistry, ContextStage } from './registry.js';
 export { BUILTIN_CONTEXTS, createContextRegistry } from './registry.js';
 export { sceneTextureAssets } from './scene-assets.js';
+export { frameProjectors, inspectProjector, projectorRay, type InspectProjectorOptions, type MediaSample,
+  type ProjectorMesh, type ProjectorRayHit, type ProjectorSnapshot } from './projector.js';
 export type { StorageGraph } from './storage.js';
 export { fromStorageGraph, hashStorageGraph, serializeStorageGraph, toStorageGraph } from './storage.js';
 export {

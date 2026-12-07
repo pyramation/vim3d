@@ -79,6 +79,58 @@ describe('renderWithBlender', () => {
     expect(cyclesSource).toBe(readFileSync(join(__dirname, '../python/vim3d_cycles.py'), 'utf8'));
   });
 
+  it('exports the evaluated media sample and projector optics separately from meshes and beams', () => {
+    const compiled = compileScene({ path: 'scene.vim3d', text: [
+      'add cube',
+      'node /img/media img:sequence', 'set asset "frames/slide-###.png"', 'set count 48',
+      'node /obj/projector obj:projector', 'set ty 4', 'set fovY 35', 'set keystoneY 0.2',
+      'connect /img/media/media /obj/projector/source',
+    ].join('\n') }, { fps: 24 });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 12);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    const baseDir = join(__dirname, 'assets');
+    const exported = toRenderScene(compiled.value, snapshot.value, { baseDir });
+    expect(exported.meshes).toHaveLength(1);
+    expect(exported.beams).toEqual([]);
+    expect(exported.projectors).toEqual([expect.objectContaining({
+      path: '/obj/projector', position: [0, 4, 0], fovY: 35, keystoneY: 0.2,
+      source: { kind: 'sequence', asset: join(baseDir, 'frames/slide-012.png'), time: 0.5, frame: 12 },
+    })]);
+  });
+
+  it('lights a surface in Cycles with an image, only within the projector throw', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-projector-'));
+    try {
+      writeFileSync(join(dir, 'pattern.png'), Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4r6Cg8F+BAUgAAQAmbga7NW0sEQAAAABJRU5ErkJggg==', 'base64',
+      ));
+      const result = compileScene({ path: join(dir, 'scene.vim3d'), text: [
+        's Cam0', 'position 0 3 5', 'camera lookat 0 3 -10',
+        'add cube', 'scale 1.2 0.6 0.1', 'position -6 0 -11',
+        'node /img/media img:image', 'set asset pattern.png',
+        'node /obj/projector obj:projector', 'set ty 3', 'set brightness 3',
+        'connect /img/media/media /obj/projector/source',
+      ].join('\n') });
+      if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
+      const snapshot = evaluateFrame(result.value, 0);
+      if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+      const exported = toRenderScene(result.value, snapshot.value, { baseDir: dir });
+      const render = async (name: string, projectors: RenderScene['projectors']) => {
+        const path = join(dir, name + '.png');
+        await renderWithBlender({ ...exported, projectors }, path, { blender, width: 48, height: 32, samples: 4, denoise: false });
+        return pngImageData(path);
+      };
+      const blank = await render('blank', []);
+      expect((await render('lit', exported.projectors)).equals(blank)).toBe(false);
+      expect((await render('short', [{ ...exported.projectors[0], range: 5 }])).equals(blank)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('lights surfaces with HDRI and Nishita and changes indirect light with bounce limits', async () => {
     const blender = process.env.BLENDER;
     if (!blender) return;

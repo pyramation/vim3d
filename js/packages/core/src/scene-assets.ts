@@ -13,6 +13,13 @@ export function mapGeometryTextureProp(
   return value;
 }
 
+export function mapContextAssetProp(
+  type: string, key: string, value: ContextValue, map: (asset: string) => string,
+): ContextValue {
+  if (type.startsWith('img:') && key === 'asset' && typeof value === 'string') return map(value);
+  return mapGeometryTextureProp(type, key, value, map);
+}
+
 export function sceneTextureAssets(scene: CompiledScene): readonly string[] {
   const plan = plans.get(scene);
   const assets = new Set<string>();

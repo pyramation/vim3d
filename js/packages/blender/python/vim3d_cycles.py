@@ -18,6 +18,7 @@ that spot light and shadow surfaces too, at `beamPower` W/sr per unit intensity.
 import json
 import math
 import os
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -636,6 +637,91 @@ def cutoff(lamp, length):
     links.new(within.outputs[0], nodes["Emission"].inputs["Strength"])
 
 
+def projector_image(source):
+    asset = source["asset"]
+    if source["kind"] != "video" and urlsplit(asset).scheme not in ("https", "http"):
+        return load_image(asset, "sRGB")
+    with TemporaryDirectory(prefix="vim3d-media-") as directory:
+        local = os.path.abspath(asset)
+        if urlsplit(asset).scheme in ("https", "http"):
+            local = str(Path(directory) / ("source" + Path(urlsplit(asset).path).suffix))
+            urlretrieve(asset, local)
+        if source["kind"] == "video":
+            frame = str(Path(directory) / "frame.png")
+            command = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y"]
+            output = ["-map", "0:v:0", "-frames:v", "1", "-threads", "1", frame]
+            time = source["time"]
+            subprocess.run(command + ["-ss", str(time), "-noaccurate_seek", "-copyts", "-start_at_zero",
+                                      "-i", local, "-vf", f"trim=end={time + 1e-6:.6f},reverse"] + output, check=True)
+            if not os.path.isfile(frame):
+                subprocess.run(command + ["-i", local] + output, check=True)
+            local = frame
+        image = bpy.data.images.load(local, check_existing=False)
+        image.pack()
+        return image
+
+
+def projector(data):
+    image = projector_image(data["source"])
+    if image is None:
+        return
+    name = data["path"]
+    lamp = bpy.data.lights.new(name, "SPOT")
+    lamp.use_shadow = True
+    lamp.shadow_soft_size = 0
+    lamp.spot_blend = 0
+    sx, sy = (math.tan(math.radians(data[f"fov{dim}"]) / 2) for dim in "XY")
+    kx, ky = data["keystoneX"], data["keystoneY"]
+    lamp.spot_size = 2 * math.atan2(math.hypot(sx, sy), 1 - abs(kx) - abs(ky))
+    lamp.energy = 4 * math.pi * 1000 * data["brightness"]
+    obj = bpy.data.objects.new(name, lamp)
+    bpy.context.scene.collection.objects.link(obj)
+    place(obj, data["position"], data["direction"], data["up"])
+
+    lamp.use_nodes = True
+    nodes, links = lamp.node_tree.nodes, lamp.node_tree.links
+
+    def assign(socket, value):
+        if isinstance(value, bpy.types.NodeSocket):
+            links.new(value, socket)
+        else:
+            socket.default_value = value
+
+    def scalar(operation, a, b):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = operation
+        assign(node.inputs[0], a)
+        assign(node.inputs[1], b)
+        return node.outputs[0]
+
+    incoming = nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
+
+    def component(vector):
+        node = nodes.new("ShaderNodeVectorMath")
+        node.operation = "DOT_PRODUCT"
+        links.new(incoming, node.inputs[0])
+        node.inputs[1].default_value = axis(vector)
+        return node.outputs["Value"]
+
+    depth = component(data["direction"])
+    x = scalar("DIVIDE", component(data["right"]), scalar("MULTIPLY", depth, sx))
+    y = scalar("DIVIDE", component(data["up"]), scalar("MULTIPLY", depth, sy))
+    w = scalar("SUBTRACT", 1, scalar("ADD", scalar("MULTIPLY", x, kx), scalar("MULTIPLY", y, ky)))
+    uv = nodes.new("ShaderNodeCombineXYZ")
+    for i, coordinate in enumerate((x, y)):
+        assign(uv.inputs[i], scalar("ADD", 0.5, scalar("MULTIPLY", 0.5, scalar("DIVIDE", coordinate, w))))
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    tex.extension = "CLIP"
+    links.new(uv.outputs[0], tex.inputs["Vector"])
+    emission = nodes.get("Emission")
+    links.new(tex.outputs["Color"], emission.inputs["Color"])
+    length = nodes.new("ShaderNodeLightPath").outputs["Ray Length"]
+    within = scalar("LESS_THAN", length, data["range"])
+    strength = scalar("MULTIPLY", within, scalar("GREATER_THAN", w, 0))
+    links.new(scalar("MULTIPLY", strength, tex.outputs["Alpha"]), emission.inputs["Strength"])
+
+
 def density_node(nodes, links, z, density, falloff):
     """density * exp(-max(z, 0) / falloff), or density when falloff is 0."""
     if falloff <= 0:
@@ -940,6 +1026,8 @@ def main():
         beam(b, haze, settings)
         if settings.get("lensGlow", 20.0) > 0:
             lens(b, settings)
+    for p in data.get("projectors", []):
+        projector(p)
     if haze:
         haze_volume(haze, *bounds(data, settings.get("hazeReach", 3000.0)))
         scene.cycles.volume_step_rate = settings.get("volumeStepRate", 1.0)

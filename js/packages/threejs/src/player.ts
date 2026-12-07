@@ -74,8 +74,9 @@ export class Vim3DPlayer {
     this.fps = options.fps ?? scene.fps;
     assertFps(this.fps);
     this.loop = options.loop ?? false;
+    const redraw = () => { if (!this.disposed) this.redraw(); };
     this.adapter = new Vim3DThreeScene({ loadTexture: options.loadTexture, loadEnvironment: options.loadEnvironment,
-      onEnvironmentChange: () => { if (!this.disposed) this.redraw(); } });
+      onEnvironmentChange: redraw, onMediaChange: redraw });
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');

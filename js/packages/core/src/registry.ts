@@ -12,6 +12,7 @@ import { evaluateCopy, evaluatePlace } from './place.js';
 import { tintMesh } from './point-cloud.js';
 import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
+import { evaluateProjector, projectorDefaults, sampleMedia } from './projector.js';
 import { resampleCurve } from './resample.js';
 import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
@@ -462,7 +463,24 @@ const geo: BuiltinNodeType[] = [
   },
 ];
 
-export type ContextStage = 'audio' | 'ch' | 'geo' | 'obj' | 'evaluate' | 'output' | 'reserved';
+const img: BuiltinNodeType[] = (['image', 'video', 'sequence'] as const).map<BuiltinNodeType>(kind => ({
+  type: 'img:' + kind,
+  inputs: [],
+  outputs: ports('object', 'media'),
+  props: [{ name: 'asset', type: 'string', required: true },
+    ...numeric(kind === 'sequence' ? { start: 0, fps: 24, first: 0, count: 1 } : kind === 'video' ? { start: 0 } : {})],
+  evaluate: ({ props, time, path }) => ({ media: sampleMedia(kind, props, time, path) }),
+}));
+
+const projector: BuiltinNodeType = {
+  type: 'obj:projector',
+  inputs: [...ports('object', 'source'), ...ports('number', ...Object.keys(projectorDefaults))],
+  outputs: ports('object', 'projector'),
+  props: numeric(projectorDefaults),
+  evaluate: ({ path, props, inputs }) => ({ projector: { ...evaluateProjector(path, props, inputs) } }),
+};
+
+export type ContextStage = 'audio' | 'ch' | 'geo' | 'img' | 'obj' | 'evaluate' | 'output' | 'reserved';
 
 export interface ContextDefinition {
   readonly name: string;
@@ -474,7 +492,8 @@ export const BUILTIN_CONTEXTS: readonly ContextDefinition[] = freeze([
   { name: 'audio', stage: 'audio', nodeTypes: audio },
   { name: 'ch', stage: 'ch', nodeTypes: channelOperators },
   { name: 'geo', stage: 'geo', nodeTypes: geo },
-  { name: 'obj', stage: 'obj', nodeTypes: [] },
+  { name: 'img', stage: 'img', nodeTypes: img },
+  { name: 'obj', stage: 'obj', nodeTypes: [projector] },
   { name: 'sim', stage: 'reserved', nodeTypes: [] },
 ]);
 
@@ -526,7 +545,8 @@ export function allowedSource(target: ContextStage, source: ContextStage): boole
     case 'audio': return source === 'audio';
     case 'ch': return source === 'audio' || source === 'ch';
     case 'geo': return source === 'audio' || source === 'ch' || source === 'geo';
-    case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'obj';
+    case 'img': return false;
+    case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'img' || source === 'obj';
     case 'evaluate': case 'output': return source !== 'output' && source !== 'reserved';
     case 'reserved': return false;
   }

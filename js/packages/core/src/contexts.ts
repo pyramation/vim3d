@@ -172,7 +172,7 @@ export class Extensions {
   constructor(readonly registry: ContextRegistry) {
     for (const context of registry.contexts) {
       const { name, stage, nodeTypes } = context;
-      if (stage === 'obj' || stage === 'ch' || stage === 'reserved') continue;
+      if (stage === 'ch' || stage === 'reserved') continue;
       const types = new Map<string, NodeDefinition>();
       for (const definition of nodeTypes) {
         const { type, evaluate } = definition;
@@ -244,6 +244,10 @@ export class Extensions {
     const port = node.definition.inputs.get(key);
     if (!port) fail('unknown-extension-port', 'Unknown input port: ' + address, source);
     if (port.type !== type) fail('extension-port-type', 'Expected ' + port.type + ' at ' + address + ', got ' + type, source);
+    if (node.definition.type === 'obj:projector' && key === 'source' &&
+        (driver.kind !== 'wire' || driver.from.stage !== 'img' || driver.from.port !== 'media')) {
+      fail('extension-stage', 'Projector source must be a media output from /img: ' + address, source);
+    }
     for (const from of driver.kind === 'wire' ? [driver.from] : driver.references) {
       if (!allowedSource(node.stage, from.stage)) fail('extension-stage', address + ' cannot read ' + from.address, source);
     }
@@ -302,6 +306,9 @@ export class Extensions {
     }
     for (const node of this.nodes.values()) {
       const { definition, path, context, source } = node;
+      if (definition.type === 'obj:projector' && !node.drivers.has('source')) {
+        fail('missing-projector-source', 'Connect an /img media output to ' + path + '/source', source);
+      }
       if (!consumed.has(path) && this.streamsWithoutStaticInputs(node)) this.streamedOnly.add(path);
       if (context === 'geo' && (definition.type === 'geo:extrude' || definition.type === 'geo:stack') &&
           !node.props.has('footprint') && !node.drivers.has('footprint') && !this.isStreamOnly(path)) {
@@ -354,7 +361,7 @@ export function createContextEvaluation(
   const sorted = [...extensions.nodes.keys()].sort(comparePaths);
   const read = (path: string, sampleFrame: number, rampPosition?: number): ContextValue => {
     if (path.startsWith('/ch/')) return readBuiltIn(path, sampleFrame, rampPosition);
-    if (path.startsWith('/obj/')) {
+    if (path.startsWith('/obj/') && !extensions.nodes.has(path.slice(0, path.lastIndexOf('/')))) {
       const end = path.lastIndexOf('/');
       const object = objects.get(path.slice(0, end));
       const key = path.slice(end + 1);
@@ -376,7 +383,7 @@ export function createContextEvaluation(
     return freeze({ ...base, contexts });
   };
 
-  function run(stage: 'audio' | 'geo' | 'evaluate' | 'output'): void {
+  function run(stage: 'audio' | 'geo' | 'img' | 'obj' | 'evaluate' | 'output'): void {
     const inputSnapshot = stage === 'output' ? snapshot() : undefined;
     for (const path of order) {
       const node = extensions.nodes.get(path);
@@ -388,7 +395,7 @@ export function createContextEvaluation(
         });
         return [key, typeof value === 'number' ? applyRange(ranges, path + '/' + key, value) : value];
       }));
-      if (ranges && stage === 'geo') {
+      if (ranges && (stage === 'geo' || stage === 'obj')) {
         const defaults: Readonly<Record<string, number>> | undefined =
           definition.type === 'geo:transform' ? geoTransformDefaults : undefined;
         for (const [key, port] of definition.inputs) {
@@ -454,6 +461,8 @@ export function createContextEvaluation(
     finish(snapshotBase: FrameSnapshot) {
       base = snapshotBase;
       objects = new Map(base.objects.map(object => [object.path, object]));
+      run('img');
+      run('obj');
       run('evaluate');
       run('output');
       return snapshot();
