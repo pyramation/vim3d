@@ -38,6 +38,26 @@ test('limit grants at most that many IDs and keeps every decision', () => {
   expect(eligible.slice(0, 3).map(id => shared.allows(id))).toEqual([true, false, false]);
 });
 
+test('a custom rank picks the same features in any load order, limit or not', () => {
+  const order = ids.slice(0, 500);
+  const index = new Map(order.map((id, i) => [id, i]));
+  const rank = (id: string | number) => index.has(String(id)) ? index.get(String(id))! / order.length : 1;
+  const options = { rank, share: 200 / order.length };
+  const expected = order.slice(0, 200);
+  const shuffled = [...ids].sort((a, b) => detailRank(a) - detailRank(b));
+  for (const sequence of [ids, [...ids].reverse(), shuffled]) {
+    const budget = new DetailBudget(options);
+    expect(sequence.filter(id => budget.allows(id)).sort()).toEqual(expected);
+  }
+  const capped = new DetailBudget({ ...options, limit: 200 });
+  expect(shuffled.filter(id => capped.allows(id)).sort()).toEqual(expected);
+  const byFeature = new DetailBudget({ rank: (_id, feature) => feature?.properties?.order as number, share: 0.5 });
+  expect([0.2, 0.7].map(order => byFeature.allows({ type: 'Feature', id: 'x' + order, properties: { order }, geometry: null })))
+    .toEqual([true, false]);
+  expect(() => new DetailBudget({ rank: () => 2 }).allows('a')).toThrow(RangeError);
+  expect(() => new DetailBudget({ rank: () => Number.NaN }).allows('a')).toThrow(RangeError);
+});
+
 test('rejects invalid options and features without IDs', () => {
   expect(() => new DetailBudget({ share: 1.5 })).toThrow(RangeError);
   expect(() => new DetailBudget({ share: Number.NaN })).toThrow(RangeError);

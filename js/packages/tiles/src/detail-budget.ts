@@ -1,13 +1,18 @@
 import type { Feature } from '@vim3d/geojson';
 
+type FeatureId = string | number;
+
+/** Stable rank in [0, 1] for a feature; 1 never gets detail. */
+export type DetailRank = (id: FeatureId, feature?: Feature) => number;
+
 export interface DetailBudgetOptions {
-  /** Fraction of features eligible for detail, chosen by `detailRank` (default 1). */
+  /** Features whose rank is below `share` get detail (0–1, default 1). */
   readonly share?: number;
+  /** Rank by stable feature data instead of `detailRank`, e.g. a district order (default `detailRank`). */
+  readonly rank?: DetailRank;
   /** Most distinct feature IDs granted detail over the budget's lifetime (default unlimited). */
   readonly limit?: number;
 }
-
-type FeatureId = string | number;
 
 /** Stable rank in [0, 1) for a feature ID, independent of tile, view and load order. */
 export function detailRank(id: FeatureId): number {
@@ -31,21 +36,26 @@ function featureId(feature: Feature | FeatureId): FeatureId {
 export class DetailBudget {
   readonly share: number;
   readonly limit: number;
+  readonly rank: DetailRank;
   private readonly granted = new Set<string>();
 
-  constructor({ share = 1, limit = Infinity }: DetailBudgetOptions = {}) {
+  constructor({ share = 1, limit = Infinity, rank = detailRank }: DetailBudgetOptions = {}) {
     if (!(share >= 0 && share <= 1)) throw new RangeError('Detail budget share must be between 0 and 1');
     if (!(limit === Infinity || Number.isSafeInteger(limit) && limit >= 0)) {
       throw new RangeError('Detail budget limit must be a nonnegative integer');
     }
     this.share = share;
+    if (typeof rank !== 'function') throw new TypeError('Detail budget rank must be a function');
     this.limit = limit;
+    this.rank = rank;
   }
 
   /** Whether a feature gets detail. The first answer for an ID stands for the budget's lifetime. */
   allows(feature: Feature | FeatureId): boolean {
     const id = featureId(feature);
-    if (detailRank(id) >= this.share) return false;
+    const rank = this.rank(id, typeof feature === 'object' ? feature : undefined);
+    if (!(rank >= 0 && rank <= 1)) throw new RangeError(`Detail rank for ${id} must be between 0 and 1`);
+    if (rank >= this.share) return false;
     if (this.limit === Infinity) return true;
     const key = `${typeof id}:${id}`;
     if (this.granted.has(key)) return true;

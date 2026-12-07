@@ -1,4 +1,4 @@
-export type { DetailBudgetOptions } from './detail-budget.js';
+export type { DetailBudgetOptions, DetailRank } from './detail-budget.js';
 export { DetailBudget, detailRank } from './detail-budget.js';
 export { ElevationSources } from './elevation-source.js';
 export type { SocrataOptions } from './feature-api.js';
