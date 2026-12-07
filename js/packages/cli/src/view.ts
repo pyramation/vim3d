@@ -151,9 +151,10 @@ export async function view(options: ViewOptions): Promise<number> {
     allowedAssets.clear();
     const read = new Set([path, ...(texPath ? [texPath] : [])]);
     const scene = loadScene(path, options, builders, sceneReader(path, file => read.add(file)), (asset, types) => {
-      if (/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return;
+      if (/^(?:[a-z][a-z\d+.-]*:|[\\/]{2})/i.test(asset)) return;
       try {
-        const local = resolveLocalAsset(directory, decodeURIComponent(asset.split(/[?#]/, 1)[0]), types);
+        const pathname = asset.split(/[?#]/, 1)[0].replace(/^[\\/]/, '');
+        const local = resolveLocalAsset(directory, decodeURIComponent(pathname), types);
         if (local) allowedAssets.set(local.path, local.real);
       } catch { /* an invalid asset URL is not served */ }
     });

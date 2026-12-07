@@ -291,6 +291,32 @@ test('serves rebased storey and roof textures from imported geometry', async () 
   expect(await stop()).toBe(0);
 });
 
+test('serves referenced root-relative imported textures without allowing symlink escapes or remote URLs', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'vim3d-view-outside-'));
+  try {
+    mkdirSync(join(directory, 'textures'));
+    mkdirSync(join(directory, 'parts'));
+    writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/room.vim3d as room');
+    writeFileSync(join(directory, 'parts', 'room.vim3d'), [
+      'add cube', 'texture /textures/wall.png', 'texture normal /textures/escape.png',
+      'texture roughness //textures/private.png',
+    ].join('\n'));
+    for (const asset of ['wall.png', 'private.png']) writeFileSync(join(directory, 'textures', asset), asset);
+    writeFileSync(join(outside, 'escape.png'), 'outside');
+    symlinkSync(join(outside, 'escape.png'), join(directory, 'textures', 'escape.png'));
+
+    const url = await serve();
+    const wall = await fetch(url + 'textures/wall.png');
+    expect(wall.status).toBe(200);
+    expect(await wall.text()).toBe('wall.png');
+    expect((await fetch(url + 'textures/escape.png')).status).toBe(404);
+    expect((await fetch(url + 'textures/private.png')).status).toBe(404);
+    expect(await stop()).toBe(0);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('sends the authored camera and background to the viewer', async () => {
   writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
     + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');
