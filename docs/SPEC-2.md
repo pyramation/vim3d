@@ -1096,7 +1096,7 @@ Three.js shows a frustum and an additive surface preview, seeking a
 `THREE.VideoTexture` by scene time for video (serve MP4s with HTTP byte-range
 support). Its preview does not cast
 projector shadows. Blender Cycles renders a textured spot with real shadows;
-video decoding uses `ffmpeg` on PATH.
+video decoding uses `ffmpeg` and `ffprobe` on PATH.
 
 `inspectProjector` in `@vim3d/core` casts a grid through raster cell centers.
 Pass target IDs and world-space triangle meshes and/or the footprints

@@ -134,7 +134,7 @@ describe('renderWithBlender', () => {
 
   it('projects the second MP4 frame at its exact presentation timestamp', async () => {
     const blender = process.env.BLENDER;
-    if (!blender || spawnSync('ffmpeg', ['-version']).status !== 0) return;
+    if (!blender || ['ffmpeg', 'ffprobe'].some(name => spawnSync(name, ['-version']).status !== 0)) return;
     const dir = mkdtempSync(join(tmpdir(), 'vim3d-video-projector-'));
     try {
       const clip = join(dir, 'frames.mp4'), still = join(dir, 'second.png');
@@ -164,6 +164,7 @@ describe('renderWithBlender', () => {
       const second = await render('exact', projector.source);
       expect(second.equals(first)).toBe(false);
       expect(second.equals(await render('still', { kind: 'image', time: 0, asset: still }))).toBe(true);
+      expect(second.equals(await render('between', { ...projector.source, time: 0.5 }))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
