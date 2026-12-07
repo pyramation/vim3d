@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.6.0...@vim3d/blender@0.7.0) (2026-12-07)
+
+### Features
+
+* Render image, MP4 video, and frame sequence projectors in Cycles with scene occlusion and timestamp-accurate video decoding ([#172](https://github.com/pyramation/vim3d/pull/172)).
+
 # [0.6.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.5.0...@vim3d/blender@0.6.0) (2026-12-07)
 
 ### Features

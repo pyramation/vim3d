@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.18.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.17.0...@vim3d/cli@0.18.0) (2026-12-07)
+
+### Features
+
+* Serve declared projector media in the viewer and wait for requested video frames before capturing PNGs ([#172](https://github.com/pyramation/vim3d/pull/172)).
+
 # [0.17.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.16.3...@vim3d/cli@0.17.0) (2026-12-07)
 
 ### Features
