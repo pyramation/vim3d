@@ -230,6 +230,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   let environmentMode: { kind: 'hdr'; asset: string } | { kind: 'nishita' } | undefined;
   let environmentIntensity = 1, environmentRotation = 0;
   const nishita = { elevation: 30, altitude: 0, air: 1, dust: 1, ozone: 1 };
+  let environmentGround: Vec3 | undefined;
   let pathTracing: PathTracingSettings | undefined;
   let haze: { density: number; color: Vec3; anisotropy: number; height: number } | undefined;
   let ambientOcclusion: { enabled: boolean; radius: number; strength: number } | undefined;
@@ -379,6 +380,12 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         } else if (field === 'nishita' || field === 'off') {
           checkArity(command, args, [2], source);
           environmentMode = field === 'off' ? undefined : { kind: 'nishita' };
+        } else if (field === 'ground') {
+          checkArity(command, args, [5], source);
+          const [r, g, b] = numbers(values.slice(1));
+          environmentGround = [r, g, b];
+          checkEnvironment({ kind: 'nishita', ...nishita, intensity: environmentIntensity, rotation: environmentRotation,
+            ground: environmentGround }, source);
         } else if (field === 'rotation' || field === 'intensity' || Object.hasOwn(nishita, field)) {
           checkArity(command, args, [3], source);
           const value = readNumber(raw, source);
@@ -737,7 +744,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   function worldSettings(): WorldSettings {
     if (datetime !== undefined && !origin) fail('world-origin-required', 'world datetime requires world origin');
     const environment: EnvironmentSettings | undefined = environmentMode && {
-      ...(environmentMode.kind === 'nishita' ? { ...environmentMode, ...nishita } : environmentMode),
+      ...(environmentMode.kind === 'nishita' ? {
+        ...environmentMode, ...nishita, ...(environmentGround && { ground: environmentGround }),
+      } : environmentMode),
       intensity: environmentIntensity, rotation: environmentRotation,
     };
     return freeze({ ...(origin && { origin }), ...(datetime !== undefined && { datetime }),

@@ -103,6 +103,7 @@ Setup accepts:
 | `world environment elevation DEG` | Nishita sun elevation in `[0, 90]` degrees without a geographic sun (default 30) |
 | `world environment altitude M` | Nishita observer altitude in `[0, 60000]` metres (default 0) |
 | `world environment air N`, `world environment dust N`, `world environment ozone N` | Nishita density multipliers in `[0, 10]` (default 1 each) |
+| `world environment ground R G B` | optional Nishita lower-hemisphere colour in linear RGB, each channel in `[0, 1]`; no override by default |
 | `world haze density N` | scattering coefficient per metre at height 0, `N >= 0` (default 0, clear air; night lasers read well at 0.005 to 0.02) |
 | `world haze color R G B` | scattering albedo, linear RGB, each `>= 0` (default 1 1 1) |
 | `world haze anisotropy G` | Henyey-Greenstein phase `g`, `-1 < G < 1` (default 0.7, forward: shafts glow brightest looking toward their source) |
@@ -140,6 +141,12 @@ Cycles uses the Nishita sun disc instead of a second automatic sun light;
 A geographic sun overrides the manual azimuth and elevation, and Cycles
 fades the atmosphere through twilight. Authored object lights remain
 independent. Authored contact AO also applies to explicit environments.
+
+An authored Nishita ground colour replaces the environment below the horizon
+in the visible backdrop, lighting and reflections, without adding geometry.
+It does not change the upper sky or affect HDRI environments.
+`world environment intensity` still scales only lighting and reflections,
+and `world sky off` still hides the backdrop.
 
 The local frame is east-north-up at the origin, mapped onto the Y-up
 right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.

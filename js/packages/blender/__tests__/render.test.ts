@@ -155,6 +155,31 @@ describe('renderWithBlender', () => {
     }
   }, 60_000);
 
+  it('shows the authored Nishita ground only below the horizon, independently of lighting strength', async () => {
+    const blender = process.env.BLENDER;
+    if (!blender) return;
+    const dir = mkdtempSync(join(tmpdir(), 'vim3d-nishita-ground-'));
+    try {
+      const render = async (name: string, y: number, ...settings: string[]) => {
+        const compiled = compileScene({ path: 'ground.vim3d', text: [
+          'world environment nishita', 'world sun off', 'world environment intensity 0', ...settings,
+          'add camera', 'name eye', 'position 0 0 6', 'camera lookat 0 ' + y + ' 0', 'fovy 20', 'view camera eye',
+        ].join('\n') });
+        if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+        const frame = evaluateFrame(compiled.value, 0);
+        if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+        const path = join(dir, name + '.png');
+        await renderWithBlender(toRenderScene(compiled.value, frame.value), path, { width: 48, height: 32, samples: 4, blender });
+        return pngImageData(path);
+      };
+      const ground = 'world environment ground 0.3 0.2 0.1';
+      expect((await render('below', -6, ground)).equals(await render('below-original', -6))).toBe(false);
+      expect((await render('above', 6, ground)).equals(await render('above-original', 6))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('shows the zero-intensity environment through refractive glass when visible', async () => {
     const blender = process.env.BLENDER;
     if (!blender) return;

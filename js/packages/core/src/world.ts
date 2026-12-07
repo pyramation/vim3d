@@ -155,7 +155,9 @@ export function checkEnvironment(env: EnvironmentSettings, source?: SourceLocati
     }
     const inRange = (value: number, max: number) => Number.isFinite(value) && value >= 0 && value <= max;
     if (env.kind === 'nishita' && inRange(env.elevation, 90) && inRange(env.altitude, 60000)
-      && [env.air, env.dust, env.ozone].every(value => inRange(value, 10))) return;
+      && [env.air, env.dust, env.ozone].every(value => inRange(value, 10))
+      && (env.ground === undefined || Array.isArray(env.ground) && env.ground.length === 3
+        && env.ground.every(value => inRange(value, 1)))) return;
   }
   fail('invalid-operands', 'Invalid world environment settings', source);
 }

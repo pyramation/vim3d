@@ -1,4 +1,4 @@
-import type { WorldSnapshot } from '@vim3d/core';
+import type { Vec3, WorldSnapshot } from '@vim3d/core';
 import {
   BackSide, Box3, Color, DataTexture, DataUtils, DefaultLoadingManager, DirectionalLight, EquirectangularReflectionMapping, Group,
   HalfFloatType, HemisphereLight, LinearFilter, LoadingManager, Mesh, RGBAFormat, type Scene, ShaderMaterial, Sphere, SphereGeometry, Vector3,
@@ -17,6 +17,8 @@ uniform vec3 sunDirection;
 uniform float daylight;
 uniform float sunVisible;
 uniform bool transformSky;
+uniform bool hasGround;
+uniform vec3 groundColor;
 varying vec3 vDirection;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 void main() {
@@ -34,7 +36,11 @@ void main() {
   vec3 cell = floor(dir * 300.0);
   float star = step(0.9985, hash(cell)) * (1.0 - daylight) * smoothstep(0.0, 0.15, h);
   sky += vec3(star);
-  sky = mix(sky, mix(nightHorizon, dayHorizon * 0.8, daylight), smoothstep(0.0, -0.05, h));
+  if (hasGround) {
+    if (h < 0.0) sky = groundColor;
+  } else {
+    sky = mix(sky, mix(nightHorizon, dayHorizon * 0.8, daylight), smoothstep(0.0, -0.05, h));
+  }
   gl_FragColor = vec4(sky, 1.0);
   if (transformSky) {
     #include <tonemapping_fragment>
@@ -79,17 +85,19 @@ function prepareEnvironment(texture: DataTexture): void {
   texture.mapping = EquirectangularReflectionMapping;
 }
 
-function skyEnvironment(daylight: number): DataTexture {
+function skyEnvironment(daylight: number, groundColor?: Vec3): DataTexture {
   const width = 128, height = 64;
   const data = new Uint16Array(width * height * 4);
   const zenith = new Color(0.004, 0.008, 0.03).lerp(new Color(0.18, 0.42, 0.85), daylight);
   const horizon = new Color(0.02, 0.035, 0.08).lerp(new Color(0.70, 0.82, 0.95), daylight);
-  const ground = new Color(0.02, 0.035, 0.08).lerp(new Color(0.56, 0.656, 0.76), daylight);
+  const ground = groundColor ? new Color(...groundColor)
+    : new Color(0.02, 0.035, 0.08).lerp(new Color(0.56, 0.656, 0.76), daylight);
   const color = new Color();
   for (let y = 0; y < height; y++) {
     const up = Math.sin(Math.PI * ((y + 0.5) / height - 0.5));
     const below = Math.min(1, Math.max(0, -up / 0.05));
-    color.copy(horizon).lerp(zenith, Math.pow(Math.max(0, up), 0.45)).lerp(ground, below * below * (3 - 2 * below));
+    if (groundColor && up < 0) color.copy(ground);
+    else color.copy(horizon).lerp(zenith, Math.pow(Math.max(0, up), 0.45)).lerp(ground, below * below * (3 - 2 * below));
     const row = [color.r, color.g, color.b, 1].map(DataUtils.toHalfFloat);
     for (let x = 0; x < width; x++) data.set(row, 4 * (y * width + x));
   }
@@ -108,6 +116,7 @@ export class Vim3DWorld {
   readonly ambient = new HemisphereLight();
   private environment?: DataTexture;
   private environmentDaylight?: number;
+  private environmentGround?: Vec3;
   private image?: DataTexture;
   private savedBackground: Scene['background'] = null;
   private savedBackgroundRotation = 0;
@@ -121,7 +130,7 @@ export class Vim3DWorld {
     this.sky = new Mesh(new SphereGeometry(1, 32, 16), new ShaderMaterial({
       vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false,
       uniforms: { sunDirection: { value: new Vector3(0, 1, 0) }, daylight: { value: 1 }, sunVisible: { value: 1 },
-        transformSky: { value: false } },
+        transformSky: { value: false }, hasGround: { value: false }, groundColor: { value: new Color() } },
     }));
     this.sky.name = '@world/sky';
     this.sky.frustumCulled = false;
@@ -140,6 +149,9 @@ export class Vim3DWorld {
     if (!world) return;
     const { daylight, sun } = world;
     const uniforms = this.sky.material.uniforms;
+    const ground = world.environment?.kind === 'nishita' ? world.environment.ground : undefined;
+    uniforms.hasGround.value = ground !== undefined;
+    if (ground) uniforms.groundColor.value.setRGB(...ground);
     uniforms.daylight.value = daylight;
     uniforms.sunVisible.value = sun && sun.elevation > -1 && (world.environment?.kind !== 'nishita' || world.sunLight && world.sunIntensity > 0) ? 1 : 0;
     this.sky.visible = world.sky;
@@ -209,10 +221,14 @@ export class Vim3DWorld {
       return false;
     }
     const daylight = settings ? Math.round(world.daylight * 32) / 32 : world.daylight;
-    if (!this.environment || this.environmentDaylight !== daylight) {
+    const ground = settings?.kind === 'nishita' ? settings.ground : undefined;
+    const previous = this.environmentGround;
+    if (!this.environment || this.environmentDaylight !== daylight
+      || ground?.[0] !== previous?.[0] || ground?.[1] !== previous?.[1] || ground?.[2] !== previous?.[2]) {
       this.environment?.dispose();
-      this.environment = skyEnvironment(daylight);
+      this.environment = skyEnvironment(daylight, ground);
       this.environmentDaylight = daylight;
+      this.environmentGround = ground;
     }
     scene.environment = this.environment;
     scene.environmentIntensity = intensity;

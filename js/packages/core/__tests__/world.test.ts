@@ -41,8 +41,18 @@ test('Nishita uses the authored sun absent a geographic sun', () => {
   expect(timed.world.sun).toEqual(solarPosition(Date.parse(date), civic.lat, civic.lon));
 });
 
+test('Nishita ground colour survives storage and applies only to Nishita', () => {
+  const ground = 'world environment ground 0.3 0.2 0.1';
+  const scene = value(compile(ground, 'world environment nishita'));
+  const restored = value(fromStorageGraph(JSON.parse(JSON.stringify(toStorageGraph(scene)))));
+  expect(value(evaluateFrame(restored, 0)).world.environment).toMatchObject({ ground: [0.3, 0.2, 0.1] });
+  expect(value(compile('world environment nishita')).world.environment).not.toHaveProperty('ground');
+  expect(value(compile(ground, 'world environment hdr studio.hdr')).world.environment).not.toHaveProperty('ground');
+});
+
 test.each(['world environment hdr studio.png', 'world environment hdr ftp://host/studio.hdr',
   'world environment intensity -1', 'world environment elevation 91', 'world environment air 11',
+  'world environment ground -0.1 0 0', 'world environment ground 0 0 1.1',
   'pathtrace bounces max 2.5', 'pathtrace bounces volume 1025', 'pathtrace clamp indirect -1', 'pathtrace clamp typo 1',
 ])('rejects invalid GI setup: %s', line => expect(code(compile(line))).toBe('invalid-operands'));
 
