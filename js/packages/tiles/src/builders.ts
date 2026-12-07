@@ -5,7 +5,7 @@ import type { Object3D } from 'three';
 import { DetailBudget, type DetailBudgetOptions } from './detail-budget.js';
 import type { TileOrigin } from './manifest.js';
 
-export { DetailBudget, type DetailBudgetOptions, detailRank } from './detail-budget.js';
+export { DetailBudget, type DetailBudgetOptions, type DetailRank,detailRank } from './detail-budget.js';
 
 export type TileBuilder = (
   tile: {

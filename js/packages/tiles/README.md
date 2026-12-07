@@ -268,11 +268,25 @@ gets detail:
   in every cell, view and load order, and in a static build that uses
   `new DetailBudget({ share })` over the whole district. No unseen features
   are fetched or counted.
+- `rank` (default `detailRank`) replaces the hash with your own stable rank
+  in [0, 1], called as `rank(id, feature)` (`feature` is undefined when you
+  pass an ID). A rank of 1 never gets detail. To match a static build that
+  details the first N eligible features in district order, rank by that
+  order and set `share` to N over the eligible count:
+
+  ```ts
+  const order = new Map(districtOrder.map((id, i) => [id, i]));
+  const detailBudget = {
+    share: 200 / order.size,
+    rank: (id: string | number) => order.has(String(id)) ? order.get(String(id))! / order.size : 1,
+  };
+  ```
+
 - `limit` (default unlimited) caps the distinct IDs granted over the budget's
   lifetime. The first answer for each ID stands, so a feature never changes
   detail between cells, but which features fill the limit depends on the
-  order cells load. Use `share` when output must match a static build, and
-  `limit` as a ceiling.
+  order cells load. Choose detailed features with `share` and `rank`, which
+  never depend on load order, and use `limit` only as a ceiling.
 
 Import `attachThreeTiles` from `@vim3d/tiles/three` (native ESM:
 `@vim3d/tiles/esm/three.js`). This optional entry uses the player's render
