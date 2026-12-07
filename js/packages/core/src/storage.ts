@@ -66,9 +66,10 @@ type SceneMetadata = Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'worl
 };
 type Span<T extends ActiveRange> = T extends ActiveRange ? Omit<T, 'end'> & { end: number | null } : never;
 type StoredDriver = Span<Driver>;
-type StoredPath<T = PathBinding> = T extends PathBinding ? Span<Omit<T, 'curve'> & { curve: string }> : never;
+type StoredPath<T = PathBinding> = T extends PathBinding ?
+  Span<Omit<T, 'curve' | 'offsetSpace'> & { curve: string; offsetSpace?: string }> : never;
 type Parameter = { value: number; drivers: StoredDriver[] };
-type ObjectData = Pick<SceneObject, 'kind' | 'source' | 'geometry' | 'geometrySource' | 'lightPointsSource'> & {
+type ObjectData = Pick<SceneObject, 'kind' | 'source' | 'geometry' | 'geometrySource' | 'lightPointsSource' | 'importRoot'> & {
   authored: Omit<SceneObject['authored'], 'parameters'>;
   parent?: string;
   paths: StoredPath[];
@@ -111,6 +112,7 @@ function storageNodeType(type: string): string {
 const scopeOf = (path: string) => path.split('/')[1];
 const ownerOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
 const memberOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+const inScope = (scope: string, ancestor: string) => scope === ancestor || scope.startsWith(ancestor + '/');
 const storeSpan = <T extends ActiveRange>(span: T): Span<T> =>
   ({ ...span, end: span.end === Infinity ? null : span.end }) as Span<T>;
 const loadSpan = <T extends { end: number | null }>(span: T) =>
@@ -130,11 +132,28 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   const plan = plans.get(scene);
   if (!plan) fail('invalid-scene', 'Scene was not created by compileScene or fromStorageGraph');
   const pending = new Map<string, PendingNode>();
+  const scopes = new Map<string, StorageNode[]>([['/obj', []], ['/ch', []]]);
+  const paths = new Set([...plan.objects.map(objectPath), ...plan.channels.map(channelPath), ...plan.extensions.nodes.keys()]);
+  const mountLeaves = new Map<string, string>();
+  for (const object of plan.objects) {
+    if (!object.importRoot) continue;
+    const path = objectPath(object);
+    let leaf = path + '/@mount';
+    while (paths.has(leaf)) leaf += '-';
+    paths.add(leaf);
+    mountLeaves.set(path, leaf);
+  }
+  const storedPath = (path: string) => mountLeaves.get(path) ?? path;
+  const scopeFor = (path: string) => ownerOf(storedPath(path));
+  function ensureScope(scope: string): void {
+    for (; scope && !scopes.has(scope); scope = ownerOf(scope)) scopes.set(scope, []);
+  }
+  for (const path of paths) ensureScope(ownerOf(path));
   function node(path: string, category: string): PendingNode {
     const props = new Map<string, StorageProp>();
     const entry: PendingNode = {
       path, category, props, inputs: new Map(), outputs: new Map(), links: [],
-      route: address => scopeOf(address) === scopeOf(path) ? address : inputMarker + address.slice(1),
+      route: address => inScope(scopeFor(ownerOf(address)), scopeFor(path)) ? address : inputMarker + address.slice(1),
     };
     pending.set(path, entry);
     return entry;
@@ -160,20 +179,22 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
       object: objectPath(object), frame, command, args, source,
     })),
   };
+  for (const name of sceneData.contexts) ensureScope('/' + name);
   const settings = node('/@scene', 'scene');
   property(settings, dataProp, sceneData);
 
   for (const object of plan.objects) {
     const path = objectPath(object);
     const entry = node(path, object.kind);
-    const { source, kind, parent, geometry, geometrySource, lightPointsSource, pathBindings, aimBindings } = object;
+    const { source, kind, parent, importRoot, geometry, geometrySource, lightPointsSource, pathBindings, aimBindings } = object;
     const { parameters, ...authored } = object.authored;
     const data: ObjectData = {
-      kind, source, authored, parent: parent && objectPath(parent), geometry,
+      kind, source, authored, parent: parent && objectPath(parent), geometry, importRoot,
       geometrySource: geometrySource && entry.route(geometrySource),
       lightPointsSource: lightPointsSource && entry.route(lightPointsSource),
-      paths: pathBindings.map(({ curve, position, freq, ...span }) => storeSpan({
-        ...span, curve: objectPath(curve), ...(position ? { position: expression(entry, position) } : { freq }),
+      paths: pathBindings.map(({ curve, offsetSpace, position, freq, ...span }) => storeSpan({
+        ...span, curve: objectPath(curve), offsetSpace: offsetSpace && objectPath(offsetSpace),
+        ...(position ? { position: expression(entry, position) } : { freq }),
       })),
       aims: aimBindings.map(({ target, ...span }) => storeSpan({ ...span, target: objectPath(target) })),
     };
@@ -202,7 +223,6 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
 
   const edges = new Map<string, GraphEdge[]>();
-  const rootEdges: GraphEdge[] = [];
   const boundaries = new Map<string, Map<string, StorageNode>>();
   const addEdge = (scope: string, edge: GraphEdge) => {
     if (!edges.has(scope)) edges.set(scope, []);
@@ -217,33 +237,38 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
     let index = ports.size;
     let name: string;
     do name = '@boundary-' + index++;
-    while (pending.has('/' + scope + '/' + name) || plan.extensions.nodes.has('/' + scope + '/' + name)
+    while (paths.has(scope + '/' + name) || scopes.has(scope + '/' + name)
       || [...ports.values()].some(port => port.name === name));
     ports.set(key, { name, type: kind, props: [{ name: 'portName', value: portName }, { name: 'dataType', value: dataType }] });
     return { name, created: true };
   }
   function link(to: string, role: Link, from: string, type: GraphPortType): void {
     const entry = pending.get(to);
-    const scope = scopeOf(to);
+    const scope = scopeFor(to);
     const port = JSON.stringify(role);
     if (ownerOf(from) === to) {
       entry.links.push({ port, from });
       return;
     }
-    let src = { node: memberOf(ownerOf(from)), port: memberOf(from) };
-    const sourceScope = scopeOf(from);
-    if (sourceScope !== scope) {
-      const outputPort = from.slice(sourceScope.length + 2);
-      const inputPort = from.slice(1);
+    let src = { node: memberOf(storedPath(ownerOf(from))), port: memberOf(from) };
+    let sourceScope = scopeFor(ownerOf(from));
+    for (; !inScope(scope, sourceScope); sourceScope = ownerOf(sourceScope)) {
+      const outputPort = from.slice(sourceScope.length + 1);
       const output = boundary(sourceScope, GRAPH_OUTPUT, outputPort, type);
-      const input = boundary(scope, GRAPH_INPUT, inputPort, type);
       if (output.created) addEdge(sourceScope, { src, dst: { node: output.name, port: 'value' } });
-      if (input.created) rootEdges.push({ src: { node: sourceScope, port: outputPort }, dst: { node: scope, port: inputPort } });
+      src = { node: memberOf(sourceScope), port: outputPort };
+    }
+    const childScopes: string[] = [];
+    for (let child = scope; child !== sourceScope; child = ownerOf(child)) childScopes.push(child);
+    for (const child of childScopes.reverse()) {
+      const inputPort = from.slice(1);
+      const input = boundary(child, GRAPH_INPUT, inputPort, type);
+      if (input.created) addEdge(ownerOf(child), { src, dst: { node: memberOf(child), port: inputPort } });
       src = { node: input.name, port: 'value' };
     }
     const previous = entry.inputs.get(port);
     entry.inputs.set(port, { name: port, type, ...(previous && { multi: true }) });
-    addEdge(scope, { src, dst: { node: memberOf(to), port } });
+    addEdge(scope, { src, dst: { node: memberOf(storedPath(to)), port } });
   }
 
   for (const [path, extension] of [...plan.extensions.nodes].sort(([a], [b]) => comparePaths(a, b))) {
@@ -270,8 +295,6 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
 
   const types = new Map<string, string>();
   const definitions: StorageDefinition[] = [];
-  const scopes = new Map<string, StorageNode[]>();
-  for (const name of ['obj', 'ch', ...sceneData.contexts]) scopes.set(name, []);
   let metadata: StorageNode;
   function type(entry: PendingNode): string {
     const { category } = entry;
@@ -290,17 +313,19 @@ export function toStorageGraph(scene: CompiledScene): StorageGraph {
   }
   for (const [path, entry] of [...pending].sort(([a], [b]) => comparePaths(a, b))) {
     if (entry.links.length) property(entry, linksProp, entry.links);
-    const stored: StorageNode = { name: memberOf(path), type: type(entry), props: [...entry.props.values()] };
+    const stored: StorageNode = { name: memberOf(storedPath(path)), type: type(entry), props: [...entry.props.values()] };
     if (path === settings.path) metadata = stored;
     else {
-      const scope = scopeOf(path);
-      if (!scopes.has(scope)) scopes.set(scope, []);
-      scopes.get(scope).push(stored);
+      scopes.get(scopeFor(path)).push(stored);
     }
   }
-  const nodes = [...scopes].sort(([a], [b]) => comparePaths(a, b)).map(([name, nodes]) =>
-    ({ name, type: SUBNET, nodes: [...nodes, ...(boundaries.get(name)?.values() ?? [])], edges: edges.get(name) ?? [] }));
-  return JSON.parse(serializeStorageGraph({ context: 'vim3d', nodes: [metadata, ...nodes], edges: rootEdges, definitions }));
+  const nodes = [metadata];
+  const children = (scope: string) => scope ? scopes.get(scope) : nodes;
+  for (const [scope, scopeNodes] of scopes) {
+    scopeNodes.push(...(boundaries.get(scope)?.values() ?? []));
+    children(ownerOf(scope)).push({ name: memberOf(scope), type: SUBNET, nodes: scopeNodes, edges: edges.get(scope) ?? [] });
+  }
+  return JSON.parse(serializeStorageGraph({ context: 'vim3d', nodes, edges: edges.get('') ?? [], definitions }));
 }
 
 function invalid(message: string): never {
@@ -349,75 +374,102 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   const inputs = new Map<string, Set<string>>();
   const contextWires: ContextWire[] = [];
   const declarations = new Map(graph.definitions.map(def => [def.category + ':' + def.name, def]));
-  const nodes = new Map<string, { props: Map<string, StorageProp>; def: StorageDefinition }>();
+  const nodes = new Map<string, { props: Map<string, StorageProp>; def: StorageDefinition; scope: string }>();
   const links: { to: string; port: string; from: string }[] = [];
-  type Boundary = { kind: BoundaryType; name: string; type: string; source?: string };
+  type Boundary = { kind: BoundaryType; name: string; type: string; source?: string | Boundary };
+  const subgraphs = new Map<string, Pick<StorageNode, 'nodes' | 'edges'>>();
+  const logicalPaths = new Map<string, string>();
   const boundaryNodes = new Map<string, Boundary>();
   const inputPorts = new Map<string, Boundary>();
   const outputPorts = new Map<string, Boundary>();
-  for (const scope of graph.nodes) {
-    if (scope === settings) continue;
-    if (!validSegment(scope.name) || storageNodeType(scope.type) !== SUBNET) invalid('Expected a context subnet');
-    const prefix = '/' + scope.name + '/';
-    for (const node of scope.nodes ?? []) {
-      const path = prefix + node.name;
-      if (!validSegment(node.name) || nodes.has(path) || boundaryNodes.has(path)) {
-        invalid('Invalid node in /' + scope.name + ': ' + node.name);
-      }
-      const props = propsOf(node);
+  const portKey = (scope: string, port: string) => JSON.stringify([scope, port]);
+  function collect(scope: string, graph: Pick<StorageNode, 'nodes' | 'edges'>): void {
+    const names = new Set<string>();
+    subgraphs.set(scope, graph);
+    for (const node of graph.nodes ?? []) {
+      if (node === settings) continue;
+      const path = scope + '/' + node.name;
+      if (!validSegment(node.name) || names.has(node.name)) invalid('Invalid node in ' + scope + ': ' + node.name);
+      names.add(node.name);
       const nodeType = storageNodeType(node.type);
+      if (nodeType === SUBNET) {
+        collect(path, node);
+        continue;
+      }
+      if (!scope) invalid('Expected a context subnet');
+      const props = propsOf(node);
       if (nodeType === GRAPH_INPUT || nodeType === GRAPH_OUTPUT) {
         const name = props.get('portName')?.value;
         const type = props.get('dataType')?.value;
         const ports = nodeType === GRAPH_INPUT ? inputPorts : outputPorts;
-        if (typeof name !== 'string' || !name || typeof type !== 'string' || ports.has(prefix + name)) {
+        if (typeof name !== 'string' || !name || typeof type !== 'string' || ports.has(portKey(scope, name))) {
           invalid('Invalid boundary ' + path);
         }
         const boundary: Boundary = { kind: nodeType, name, type };
         boundaryNodes.set(path, boundary);
-        ports.set(prefix + name, boundary);
+        ports.set(portKey(scope, name), boundary);
         continue;
       }
       const def = declarations.get(nodeType);
       if (!def || def.context !== 'vim3d') invalid('Missing node definition for ' + path);
-      nodes.set(path, { props, def });
+      const data = props.get(dataProp)?.value as ObjectData | undefined;
+      const mount = scopeOf(path) === 'obj' && data?.importRoot;
+      if (mount && (mount !== true || data.kind !== 'null' || scope === '/obj')) invalid('Invalid import root ' + path);
+      const logical = mount ? scope : path;
+      if (nodes.has(logical)) invalid('Duplicate node ' + logical);
+      logicalPaths.set(path, logical);
+      nodes.set(logical, { props, def, scope });
     }
-    for (const { src, dst } of scope.edges ?? []) {
+  }
+  collect('', graph);
+  const edgeLinks: { to: string; port: string; source: string | Boundary; input?: Boundary }[] = [];
+  for (const [scope, graph] of subgraphs) {
+    for (const { src, dst } of graph.edges ?? []) {
       if (!validSegment(src.node) || !validSegment(dst.node)) invalid('Expected scope-local edge endpoints');
-      const to = prefix + dst.node;
-      const from = prefix + src.node;
-      const output = boundaryNodes.get(to);
-      const input = boundaryNodes.get(from);
-      const sourceType = input ? input.type : nodes.get(from)?.def.outputs?.find(port => port.name === src.port)?.type;
-      const destType = output ? output.type : nodes.get(to)?.def.inputs?.find(port => port.name === dst.port)?.type;
-      if (!sourceType || sourceType !== destType) invalid('Mismatched edge ports in /' + scope.name);
-      if (output) {
-        if (output.kind !== GRAPH_OUTPUT || input || dst.port !== 'value' || output.source) invalid('Invalid graphOutput ' + to);
-        output.source = from + '/' + src.port;
-      } else if (input) {
-        if (input.kind !== GRAPH_INPUT || src.port !== 'value') invalid('Invalid graphInput ' + from);
-        links.push({ to, port: dst.port, from: inputMarker + input.name });
-      } else links.push({ to, port: dst.port, from: from + '/' + src.port });
+      const to = scope + '/' + dst.node;
+      const from = scope + '/' + src.node;
+      const localIn = boundaryNodes.get(from);
+      const localOut = boundaryNodes.get(to);
+      if (localIn && (localIn.kind !== GRAPH_INPUT || src.port !== 'value')) invalid('Invalid graphInput ' + from);
+      if (localOut && (localOut.kind !== GRAPH_OUTPUT || dst.port !== 'value')) invalid('Invalid graphOutput ' + to);
+      const output = localIn ?? outputPorts.get(portKey(from, src.port));
+      const input = localOut ?? inputPorts.get(portKey(to, dst.port));
+      const sourcePath = logicalPaths.get(from);
+      const destPath = logicalPaths.get(to);
+      const sourceType = output?.type ?? nodes.get(sourcePath)?.def.outputs?.find(port => port.name === src.port)?.type;
+      const destType = input?.type ?? nodes.get(destPath)?.def.inputs?.find(port => port.name === dst.port)?.type;
+      if (!sourceType || sourceType !== destType) invalid(scope ? 'Mismatched edge ports in ' + scope : 'Invalid subnet connection');
+      const source = output ?? sourcePath + '/' + src.port;
+      if (input) {
+        if (input.source) invalid('Multiple connections to subnet port ' + to + '/' + dst.port);
+        input.source = source;
+      } else edgeLinks.push({ to: destPath, port: dst.port, source, input: localIn });
     }
   }
-  for (const { src, dst } of graph.edges) {
-    if (!validSegment(src.node) || !validSegment(dst.node) || src.node === dst.node) invalid('Expected an edge between context subnets');
-    const output = outputPorts.get('/' + src.node + '/' + src.port);
-    const input = inputPorts.get('/' + dst.node + '/' + dst.port);
-    if (!input || input.source || !output?.source || output.type !== input.type) invalid('Invalid subnet connection');
-    input.source = output.source;
+  function trace(source: string | Boundary): string {
+    const seen = new Set<Boundary>();
+    while (typeof source !== 'string') {
+      if (!source?.source) invalid('Unconnected subnet input ' + source?.name);
+      if (seen.has(source)) invalid('Cyclic subnet boundary ' + source.name);
+      seen.add(source);
+      source = source.source;
+    }
+    return source;
   }
+  for (const boundary of boundaryNodes.values()) if (boundary.source) trace(boundary);
+  for (const { to, port, source, input } of edgeLinks) links.push({ to, port, from: input ? inputMarker + input.name : trace(source) });
 
   function prop<T>(path: string, name: string): T {
     return nodes.get(path)?.props.get(name)?.value as T;
   }
   function resolve(owner: string, path: string): string {
+    const scope = nodes.get(owner)?.scope;
     if (path.startsWith(inputMarker)) {
       const port = path.slice(inputMarker.length);
-      const boundary = inputPorts.get('/' + scopeOf(owner) + '/' + port);
+      const boundary = inputPorts.get(portKey(scope, port));
       if (!boundary?.source) invalid('Unconnected subnet input ' + port);
-      path = boundary.source;
-    } else if (scopeOf(path) !== scopeOf(owner)) invalid('Cross-context read requires a subnet input');
+      path = trace(boundary);
+    } else if (!inScope(nodes.get(ownerOf(path))?.scope ?? '', scope)) invalid('Cross-context read requires a subnet input');
     const target = nodes.get(ownerOf(path));
     if (!target?.props.has(memberOf(path)) || !target.def.outputs?.some(output => output.name === memberOf(path))) {
       invalid('Missing output property ' + path);
@@ -484,7 +536,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
   }
   for (const [path, { def }] of nodes) {
     const context = scopeOf(path);
-    const name = memberOf(path);
+    const name = path.slice(context.length + 2);
     if (context === 'obj') {
       const data = prop<ObjectData>(path, dataProp);
       const parameters: Record<string, number> = Object.assign(Object.create(null), defaults(data.kind).parameters);
@@ -498,7 +550,7 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       }
       objects.set(path, {
         id: objects.size, name, kind: data.kind, source: data.source, authored: { shadow: false, castsLight: false, ...data.authored, parameters },
-        geometry: data.geometry, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
+        geometry: data.geometry, importRoot: data.importRoot, geometrySource: data.geometrySource && resolve(path, data.geometrySource),
         lightPointsSource: data.lightPointsSource && resolve(path, data.lightPointsSource),
         pathBindings: [], aimBindings: [],
       });
@@ -526,8 +578,8 @@ function load(graph: StorageGraph, options: Pick<CompileOptions, 'contexts'>): C
       object.kind !== 'camera' || !binding.position || paths.length !== 1 || aims.length
     ))) invalid('Invalid camera follow constraint for ' + path);
     if (parent) object.parent = objectAt(parent);
-    object.pathBindings = paths.map(({ curve, position, freq, ...span }) => loadSpan({
-      ...span, curve: objectAt(curve),
+    object.pathBindings = paths.map(({ curve, offsetSpace, position, freq, ...span }) => loadSpan({
+      ...span, curve: objectAt(curve), offsetSpace: offsetSpace && objectAt(offsetSpace),
       ...(position ? { position: ast(path, memberOf(positionStep(object)), position, span.source) } : { freq }),
     }));
     object.aimBindings = aims.map(span => loadSpan({ ...span, target: objectAt(span.target) }));

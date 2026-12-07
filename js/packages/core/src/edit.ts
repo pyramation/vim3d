@@ -1,5 +1,6 @@
 import { compileScene, finishScene } from './compile.js';
 import { type Channel, channelPath, copyState, objectPath, type PathBinding, plans, propertyEdit, type SceneObject } from './model.js';
+import { cloneSubgraph } from './mount.js';
 import { fromStorageGraph, type StorageGraph, toStorageGraph } from './storage.js';
 import { type CompileOptions, EvaluationError, fail, type ParameterRange, type Result, type SourceLocation } from './types.js';
 
@@ -52,9 +53,11 @@ export function applySceneCommand(
   try {
     if (!command) fail('invalid-operands', 'Expected a command');
     const names = new Set(plan.objects.map(object => object.name));
-    const nextName = (kind: string) => {
+    const usedNamespace = (name: string) => plan.channels.some(channel => under(channel.name, name)) ||
+      [...plan.extensions.nodes.keys()].some(path => under(path.slice(path.indexOf('/', 1) + 1), name));
+    const nextName = (kind: string, scope = '', namespace = false) => {
       let n = 0, name: string;
-      do name = (prefixes[kind] ?? kind) + ++n; while (names.has(name));
+      do name = scope + (prefixes[kind] ?? kind) + ++n; while (names.has(name) || (namespace && usedNamespace(name)));
       return name;
     };
     const nextId = () => Math.max(0, ...plan.objects.map(o => o.id), ...plan.channels.map(c => c.id)) + 1;
@@ -107,7 +110,7 @@ export function applySceneCommand(
       return 'diagnostics' in checked ? checked : { value: { graph: stored, ...(next && { selection: next }) } };
     };
     const referenced = (object: SceneObject) => plan.objects.some(o => o !== object && (o.parent === object
-      || o.pathBindings.some(b => b.curve === object) || o.aimBindings.some(b => b.target === object)));
+      || o.pathBindings.some(b => b.curve === object || b.offsetSpace === object) || o.aimBindings.some(b => b.target === object)));
 
     switch (command) {
     case 'select': {
@@ -128,7 +131,32 @@ export function applySceneCommand(
       if (args.length > 1) fail('invalid-operands', 'Expected copy [NAME]; copies along curves are not supported here', source);
       const original = args.length ? findObject(args[0]) : current();
       if (!original) fail('missing-target', 'Unknown object: ' + args[0], source);
-      const copy: SceneObject = { ...original, id: nextId(), name: nextName(original.kind),
+      const scope = original.name.slice(0, original.name.lastIndexOf('/') + 1);
+      if (original.importRoot) {
+        const name = nextName(original.kind, scope, true);
+        const remap = (path: string) => {
+          const split = path.indexOf('/', 1) + 1;
+          if (!split) return path;
+          return path.slice(0, split) + rewrite(path.slice(split), original.name, name);
+        };
+        let id = nextId();
+        const member = (path: string) => {
+          const last = path.lastIndexOf('/');
+          return remap(path.slice(0, last)) + path.slice(last);
+        };
+        const mounted = cloneSubgraph(plan, ranges, remap, () => id++, undefined, member);
+        plan.objects.push(...mounted.objects);
+        plan.channels.push(...mounted.channels);
+        for (const node of mounted.nodes) plan.extensions.nodes.set(node.path, node);
+        for (const [path, drivers] of mounted.drivers) plan.drivers.set(path, drivers);
+        for (const [path, inputs] of mounted.inputs) plan.inputs.set(path, inputs);
+        for (const [path, range] of mounted.ranges) ranges[path] = range;
+        plan.contextWires.push(...mounted.contextWires);
+        plan.events.push(...mounted.events);
+        plan.events.sort((a, b) => a.frame - b.frame);
+        return finish('/obj/' + name);
+      }
+      const copy: SceneObject = { ...original, id: nextId(), name: nextName(original.kind, scope),
         authored: copyState(original.authored), aimBindings: [...original.aimBindings] };
       const from = objectPath(original), to = objectPath(copy);
       copy.pathBindings = original.pathBindings.map(binding => movedBinding(binding, from, to));
@@ -146,6 +174,7 @@ export function applySceneCommand(
     case 'name': {
       if (args.length !== 1 || !/^[A-Za-z_][\w.-]*$/.test(args[0])) fail('invalid-name', 'Expected name NEWNAME', source);
       const object = current();
+      if (object.importRoot || object.name.includes('/')) fail('invalid-subject', 'Cannot rename an imported node', source);
       if (names.has(args[0]) && args[0] !== object.name) fail('duplicate-name', 'Name is already used: ' + args[0], source);
       const from = objectPath(object), to = '/obj/' + args[0];
       object.name = args[0];
@@ -157,6 +186,7 @@ export function applySceneCommand(
       const object = args.length ? findObject(args[0]) : current();
       if (!object) fail('missing-target', 'Unknown object: ' + args[0], source);
       if (object.kind === 'camera') fail('invalid-target', 'Cameras cannot be deleted', source);
+      if (object.importRoot) fail('object-in-use', 'Cannot delete an import root', source);
       if (referenced(object)) fail('object-in-use', objectPath(object) + ' is a parent, path or aim target', source);
       const path = objectPath(object);
       const users = readers(path);

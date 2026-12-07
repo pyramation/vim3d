@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { compileScene, evaluateFrame } from '@vim3d/core';
+import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
 
 import { toRenderScene } from '../src/export';
 
@@ -16,6 +16,45 @@ function render(source: string, frame = 0) {
 const camera = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 0 0\nview camera eye\n';
 
 describe('toRenderScene', () => {
+  it('defaults to a host camera after round-tripping a graph with imported cameras', () => {
+    const compiled = compileScene({ path: 'main.vim3d', text: 'position 1 2 3\nimport room.vim3d as Building' }, {
+      readFile: () => 'position 9 8 7',
+    });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const restored = fromStorageGraph(toStorageGraph(compiled.value));
+    if ('diagnostics' in restored) throw new Error(JSON.stringify(restored.diagnostics));
+    const snapshot = evaluateFrame(restored.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    expect(toRenderScene(restored.value, snapshot.value).camera?.position).toEqual([1, 2, 3]);
+  });
+
+  it('exports animated nested instances and uses the camera at the qualified path', () => {
+    const files = new Map([
+      ['/project/parts/wing.vim3d', 'import ../shared/room.vim3d as room'],
+      ['/project/shared/room.vim3d', [
+        'add camera', 'name eye', 'position 0 2 8', 'add cube', 'name roof', 'texture roof.png',
+        'at 2 s roof', 'at 2 m 3 0 0',
+      ].join('\n')],
+    ]);
+    const compiled = compileScene({ path: '/project/main.vim3d', text: [
+      'import parts/wing.vim3d as left', 'm 10 0 0',
+      'import parts/wing.vim3d as right', 'm -5 0 0', 'view camera /obj/right/room/eye',
+    ].join('\n') }, { readFile: path => files.get(path) ?? null });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const at = (frame: number) => {
+      const snapshot = evaluateFrame(compiled.value, frame);
+      if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+      return toRenderScene(compiled.value, snapshot.value, { baseDir: '/project' });
+    };
+    const before = at(0), after = at(2);
+    expect(after.camera?.position).toEqual([-5, 2, 8]);
+    const meshes = (frame: typeof before) => ['left', 'right'].map(side =>
+      frame.meshes.find(mesh => mesh.name === '/obj/' + side + '/room/roof')!);
+    expect(meshes(after).map(mesh => mesh.positions[0] - meshes(before).find(old => old.name === mesh.name)!.positions[0]))
+      .toEqual([3, 3]);
+    expect(meshes(after).map(mesh => mesh.texture?.asset)).toEqual(['/project/shared/roof.png', '/project/shared/roof.png']);
+  });
+
   it('resolves HDRI assets and exports path tracing independently of sky visibility', () => {
     const compiled = compileScene({ path: 'scene.vim3d', text: camera + [
       'world environment hdr skies/studio.hdr', 'world environment intensity 0', 'world sky off',

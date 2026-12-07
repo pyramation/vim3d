@@ -72,6 +72,7 @@ function spec2(tokens: ReturnType<typeof tokenize>): string | null {
   const command = spec?.name ?? name;
   const kind = tokens[first + 1]?.text;
   const path = tokens[first + 2]?.text;
+  if (command === 'import') return 'import';
   if (command === 'expr') return 'expr (an expression)';
   if (command === 'parent') return 'parent';
   if (command === 'camera' && kind === 'follow') return 'camera follow';
@@ -196,7 +197,8 @@ export function expand(path: string, {
         const close = closing(source, at, end);
         if (close === end) report(line, 'define with no end');
         if (tokens.length < 2) report(line, 'define <name> [<param> ...], then lines, then end');
-        else if (findCommand(argument) || reservedCommands.includes(argument) || directives.has(argument) || argument === 'vim3d') {
+        else if (findCommand(argument) || reservedCommands.includes(argument) || directives.has(argument) ||
+            argument === 'vim3d' || (expandDirectives && argument === 'import')) {
           report(line, `define: '${argument}' is a command already`);
         } else if (defines.has(argument)) report(line, `define: '${argument}' is defined already`);
         else if (!plainName.test(argument)) report(line, `define: '${argument}' is not a plain name (letters, digits, _)`);
@@ -214,6 +216,14 @@ export function expand(path: string, {
           }
         }
         at = close;
+      } else if (expandDirectives && first === 'import') {
+        const name = tokens[3];
+        if (tokens.length !== 4 || !argument || tokens[2] !== 'as' || !name || name === '.' || name === '..' ||
+            name.includes('/') || [...name].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+          report(line, 'Expected import PATH as NAME');
+        } else lines.push({ file: line.file, line: line.line, words: tokens, ...(preserveText && { text }) });
+      } else if (expandDirectives && first === 'at' && tokens[2] === 'import') {
+        report(line, 'at cannot execute import');
       } else if (defines.has(first)) {
         const definition = defines.get(first)!;
         const count = definition.parameters.length;

@@ -211,6 +211,117 @@ test('reloads for nested includes but not for unrelated files', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('watches nested imports and serves their rebased textures without following symlink escapes', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'vim3d-view-outside-'));
+  try {
+    mkdirSync(join(directory, 'parts', 'shared'), { recursive: true });
+    writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/wing.vim3d as west');
+    writeFileSync(join(directory, 'parts', 'wing.vim3d'), 'import shared/room.vim3d as room');
+    const room = join(directory, 'parts', 'shared', 'room.vim3d');
+    writeFileSync(room, 'add cube\nname roof\ntexture "roof tile.png"\ntexture normal escape.png');
+    writeFileSync(join(directory, 'parts', 'shared', 'roof tile.png'), 'texture');
+    writeFileSync(join(outside, 'private.png'), 'outside');
+    symlinkSync(join(outside, 'private.png'), join(directory, 'parts', 'shared', 'escape.png'));
+
+    const url = await serve();
+    const graph = async () => JSON.stringify((await (await fetch(url + 'scene.json')).json()).graph);
+    expect(await graph()).toContain('parts/shared/roof tile.png');
+    const texture = await fetch(url + 'parts/shared/roof%20tile.png');
+    expect(texture.headers.get('content-type')).toBe('image/png');
+    expect(await texture.text()).toBe('texture');
+    expect((await fetch(url + 'parts/shared/escape.png')).status).toBe(404);
+    expect((await fetch(url + 'parts/shared/room.vim3d')).status).toBe(404);
+    const reader = (await fetch(url + 'events')).body!.getReader();
+    const events = collect(reader);
+    expect(await until(() => events().includes('connected'), 2000)).toBe(true);
+    writeFileSync(room, 'add cube\nname new-roof');
+    expect(await until(() => events().includes('data: change'), 2000)).toBe(true);
+    expect(await graph()).toContain('new-roof');
+    await reader.cancel();
+    expect(await stop()).toBe(0);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('serves only referenced textures, including timed assets, and refreshes the allowlist', async () => {
+  const scene = join(directory, 'orbit.vim3d');
+  for (const name of ['day.png', 'night.png', 'private.png']) writeFileSync(join(directory, name), name);
+  writeFileSync(scene, 'add cube\ntexture day.png\nat 2 texture night.png');
+  const url = await serve();
+  const status = async (name: string) => (await fetch(url + name)).status;
+  expect(await status('private.png')).toBe(404);
+  expect(await status('day.png')).toBe(200);
+  expect(await status('night.png')).toBe(200);
+  writeFileSync(scene, 'add cube\ntexture private.png');
+  expect(await status('scene.json')).toBe(200);
+  expect(await status('day.png')).toBe(404);
+  expect(await status('night.png')).toBe(404);
+  expect(await status('private.png')).toBe(200);
+  expect(await stop()).toBe(0);
+});
+
+test('serves rebased storey and roof textures from imported geometry', async () => {
+  const parts = join(directory, 'parts');
+  const assets = join(parts, 'details');
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/building.vim3d as hall');
+  writeFileSync(join(parts, 'building.vim3d'), 'include details/geometry');
+  writeFileSync(join(assets, 'geometry'), [
+    'node /geo/hall geo:stack',
+    'set footprint [[0,0],[4,0],[4,4],[0,4]]',
+    'set storeys [{"height":4,"material":"wall.png"},{"height":3,"material":"builtin:brick"},{"height":2,"material":"https://example.test/wall.png"}]',
+    'set roof "cap tile.png"',
+    'add geo',
+    'connect /geo/hall/geometry /obj/geo1/geometry',
+    'node /geo/annex geo:extrude',
+    'set footprint [[0,0],[2,0],[2,2],[0,2]]',
+    'set /geo/annex/roof annex.png',
+    'add geo',
+    'connect /geo/annex/geometry /obj/geo2/geometry',
+  ].join('\n'));
+  for (const asset of ['wall.png', 'cap tile.png', 'annex.png']) writeFileSync(join(assets, asset), asset);
+  writeFileSync(join(directory, 'wall.png'), 'unreferenced');
+
+  const url = await serve();
+  const { graph } = await (await fetch(url + 'scene.json')).json();
+  expect(JSON.stringify(graph)).toContain('builtin:brick');
+  expect(JSON.stringify(graph)).toContain('https://example.test/wall.png');
+  for (const asset of ['wall.png', 'cap tile.png', 'annex.png']) {
+    const response = await fetch(url + 'parts/details/' + encodeURIComponent(asset));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(asset);
+  }
+  expect((await fetch(url + 'wall.png')).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
+test('serves referenced root-relative imported textures without allowing symlink escapes or remote URLs', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'vim3d-view-outside-'));
+  try {
+    mkdirSync(join(directory, 'textures'));
+    mkdirSync(join(directory, 'parts'));
+    writeFileSync(join(directory, 'orbit.vim3d'), 'import parts/room.vim3d as room');
+    writeFileSync(join(directory, 'parts', 'room.vim3d'), [
+      'add cube', 'texture /textures/wall.png', 'texture normal /textures/escape.png',
+      'texture roughness //textures/private.png',
+    ].join('\n'));
+    for (const asset of ['wall.png', 'private.png']) writeFileSync(join(directory, 'textures', asset), asset);
+    writeFileSync(join(outside, 'escape.png'), 'outside');
+    symlinkSync(join(outside, 'escape.png'), join(directory, 'textures', 'escape.png'));
+
+    const url = await serve();
+    const wall = await fetch(url + 'textures/wall.png');
+    expect(wall.status).toBe(200);
+    expect(await wall.text()).toBe('wall.png');
+    expect((await fetch(url + 'textures/escape.png')).status).toBe(404);
+    expect((await fetch(url + 'textures/private.png')).status).toBe(404);
+    expect(await stop()).toBe(0);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('sends the authored camera and background to the viewer', async () => {
   writeFileSync(join(directory, 'orbit.vim3d'), readFileSync(join(directory, 'orbit.vim3d'), 'utf8')
     + 'add camera\nname closeup\nview camera closeup\nview bgcolor 0.1 0.2 0.3\n');

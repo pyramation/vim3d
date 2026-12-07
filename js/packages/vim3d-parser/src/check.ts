@@ -50,6 +50,7 @@ export function check(path: string, options: ParseOptions): Problem[] {
       else for (const word of words) if (!isFloat(word)) report(`'${word}' in a point is not a number`);
       continue;
     }
+    if (options.expandDirectives && name === 'import') continue;
     const command = findCommand(name);
     const message = command ? checkCommand(command, args) : `'${name}' is not a command`;
     if (message !== null) report(message);

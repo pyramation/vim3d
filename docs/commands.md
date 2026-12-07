@@ -26,6 +26,17 @@ How the arguments are written:
 | ` \| ` | between whole forms: any one of them |
 | `{camera}` | at the start of a form: that form needs a camera current |
 
+## Spec 2 scene imports
+
+`import PATH as NAME` loads a scene as an independent, namespaced instance.
+For example, `import buildings/hall.vim3d as east` makes `/obj/east` the
+current transform root and mounts imported nodes under `east` in their
+respective contexts. Import the same file under another alias to place it
+again. Paths are relative to the file containing the import, and imports
+cannot run in timed events. See [Scene imports](SPEC-2.md#scene-imports).
+
+## Generated Spec 1 command table
+
 | Command | Also | Takes | Needs current | What it does |
 | --- | --- | --- | --- | --- |
 | `quit` | `q` |  |  | closes the window, and vim3d with it |

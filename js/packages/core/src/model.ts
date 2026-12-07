@@ -31,6 +31,7 @@ export interface SceneObject {
   kind: ObjectKind;
   source: SourceLocation;
   parent?: SceneObject;
+  importRoot?: true;
   geometry?: GeometrySnapshot;
   geometrySource?: string;
   lightPointsSource?: string;
@@ -77,6 +78,7 @@ export type Driver = ActiveRange & (
 );
 export type PathBinding = ActiveRange & {
   curve: SceneObject;
+  offsetSpace?: SceneObject;
   shift: number;
   offset: Vec3;
   follow?: true;
@@ -109,6 +111,7 @@ export interface Plan {
   order: string[];
   inputs: Map<string, Set<string>>;
   contextWires: ContextWire[];
+  offTimeRefs?: readonly { path: string; source: SourceLocation }[];
 }
 export const plans = new WeakMap<CompiledScene, Plan>();
 export const objectPath = (object: SceneObject) => '/obj/' + object.name;

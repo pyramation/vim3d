@@ -9,7 +9,9 @@ import {
 } from './contexts.js';
 import { bindExpression, parseExpression } from './expression.js';
 import { comparePaths, GraphBuilder } from './graph.js';
+import { cloneSubgraph } from './mount.js';
 import { createContextRegistry } from './registry.js';
+import { mapGeometryTextureProp } from './scene-assets.js';
 import { bounceFields, checkPathTracing, clampFields } from './path-tracing.js';
 import { checkEnvironment, checkOrigin, checkTimezone, geodeticToScene, parseDatetime } from './world.js';
 import { rampStops } from './ramp.js';
@@ -17,7 +19,7 @@ import { channelPath, checkArity, copyState, defaults, editCommands, isNumberLit
   plans, positionStep, propertyEdit, readFrame, readNumber, rotations, scales, translations,
   worldStep, type ActiveRange, type Channel, type ChannelPort, type ContextWire, type Driver, type Event, type Plan,
   type SceneObject } from './model.js';
-import { EvaluationError, fail, freeze, type CompiledScene, type GeoOrigin, type WorldSettings, type CompileOptions, type GraphProp, type ParameterRange,
+import { EvaluationError, fail, freeze, type CompiledScene, type Diagnostic, type GeoOrigin, type WorldSettings, type CompileOptions, type GraphProp, type ParameterRange,
   type EnvironmentSettings, type ObjectKind, type PathTracingSettings, type Result, type SceneSource, type SourceLocation, type Vec3 } from './types.js';
 
 const aliases: Record<string, string> = {
@@ -36,6 +38,8 @@ const isExtension = (node: Selection): node is ExtensionNode => 'definition' in 
 const isBuiltInPath = (path: string) => /^\/(?:obj|ch)\//.test(path);
 const commandOf = (text: string) => Object.hasOwn(aliases, text) ? aliases[text] : text;
 const location = ({ file, line }: SourceLocation): SourceLocation => ({ file, line });
+const ownerOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
+const memberOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const prop = (name: string, value: string | number | object): GraphProp =>
   ({ name, type: typeof value as GraphProp['type'], value });
 
@@ -74,6 +78,48 @@ function normalizePath(text: string, owner: string, source: SourceLocation): str
   return '/' + parts.join('/');
 }
 
+function resolveScenePath(file: string, from = ''): string {
+  const url = /^[a-z][a-z\d+.-]*:\/\//i;
+  if (url.test(file)) return new URL(file).href;
+  if (url.test(from)) return new URL(file, from).href;
+  file = file.replaceAll('\\', '/');
+  from = from.replaceAll('\\', '/');
+  const path = /^(?:[a-z]:)?\//i.test(file) ? file : from.slice(0, from.lastIndexOf('/') + 1) + file;
+  const parts: string[] = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..' && parts.at(-1) !== '..' && parts.length) parts.pop();
+    else if (part !== '..' || !path.startsWith('/')) parts.push(part);
+  }
+  return (path.startsWith('/') ? '/' : '') + parts.join('/');
+}
+
+function rebaseTextureAsset(asset: string, from: string, root: string): string {
+  if (!asset || /^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(asset)) return asset;
+  const target = resolveScenePath(asset, from);
+  const base = resolveScenePath(root);
+  const volume = (path: string) => /^(?:[a-z]:)?\//i.exec(path)?.[0];
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(target) || volume(target) !== volume(base)) return target;
+  const directories = base.split('/').slice(0, -1);
+  const path = target.split('/');
+  while (directories.length && path.length > 1 && directories[0] === path[0]) { directories.shift(); path.shift(); }
+  return [...directories.map(() => '..'), ...path].join('/');
+}
+
+function rebaseTexture(args: string[], from: string, root: string): string[] {
+  if (args[0] === 'repeat') return args;
+  const index = args[0] === 'normal' || args[0] === 'roughness' ? 1 : 0;
+  const asset = args[index];
+  if (!asset || asset === 'none') return args;
+  const result = [...args];
+  result[index] = rebaseTextureAsset(asset, from, root);
+  return result;
+}
+
+class ExpansionError extends Error {
+  constructor(readonly diagnostics: Diagnostic[]) { super('Scene expansion failed'); }
+}
+
 export function compileScene(source: SceneSource, options: CompileOptions = {}): Result<CompiledScene> {
   try {
     const fps = options.fps ?? 30;
@@ -83,27 +129,44 @@ export function compileScene(source: SceneSource, options: CompileOptions = {}):
       fail('invalid-frame-count', 'Frame count must be a nonnegative safe integer');
     }
     const decoder = new TextDecoder();
-    const expanded = expand(source.path, {
-      readFile: file => {
-        if (file === source.path) return source.text;
-        const data = options.readFile?.(file);
-        return data instanceof Uint8Array ? decoder.decode(data) : data ?? null;
-      },
-      expandDirectives: true,
-      reservedCommands: ['expr', 'parent', 'range'],
-      preserveText: true,
-    });
-    if (expanded.problems.length) return { diagnostics: expanded.problems.map(problem => ({
-      code: 'expansion', message: problem.message, source: location(problem),
-    })) };
-    return { value: compile(expanded.lines, location({ file: source.path, line: 0 }), fps, options) };
+    const read = (file: string) => {
+      const data = options.readFile?.(file);
+      return data instanceof Uint8Array ? decoder.decode(data) : data ?? null;
+    };
+    const active = [resolveScenePath(source.path)];
+    function load(path: string, text: string, imported: boolean): CompiledScene {
+      const expanded = expand(path, {
+        readFile: file => file === path ? text : read(file),
+        expandDirectives: true,
+        reservedCommands: ['expr', 'parent', 'range'],
+        preserveText: true,
+      });
+      if (expanded.problems.length) throw new ExpansionError(expanded.problems.map(problem => ({
+        code: 'expansion', message: problem.message, source: location(problem),
+      })));
+      return compile(expanded.lines, { file: path, line: 0 }, fps, imported ? { ...options, liveChannels: undefined } : options,
+        (file, from) => {
+          const target = resolveScenePath(file, from.file);
+          const cycle = active.indexOf(target);
+          if (cycle !== -1) fail('import-cycle', 'Scene import cycle', from, [...active.slice(cycle), target]);
+          const contents = read(target);
+          if (contents === null) fail('missing-import', 'Cannot read imported scene: ' + target, from);
+          active.push(target);
+          try { return load(target, contents, true); } finally { active.pop(); }
+        }, imported ? source.path : undefined);
+    }
+    return { value: load(source.path, source.text, false) };
   } catch (error) {
     if (error instanceof EvaluationError) return { diagnostics: [error.diagnostic] };
+    if (error instanceof ExpansionError) return { diagnostics: error.diagnostics };
     throw error;
   }
 }
 
-function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, options: CompileOptions): CompiledScene {
+function compile(
+  lines: ExpandedLine[], root: SourceLocation, fps: number, options: CompileOptions,
+  loadImport: (file: string, from: SourceLocation) => CompiledScene, hostPath?: string,
+): CompiledScene {
   const registry = createContextRegistry(options.contexts);
   const extensions = new Extensions(registry);
   const objects: SceneObject[] = [];
@@ -113,6 +176,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   const counters = new Map<string, number>();
   const drivers = new Map<string, Driver[]>();
   const events: Event[] = [];
+  const aliasesUsed = new Set<string>();
+  const ranges: Record<string, ParameterRange> = Object.create(null);
+  const inputs = new Map<string, Set<string>>();
+  const offTimeRefs: { path: string; source: SourceLocation }[] = [];
+  const contextWires: ContextWire[] = [];
   const pending: { command: string; args: string[]; source: SourceLocation; current: Selection; text: string }[] = [];
   const timed: ({ frame: number; source: SourceLocation } & (
     { selection: SceneObject } | { command: string; args: string[]; objectCount: number }
@@ -142,7 +210,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
   function nextName(type: keyof typeof prefixes, names: ReadonlyMap<string, Node>): string {
     let n = counters.get(type) ?? 0;
     let name: string;
-    do name = prefixes[type] + ++n; while (names.has(name));
+    do name = prefixes[type] + ++n; while (names.has(name) || aliasesUsed.has(name));
     counters.set(type, n);
     return name;
   }
@@ -166,24 +234,25 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 
   const getObject = (name: string, source: SourceLocation) => lookup(name, 'obj', source) as SceneObject;
   const channelOutput = (path: string, source: SourceLocation): string => {
-    const parts = path.split('/');
-    if (parts[0] || parts[1] !== 'ch' || (parts.length !== 3 && parts.length !== 4)) {
+    if (!path.startsWith('/ch/') || !path.slice(4).split('/').every(validSegment)) {
       fail('invalid-path', 'Expected a channel output path: ' + path, source);
     }
-    const node = lookup(parts[2], 'ch', source) as Channel;
-    if (parts.length === 3 && (node.ports.size !== 1 || !node.ports.has('value'))) {
+    const node = chNames.get(path.slice(4));
+    if (node && (node.ports.size !== 1 || !node.ports.has('value'))) {
       fail('ambiguous-channel', 'Channel shorthand requires a sole value port: ' + path, source);
     }
-    const name = parts[3] ?? 'value';
-    if (!node.ports.has(name)) fail('missing-target', 'Unknown channel port: ' + path, source);
-    return channelPath(node) + '/' + name;
+    if (node) return path + '/value';
+    const owner = lookup(path.includes('/', 4) ? ownerOf(path) : path, 'ch', source) as Channel;
+    if (!owner.ports.has(memberOf(path))) fail('missing-target', 'Unknown channel port: ' + path, source);
+    return path;
   };
   const channelInput = (path: string, source: SourceLocation): string => {
-    const explicit = /^\/ch\/([^/]+)\/input\/value$/.exec(path);
-    if (!explicit) return channelOutput(path, source);
-    if (!chNames.get(explicit[1])?.operator) fail('missing-target', 'Unknown operator input: ' + path, source);
-    return channelOutput('/ch/' + explicit[1] + '/value', source);
+    if (!path.endsWith('/input/value') || chNames.has(ownerOf(path).slice(4))) return channelOutput(path, source);
+    const owner = path.slice(0, -'/input/value'.length);
+    if (!chNames.get(owner.slice(4))?.operator) fail('missing-target', 'Unknown operator input: ' + path, source);
+    return channelOutput(owner + '/value', source);
   };
+  const isRamp = (output: string) => !!chNames.get(ownerOf(output).slice(4))?.ramp;
   const scalar = (node: SceneObject, param: string, source: SourceLocation): string => {
     if (!Object.hasOwn(node.authored.parameters, param)) {
       fail('unsupported-parameter', 'Unsupported parameter: ' + objectPath(node) + '/' + param, source);
@@ -191,9 +260,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     return objectPath(node) + '/' + param;
   };
   const objectScalar = (path: string, source: SourceLocation): string => {
-    const [, context, name, param, extra] = path.split('/');
-    if (context !== 'obj' || !name || !param || extra !== undefined) fail('invalid-path', 'Expected an object parameter path: ' + path, source);
-    return scalar(getObject(name, source), param, source);
+    const owner = ownerOf(path), param = memberOf(path);
+    if (!owner.startsWith('/obj/') || !param) fail('invalid-path', 'Expected an object parameter path: ' + path, source);
+    return scalar(getObject(owner, source), param, source);
   };
 
   const extensionAddress = (path: string, source: SourceLocation) => {
@@ -206,9 +275,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       return { address: path, path, type: 'number', port: 'value', stage: 'ch' };
     }
     if (address.startsWith('/obj/')) {
-      const [, , name, member, ...extra] = address.split('/');
-      if (!member || extra.length) fail('invalid-path', 'Expected an object output path: ' + address, source);
-      const object = getObject(name, source);
+      const owner = ownerOf(address), member = memberOf(address);
+      if (!owner.startsWith('/obj/') || !member) fail('invalid-path', 'Expected an object output path: ' + address, source);
+      const object = getObject(owner, source);
       if (member === 'worldMatrix' || member === 'localMatrix' || member === 'snapshot') {
         return { address, path: worldStep(object), port: member === 'worldMatrix' ? 'value' : member,
           type: member === 'snapshot' ? 'object' : 'matrix4', stage: 'obj' };
@@ -257,9 +326,36 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       curve.points.push([x, y, z]);
     } else if (curve && command !== 'end') {
       fail('invalid-curve', 'Expected a curve vertex or end', source);
+    } else if (command === 'import') {
+      // Thanks to Julia for requesting namespaced scene imports.
+      const [file, , name] = args;
+      if (aliasesUsed.has(name) || objNames.has(name) || chNames.has(name) ||
+          [...extensions.nodes.keys()].some(path => path.split('/')[2] === name)) {
+        fail('duplicate-name', 'Name is already used: ' + name, source);
+      }
+      const scene = loadImport(file, source);
+      const plan = plans.get(scene);
+      aliasesUsed.add(name);
+      const mount = addObject('null', source, name);
+      mount.importRoot = true;
+      const qualify = (path: string) => path.replace(/^(\/[^/]+\/)/, (_, context) => context + name + '/');
+      const mounted = cloneSubgraph(plan, scene.ranges ?? {}, qualify, () => nextId++, mount);
+      for (const object of mounted.objects) { objects.push(object); objNames.set(object.name, object); }
+      for (const channel of mounted.channels) { channels.push(channel); chNames.set(channel.name, channel); }
+      for (const node of mounted.nodes) extensions.nodes.set(node.path, node);
+      for (const [path, bindings] of mounted.drivers) drivers.set(path, bindings);
+      for (const [path, deps] of mounted.inputs) inputs.set(path, deps);
+      for (const [path, range] of mounted.ranges) ranges[path] = range;
+      for (const ref of plan.offTimeRefs ?? []) offTimeRefs.push({ ...ref, path: qualify(ref.path) });
+      contextWires.push(...mounted.contextWires);
+      events.push(...mounted.events);
+      current = mount;
     } else if (command === 'node') {
       checkArity(command, args, [2], source);
       const path = extensionAddress(args[0], source);
+      if (path.split('/').length === 3 && aliasesUsed.has(memberOf(path))) {
+        fail('duplicate-name', 'Name is already used: ' + path, source);
+      }
       const definition = path.startsWith('/ch/') ? channelOperators.find(operator => operator.type === args[1]) : undefined;
       if (path.startsWith('/ch/') && (args[1] === 'ch:ramp' || definition)) {
         const [, , name, ...extra] = path.split('/');
@@ -301,7 +397,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       checkArity(command, args, command === 'load' ? [2] : [1], source);
       if (args[0] !== 'channel') fail('invalid-operands', 'Expected load channel FILE', source);
       const asset = args[1];
-      const data = command === 'load' ? loadTable(asset, options.readFile?.(asset) ?? null, source)
+      const file = hostPath !== undefined && asset ? resolveScenePath(asset, root.file) : asset;
+      const data = command === 'load' ? loadTable(file, options.readFile?.(file) ?? null, source)
         : { ports: new Map([['value', { source }]]) };
       const channel: Channel = { id: nextId++, name: nextName('channel', chNames), source, ...data };
       channels.push(channel);
@@ -316,6 +413,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const [name] = args;
       if (!validSegment(name)) fail('invalid-name', 'Invalid name: ' + name, source);
       if (isExtension(current)) fail('invalid-subject', 'name requires an object or channel', source);
+      if (aliasesUsed.has(current.name.split('/')[0])) fail('invalid-subject', 'Cannot rename an imported node', source);
+      if (aliasesUsed.has(name)) fail('duplicate-name', 'Name is already used: ' + name, source);
       if (isChannel(current)) rename(chNames, current, name, source);
       else rename(objNames, current, name, source);
     } else if (command === 'view') {
@@ -452,7 +551,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
         timed.push({ frame, source, selection });
       } else {
         const [lowered, loweredArgs] = lowerLatLon(inner, values, source);
-        timed.push({ frame, source, command: lowered === inner ? eventCommand : lowered, args: loweredArgs, objectCount: nextId });
+        const args = hostPath !== undefined && lowered === 'texture' ? rebaseTexture(loweredArgs, source.file, hostPath) : loweredArgs;
+        timed.push({ frame, source, command: lowered === inner ? eventCommand : lowered, args, objectCount: nextId });
       }
     } else if (command === 'camera' && args[0] === 'follow') {
       pending.push({ command: 'camera-follow', args: args.slice(1), source, current, text: line.text });
@@ -461,7 +561,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     } else if (editCommands.has(command)) {
       if (!isObject(current)) fail('invalid-subject', command + ' requires an object', source);
       const [lowered, loweredArgs] = lowerLatLon(command, args, source);
-      propertyEdit(lowered, loweredArgs, current, source)(current.authored);
+      const props = hostPath !== undefined && lowered === 'texture' ? rebaseTexture(loweredArgs, source.file, hostPath) : loweredArgs;
+      propertyEdit(lowered, props, current, source)(current.authored);
     } else fail('unsupported-command', 'Unsupported scene command: ' + word, source);
   }
   if (curve) fail('invalid-curve', 'Curve is missing end', curve.object.source);
@@ -473,14 +574,10 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     child.parent = args[1] === '/obj' ? undefined : getObject(args[1], source);
   }
 
-  const ranges: Record<string, ParameterRange> = Object.create(null);
   const expressionPorts = new Map<string, { node: Channel; name: string; port: ChannelPort }>();
   for (const channel of channels) {
     for (const [name, port] of channel.ports) expressionPorts.set(channelPath(channel) + '/' + name, { node: channel, name, port });
   }
-  const inputs = new Map<string, Set<string>>();
-  const offTimeRefs: { path: string; source: SourceLocation }[] = [];
-  const contextWires: ContextWire[] = [];
   const depend = (path: string, on: string) => {
     if (!inputs.has(path)) inputs.set(path, new Set());
     inputs.get(path).add(on);
@@ -504,7 +601,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       }
       const stage = address.startsWith('/ch/') ? 'ch' : 'obj';
       const channel = stage === 'ch' && channelOutput(address, source);
-      validateExpressionSource(targetStage, { stage, address, type: 'number' }, name, !!chNames.get(address.split('/')[2])?.ramp, reject);
+      validateExpressionSource(targetStage, { stage, address, type: 'number' }, name, !!channel && isRamp(channel), reject);
       const input = channel || objectScalar(address, source);
       if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: input, source });
       depend(path, input);
@@ -527,8 +624,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const address = extensionAddress(args[0], source);
       let path: string;
       if (address.startsWith('/ch/')) {
-        if (address.endsWith('/input/value')) {
-          channelInput(address, source);
+        if (address.endsWith('/input/value') && chNames.get(address.slice(4, -'/input/value'.length))?.operator) {
           path = address;
         } else path = channelOutput(address, source);
       } else if (address.startsWith('/obj/')) path = objectScalar(address, source);
@@ -549,9 +645,9 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
       const address = target.startsWith('/') ? extensionAddress(target, source)
         : (isChannel(current) ? channelPath(current) : (current as ExtensionNode).path) + '/' + target;
       if (address.startsWith('/ch/')) {
-        const [, , name, key, ...extra] = address.split('/');
-        const node = chNames.get(name);
-        if (!node || extra.length) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
+        const key = memberOf(address);
+        const node = chNames.get(ownerOf(address).slice(4));
+        if (!node) fail('unknown-extension-prop', 'Unknown prop: ' + address, source);
         if (key === 'extend' || key === 'boundary') {
           checkArity(command, args, [2], source);
           const mode = args[1];
@@ -568,7 +664,8 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           checkArity(command, args, [2], source);
           node.operator.props[key] = spec.type === 'number' ? readNumber(args[1], source) : args[1];
         }
-      } else extensions.property(address, args.slice(1), lineText, source);
+      } else extensions.property(address, args.slice(1), lineText, source, hostPath === undefined ? undefined :
+        (type, key, value) => mapGeometryTextureProp(type, key, value, asset => rebaseTextureAsset(asset, source.file, hostPath)));
     } else if (command === 'connect') {
       checkArity(command, args, [2], source);
       const to = extensionAddress(args[1], source);
@@ -585,11 +682,11 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           contextWires.push({ to: path, input: operator ? 'value' : from.address, from });
           continue;
         }
-        const [, context, name, input, extra] = to.split('/');
-        if (context !== 'obj' || (input !== 'geometry' && input !== 'points') || extra !== undefined || from.stage !== 'geo') {
+        const owner = ownerOf(to), input = memberOf(to);
+        if (!owner.startsWith('/obj/') || (input !== 'geometry' && input !== 'points') || from.stage !== 'geo') {
           fail('extension-stage', 'connect cannot drive this built-in input: ' + to, source);
         }
-        const object = getObject(name, source);
+        const object = getObject(owner, source);
         if (input === 'points') {
           if (object.kind !== 'light') fail('invalid-subject', 'A points connection requires a light object', source);
           validateGeometrySource(to, from, reject);
@@ -616,7 +713,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
           if (name === 'chramp' && !address.startsWith('/ch/')) channelOutput(address, source);
           const from = extensionSource(address, source);
           validateExpressionSource('extension', { ...from, address: name === 'chramp' ? address : from.address },
-            name, !!chNames.get(address.split('/')[2])?.ramp,
+            name, from.stage === 'ch' && isRamp(from.address),
             (code, message) => fail(code, message, source));
           if (name === 'chf' || name === 'cht') offTimeRefs.push({ path: from.address, source });
           references.set(from.address, from);
@@ -703,8 +800,6 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
   }
   for (const object of objects) validateState(object, object.authored, object.source);
-  const state = new Map(objects.map(object => [object, copyState(object.authored)]));
-  const lightChanges = new Map<SceneObject, Map<number, boolean>>();
   let selected: Selection = current;
   for (const event of timed.sort((a, b) => a.frame - b.frame)) {
     if ('selection' in event) {
@@ -718,12 +813,18 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
     }
     if (!isObject(selected) || selected.id >= objectCount) fail('event-missing-target', 'No current object is available at the event source', source);
     const edit = propertyEdit(command, args, selected, source);
-    edit(state.get(selected));
-    validateState(selected, state.get(selected), source);
     events.push({ frame, object: selected, command, args, source, edit });
-    if (selected.kind === 'light' && command === 'light') {
-      if (!lightChanges.has(selected)) lightChanges.set(selected, new Map());
-      lightChanges.get(selected).set(frame, ['spot', 'area'].includes(state.get(selected).light));
+  }
+  events.sort((a, b) => a.frame - b.frame);
+  const state = new Map(objects.map(object => [object, copyState(object.authored)]));
+  const lightChanges = new Map<SceneObject, Map<number, boolean>>();
+  for (const { frame, object, command, source, edit } of events) {
+    const authored = state.get(object);
+    edit(authored);
+    validateState(object, authored, source);
+    if (object.kind === 'light' && command === 'light') {
+      if (!lightChanges.has(object)) lightChanges.set(object, new Map());
+      lightChanges.get(object).set(frame, ['spot', 'area'].includes(authored.light));
     }
   }
   for (const object of objects) {
@@ -773,7 +874,7 @@ function compile(lines: ExpandedLine[], root: SourceLocation, fps: number, optio
 export function finishScene(
   metadata: Pick<CompiledScene, 'fps' | 'frameCount' | 'ranges' | 'view' | 'world' | 'ambientOcclusion' | 'pathTracing'>,
   plan: Omit<Plan, 'order' | 'audioChannels'>,
-  offTimeRefs: readonly { path: string; source: SourceLocation }[] = [],
+  offTimeRefs: readonly { path: string; source: SourceLocation }[] = plan.offTimeRefs ?? [],
 ): CompiledScene {
   const { fps, frameCount, ranges, view, world, ambientOcclusion, pathTracing } = metadata;
   const { objects, channels, drivers, events, extensions, inputs, contextWires } = plan;
@@ -832,7 +933,10 @@ export function finishScene(
       graph.depend(world, worldStep(object.parent));
       if (!coversTimeline(object.pathBindings)) graph.depend(pos, worldStep(object.parent));
     }
-    for (const binding of object.pathBindings) graph.depend(pos, worldStep(binding.curve));
+    for (const binding of object.pathBindings) {
+      graph.depend(pos, worldStep(binding.curve));
+      if (binding.offsetSpace) graph.depend(pos, worldStep(binding.offsetSpace));
+    }
     for (const binding of object.aimBindings) graph.depend(world, positionStep(binding.target));
   }
 
@@ -880,7 +984,7 @@ export function finishScene(
   });
   objects.sort((a, b) => comparePaths(objectPath(a), objectPath(b)));
   channels.sort((a, b) => comparePaths(channelPath(a), channelPath(b)));
-  plans.set(scene, { ...plan, order: finished.order, audioChannels });
+  plans.set(scene, { ...plan, order: finished.order, audioChannels, offTimeRefs });
   return scene;
 }
 

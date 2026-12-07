@@ -177,6 +177,7 @@ export class Vim3DThreeScene {
   get toneMapping(): ToneMapping | undefined { return this.transform; }
   private readonly haze = new Vim3DHaze();
   private readonly entries = new Map<string, Entry>();
+  private cameraPaths: string[] = [];
   private readonly boundsObjects = new Set<Object3D>();
   private beamShadows = true;
   private beamShadowMapSize?: number;
@@ -199,8 +200,9 @@ export class Vim3DThreeScene {
       const object = this.getObject(path);
       return object instanceof PerspectiveCamera ? object : undefined;
     }
-    for (const { object } of this.entries.values()) {
-      if (object instanceof PerspectiveCamera && object.visible) return object;
+    for (const path of this.cameraPaths) {
+      const camera = this.getCamera(path);
+      if (camera?.visible) return camera;
     }
   }
 
@@ -221,6 +223,7 @@ export class Vim3DThreeScene {
   }
 
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
+    this.cameraPaths = snapshot.cameras.map(camera => camera.path);
     if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
     this.world.apply(snapshot.world);
     this.world.applyEnvironment(this.scene, snapshot.world);
@@ -375,6 +378,7 @@ export class Vim3DThreeScene {
   dispose(): void {
     for (const entry of this.entries.values()) disposeEntry(entry);
     this.entries.clear();
+    this.cameraPaths = [];
     this.haze.apply(this.scene);
     this.boundsObjects.clear();
     this.lights = [];

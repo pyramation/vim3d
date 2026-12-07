@@ -56,7 +56,15 @@ async function main(argv: string[]): Promise<number> {
   };
   const path = resolve(positionals[0]);
   const text = readFileSync(path, 'utf8');
-  const compiled = compileScene({ path, text }, { readFile: (file: string) => readFileSync(resolve(dirname(path), file)) });
+  const compiled = compileScene({ path, text }, { readFile: file => {
+    try {
+      return readFileSync(resolve(dirname(path), file));
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+      throw error;
+    }
+  } });
   if ('diagnostics' in compiled) {
     for (const d of compiled.diagnostics) console.error(`${d.source?.file ?? path}:${d.source?.line ?? 0}: ${d.code}: ${d.message}`);
     return 1;

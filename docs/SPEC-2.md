@@ -7,7 +7,7 @@ node graph for `@vim3d/core` and `@vim3d/threejs`.
 
 ## 1. Contexts and names
 
-**`/obj`** is a single-level network of scene objects: geometry, cameras,
+**`/obj`** is a network of scene objects: geometry, cameras,
 lights, beams, nulls (empty transforms), and curves. Adding a camera after a sphere
 does not attach it to the sphere. Selection and source order are conveniences
 for authoring, not graph edges. Parenting, constraints, and parameter reads
@@ -60,6 +60,39 @@ looks for the exact name `/obj/Deck`. Quoting does not change that lookup.
 For example, `name ch(1)` names the current node `ch(1)`. Dependency
 references bind to the final names at compilation.
 
+### Scene imports
+
+`import PATH as NAME` compiles another scene in its own scope and makes
+the resulting transform root `/obj/NAME` current. Quote paths that contain
+spaces. `PATH` is relative to the file containing the import statement,
+including when that statement comes from an included file or a macro body.
+Unlike textual `include`, an import doesn't share selections, macros, or
+local names with the calling scene.
+
+```vim3d
+import "buildings/city hall.vim3d" as east
+m 12 0 0
+import "buildings/city hall.vim3d" as west
+m -12 0 0
+rotate 180 0 1 0
+```
+
+Each alias creates an independent instance. A scene's unparented objects
+become children of its transform root; existing parent relationships and
+animation are preserved. Host commands can address imported nodes by their
+qualified paths, such as `/obj/east/roof`, `/ch/east/anim/value`, or
+`/geo/east/shape/geometry`. Nested imports add another segment in each
+context, for example `/obj/east/annex/roof`. An import does not replace the
+host's view or world settings. A host can select an imported camera
+explicitly with `view camera /obj/east/eye`.
+
+Aliases are single path segments and cannot reuse an occupied namespace.
+Missing files and cyclic imports are errors at the import statement. Imports
+cannot run in `at` events. Relative texture and map paths in an imported
+scene resolve from the file that authored them; built-in assets and URLs
+are unchanged. Saved graphs preserve the nested subnets and their boundary
+connections without requiring the original scene files to load them.
+
 ### Scene view
 
 Setup accepts `view camera CAMERA` (also `view cam CAMERA`),
@@ -69,6 +102,8 @@ request scene-only display without editor overlays, respectively. The
 camera must already exist, and may be named by its bare name or absolute
 object path. Choosing a viewing camera does not change the current node.
 The Three.js player uses this camera unless the host supplies a camera.
+When no camera is selected, cameras in the host scene take precedence
+over imported cameras.
 
 Use `view transform standard|agx` to select the display transform without
 changing the scene's lighting. Standard is the default; AgX compresses

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -18,6 +18,29 @@ function expected(scene: string) {
 
 test('checks a scene with an include', () => {
   expect(run('check', 'events')).toMatchObject({ status: 0, stdout: '', stderr: '' });
+});
+
+test('loads nested imports relative to their declaring files and reports missing imports', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
+  try {
+    const scene = join(directory, 'main.vim3d');
+    const wing = join(directory, 'parts', 'wing.vim3d');
+    const leaf = join(directory, 'roof.vim3d');
+    mkdirSync(join(directory, 'parts'));
+    writeFileSync(scene, 'import parts/wing.vim3d as west\nm 5 0 0');
+    writeFileSync(wing, 'import ../roof.vim3d as hall');
+    writeFileSync(leaf, 'add cube\nname roof\nat 2 s roof\nat 2 m 4 0 0');
+    const evaluate = spawnSync(process.execPath, [cli, 'eval', scene, '--frame', '2'], { encoding: 'utf8', cwd: __dirname });
+    expect(evaluate).toMatchObject({ status: 0, stderr: '' });
+    expect(JSON.parse(evaluate.stdout).objects.find(object => object.path === '/obj/west/hall/roof').worldMatrix[12]).toBe(9);
+
+    rmSync(leaf);
+    const result = spawnSync(process.execPath, [cli, 'check', scene], { encoding: 'utf8' });
+    expect(result).toMatchObject({ status: 1, stdout: '' });
+    expect(result.stderr).toContain(wing + ':1: [missing-import]');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('checks a root scene that starts with a UTF-8 BOM', () => {
