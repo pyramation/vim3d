@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.18.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.17.0...@vim3d/core@0.18.0) (2026-12-07)
+
+### Features
+
+* Parse, validate, and preserve an optional linear RGB Nishita ground color in scenes and frame snapshots ([#166](https://github.com/pyramation/vim3d/pull/166)).
+
 # [0.17.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.16.2...@vim3d/core@0.17.0) (2026-12-07)
 
 ### Features

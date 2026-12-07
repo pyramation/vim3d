@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.20.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.19.0...@vim3d/threejs@0.20.0) (2026-12-07)
+
+### Features
+
+* Apply authored Nishita ground colors below the horizon in the sky backdrop and environment lighting ([#166](https://github.com/pyramation/vim3d/pull/166)).
+
 # [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.18.0...@vim3d/threejs@0.19.0) (2026-12-07)
 
 ### Features
