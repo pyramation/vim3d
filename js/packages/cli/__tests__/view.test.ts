@@ -82,6 +82,22 @@ test('serves only the relative environment map referenced by the loaded scene', 
   expect(await stop()).toBe(0);
 });
 
+test('serves a backslash-authored environment map at its browser URL', async () => {
+  const asset = '#?RADIANCE';
+  const scene = join(directory, 'orbit.vim3d');
+  writeFileSync(scene, readFileSync(scene, 'utf8') + '\nworld environment hdr assets\\studio.hdr\n');
+  mkdirSync(join(directory, 'assets'));
+  writeFileSync(join(directory, 'assets', 'studio.hdr'), asset);
+  const url = await serve();
+  for (const path of ['assets/studio.hdr', 'assets%5Cstudio.hdr']) {
+    const response = await fetch(url + path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(asset);
+  }
+  expect((await fetch(url + 'assets%5C..%5C..%5Cstudio.hdr')).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
 test('compiles a streamed scene with host builder definitions and serves the browser module', async () => {
   const plugin = join(directory, 'builders.mjs');
   const module = "export default [{ type: 'geo:buildings', props: [{ name: 'height', type: 'number' }], build() {} }];";

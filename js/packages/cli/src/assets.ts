@@ -9,9 +9,10 @@ export function resolveLocalAsset(directory: string, asset: string, types: Reado
     return tail && !isAbsolute(tail) && tail !== '..' && !tail.startsWith('..' + sep);
   };
   try {
-    const type = types.get(extname(asset).toLowerCase());
-    if (!type || isAbsolute(asset)) return;
-    const path = resolve(directory, asset);
+    const pathname = asset.replace(/\\/g, '/');
+    const type = types.get(extname(pathname).toLowerCase());
+    if (!type || isAbsolute(pathname)) return;
+    const path = resolve(directory, pathname);
     if (!within(path)) return;
     const real = realpathSync(path);
     if (!within(real) || !statSync(real).isFile()) return;
