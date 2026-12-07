@@ -1026,6 +1026,11 @@ declares named secondary object inputs on the builder, additional
 statements and storage graph edges. The primary `source` input determines
 the viewport grid and scene origin for the builder. Bounds are WGS84
 `[west,south,east,north]`; the origin defines the local scene frame.
+For the standard query-tile host, a secondary source's `config` may specify
+`"marginMeters": 250` to expand its query around the primary cell by an
+approximate distance in metres. The expanded bbox is clipped to the
+secondary bounds, and a request that would cover the entire secondary
+extent is skipped. The primary query and requested zoom are unchanged.
 
 #### Architectural primitives
 

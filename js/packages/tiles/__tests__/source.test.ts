@@ -76,6 +76,45 @@ test('aborts a secondary reader when its primary cell leaves view', async () => 
   loader.dispose();
 });
 
+test('buffers only configured secondary bboxes, clamps to their bounds, and skips full-extent queries', async () => {
+  const street = { type: 'Feature' as const, id: 'acme-street', properties: {},
+    geometry: { type: 'LineString' as const, coordinates: [[-74.999, 40.5], [-74.999, 40.6]] } };
+  type Query = TileSourceReader['query'];
+  const primary = jest.fn<ReturnType<Query>, Parameters<Query>>(async function* () { yield []; });
+  const query = jest.fn<ReturnType<Query>, Parameters<Query>>(
+    async function* ([west, , east]) { yield west < -74.999 && east > -74.999 ? [street] : []; },
+  );
+  const skip = jest.fn(async function* () { yield []; });
+  const bounds = [-76, 40.2, -74.9, 41] as const;
+  const loader = openQueryTiles({ ...config, marginMeters: 1_000 }, { query: primary }, {}, [
+    { name: 'streets', config: { ...config, bounds, marginMeters: 250 }, reader: { query } },
+    { name: 'entire', config: { ...config, bounds, marginMeters: 100_000 }, reader: { query: skip } },
+    { name: 'outside', config: { ...config, bounds: [0, 0, 1, 1], marginMeters: 250 }, reader: { query: skip } },
+    { name: 'unbuffered', config: { ...config, bounds, marginMeters: 0 }, reader: { query } },
+  ]);
+  loader.updateView(view);
+  await settle();
+  const [[bbox, context]] = primary.mock.calls;
+  expect(bbox).toEqual([-76, 40, -75, 41]);
+  expect(query).toHaveBeenCalledTimes(2);
+  const [[buffered, bufferedContext], [unbuffered]] = query.mock.calls;
+  expect(buffered.slice(0, 2)).toEqual([-76, 40.2]);
+  expect(buffered[2]).toBeCloseTo(-74.997, 3);
+  expect(buffered[3]).toBe(41);
+  expect(bufferedContext).toBe(context);
+  expect(unbuffered).toEqual(bbox);
+  expect(skip).not.toHaveBeenCalled();
+  expect(loader.visible[0].data.sources).toEqual({ streets: [street], entire: [], outside: [], unbuffered: [] });
+  loader.dispose();
+});
+
+test.each([-1, Infinity, NaN])('rejects an invalid source margin of %s metres', marginMeters => {
+  const reader = { async *query() { yield []; } };
+  expect(() => openQueryTiles(config, reader, {}, [
+    { name: 'streets', config: { ...config, marginMeters }, reader },
+  ])).toThrow('Invalid tile source marginMeters');
+});
+
 test('keeps off-origin elevated features inside the query culling bounds', async () => {
   const origin = { lon: 0, lat: 0, elevation: 0 };
   const [x, y, z] = geodeticToScene(origin, 0.005, 30.01, 1000);
