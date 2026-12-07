@@ -198,6 +198,10 @@ export class Vim3DThreeScene {
     return this.entries.get(path)?.object ?? this.projectors?.get(path);
   }
 
+  whenProjectorMediaReady(): Promise<void> | undefined {
+    return this.projectors?.whenMediaReady();
+  }
+
   getCamera(path?: string): PerspectiveCamera | undefined {
     if (path !== undefined) {
       const object = this.getObject(path);

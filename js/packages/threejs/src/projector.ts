@@ -1,6 +1,6 @@
 import { frameProjectors, type FrameSnapshot, type MediaSample, projectorRay, type ProjectorSnapshot } from '@vim3d/core';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, LineBasicMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DefaultLoadingManager, DoubleSide, Group, LineBasicMaterial,
   LineSegments, Mesh, type Object3D, type Scene, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader,
   Vector2, Vector3, VideoTexture,
 } from 'three';
@@ -65,6 +65,7 @@ class ProjectorPreview {
   private texture?: Texture;
   private video?: HTMLVideoElement;
   private time = 0;
+  private readonly videoWaiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>();
 
   constructor(private readonly loadTexture?: TextureLoaderFunction, private readonly redraw?: () => void) {
     this.frustum.name = 'Projector frustum';
@@ -75,31 +76,63 @@ class ProjectorPreview {
 
   private clearMedia(): void {
     if (this.video) {
-      this.video.removeEventListener('loadeddata', this.seek);
+      this.video.removeEventListener('loadedmetadata', this.seek);
+      this.video.removeEventListener('loadeddata', this.mediaChanged);
       this.video.removeEventListener('seeked', this.mediaChanged);
+      this.video.removeEventListener('error', this.mediaChanged);
       this.video.removeAttribute('src');
       this.video.load();
       this.video = undefined;
     }
+    this.settleVideoWaiters();
     this.texture?.dispose();
     this.texture = undefined;
   }
 
+  private videoTarget(video: HTMLVideoElement): number {
+    return Math.min(this.time, Number.isFinite(video.duration) ? video.duration : this.time);
+  }
+
+  private atVideoTarget(video: HTMLVideoElement): boolean {
+    return Math.abs(video.currentTime - this.videoTarget(video)) <= 1e-5;
+  }
+
   private readonly seek = () => {
     const video = this.video;
-    if (!video || video.readyState < 1) return;
-    const time = Math.min(this.time, Number.isFinite(video.duration) ? video.duration : this.time);
-    if (Math.abs(video.currentTime - time) > 1e-5) video.currentTime = time;
-    this.mediaChanged();
+    if (video && video.readyState >= 1 && !this.atVideoTarget(video)) video.currentTime = this.videoTarget(video);
   };
 
+  private videoReady(): boolean {
+    const video = this.video;
+    return !video || (!video.error && video.readyState >= 2 && !video.seeking && this.atVideoTarget(video));
+  }
+
+  private settleVideoWaiters(): void {
+    const error = this.video?.error && new Error('Failed to load projector video ' + this.asset + ': ' + this.video.error.message);
+    if (!error && !this.videoReady()) return;
+    for (const waiter of this.videoWaiters) {
+      if (error) waiter.reject(error);
+      else waiter.resolve();
+    }
+    this.videoWaiters.clear();
+  }
+
+  whenMediaReady(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.videoWaiters.add({ resolve, reject });
+      this.settleVideoWaiters();
+    });
+  }
+
   private readonly mediaChanged = () => {
+    if (this.texture && this.videoReady()) this.texture.needsUpdate = true;
     this.setMediaVisible();
+    this.settleVideoWaiters();
     this.redraw?.();
   };
 
   private setMediaVisible(): void {
-    const ready = !!this.texture && (!this.video || (!this.video.seeking && this.video.readyState >= 2));
+    const ready = !!this.texture && this.videoReady();
     for (const overlay of this.overlays.values()) overlay.visible = ready && this.material.uniforms.brightness.value > 0;
   }
 
@@ -119,19 +152,17 @@ class ProjectorPreview {
         video.muted = true;
         video.playsInline = true;
         video.preload = 'auto';
-        video.addEventListener('loadeddata', this.seek);
+        video.addEventListener('loadedmetadata', this.seek);
+        video.addEventListener('loadeddata', this.mediaChanged);
         video.addEventListener('seeked', this.mediaChanged);
+        video.addEventListener('error', this.mediaChanged);
         this.video = video;
         this.texture = new VideoTexture(video);
-        video.src = asset;
+        video.src = DefaultLoadingManager.resolveURL(asset);
       }
       if (this.texture) this.texture.colorSpace = SRGBColorSpace;
     }
-    const video = this.video;
-    if (video && video.readyState >= 1) {
-      const target = Math.min(time, Number.isFinite(video.duration) ? video.duration : time);
-      if (Math.abs(video.currentTime - target) > 1e-5) video.currentTime = target;
-    }
+    this.seek();
     this.material.uniforms.media.value = this.texture ?? null;
     this.material.uniforms.video.value = kind === 'video';
   }
@@ -222,6 +253,10 @@ export class ProjectorPreviews {
 
   get(path: string): Group | undefined {
     return this.entries.get(path)?.group;
+  }
+
+  async whenMediaReady(): Promise<void> {
+    await Promise.all([...this.entries.values()].map(entry => entry.whenMediaReady()));
   }
 
   dispose(): void {

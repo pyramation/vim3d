@@ -1,5 +1,5 @@
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
-import { LineSegments, Mesh, ShaderMaterial, Texture, VideoTexture } from 'three';
+import { DefaultLoadingManager, LineSegments, Mesh, ShaderMaterial, Texture, VideoTexture } from 'three';
 
 import { Vim3DThreeScene } from '../dist/index.js';
 
@@ -60,4 +60,51 @@ test('seeks a VideoTexture in both directions by evaluated scene time', () => {
     else Reflect.deleteProperty(globalThis, 'document');
   }
   expect(video.removeAttribute).toHaveBeenCalledWith('src');
+});
+
+test('waits for the requested video frame, not just initial decoding, before capture', async () => {
+  const video = Object.assign(new EventTarget(), {
+    readyState: 0, duration: 1, currentTime: 0, seeking: false, error: null as { message: string } | null,
+    src: '', removeAttribute: jest.fn(), load: jest.fn(),
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => video } });
+  DefaultLoadingManager.setURLModifier(asset => './assets/' + asset);
+  const adapter = new Vim3DThreeScene();
+  try {
+    const compiled = scene('video', 'test.mp4');
+    adapter.applyFrameSnapshot(value(evaluateFrame(compiled, 12)));
+    expect(video.src).toBe('./assets/test.mp4');
+    const overlay = adapter.getObject('/obj/wall').children[0] as Mesh<never, ShaderMaterial>;
+    const texture = overlay.material.uniforms.media.value as VideoTexture;
+    const ready = jest.fn();
+    const waiting = adapter.whenProjectorMediaReady()!.then(ready);
+    expect(overlay.visible).toBe(false);
+    video.readyState = 1;
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(video.currentTime).toBe(0.5);
+    video.readyState = 2;
+    video.seeking = true;
+    video.dispatchEvent(new Event('loadeddata'));
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    expect(overlay.visible).toBe(false);
+    video.seeking = false;
+    video.dispatchEvent(new Event('seeked'));
+    await waiting;
+    expect(overlay.visible).toBe(true);
+    expect(texture.version).toBeGreaterThan(0);
+
+    video.seeking = true;
+    adapter.applyFrameSnapshot(value(evaluateFrame(compiled, 6)));
+    const failed = expect(adapter.whenProjectorMediaReady()).rejects.toThrow('Failed to load projector video test.mp4');
+    video.error = { message: 'decode failed' };
+    video.dispatchEvent(new Event('error'));
+    await failed;
+  } finally {
+    adapter.dispose();
+    DefaultLoadingManager.setURLModifier(undefined);
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
