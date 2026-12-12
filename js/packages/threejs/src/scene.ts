@@ -1,13 +1,15 @@
+import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, LightSnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import {
   AgXToneMapping, AmbientLight, Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, LineBasicMaterial,
-  Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, Object3D, PerspectiveCamera, PointLight, PointsMaterial,
+  type Material, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, Object3D, PerspectiveCamera, PointLight, PointsMaterial,
   Scene, Sphere, SpotLight, type ToneMapping, Vector3,
 } from 'three';
-import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, LightSnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
+
 import { applyBeam, type BeamMesh, configureBeamLightShadow, createBeam } from './beam.js';
 import { createGeometry, disposeProceduralGeometry, isLine, type SurfaceMaterial, updateProceduralGeometry } from './geometry.js';
 import { Vim3DHaze } from './haze.js';
 import { applyLight, applyLightShadow, AreaLight, type AuthoredLight, isAuthoredLight } from './lights.js';
+import type { RenderPluginOverrides, Vim3DRenderPlugin } from './plugins.js';
 import { ProjectorPreviews } from './projector.js';
 import { TextureCache, type TextureLoaderFunction } from './textures.js';
 import { type EnvironmentLoader, Vim3DWorld } from './world.js';
@@ -18,6 +20,7 @@ interface Entry {
   object: RenderObject;
   type: string;
   geometry?: GeometrySnapshot;
+  ownedMaterial?: SurfaceMaterial | LineBasicMaterial;
   proceduralMaterial?: SurfaceMaterial;
   proceduralColor?: SurfaceMaterial;
   proceduralLine?: LineBasicMaterial;
@@ -48,21 +51,21 @@ function surfaceMaterial(physical: boolean): SurfaceMaterial {
 
 function createObject(type: string, physical: boolean, geometry?: GeometrySnapshot): RenderObject {
   switch (type) {
-    case 'camera': return new PerspectiveCamera();
-    case 'beam': return createBeam();
-    case 'point': return new PointLight();
-    case 'spot': return new SpotLight();
-    case 'directional': return new DirectionalLight();
-    case 'ambient': return new AmbientLight();
-    case 'hemisphere': return new HemisphereLight();
-    case 'area': return new AreaLight();
-    case 'line': return new Line(createGeometry(geometry), new LineBasicMaterial());
-    case 'mesh': {
-      const mesh = new Mesh(createGeometry(geometry), surfaceMaterial(physical));
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    }
-    default: return new Group();
+  case 'camera': return new PerspectiveCamera();
+  case 'beam': return createBeam();
+  case 'point': return new PointLight();
+  case 'spot': return new SpotLight();
+  case 'directional': return new DirectionalLight();
+  case 'ambient': return new AmbientLight();
+  case 'hemisphere': return new HemisphereLight();
+  case 'area': return new AreaLight();
+  case 'line': return new Line(createGeometry(geometry), new LineBasicMaterial());
+  case 'mesh': {
+    const mesh = new Mesh(createGeometry(geometry), surfaceMaterial(physical));
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+  default: return new Group();
   }
 }
 
@@ -147,7 +150,7 @@ function roofSample(sample: MaterialSnapshot | undefined, asset: string): Materi
   return sample && asset ? { ...sample, texture: { asset, repeat: [1, 1] } } : sample;
 }
 
-function disposeEntry({ object, type, proceduralMaterial, proceduralColor, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
+function disposeEntry({ object, type, ownedMaterial, proceduralMaterial, proceduralColor, proceduralLine, proceduralPoints, roofMaterials }: Entry): void {
   object.removeFromParent();
   if (type === 'beam') (object as BeamMesh).spotlight?.dispose();
   if (type === 'light-instances') {
@@ -163,7 +166,7 @@ function disposeEntry({ object, type, proceduralMaterial, proceduralColor, proce
     for (const material of roofMaterials?.values() ?? []) material.dispose();
   } else if (object instanceof Mesh || object instanceof Line) {
     object.geometry.dispose();
-    object.material.dispose();
+    (ownedMaterial ?? object.material).dispose();
   } else if (isAuthoredLight(object)) {
     if (object instanceof SpotLight || object instanceof DirectionalLight) object.target.removeFromParent();
     object.dispose();
@@ -186,6 +189,8 @@ export class Vim3DThreeScene {
   private shadows = true;
   private shadowMapSize?: number;
   private readonly projectors?: ProjectorPreviews;
+  private pluginOverrides: RenderPluginOverrides = {};
+  private materialHooks: readonly Vim3DRenderPlugin[] = [];
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction; readonly loadEnvironment?: EnvironmentLoader;
     readonly onEnvironmentChange?: () => void; readonly onMediaChange?: () => void; readonly previewProjectors?: boolean } = {}) {
@@ -229,15 +234,63 @@ export class Vim3DThreeScene {
     this.shadowMapSize = mapSize;
   }
 
+  /** Applies render-plugin override flags so overridden world/haze defaults are skipped cleanly. */
+  setPluginOverrides(overrides: RenderPluginOverrides): void {
+    this.pluginOverrides = overrides;
+    if (overrides.sky) {
+      this.world.sky.visible = false;
+      this.world.clearEnvironment(this.scene);
+    }
+    if (overrides.lights) {
+      this.world.sun.visible = false;
+      this.world.ambient.visible = false;
+    }
+    if (overrides.sky && overrides.lights) {
+      this.world.group.visible = false;
+    }
+    if (overrides.haze) {
+      this.haze.apply(this.scene);
+    }
+  }
+
+  /** Registers render plugins whose `onMaterial` hooks run when scene materials are created or updated. */
+  setMaterialHooks(plugins: readonly Vim3DRenderPlugin[]): void {
+    this.materialHooks = plugins.filter(plugin => plugin.onMaterial);
+  }
+
+  private prepareMaterial<T extends Material>(material: T): T {
+    return this.pluginOverrides.haze ? material : this.haze.use(material);
+  }
+
+  private resolveMaterial(material: Material, object: Object3D, path: string, snapshot?: MaterialSnapshot): Material {
+    let current = material;
+    for (const plugin of this.materialHooks) {
+      const replaced = plugin.onMaterial?.(current, { object, path, snapshot });
+      if (replaced) current = replaced;
+    }
+    return current;
+  }
+
   applyFrameSnapshot(snapshot: FrameSnapshot): void {
     this.cameraPaths = snapshot.cameras.map(camera => camera.path);
-    if (snapshot.world && !this.world.group.parent) this.scene.add(this.world.group);
+    const { sky: overrideSky, lights: overrideLights, haze: overrideHaze } = this.pluginOverrides;
+    if (snapshot.world && !(overrideSky && overrideLights) && !this.world.group.parent) this.scene.add(this.world.group);
     this.world.apply(snapshot.world);
-    this.world.applyEnvironment(this.scene, snapshot.world);
+    if (overrideSky) {
+      this.world.sky.visible = false;
+      this.world.clearEnvironment(this.scene);
+    } else {
+      this.world.applyEnvironment(this.scene, snapshot.world);
+    }
+    if (overrideLights) {
+      this.world.sun.visible = false;
+      this.world.ambient.visible = false;
+    }
+    if (overrideSky && overrideLights) this.world.group.visible = false;
     this.transform = snapshot.displayTransform === 'agx' ? AgXToneMapping
       : snapshot.displayTransform === 'standard' ? NoToneMapping : undefined;
     this.world.sky.material.uniforms.transformSky.value = this.transform === AgXToneMapping;
-    this.haze.apply(this.scene, snapshot.world);
+    this.haze.apply(this.scene, overrideHaze ? undefined : snapshot.world);
     const seen = new Set<string>();
     const lights: [AuthoredLight, LightSnapshot][] = [];
     for (const sample of snapshot.objects) {
@@ -255,10 +308,13 @@ export class Vim3DThreeScene {
         object.matrixWorldAutoUpdate = false;
         this.scene.add(object);
         if (object instanceof SpotLight || object instanceof DirectionalLight) this.scene.add(object.target);
-        if (type !== 'beam' && (object instanceof Mesh || object instanceof Line)) this.haze.use(object.material);
+        if (type !== 'beam' && (object instanceof Mesh || object instanceof Line)) this.prepareMaterial(object.material);
         entry = { object, type, geometry,
+          ...(type !== 'beam' && (object instanceof Mesh || object instanceof Line) && {
+            ownedMaterial: object.material as SurfaceMaterial | LineBasicMaterial,
+          }),
           ...(type === 'procedural' && {
-            proceduralMaterial: this.haze.use(surfaceMaterial(physical)), roofMaterials: new Map(),
+            proceduralMaterial: this.prepareMaterial(surfaceMaterial(physical)), roofMaterials: new Map(),
           }) };
         this.entries.set(path, entry);
       }
@@ -277,7 +333,7 @@ export class Vim3DThreeScene {
       if (entry.proceduralMaterial && object instanceof Group) {
         if ((entry.proceduralMaterial instanceof MeshPhysicalMaterial) !== physical) {
           entry.proceduralMaterial.dispose();
-          entry.proceduralMaterial = this.haze.use(surfaceMaterial(physical));
+          entry.proceduralMaterial = this.prepareMaterial(surfaceMaterial(physical));
           entry.proceduralColor?.dispose();
           entry.proceduralColor = undefined;
           for (const material of entry.roofMaterials?.values() ?? []) material.dispose();
@@ -285,17 +341,18 @@ export class Vim3DThreeScene {
           disposeProceduralGeometry(object);
         }
         applyMaterial(entry.proceduralMaterial, sample.material, this.textures);
+        const resolvedProcedural = this.resolveMaterial(entry.proceduralMaterial, object, path, sample.material) as SurfaceMaterial;
         const roofs = entry.roofMaterials ??= new Map();
-        updateProceduralGeometry(object, sample.proceduralGeometry, entry.proceduralMaterial, asset => {
+        updateProceduralGeometry(object, sample.proceduralGeometry, resolvedProcedural, asset => {
           let material = roofs.get(asset ?? '');
-          if (!material) roofs.set(asset ?? '', material = this.haze.use(surfaceMaterial(physical)));
+          if (!material) roofs.set(asset ?? '', material = this.prepareMaterial(surfaceMaterial(physical)));
           return material;
         }, {
-          line: () => entry.proceduralLine ??= this.haze.use(new LineBasicMaterial()),
-          points: () => entry.proceduralPoints ??= this.haze.use(new PointsMaterial({ size: 4, sizeAttenuation: false })),
+          line: () => entry.proceduralLine ??= this.prepareMaterial(new LineBasicMaterial()),
+          points: () => entry.proceduralPoints ??= this.prepareMaterial(new PointsMaterial({ size: 4, sizeAttenuation: false })),
           color: () => {
             if (!entry.proceduralColor) {
-              entry.proceduralColor = this.haze.use(surfaceMaterial(physical));
+              entry.proceduralColor = this.prepareMaterial(surfaceMaterial(physical));
               entry.proceduralColor.vertexColors = true;
             }
             return entry.proceduralColor;
@@ -312,11 +369,14 @@ export class Vim3DThreeScene {
           object.geometry = next;
           entry.geometry = geometry;
         }
-        if (object instanceof Mesh && (object.material instanceof MeshPhysicalMaterial) !== physical) {
-          object.material.dispose();
-          object.material = this.haze.use(surfaceMaterial(physical));
+        let owned = entry.ownedMaterial ?? (object.material as SurfaceMaterial | LineBasicMaterial);
+        if (object instanceof Mesh && (owned instanceof MeshPhysicalMaterial) !== physical) {
+          owned.dispose();
+          owned = this.prepareMaterial(surfaceMaterial(physical));
+          entry.ownedMaterial = owned;
         }
-        applyMaterial(object.material as SurfaceMaterial | LineBasicMaterial, sample.material, this.textures);
+        applyMaterial(owned, sample.material, this.textures);
+        object.material = this.resolveMaterial(owned, object, path, sample.material) as SurfaceMaterial & LineBasicMaterial;
       } else if (object instanceof PerspectiveCamera) {
         object.updateMatrixWorld();
       } else if (sample.lightInstances) {

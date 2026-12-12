@@ -24,6 +24,13 @@ export {
 } from './palette.js';
 export type { FrameRenderer, FrameScheduler, LiveChannelProvider, PlayerOptions, PlayerRenderHook } from './player.js';
 export { Vim3DPlayer } from './player.js';
+export type {
+  GtaoPlugin, RenderMaterialContext, RenderPassContext, RenderPassStage, RenderPluginOverrides,
+  RenderPluginPass, RenderSceneContext, Vim3DRenderPlugin,
+} from './plugins.js';
+export {
+  createGtaoPlugin, mergePluginOverrides, pluginsNeedPipeline, pluginsNeedReversedDepth, pluginsSampleCount,
+} from './plugins.js';
 export { type AmbientOcclusionOptions, type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation } from './presentation.js';
 export { Vim3DThreeScene } from './scene.js';
 export { type TerraformBrush, TerraformBrushController, type TerraformBrushOptions,TerraformHeightfieldSurface } from './terraform.js';
