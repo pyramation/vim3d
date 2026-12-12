@@ -333,10 +333,12 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const key = [roof, ...storeys.map(floor => [floor.footprint, floor.base, floor.height, floor.material])];
       if (previous instanceof Group && previous.userData.primitive === primitive &&
           sameNumbers(previous.userData.key, key)) {
+        const lineMaterial = materials.line();
         const assets = (previous.userData.stackAssets as string[] | undefined) ?? [];
+        const stackMaterials = [material, ...assets.map(asset => roofMaterial(asset))];
         for (const child of previous.children) {
-          if (child instanceof Mesh) child.material = [material, ...assets.map(asset => roofMaterial(asset))];
-          else if (child instanceof LineSegments) child.material = materials.line();
+          if (child instanceof Mesh) child.material = stackMaterials;
+          else if (child instanceof LineSegments) child.material = lineMaterial;
         }
         return previous;
       }
