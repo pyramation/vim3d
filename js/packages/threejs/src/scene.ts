@@ -236,6 +236,7 @@ export class Vim3DThreeScene {
 
   /** Applies render-plugin override flags so overridden world/haze defaults are skipped cleanly. */
   setPluginOverrides(overrides: RenderPluginOverrides): void {
+    const hadLightsOverride = Boolean(this.pluginOverrides.lights);
     this.pluginOverrides = overrides;
     if (overrides.sky) {
       this.world.sky.visible = false;
@@ -244,6 +245,8 @@ export class Vim3DThreeScene {
     if (overrides.lights) {
       this.world.sun.visible = false;
       this.world.ambient.visible = false;
+    } else if (hadLightsOverride) {
+      this.world.ambient.visible = true;
     }
     if (overrides.sky && overrides.lights) {
       this.world.group.visible = false;
@@ -285,8 +288,6 @@ export class Vim3DThreeScene {
     if (overrideLights) {
       this.world.sun.visible = false;
       this.world.ambient.visible = false;
-    } else {
-      this.world.ambient.visible = true;
     }
     if (overrideSky && overrideLights) this.world.group.visible = false;
     this.transform = snapshot.displayTransform === 'agx' ? AgXToneMapping
