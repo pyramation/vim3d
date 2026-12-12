@@ -379,12 +379,14 @@ ${hazeOpticalDepth}
 void main() {
   vec4 color = texture2D(tColor, vUv);
   float depth = texture2D(tDepth, vUv).r;
-  if (reversedDepth) depth = 1.0 - depth;
+  // A reversed depth buffer stores 1 at the near plane and 0 at the far plane, and the camera's projection maps
+  // clip z to that 0..1 range directly; a conventional one stores 0..1 for clip z -1..1.
+  bool background = reversedDepth ? depth <= 0.0 : depth >= 1.0;
   float amount = fogSky;
-  if (depth < 1.0) {
-    vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  if (!background) {
+    vec4 view = inverseProjection * vec4(vUv * 2.0 - 1.0, reversedDepth ? depth : depth * 2.0 - 1.0, 1.0);
     vec3 world = (cameraWorld * vec4(view.xyz / view.w, 1.0)).xyz;
-    vec4 eye = inverseProjection * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
+    vec4 eye = inverseProjection * vec4(vUv * 2.0 - 1.0, reversedDepth ? 1.0 : -1.0, 1.0);
     vec3 start = (cameraWorld * vec4(eye.xyz / eye.w, 1.0)).xyz;
     amount = 1.0 - exp(-hazeOpticalDepth(start, world, fogDensity, fogHeight));
   }
