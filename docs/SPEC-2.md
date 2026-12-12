@@ -20,7 +20,9 @@ provide one or more named scalar output ports: file samples, procedural
 signals, math or filter results, or audio features.
 `load channel FILE` reads a `.chan` file with one port, `value`, or a
 `.json` file with the named ports defined in §5. It makes the channel
-node current for `name`; its values are not object parameters. **`/sim`**
+node current for `name`; its values are not object parameters.
+`add channel` creates a channel with one port, `value`, which must be
+driven by `expr`. **`/sim`**
 is reserved for future dynamic, potentially stateful systems; it does not
 define a simulator or an implicit feedback mechanism.
 **`/audio`** supplies frame-local audio features. **`/img`** samples image,
@@ -465,6 +467,18 @@ events. `hashStorageGraph` returns the lowercase SHA-256 hex digest using Web
 Crypto. Reordering graph entries does not change it. These storage rules do
 not add any scene text syntax.
 
+`applySceneCommand(graph, line, selection?, { contexts })` applies one
+modeling command to a stored graph and returns `{ graph, selection? }`
+without changing its input, so an editor can keep the old graph for undo.
+`selection` is the current node's path. It accepts `select` (`s`), `add`,
+`copy [NAME]` (`cp`), `name`, `delete [NAME]` (`rm`), the property edits
+of §1 on the current object, `set` on a context node, and `connect` to a
+projector's `source`. New objects get the next free default name. A copy
+keeps the original's drivers, input wires and ranges; copying an import
+root copies its whole subgraph. Imported nodes cannot be renamed. `delete`
+refuses cameras, import roots, and any object that is a parent, path or
+aim target or is read by another node.
+
 ## 3. Expressions
 
 `expr TARGET "EXPRESSION"` drives a writable scalar port or object
@@ -790,7 +804,11 @@ writing the same component in overlapping ranges is a compile error.
   ```
 
   To evaluate the authored progress and the rest of the scene at each frame,
-  use `--frames 0-240` instead of `--t 0.05,0.55`.
+  use `--frames 0-240` instead of `--t 0.05,0.55`. `--t` uses
+  `EvaluateFrameOptions.cameraProgress`, `{ camera, progress }`, which
+  replaces the progress expression of the named camera (canonical object
+  path) for that evaluation; it is an error if that camera has no active
+  follow path at the frame.
 - **Look-at.** Let `d = normalize(targetWorld - subjectWorld)` where
   the two positions are the corresponding origins. Coincident origins
   leave the subject's unconstrained orientation unchanged. The up hint
@@ -839,8 +857,8 @@ not run a second animation or constraint pass.
 | Tier | Source and contract |
 | --- | --- |
 | **1 — deterministic tables** | `@vim3d/core` accepts `.chan` files and JSON multi-channel tracks. Example: `{"sampleRate":30,"boundary":"clamp","interpolation":"linear","channels":{"bass":[0,1],"onset":[0,0]}}`. Rate is finite and positive, channels are nonempty equal-length finite arrays, and omitted sampling options use phase-2 defaults. Authors can supply `loudness`, `bass`, `mid`, `treble`, `onset`, `travel`, or any valid port names. |
-| **2 — offline audio assets (reserved)** | `ch:audio_file` supplies decoded samples; `ch:fft` exposes spectra; `ch:band`, `ch:rms`, `ch:onset`, and `ch:lag` expose derived tracks. A later spec must fix decoded sample alignment, window size and shape, hop size, normalization, initial conditions, and the exact algorithms before these produce portable results. |
-| **3 — live browser audio (reserved)** | A host may capture Web Audio `AudioContext`/`AnalyserNode` measurements and supply timestamped numeric values through the same `/ch` interface. Live evaluation is not seekable or reproducible unless the inputs are recorded; a conforming deterministic export must use recorded inputs or reject the live graph. |
+| **2 — host-analyzed audio** | The `/audio` nodes in §7 (`audio:file`, `audio:mic`, `audio:fft`, `audio:envelope`) publish features the host supplies per frame in `EvaluateFrameOptions.audio`. Core does not decode or analyze audio, so results are portable only when the host supplies recorded features. |
+| **3 — live channels** | Declare ports in `CompileOptions.liveChannels`, e.g. `{ music: ['bass', 'mid'] }`, to create `/ch/music` with those ports. Supply each frame's numbers in `EvaluateFrameOptions.liveChannels`, keyed by channel name or path, as `{ bass: 0.4, mid: 0.1 }` or `{ timestamp, values }`; a missing value is an error. Off-time reads of a live channel (`chf`, `cht`, a `register` with non-default frequency or shift) are errors, and `evaluateFrame(..., { deterministic: true })` rejects a scene with live channels. Imported scenes do not receive the host's live channels. |
 
 These tiers do not make video frames an audio playback clock. Input
 resolution and audio I/O belong to the host; playback, mixing, device
@@ -858,6 +876,7 @@ interface Diagnostic {
   readonly dependencyPath?: readonly string[];
 }
 interface EvaluationGraph {
+  readonly name: string;
   readonly nodes: readonly GraphNode[];
   readonly edges: readonly GraphEdge[];
 }
@@ -865,6 +884,8 @@ interface CompiledScene {
   readonly fps: number;
   readonly frameCount?: number;
   readonly graph: EvaluationGraph;
+  readonly ranges?: Readonly<Record<string, { readonly min: number; readonly max: number; readonly mode: 'clamp' | 'error' }>>;
+  readonly liveChannels: readonly string[];
   readonly view?: {
     readonly camera?: string;
     readonly backgroundColor?: readonly [number, number, number];
@@ -882,13 +903,18 @@ interface CompiledScene {
     readonly skyLightIntensity?: number;
     readonly sunIntensity?: number;
     readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
+    readonly environment?: EnvironmentSettings;
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
+  readonly pathTracing?: PathTracingSettings;
 }
 interface FrameSnapshot {
   readonly frame: number;
   readonly time: number;
+  readonly fps: number;
   readonly objects: readonly ObjectSnapshot[];
+  readonly cameras: readonly ObjectSnapshot[];
+  readonly lights: readonly ObjectSnapshot[];
   readonly channels: Readonly<Record<string, number>>;
   readonly contexts?: Readonly<Record<string, readonly ContextNodeSnapshot[]>>;
   readonly displayTransform?: 'standard' | 'agx';
@@ -905,8 +931,10 @@ interface FrameSnapshot {
     readonly skyLightIntensity: number;
     readonly sunIntensity: number;
     readonly haze?: { readonly density: number; readonly color: readonly [number, number, number]; readonly anisotropy: number; readonly height: number };
+    readonly environment?: EnvironmentSettings;
   };
   readonly ambientOcclusion?: { readonly enabled: boolean; readonly radius: number; readonly strength: number };
+  readonly pathTracing?: PathTracingSettings;
 }
 type Result<T> = { readonly value: T } |
   { readonly diagnostics: readonly Diagnostic[] };
@@ -916,7 +944,11 @@ declare function evaluateFrame(scene: CompiledScene, frame: number, options?: Ev
 
 `GraphNode` and `GraphEdge` follow §2. `SceneSource` carries root path
 and text; compile options supply asset lookup, FPS, optional frame count,
-and optional extension context definitions.
+live channel declarations, and optional extension context definitions.
+`ranges` is keyed by parameter path (`range`, §3), `liveChannels` lists the
+declared live channel paths, and `cameras` and `lights` are the entries of
+`objects` of those kinds. `EnvironmentSettings` and `PathTracingSettings`
+hold the `world environment` and `pathtrace` settings of §1.
 The compiled scene also owns its immutable assets, setup, and event plan.
 `ObjectSnapshot` carries canonical path, kind, optional parent path, final
 local and world matrices, scalar parameters, and the applicable geometry,
