@@ -197,6 +197,7 @@ function createStack(storeys: StackFloor[], roof: string | undefined, material: 
   group.add(shadowed(new Mesh(geometry, materials)));
   if (lines.length) group.add(new LineSegments(
     new BufferGeometry().setAttribute('position', new Float32BufferAttribute(lines, 3)), line));
+  group.userData.stackAssets = [...indices.keys()];
   return group;
 }
 
@@ -282,7 +283,10 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const [width, height, depth] = args;
       if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {
         const p = previous.geometry.parameters;
-        if (p.width === width && p.height === height && p.depth === depth) return previous;
+        if (p.width === width && p.height === height && p.depth === depth) {
+          previous.material = material;
+          return previous;
+        }
       }
       return shadowed(new Mesh(new BoxGeometry(width, height, depth), material));
     }
@@ -291,13 +295,19 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const widthSegments = segments(detail, 3), heightSegments = segments(detail / 2, 2);
       if (previous instanceof Mesh && previous.geometry instanceof SphereGeometry) {
         const p = previous.geometry.parameters;
-        if (p.radius === radius && p.widthSegments === widthSegments && p.heightSegments === heightSegments) return previous;
+        if (p.radius === radius && p.widthSegments === widthSegments && p.heightSegments === heightSegments) {
+          previous.material = material;
+          return previous;
+        }
       }
       return shadowed(new Mesh(new SphereGeometry(radius, widthSegments, heightSegments), material));
     }
     if ((primitive === 'gable' || primitive === 'hip' || primitive === 'baywindow') && numbers(args, 4)) {
       if (previous instanceof Mesh && previous.userData.primitive === primitive
-          && sameNumbers(previous.userData.key, args)) return previous;
+          && sameNumbers(previous.userData.key, args)) {
+        previous.material = material;
+        return previous;
+      }
       const mesh = shadowed(new Mesh(architecture(primitive, args), material));
       mesh.userData = { primitive, key: [...args] };
       return mesh;
@@ -306,7 +316,10 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const { vertices } = value as Record<string, unknown>;
       if (!Array.isArray(vertices) || !vertices.length || !vertices.every(vertex => numbers(vertex, 3))) return;
       if ((previous instanceof Line || previous instanceof Points) && previous.userData.primitive === primitive &&
-          sameNumbers(previous.userData.key, vertices)) return previous;
+          sameNumbers(previous.userData.key, vertices)) {
+        previous.material = primitive === 'curve' ? materials.line() : materials.points();
+        return previous;
+      }
       const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices.flat(), 3));
       const object = primitive === 'curve' ? new Line(geometry, materials.line()) : new Points(geometry, materials.points());
       object.userData = { primitive, key: vertices };
@@ -319,9 +332,16 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
           floor.footprint.every(point => numbers(point, 2)) && Number.isFinite(floor.base) && Number.isFinite(floor.height))) return;
       const key = [roof, ...storeys.map(floor => [floor.footprint, floor.base, floor.height, floor.material])];
       if (previous instanceof Group && previous.userData.primitive === primitive &&
-          sameNumbers(previous.userData.key, key)) return previous;
+          sameNumbers(previous.userData.key, key)) {
+        const assets = (previous.userData.stackAssets as string[] | undefined) ?? [];
+        for (const child of previous.children) {
+          if (child instanceof Mesh) child.material = [material, ...assets.map(asset => roofMaterial(asset))];
+          else if (child instanceof LineSegments) child.material = materials.line();
+        }
+        return previous;
+      }
       const group = createStack(storeys, roof, material, roofMaterial, materials.line(), closeStack);
-      group.userData = { primitive, key };
+      group.userData = { ...group.userData, primitive, key };
       return group;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
@@ -329,7 +349,12 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors];
       const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
-          && sameNumbers(previous.userData.key, key)) return previous;
+          && sameNumbers(previous.userData.key, key)) {
+        previous.material = primitive === 'extrude'
+          ? [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]
+          : (Array.isArray(colors) ? materials.color() : material);
+        return previous;
+      }
       if (primitive === 'extrude' && Array.isArray(footprint) && typeof height === 'number') {
         const mesh = shadowed(new Mesh(createExtrudeGeometry(footprint, height, typeof base === 'number' ? base : 0),
           [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]));
@@ -348,7 +373,10 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
     }
     if (kind === 'difference' || kind === 'openings') {
       const key = Object.isFrozen(value) ? JSON.stringify(value) : undefined;
-      if (key !== undefined && previous instanceof Mesh && previous.userData.booleanKey === key) return previous;
+      if (key !== undefined && previous instanceof Mesh && previous.userData.booleanKey === key) {
+        previous.material = material;
+        return previous;
+      }
       const operands = new Group();
       ancestors.add(value);
       try {
