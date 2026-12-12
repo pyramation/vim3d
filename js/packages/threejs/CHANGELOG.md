@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.24.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.23.0...@vim3d/threejs@0.24.0) (2026-12-12)
+
+### Features
+
+* Add built-in `createWaterPlugin`, `createPhysicalSkyPlugin`, `createDepthFogPlugin` and `createBloomPlugin`, material `tags` on `onMaterial`, and the composable `patchMaterialShader` helper ([#178](https://github.com/pyramation/vim3d/pull/178), [#179](https://github.com/pyramation/vim3d/pull/179)).
+
 # [0.23.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.22.0...@vim3d/threejs@0.23.0) (2026-12-12)
 
 ### Features

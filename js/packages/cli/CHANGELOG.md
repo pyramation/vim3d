@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.18.2](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.18.1...@vim3d/cli@0.18.2) (2026-12-12)
+
+* Rebuild the bundled viewer with core 0.21.0 and Three.js 0.24.0 for material tags and the built-in water, sky, fog and bloom plugins ([#178](https://github.com/pyramation/vim3d/pull/178), [#179](https://github.com/pyramation/vim3d/pull/179)).
+
 ## [0.18.1](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.18.0...@vim3d/cli@0.18.1) (2026-12-12)
 
 * Rebuild the bundled viewer with Three.js 0.23.0 for render plugins and the shared HDR/depth pipeline ([#175](https://github.com/pyramation/vim3d/pull/175), [#176](https://github.com/pyramation/vim3d/pull/176)).
