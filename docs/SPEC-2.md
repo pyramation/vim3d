@@ -321,6 +321,29 @@ When any of these is authored or driven, the material snapshot carries
 `shininess` omit these fields; renderers derive roughness from `shininess`
 (`sqrt(2 / (shininess + 2))`) unless `roughness` is set.
 
+#### Material tags
+
+`tag NAME [NAME ...]` gives the current `geo` or curve object semantic
+tags, and `tag none` clears them. A tag is a lowercase identifier
+(`[a-z][a-z0-9_-]*`); `none` is reserved. Each `tag` command replaces the
+object's whole set. It is an edit command and works in timed events. The
+material snapshot carries `tags` (sorted, unique) only when the set is
+non-empty, and tags survive the storage round trip.
+
+Tags say what a surface *is* (`water`, `road`, `glass`, `foliage`), not how
+it is drawn: core gives them no meaning. Renderers and render plugins match
+on tags instead of object names or material values, so a host can restyle
+every tagged surface without knowing how the scene names its objects. The
+tag `water` is the convention the built-in `@vim3d/threejs` water plugin
+looks for.
+
+```vim3d
+add plane
+name bay
+diffuse 0.05 0.2 0.3 1
+tag water
+```
+
 #### Ambient occlusion
 
 | Command | Meaning |

@@ -259,6 +259,8 @@ export interface MaterialSnapshot {
   readonly texture?: TextureSnapshot;
   readonly normalMap?: TextureSnapshot;
   readonly roughnessMap?: TextureSnapshot;
+  /** Authored semantic tags (`tag water`), sorted and unique; renderers and plugins match on these instead of names. */
+  readonly tags?: readonly string[];
 }
 export interface TextureSnapshot {
   /** `builtin:NAME` or a host-resolved URL or path. */
