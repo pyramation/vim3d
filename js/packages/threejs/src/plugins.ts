@@ -23,6 +23,8 @@ export interface RenderMaterialContext {
   readonly object: Object3D;
   readonly path?: string;
   readonly snapshot?: MaterialSnapshot;
+  /** The material's authored semantic tags (`tag water`), empty when it has none. Match on these, not on names. */
+  readonly tags: readonly string[];
 }
 
 export type RenderPassStage = 'pre-composite' | 'hdr' | 'tone-map';

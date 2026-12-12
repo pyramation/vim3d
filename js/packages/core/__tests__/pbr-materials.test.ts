@@ -167,4 +167,39 @@ describe('PBR material fields and texture bindings', () => {
     expect(value(evaluateFrame(loaded, 0)).objects.find(o => o.path === '/obj/facade')!.material)
       .toEqual(value(evaluateFrame(original, 0)).objects.find(o => o.path === '/obj/facade')!.material);
   });
+
+  it('authors semantic material tags, edits them in timed events and round-trips them', () => {
+    const scene = value(compileScene({
+      path: 'memory',
+      text: [
+        'add cube',
+        'name bay',
+        'tag water shore water',
+        'at 2 s bay',
+        'at 2 tag road',
+        'at 3 tag none',
+        'add cube',
+        'name plain',
+        'begin\n0 0 0\n1 0 0\nend',
+        'name line',
+        'tag route',
+      ].join('\n'),
+    }, { frameCount: 4 }));
+    const mat = (target: typeof scene, frame: number, name: string) =>
+      value(evaluateFrame(target, frame)).objects.find(o => o.path === '/obj/' + name)!.material!;
+    expect(mat(scene, 0, 'bay').tags).toEqual(['shore', 'water']);
+    expect(mat(scene, 2, 'bay').tags).toEqual(['road']);
+    expect(mat(scene, 3, 'bay').tags).toBeUndefined();
+    expect(mat(scene, 0, 'plain').tags).toBeUndefined();
+    expect(mat(scene, 0, 'line').tags).toEqual(['route']);
+
+    const loaded = value(fromStorageGraph(JSON.parse(serializeStorageGraph(toStorageGraph(scene)))));
+    for (const frame of [0, 2, 3]) expect(mat(loaded, frame, 'bay')).toEqual(mat(scene, frame, 'bay'));
+
+    for (const text of ['add cube\ntag', 'add cube\ntag Water', 'add cube\ntag water none', 'add cube\ntag 1st', 'add light\ntag water']) {
+      expect(compileScene({ path: 'memory', text })).toMatchObject({
+        diagnostics: [expect.objectContaining({ code: expect.stringMatching(/^invalid-(operands|subject)$/) })],
+      });
+    }
+  });
 });

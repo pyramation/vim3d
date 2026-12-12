@@ -272,6 +272,7 @@ function evaluate(scene: CompiledScene, frame: number, options: EvaluateFrameOpt
         ...(authored.texture && { texture: { asset: authored.texture, repeat } }),
         ...(authored.normalMap && { normalMap: { asset: authored.normalMap, repeat } }),
         ...(authored.roughnessMap && { roughnessMap: { asset: authored.roughnessMap, repeat } }),
+        ...(authored.tags && { tags: authored.tags }),
       } }),
       ...(object.kind === 'camera' && { camera: {
         position: column(worldMatrix, 3), direction: normalize(scale(column(worldMatrix, 2), -1)),

@@ -267,8 +267,9 @@ export class Vim3DThreeScene {
 
   private resolveMaterial(material: Material, object: Object3D, path: string, snapshot?: MaterialSnapshot): Material {
     let current = material;
+    const tags = snapshot?.tags ?? [];
     for (const plugin of this.materialHooks) {
-      const replaced = plugin.onMaterial?.(current, { object, path, snapshot });
+      const replaced = plugin.onMaterial?.(current, { object, path, snapshot, tags });
       if (replaced) current = replaced;
     }
     return current;

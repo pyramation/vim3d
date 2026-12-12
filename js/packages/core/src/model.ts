@@ -20,6 +20,7 @@ export interface Authored {
   normalMap?: string;
   roughnessMap?: string;
   textureRepeat?: readonly [number, number];
+  tags?: readonly string[];
   pbr?: Partial<Record<PbrParameter, boolean>>;
 }
 
@@ -298,6 +299,18 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V, texture normal|roughness ASSET or texture none', source);
       return state => { state.texture = asset === 'none' ? undefined : asset; };
     }
+    case 'tag': {
+      if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', 'tag requires a geometry object', source);
+      if (!args.length) fail('invalid-operands', 'Expected tag NAME [NAME ...] or tag none', source);
+      const clear = args.length === 1 && args[0] === 'none';
+      for (const name of args) {
+        if (!/^[a-z][a-z\d_-]*$/.test(name) || (name === 'none' && !clear)) {
+          fail('invalid-operands', 'Invalid tag: ' + JSON.stringify(name), source);
+        }
+      }
+      const tags = clear ? undefined : [...new Set(args)].sort();
+      return state => { state.tags = tags; };
+    }
     case 'beam': {
       if (object.kind !== 'beam') fail('invalid-subject', 'beam requires a beam', source);
       const [key] = args;
@@ -369,5 +382,5 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
   'shininess', 'emission', 'roughness', 'metalness', 'transmission', 'ior',
-  'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'latlon',
+  'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'tag', 'latlon',
 ]);

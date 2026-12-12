@@ -100,3 +100,61 @@ Sun and authored shadows can be disabled with `shadows: false`, and hosts can
 set `shadowMapSize` to a power of two from 256 to 8192.
 Snapshot-based hosts can use `Vim3DPresentation` for the
 same options and call `dispose()` when done.
+
+## Render plugins
+
+`plugins` on `Vim3DPlayer` or `Vim3DPresentation` takes `Vim3DRenderPlugin`s.
+A plugin can restyle materials (`onMaterial`), prepare the scene
+(`beforeScene`), replace the default sky, lights, haze or tone mapping
+(`overrides`), and add post passes that share one HDR colour and depth target.
+Four are built in:
+
+```ts
+import {
+  createBloomPlugin, createDepthFogPlugin, createPhysicalSkyPlugin, createWaterPlugin, Vim3DPlayer,
+} from '@vim3d/threejs';
+
+const player = new Vim3DPlayer(compiled.value, { canvas, plugins: [
+  createWaterPlugin(),        // animated ripples and reflection on every surface tagged `water`
+  createPhysicalSkyPlugin(),  // scattering sky that follows the scene's `world` sun
+  createDepthFogPlugin(),     // distance and height fog from the depth buffer, using `world haze`
+  createBloomPlugin(),        // glow around pixels brighter than the threshold
+] });
+```
+
+Post passes run in plugin order, so list fog before bloom to let lights glow
+through the fog. Each factory takes options (`WaterPluginOptions`,
+`PhysicalSkyPluginOptions`, `DepthFogPluginOptions`, `BloomPluginOptions`) and
+rejects out-of-range values with a `RangeError`.
+
+- **Water** matches the scene's `tag water` (or the `tag` option) rather than
+  object names, and patches the surface's own Phong or physical material, so
+  authored colour, textures and other plugins' patches keep working. Its clock
+  is the snapshot's scene time unless you pass `time`.
+- **Physical sky** replaces the default sky dome and its environment light and
+  keeps the world's sun and fill lights. It lights the scene with a baked
+  environment when `world sky lighting` is on, re-baked only when the sun moves.
+- **Depth fog** replaces the per-material haze with one pass, so it also fogs
+  materials supplied by a host or another plugin. It mixes in scene-linear
+  light before tone mapping; set `sky` to fog the background too.
+- **Bloom** thresholds in scene-linear light, so emissive surfaces and sun
+  glints above `threshold` glow.
+
+`onMaterial` receives `tags`, the surface's authored semantic tags (Spec 2
+`tag NAME ...`). Custom plugins should match on tags and add shader code with
+`patchMaterialShader(material, key, patch)`, which chains `onBeforeCompile`
+and the program cache key so several plugins can patch one material and be
+removed in any order:
+
+```ts
+const tint: Vim3DRenderPlugin = {
+  onMaterial(material, { tags }) {
+    if (!tags.includes('foliage')) return;
+    patchMaterialShader(material, 'wind', shader => { /* edit shader.vertexShader */ });
+  },
+};
+```
+
+See `docs/examples/tagged-water.vim3d`. When you drive `Vim3DPresentation`
+yourself, pass the frame as the third argument of `render(camera, ao, frame)`
+so plugins can read its world and time.

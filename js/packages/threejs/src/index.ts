@@ -7,6 +7,10 @@ export {
 } from './audio.js';
 export type { BeamMesh } from './beam.js';
 export { applyBeam, createBeam } from './beam.js';
+export type {
+  BloomPluginOptions, DepthFogPluginOptions, PhysicalSkyPlugin, PhysicalSkyPluginOptions, WaterPluginOptions,
+} from './builtin-plugins.js';
+export { createBloomPlugin, createDepthFogPlugin, createPhysicalSkyPlugin, createWaterPlugin } from './builtin-plugins.js';
 export { VIM3D_COMMANDS } from './command-table.js';
 export type {
   DragBinding, DragMode, ViewAction, ViewBindings, ViewControlsOptions, ViewState, Vim3DControlsEvents, Vim3DEditHandler,
@@ -17,6 +21,7 @@ export { DEFAULT_DISPLAY, Vim3DDisplay, type Vim3DDisplayState, type Vim3DDispla
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
 export { createIsometricCamera, type IsometricCameraOptions,updateIsometricCameraAspect } from './isometric.js';
 export { GAME_KEYMAP, rebindKeymap, VI_KEYMAP, type Vim3DKeyBinding, type Vim3DKeymapPreset, type Vim3DMode } from './keymap.js';
+export { type MaterialShaderPatch, patchMaterialShader } from './material-shader.js';
 export { mountVim3DOverlay, type Vim3DOverlay, type Vim3DOverlayOptions } from './overlay.js';
 export {
   Vim3DCommandPalette,   type Vim3DCommandPaletteOptions, type Vim3DCommandRow, type Vim3DPaletteEdit, type Vim3DPaletteEntry,
