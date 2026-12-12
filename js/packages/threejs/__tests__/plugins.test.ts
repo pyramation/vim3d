@@ -1,7 +1,8 @@
 import { type CompiledScene,compileScene } from '@vim3d/core';
 import {
-  AgXToneMapping, Color, DepthTexture, FloatType, HalfFloatType, Mesh, MeshStandardMaterial, NoToneMapping,
-  PerspectiveCamera, Texture, Vector4, WebGLRenderer, type WebGLRenderTarget,
+  AgXToneMapping, Color, DepthTexture, FloatType, Group, HalfFloatType, Line, LineBasicMaterial, Mesh,
+  MeshStandardMaterial, NoToneMapping, PerspectiveCamera, Points, PointsMaterial, Texture, UnsignedByteType,
+  Vector4, WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
 
 import {
@@ -374,4 +375,139 @@ test('addPlugin registers dynamically, receives current viewport size, and unsub
   expect(beforeCalls).toHaveBeenCalledTimes(1);
 
   player.dispose();
+});
+
+test('falls back to UnsignedByteType render targets when half-float color buffers are unsupported', () => {
+  const adapter = new Vim3DThreeScene();
+  const output = Object.assign(mockRenderer(640, 480), {
+    extensions: { has: () => false },
+  });
+  const camera = new PerspectiveCamera();
+  let seenSceneTarget: WebGLRenderTarget | undefined;
+  let seenHdrOut: WebGLRenderTarget | undefined;
+
+  const presenter = new Vim3DPresentation(adapter, output, {
+    plugins: [{
+      passes: [{
+        stage: 'hdr',
+        render: ({ sceneTarget, hdrOut }) => {
+          seenSceneTarget = sceneTarget;
+          seenHdrOut = hdrOut;
+        },
+      }],
+    }],
+  });
+  presenter.render(camera);
+
+  expect(seenSceneTarget?.texture.type).toBe(UnsignedByteType);
+  expect(seenHdrOut?.texture.type).toBe(UnsignedByteType);
+
+  presenter.dispose();
+  adapter.dispose();
+});
+
+test('custom non-WebGL FrameRenderer does not suppress default @world sky/lights via plugin overrides', () => {
+  const scene = compiled([
+    'vim3d 2',
+    'world origin 37.7749 -122.4194 0',
+    'world datetime 2026-07-25T12:00:00-07:00',
+    'world sky on',
+    'world sun on',
+    'add cube',
+  ].join('\n'));
+  const customRenderer = { render: jest.fn() };
+  const player = new Vim3DPlayer(scene, {
+    renderer: customRenderer,
+    plugins: [{ overrides: { sky: true, lights: true, haze: true, toneMapping: true } }],
+  });
+  player.seek(0);
+
+  expect(player.adapter.world.group.parent).toBe(player.adapter.scene);
+  expect(player.adapter.world.sky.visible).toBe(true);
+  expect(player.adapter.world.sun.visible).toBe(true);
+  expect(player.adapter.world.ambient.visible).toBe(true);
+  expect(customRenderer.render).toHaveBeenCalledTimes(1);
+
+  player.dispose();
+});
+
+test('unsubscribing a lights override restores both @world sun and hemisphere ambient fill', () => {
+  const scene = compiled([
+    'vim3d 2',
+    'world origin 37.7749 -122.4194 0',
+    'world datetime 2026-07-25T12:00:00-07:00',
+    'world sun on',
+    'add cube',
+  ].join('\n'));
+  const output = mockRenderer();
+  const player = new Vim3DPlayer(scene, { renderer: output });
+  const unsubscribe = player.addPlugin({ overrides: { lights: true } });
+  player.seek(0);
+  expect(player.adapter.world.sun.visible).toBe(false);
+  expect(player.adapter.world.ambient.visible).toBe(false);
+
+  unsubscribe();
+  player.seek(1);
+  expect(player.adapter.world.sun.visible).toBe(true);
+  expect(player.adapter.world.ambient.visible).toBe(true);
+
+  player.dispose();
+});
+
+test('onMaterial rebinds cached procedural meshes and runs on procedural roof, line, and points materials', () => {
+  const scene = compiled([
+    'node /geo/box geo:box', 'set width 2', 'set height 2', 'set depth 2',
+    'node /geo/extrude geo:extrude', 'set footprint [[0,0],[2,0],[2,2],[0,2]]', 'set height 3',
+    'node /geo/hill geo:heightfield',
+    'set grid {"columns":3,"rows":3,"origin":[0,0],"spacing":[1,1],"heights":[0,0,0,0,1,0,0,0,0]}',
+    'node /geo/trail geo:drape', 'set feature {"kind":"curve","vertices":[[0,0,1],[2,0,1]]}',
+    'connect /geo/hill/heightfield /geo/trail/heightfield',
+    'node /geo/marker geo:drape', 'set feature {"kind":"point","position":[1,0,1]}',
+    'connect /geo/hill/heightfield /geo/marker/heightfield',
+    'add geo', 'name box', 'connect /geo/box/geometry /obj/box/geometry',
+    'add geo', 'name ext', 'connect /geo/extrude/geometry /obj/ext/geometry',
+    'add geo', 'name crv', 'connect /geo/trail/geometry /obj/crv/geometry',
+    'add geo', 'name pts', 'connect /geo/marker/geometry /obj/pts/geometry',
+  ].join('\n'));
+  const output = mockRenderer();
+  const player = new Vim3DPlayer(scene, { renderer: output });
+  player.seek(0);
+
+  const boxGroup = player.adapter.getObject('/obj/box') as Group;
+  const extGroup = player.adapter.getObject('/obj/ext') as Group;
+  const crvGroup = player.adapter.getObject('/obj/crv') as Group;
+  const ptsGroup = player.adapter.getObject('/obj/pts') as Group;
+  const cachedBoxMesh = boxGroup.children[0] as Mesh;
+  const originalBoxMat = cachedBoxMesh.material;
+
+  const customSurface = new MeshStandardMaterial({ color: '#ff0000' });
+  const customRoof = new MeshStandardMaterial({ color: '#00ff00' });
+  const customLine = new LineBasicMaterial({ color: '#0000ff' });
+  const customPoints = new PointsMaterial({ color: '#ffff00' });
+  let extCalls = 0;
+
+  const unsubscribe = player.addPlugin({
+    onMaterial: (_mat, { path }) => {
+      if (path === '/obj/box') return customSurface;
+      if (path === '/obj/ext') return extCalls++ % 2 === 0 ? customSurface : customRoof;
+      if (path === '/obj/crv') return customLine;
+      if (path === '/obj/pts') return customPoints;
+    },
+  });
+
+  // Seeking with unchanged procedural geometry must still rebind cached meshes/lines/points.
+  player.seek(1);
+  expect(boxGroup.children[0]).toBe(cachedBoxMesh);
+  expect(cachedBoxMesh.material).toBe(customSurface);
+  expect(cachedBoxMesh.material).not.toBe(originalBoxMat);
+  expect((extGroup.children[0] as Mesh).material).toEqual([customSurface, customRoof]);
+  expect((crvGroup.children[0] as Line).material).toBe(customLine);
+  expect((ptsGroup.children[0] as Points).material).toBe(customPoints);
+
+  unsubscribe();
+  player.dispose();
+  customSurface.dispose();
+  customRoof.dispose();
+  customLine.dispose();
+  customPoints.dispose();
 });

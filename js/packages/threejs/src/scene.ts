@@ -236,6 +236,7 @@ export class Vim3DThreeScene {
 
   /** Applies render-plugin override flags so overridden world/haze defaults are skipped cleanly. */
   setPluginOverrides(overrides: RenderPluginOverrides): void {
+    const hadLightsOverride = Boolean(this.pluginOverrides.lights);
     this.pluginOverrides = overrides;
     if (overrides.sky) {
       this.world.sky.visible = false;
@@ -244,6 +245,8 @@ export class Vim3DThreeScene {
     if (overrides.lights) {
       this.world.sun.visible = false;
       this.world.ambient.visible = false;
+    } else if (hadLightsOverride) {
+      this.world.ambient.visible = true;
     }
     if (overrides.sky && overrides.lights) {
       this.world.group.visible = false;
@@ -344,24 +347,32 @@ export class Vim3DThreeScene {
         const resolvedProcedural = this.resolveMaterial(entry.proceduralMaterial, object, path, sample.material) as SurfaceMaterial;
         const roofs = entry.roofMaterials ??= new Map();
         updateProceduralGeometry(object, sample.proceduralGeometry, resolvedProcedural, asset => {
-          let material = roofs.get(asset ?? '');
-          if (!material) roofs.set(asset ?? '', material = this.prepareMaterial(surfaceMaterial(physical)));
-          return material;
+          const key = asset ?? '';
+          let material = roofs.get(key);
+          if (!material) roofs.set(key, material = this.prepareMaterial(surfaceMaterial(physical)));
+          const roofMat = roofSample(sample.material, asset);
+          applyMaterial(material, roofMat, this.textures);
+          return this.resolveMaterial(material, object, path, roofMat) as SurfaceMaterial;
         }, {
-          line: () => entry.proceduralLine ??= this.prepareMaterial(new LineBasicMaterial()),
-          points: () => entry.proceduralPoints ??= this.prepareMaterial(new PointsMaterial({ size: 4, sizeAttenuation: false })),
+          line: () => {
+            const material = entry.proceduralLine ??= this.prepareMaterial(new LineBasicMaterial());
+            applyMaterial(material, sample.material);
+            return this.resolveMaterial(material, object, path, sample.material) as LineBasicMaterial;
+          },
+          points: () => {
+            const material = entry.proceduralPoints ??= this.prepareMaterial(new PointsMaterial({ size: 4, sizeAttenuation: false }));
+            applyMaterial(material, sample.material);
+            return this.resolveMaterial(material, object, path, sample.material) as PointsMaterial;
+          },
           color: () => {
             if (!entry.proceduralColor) {
               entry.proceduralColor = this.prepareMaterial(surfaceMaterial(physical));
               entry.proceduralColor.vertexColors = true;
             }
-            return entry.proceduralColor;
+            applyMaterial(entry.proceduralColor, sample.material, this.textures);
+            return this.resolveMaterial(entry.proceduralColor, object, path, sample.material) as SurfaceMaterial;
           },
         });
-        if (entry.proceduralColor) applyMaterial(entry.proceduralColor, sample.material, this.textures);
-        if (entry.proceduralLine) applyMaterial(entry.proceduralLine, sample.material);
-        if (entry.proceduralPoints) applyMaterial(entry.proceduralPoints, sample.material);
-        for (const [asset, material] of roofs) applyMaterial(material, roofSample(sample.material, asset), this.textures);
       } else if (object instanceof Mesh || object instanceof Line) {
         if (geometry !== entry.geometry) {
           const next = createGeometry(geometry);

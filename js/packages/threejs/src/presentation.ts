@@ -1,7 +1,8 @@
 import type { FrameSnapshot } from '@vim3d/core';
 import {
   type Camera, DepthTexture, FloatType, HalfFloatType, Mesh, OrthographicCamera, PCFShadowMap, PlaneGeometry,
-  Scene, ShaderMaterial, type Texture, Vector4, WebGLRenderer, WebGLRenderTarget,
+  Scene, ShaderMaterial, type Texture, type TextureDataType, UnsignedByteType, Vector4, WebGLRenderer,
+  WebGLRenderTarget,
 } from 'three';
 
 import {
@@ -52,6 +53,7 @@ export class Vim3DPresentation {
   private hdrA?: WebGLRenderTarget;
   private hdrB?: WebGLRenderTarget;
   private targetSamples = -1;
+  private targetType: TextureDataType = HalfFloatType;
   private blitScene?: Scene;
   private blitCamera?: OrthographicCamera;
   private blitMaterial?: ShaderMaterial;
@@ -89,9 +91,9 @@ export class Vim3DPresentation {
     adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
   }
 
-  /** Merged override flags declared by active render plugins. */
+  /** Merged override flags declared by active render plugins (empty when the renderer does not support plugins). */
   get overrides(): RenderPluginOverrides {
-    return mergePluginOverrides(this.plugins);
+    return this.renderer instanceof WebGLRenderer ? mergePluginOverrides(this.plugins) : {};
   }
 
   /** Registers an additional render plugin. Returns an unsubscribe function. */
@@ -155,7 +157,7 @@ export class Vim3DPresentation {
     }
 
     const samples = pluginsSampleCount(this.plugins);
-    const { sceneTarget, hdrA, hdrB } = this.ensureTargets(width, height, samples);
+    const { sceneTarget, hdrA, hdrB } = this.ensureTargets(renderer, width, height, samples);
     const outputTarget = renderer.getRenderTarget();
     const cubeFace = renderer.getActiveCubeFace();
     const mipLevel = renderer.getActiveMipmapLevel();
@@ -219,21 +221,29 @@ export class Vim3DPresentation {
     return result;
   }
 
-  private ensureTargets(width: number, height: number, samples: number): {
+  private supportsHalfFloatRender(renderer: WebGLRenderer): boolean {
+    const extensions = renderer.extensions as { has?: (name: string) => boolean } | undefined;
+    if (!extensions?.has) return true;
+    return Boolean(extensions.has('EXT_color_buffer_half_float') || extensions.has('EXT_color_buffer_float'));
+  }
+
+  private ensureTargets(renderer: WebGLRenderer, width: number, height: number, samples: number): {
     sceneTarget: WebGLRenderTarget; hdrA: WebGLRenderTarget; hdrB: WebGLRenderTarget;
   } {
+    const type = this.supportsHalfFloatRender(renderer) ? HalfFloatType : UnsignedByteType;
     if (this.sceneTarget && this.hdrA && this.hdrB &&
         this.sceneTarget.width === width && this.sceneTarget.height === height &&
-        this.targetSamples === samples) {
+        this.targetSamples === samples && this.targetType === type) {
       return { sceneTarget: this.sceneTarget, hdrA: this.hdrA, hdrB: this.hdrB };
     }
     this.disposeTargets();
     const depth = new DepthTexture(width, height);
     depth.type = FloatType;
-    this.sceneTarget = new WebGLRenderTarget(width, height, { type: HalfFloatType, samples, depthTexture: depth });
-    this.hdrA = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
-    this.hdrB = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
+    this.sceneTarget = new WebGLRenderTarget(width, height, { type, samples, depthTexture: depth });
+    this.hdrA = new WebGLRenderTarget(width, height, { type, depthBuffer: false });
+    this.hdrB = new WebGLRenderTarget(width, height, { type, depthBuffer: false });
     this.targetSamples = samples;
+    this.targetType = type;
     return { sceneTarget: this.sceneTarget, hdrA: this.hdrA, hdrB: this.hdrB };
   }
 
