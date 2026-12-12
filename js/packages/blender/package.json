@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/blender",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Render Vim3D scenes headless with Blender Cycles.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/blender",

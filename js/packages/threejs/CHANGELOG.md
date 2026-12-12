@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.23.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.22.0...@vim3d/threejs@0.23.0) (2026-12-12)
+
+### Features
+
+* Add the `Vim3DRenderPlugin` API, shared HDR + float-depth render pipeline, scene overrides, material hooks, and built-in `createGtaoPlugin` ([#175](https://github.com/pyramation/vim3d/pull/175), [#176](https://github.com/pyramation/vim3d/pull/176)).
+
 # [0.22.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.21.0...@vim3d/threejs@0.22.0) (2026-12-07)
 
 ### Features
