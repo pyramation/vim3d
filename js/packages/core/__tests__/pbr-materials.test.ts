@@ -176,7 +176,7 @@ describe('PBR material fields and texture bindings', () => {
         'name bay',
         'tag water shore water',
         'at 2 s bay',
-        'at 2 tag road',
+        'at 2 tag road hold',
         'at 3 tag none',
         'add cube',
         'name plain',
@@ -188,7 +188,7 @@ describe('PBR material fields and texture bindings', () => {
     const mat = (target: typeof scene, frame: number, name: string) =>
       value(evaluateFrame(target, frame)).objects.find(o => o.path === '/obj/' + name)!.material!;
     expect(mat(scene, 0, 'bay').tags).toEqual(['shore', 'water']);
-    expect(mat(scene, 2, 'bay').tags).toEqual(['road']);
+    expect(mat(scene, 2, 'bay').tags).toEqual(['hold', 'road']);
     expect(mat(scene, 3, 'bay').tags).toBeUndefined();
     expect(mat(scene, 0, 'plain').tags).toBeUndefined();
     expect(mat(scene, 0, 'line').tags).toEqual(['route']);

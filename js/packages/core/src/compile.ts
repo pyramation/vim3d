@@ -540,7 +540,7 @@ function compile(
       const frame = readFrame(frameText, source);
       const inner = commandOf(eventCommand);
       const last = values[values.length - 1];
-      if ((editCommands.has(inner) || (inner === 'select' && values.length > 1)) && boundaryMode(last)) {
+      if (((editCommands.has(inner) && inner !== 'tag') || (inner === 'select' && values.length > 1)) && boundaryMode(last)) {
         fail('invalid-operands', `at ${frameText}: '${last}' is a channel extend mode; timed property edits already persist until changed`, source);
       }
       if (inner === 'select') {
