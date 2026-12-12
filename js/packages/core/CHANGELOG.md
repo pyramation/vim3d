@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.21.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.20.0...@vim3d/core@0.21.0) (2026-12-12)
+
+### Features
+
+* Add Spec 2 semantic material tags (`tag NAME ...`, `tag none`), carried on `MaterialSnapshot.tags` and editable in timed events ([#178](https://github.com/pyramation/vim3d/pull/178), [#179](https://github.com/pyramation/vim3d/pull/179)).
+
 # [0.20.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.19.0...@vim3d/core@0.20.0) (2026-12-07)
 
 ### Features
