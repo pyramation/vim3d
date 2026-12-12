@@ -3,6 +3,7 @@ import { type CompiledScene, type Diagnostic, evaluateFrame, type FrameSnapshot,
 import { type Camera, OrthographicCamera, PerspectiveCamera, Vector2, WebGLRenderer } from 'three';
 
 import { isometricTarget } from './isometric.js';
+import { pluginsNeedPipeline, pluginsNeedReversedDepth, type Vim3DRenderPlugin } from './plugins.js';
 import { type FrameRenderer, type PresentationOptions, Vim3DPresentation } from './presentation.js';
 import { Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
@@ -38,6 +39,8 @@ export interface PlayerOptions extends PresentationOptions {
   /** Loads non-builtin texture assets; defaults to three's TextureLoader in browsers. */
   readonly loadTexture?: TextureLoaderFunction;
   readonly loadEnvironment?: EnvironmentLoader;
+  /** Enable WebGL2 reversed depth buffer when creating the owned WebGLRenderer. */
+  readonly reversedDepthBuffer?: boolean;
 }
 
 const browserScheduler: FrameScheduler = {
@@ -69,6 +72,7 @@ export class Vim3DPlayer {
   private startFrame = 0;
   private viewCamera?: PerspectiveCamera | OrthographicCamera;
   private sceneAO?: FrameSnapshot['ambientOcclusion'];
+  private lastSnapshot?: FrameSnapshot;
 
   constructor(private readonly scene: CompiledScene, private readonly options: PlayerOptions) {
     this.fps = options.fps ?? scene.fps;
@@ -80,7 +84,14 @@ export class Vim3DPlayer {
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {
       if (!options.canvas) throw new Error('A canvas or custom renderer is required');
-      this.ownedRenderer = new WebGLRenderer({ canvas: options.canvas, antialias: true });
+      const plugins = options.plugins ?? [];
+      const reversedDepthBuffer = options.reversedDepthBuffer ?? pluginsNeedReversedDepth(plugins);
+      const usesPipeline = pluginsNeedPipeline(plugins);
+      this.ownedRenderer = new WebGLRenderer({
+        canvas: options.canvas,
+        antialias: !usesPipeline,
+        ...(reversedDepthBuffer && { reversedDepthBuffer: true }),
+      });
     }
     this.renderer = options.renderer ?? this.ownedRenderer;
     this.presentation = new Vim3DPresentation(this.adapter, this.renderer, options);
@@ -172,6 +183,12 @@ export class Vim3DPlayer {
     this.ownedRenderer?.dispose();
   }
 
+  /** Registers a render plugin on this player's presentation pipeline. Returns an unsubscribe function. */
+  addPlugin(plugin: Vim3DRenderPlugin): () => void {
+    this.assertActive();
+    return this.presentation.addPlugin(plugin);
+  }
+
   /** Runs before each presentation, including camera-only redraws. Returns an unsubscribe function. */
   addRenderHook(hook: PlayerRenderHook): () => void {
     this.assertActive();
@@ -230,7 +247,7 @@ export class Vim3DPlayer {
       }
     }
     for (const hook of this.renderHooks) hook.beforeRender();
-    this.presentation.render(camera, this.sceneAO);
+    this.presentation.render(camera, this.sceneAO, this.lastSnapshot);
   }
 
   private assertActive(): void {
@@ -262,6 +279,7 @@ export class Vim3DPlayer {
       return result;
     }
     const snapshot = result.value;
+    this.lastSnapshot = snapshot;
     this.adapter.applyFrameSnapshot(snapshot);
     this.sceneAO = snapshot.ambientOcclusion;
     const camera = this.getRenderCamera();

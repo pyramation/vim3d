@@ -1,52 +1,61 @@
-import { type Camera, Color, DoubleSide, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, OrthographicCamera, PCFShadowMap, PerspectiveCamera,
-  type Texture, Vector4, WebGLRenderer } from 'three';
+import type { FrameSnapshot } from '@vim3d/core';
+import {
+  type Camera, DepthTexture, FloatType, HalfFloatType, Mesh, OrthographicCamera, PCFShadowMap, PlaneGeometry,
+  Scene, ShaderMaterial, type Texture, Vector4, WebGLRenderer, WebGLRenderTarget,
+} from 'three';
 
-import type { SurfaceMaterial } from './geometry.js';
-import { GTAOPass } from './gtao.js';
+import {
+  type AmbientOcclusionOptions, createGtaoPlugin, type GtaoPlugin, mergePluginOverrides, pluginsNeedPipeline,
+  pluginsSampleCount, type RenderPassContext, type RenderPassStage, type RenderPluginOverrides,
+  type RenderPluginPass, type RenderSceneContext, resolveAmbientOcclusion, type SceneAmbientOcclusion,
+  type Vim3DRenderPlugin,
+} from './plugins.js';
 import type { Vim3DThreeScene } from './scene.js';
 
+export type { AmbientOcclusionOptions, SceneAmbientOcclusion } from './plugins.js';
+
 export type FrameRenderer = Pick<WebGLRenderer, 'render'> & Partial<Pick<WebGLRenderer, 'getSize' | 'toneMapping'>>;
-
-export interface SceneAmbientOcclusion {
-  readonly enabled: boolean;
-  readonly radius?: number;
-  readonly strength?: number;
-}
-
-export type AmbientOcclusionOptions = boolean | {
-  readonly radius?: number;
-  readonly strength?: number;
-  readonly samples?: number;
-  readonly resolutionScale?: number;
-};
 
 export interface PresentationOptions {
   readonly ambientOcclusion?: AmbientOcclusionOptions;
   readonly shadows?: boolean;
   readonly shadowMapSize?: number;
+  readonly plugins?: readonly Vim3DRenderPlugin[];
 }
 
-function resolveAO(host?: AmbientOcclusionOptions, scene?: SceneAmbientOcclusion) {
-  if (host === false || (host === undefined && !scene?.enabled)) return;
-  const options = typeof host === 'object' ? host : {};
-  const { radius = scene?.radius ?? 1, strength = scene?.strength ?? 1, samples = 32, resolutionScale = 1 } = options;
-  if (!Number.isFinite(radius) || radius <= 0) throw new RangeError('AO radius must be finite and positive');
-  if (!Number.isFinite(strength) || strength < 0 || strength > 1) throw new RangeError('AO strength must be between 0 and 1');
-  if (!Number.isInteger(samples) || samples < 1 || samples > 64) throw new RangeError('AO samples must be an integer from 1 to 64');
-  if (!Number.isFinite(resolutionScale) || resolutionScale <= 0 || resolutionScale > 1) {
-    throw new RangeError('AO resolution scale must be greater than 0 and at most 1');
+const blitVertex = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const blitFragment = /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform bool applyToneMapping;
+varying vec2 vUv;
+void main() {
+  gl_FragColor = texture2D(tDiffuse, vUv);
+  if (applyToneMapping) {
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
-  return { radius, strength, samples, resolutionScale };
-}
+}`;
 
 export class Vim3DPresentation {
-  private pass?: GTAOPass;
-  private radius?: number;
-  private samples?: number;
-  private readonly viewport = { value: new Vector4() };
-  private readonly strength = { value: 0 };
-  private readonly map = { value: null as Texture | null };
-  private readonly materials = new Map<SurfaceMaterial, () => void>();
+  private readonly gtao: GtaoPlugin;
+  private readonly plugins: Vim3DRenderPlugin[];
+  private readonly viewport = new Vector4();
+  private width = 0;
+  private height = 0;
+  private sceneTarget?: WebGLRenderTarget;
+  private hdrA?: WebGLRenderTarget;
+  private hdrB?: WebGLRenderTarget;
+  private targetSamples = -1;
+  private blitScene?: Scene;
+  private blitCamera?: OrthographicCamera;
+  private blitMaterial?: ShaderMaterial;
+  private blitGeometry?: PlaneGeometry;
 
   constructor(private readonly adapter: Vim3DThreeScene, private readonly renderer: FrameRenderer,
     private readonly options: PresentationOptions = {}) {
@@ -55,7 +64,12 @@ export class Vim3DPresentation {
         shadowMapSize > 8192 || (shadowMapSize & (shadowMapSize - 1)) !== 0)) {
       throw new RangeError('Shadow map size must be a power of two from 256 to 8192');
     }
-    resolveAO(options.ambientOcclusion);
+    resolveAmbientOcclusion(options.ambientOcclusion);
+    this.plugins = [...(options.plugins ?? [])];
+    pluginsSampleCount(this.plugins);
+    this.gtao = createGtaoPlugin(options.ambientOcclusion);
+    this.syncAdapterPlugins();
+
     adapter.configureBeamShadows(shadows !== false, shadowMapSize);
     const { sun } = adapter.world;
     sun.castShadow = shadows !== false;
@@ -75,137 +89,195 @@ export class Vim3DPresentation {
     adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
   }
 
-  render(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {
+  /** Merged override flags declared by active render plugins. */
+  get overrides(): RenderPluginOverrides {
+    return mergePluginOverrides(this.plugins);
+  }
+
+  /** Registers an additional render plugin. Returns an unsubscribe function. */
+  addPlugin(plugin: Vim3DRenderPlugin): () => void {
+    pluginsSampleCount([...this.plugins, plugin]);
+    this.plugins.push(plugin);
+    this.syncAdapterPlugins();
+    if (this.width > 0 && this.height > 0) plugin.resize?.(this.width, this.height);
+    return () => {
+      const index = this.plugins.indexOf(plugin);
+      if (index !== -1) {
+        this.plugins.splice(index, 1);
+        this.syncAdapterPlugins();
+      }
+    };
+  }
+
+  render(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
     const { adapter: { toneMapping }, renderer } = this;
+    const { toneMapping: overrideToneMapping } = this.overrides;
     const previous = renderer.toneMapping;
-    if (toneMapping !== undefined && previous !== undefined) renderer.toneMapping = toneMapping;
+    if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = toneMapping;
     try {
-      this.renderFrame(camera, sceneAO);
+      this.renderFrame(camera, sceneAO, snapshot);
     } finally {
-      if (toneMapping !== undefined && previous !== undefined) renderer.toneMapping = previous;
+      if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = previous;
     }
   }
 
-  private renderFrame(camera: Camera, sceneAO?: SceneAmbientOcclusion): void {
+  private renderFrame(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
     const { adapter: { scene }, renderer } = this;
-    const ao = resolveAO(this.options.ambientOcclusion, sceneAO);
-    if (!ao?.strength || !(renderer instanceof WebGLRenderer) ||
-        !(camera instanceof PerspectiveCamera || camera instanceof OrthographicCamera)) {
-      this.releaseAO();
+    this.gtao.setSceneAO(sceneAO);
+    if (!(renderer instanceof WebGLRenderer)) {
+      this.gtao.dispose?.();
       renderer.render(scene, camera);
       return;
     }
 
-    const viewport = renderer.getCurrentViewport(this.viewport.value);
-    const width = Math.max(1, Math.round(viewport.z * ao.resolutionScale));
-    const height = Math.max(1, Math.round(viewport.w * ao.resolutionScale));
-    if (this.pass?.camera !== camera) {
-      this.disposePass();
-      this.pass = new GTAOPass(scene, camera, width, height);
-      this.pass.normalMaterial.side = DoubleSide;
-      this.pass.output = GTAOPass.OUTPUT.Off;
-      this.pass.updatePdMaterial({ samples: 64, rings: 6, radius: 10, radiusExponent: 1 });
-      this.radius = this.samples = undefined;
-    }
-    const pass = this.pass;
-    if (pass.width !== width || pass.height !== height) pass.setSize(width, height);
-    if (this.radius !== ao.radius || this.samples !== ao.samples) {
-      pass.updateGtaoMaterial({ radius: ao.radius, thickness: ao.radius, distanceFallOff: 0.5, samples: ao.samples });
-      this.radius = ao.radius;
-      this.samples = ao.samples;
-    }
-    this.map.value = pass.gtaoMap;
-    this.strength.value = ao.strength;
-
-    const excluded: Mesh[] = [];
-    const active = new Set<SurfaceMaterial>();
-    scene.traverseVisible(object => {
-      if (!(object instanceof Mesh)) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      if (materials.some(material => !(material instanceof MeshPhongMaterial || material instanceof MeshPhysicalMaterial) ||
-        material.transparent || !material.depthWrite || material.alphaTest > 0 ||
-        (material instanceof MeshPhysicalMaterial && material.transmission > 0))) {
-        excluded.push(object);
-      } else {
-        for (const material of materials as SurfaceMaterial[]) active.add(material);
-      }
-    });
-    for (const material of active) this.applyAO(material);
-    for (const [material, restore] of this.materials) {
-      if (!active.has(material)) {
-        restore();
-        this.materials.delete(material);
-      }
+    const viewport = renderer.getCurrentViewport(this.viewport);
+    const width = Math.max(1, Math.round(viewport.z));
+    const height = Math.max(1, Math.round(viewport.w));
+    if (width !== this.width || height !== this.height) {
+      this.width = width;
+      this.height = height;
+      this.disposeTargets();
+      for (const plugin of this.plugins) plugin.resize?.(width, height);
     }
 
-    const target = renderer.getRenderTarget();
+    const reversedDepth = Boolean(renderer.capabilities?.reversedDepthBuffer);
+    const sceneContext: RenderSceneContext = {
+      renderer, scene, camera, world: snapshot?.world, snapshot, width, height, reversedDepth,
+    };
+
+    this.gtao.beforeScene?.(sceneContext);
+    for (const plugin of this.plugins) plugin.beforeScene?.(sceneContext);
+
+    if (!pluginsNeedPipeline(this.plugins)) {
+      this.disposeTargets();
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const samples = pluginsSampleCount(this.plugins);
+    const { sceneTarget, hdrA, hdrB } = this.ensureTargets(width, height, samples);
+    const outputTarget = renderer.getRenderTarget();
     const cubeFace = renderer.getActiveCubeFace();
     const mipLevel = renderer.getActiveMipmapLevel();
-    const { overrideMaterial } = scene;
-    const { autoClear } = renderer;
-    const clearColor = renderer.getClearColor(new Color());
-    const clearAlpha = renderer.getClearAlpha();
-    const { autoUpdate, needsUpdate } = renderer.shadowMap;
     try {
-      for (const mesh of excluded) mesh.visible = false;
-      renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
-      camera.updateMatrixWorld();
-      // OUTPUT.Off computes the denoised AO texture without compositing the beauty buffer.
-      pass.render(renderer, null, null, 0, false);
+      renderer.setRenderTarget(sceneTarget);
+      renderer.render(scene, camera);
+
+      let hdrIn: WebGLRenderTarget = sceneTarget;
+      let hdrOut: WebGLRenderTarget = hdrA;
+      const color: Texture = sceneTarget.texture;
+      const depth = sceneTarget.depthTexture!;
+      const makeContext = (): RenderPassContext => ({
+        ...sceneContext, color, depth, sceneTarget, hdrIn, hdrOut, outputTarget,
+      });
+
+      for (const pass of this.passesFor('pre-composite')) {
+        pass.render(makeContext());
+      }
+      for (const pass of this.passesFor('hdr')) {
+        pass.render(makeContext());
+        if (pass.writesHdr) {
+          const previous = hdrIn;
+          hdrIn = hdrOut;
+          hdrOut = previous === sceneTarget ? hdrB : previous;
+        }
+      }
+      const toneMapPasses = this.passesFor('tone-map');
+      if (toneMapPasses.length > 0) {
+        for (const pass of toneMapPasses) pass.render(makeContext());
+      } else {
+        this.blitToOutput(renderer, hdrIn.texture, outputTarget, !this.overrides.toneMapping);
+      }
     } finally {
-      for (const mesh of excluded) mesh.visible = true;
-      scene.overrideMaterial = overrideMaterial;
-      renderer.shadowMap.autoUpdate = autoUpdate;
-      renderer.shadowMap.needsUpdate = needsUpdate;
-      renderer.autoClear = autoClear;
-      renderer.setClearColor(clearColor, clearAlpha);
-      renderer.setRenderTarget(target, cubeFace, mipLevel);
+      renderer.setRenderTarget(outputTarget, cubeFace, mipLevel);
     }
-    renderer.render(scene, camera);
   }
 
   dispose(): void {
-    this.releaseAO();
+    this.gtao.dispose?.();
+    for (const plugin of this.plugins) plugin.dispose?.();
+    this.plugins.length = 0;
+    this.adapter.setPluginOverrides({});
+    this.adapter.setMaterialHooks([]);
+    this.disposeTargets();
+    this.disposeBlit();
   }
 
-  private releaseAO(): void {
-    this.disposePass();
-    this.map.value = null;
-    for (const restore of this.materials.values()) restore();
-    this.materials.clear();
+  private syncAdapterPlugins(): void {
+    this.adapter.setPluginOverrides(this.overrides);
+    this.adapter.setMaterialHooks(this.plugins);
   }
 
-  private disposePass(): void {
-    if (!this.pass) return;
-    this.pass.gtaoMaterial.dispose();
-    this.pass.dispose();
-    this.pass = undefined;
+  private passesFor(stage: RenderPassStage): RenderPluginPass[] {
+    const result: RenderPluginPass[] = [];
+    for (const plugin of this.plugins) {
+      if (!plugin.passes) continue;
+      for (const pass of plugin.passes) {
+        if (pass.stage === stage) result.push(pass);
+      }
+    }
+    return result;
   }
 
-  private applyAO(material: SurfaceMaterial): void {
-    if (this.materials.has(material)) return;
-    const { onBeforeCompile, customProgramCacheKey } = material;
-    const cacheKey = customProgramCacheKey.call(material);
-    material.onBeforeCompile = (shader, renderer) => {
-      onBeforeCompile.call(material, shader, renderer);
-      Object.assign(shader.uniforms, {
-        vim3dAOMap: this.map, vim3dAOViewport: this.viewport, vim3dAOStrength: this.strength,
+  private ensureTargets(width: number, height: number, samples: number): {
+    sceneTarget: WebGLRenderTarget; hdrA: WebGLRenderTarget; hdrB: WebGLRenderTarget;
+  } {
+    if (this.sceneTarget && this.hdrA && this.hdrB &&
+        this.sceneTarget.width === width && this.sceneTarget.height === height &&
+        this.targetSamples === samples) {
+      return { sceneTarget: this.sceneTarget, hdrA: this.hdrA, hdrB: this.hdrB };
+    }
+    this.disposeTargets();
+    const depth = new DepthTexture(width, height);
+    depth.type = FloatType;
+    this.sceneTarget = new WebGLRenderTarget(width, height, { type: HalfFloatType, samples, depthTexture: depth });
+    this.hdrA = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
+    this.hdrB = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
+    this.targetSamples = samples;
+    return { sceneTarget: this.sceneTarget, hdrA: this.hdrA, hdrB: this.hdrB };
+  }
+
+  private disposeTargets(): void {
+    this.sceneTarget?.depthTexture?.dispose();
+    this.sceneTarget?.dispose();
+    this.hdrA?.dispose();
+    this.hdrB?.dispose();
+    this.sceneTarget = undefined;
+    this.hdrA = undefined;
+    this.hdrB = undefined;
+    this.targetSamples = -1;
+  }
+
+  private blitToOutput(renderer: WebGLRenderer, texture: Texture, outputTarget: WebGLRenderTarget | null,
+    applyToneMapping: boolean): void {
+    if (!this.blitScene || !this.blitCamera || !this.blitMaterial) {
+      this.blitGeometry = new PlaneGeometry(2, 2);
+      this.blitMaterial = new ShaderMaterial({
+        vertexShader: blitVertex,
+        fragmentShader: blitFragment,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+          tDiffuse: { value: null },
+          applyToneMapping: { value: applyToneMapping },
+        },
       });
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D vim3dAOMap;
-        uniform vec4 vim3dAOViewport;
-        uniform float vim3dAOStrength;
-      `).replace('#include <aomap_fragment>', `#include <aomap_fragment>
-        vec2 vim3dAOUv = (gl_FragCoord.xy - vim3dAOViewport.xy) / vim3dAOViewport.zw;
-        reflectedLight.indirectDiffuse *= mix(1.0, texture2D(vim3dAOMap, vim3dAOUv).r, vim3dAOStrength);
-      `);
-    };
-    material.customProgramCacheKey = () => cacheKey + ':vim3d-gtao';
-    material.needsUpdate = true;
-    this.materials.set(material, () => {
-      material.onBeforeCompile = onBeforeCompile;
-      material.customProgramCacheKey = customProgramCacheKey;
-      material.needsUpdate = true;
-    });
+      this.blitScene = new Scene();
+      this.blitScene.add(new Mesh(this.blitGeometry, this.blitMaterial));
+      this.blitCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    }
+    this.blitMaterial.uniforms.tDiffuse.value = texture;
+    this.blitMaterial.uniforms.applyToneMapping.value = applyToneMapping;
+    renderer.setRenderTarget(outputTarget);
+    renderer.render(this.blitScene, this.blitCamera);
+  }
+
+  private disposeBlit(): void {
+    this.blitGeometry?.dispose();
+    this.blitMaterial?.dispose();
+    this.blitGeometry = undefined;
+    this.blitMaterial = undefined;
+    this.blitScene = undefined;
+    this.blitCamera = undefined;
   }
 }
