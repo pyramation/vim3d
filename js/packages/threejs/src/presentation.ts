@@ -1,8 +1,8 @@
 import type { FrameSnapshot } from '@vim3d/core';
 import {
   type Camera, DepthTexture, FloatType, HalfFloatType, Mesh, OrthographicCamera, PCFShadowMap, PlaneGeometry,
-  Scene, ShaderMaterial, type Texture, type TextureDataType, UnsignedByteType, Vector4, WebGLRenderer,
-  WebGLRenderTarget,
+  Scene, ShaderMaterial, type Texture, type TextureDataType, type ToneMapping, UnsignedByteType, type Vector2,
+  Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 
 import {
@@ -24,6 +24,39 @@ export interface PresentationOptions {
   readonly plugins?: readonly Vim3DRenderPlugin[];
 }
 
+export interface FrameRendererOptions {
+  readonly plugins?: readonly Vim3DRenderPlugin[];
+}
+
+export interface ComposedFrameRenderer extends FrameRenderer {
+  readonly renderer: WebGLRenderer;
+  readonly plugins: readonly Vim3DRenderPlugin[];
+  getSize(target: Vector2): Vector2;
+  toneMapping: ToneMapping;
+  addPlugin(plugin: Vim3DRenderPlugin): () => void;
+  dispose(): void;
+}
+
+const COMPOSED_FRAME_RENDERER = Symbol('vim3d.composedFrameRenderer');
+
+interface InternalComposedFrameRenderer extends ComposedFrameRenderer {
+  readonly [COMPOSED_FRAME_RENDERER]: true;
+  readonly currentWidth: number;
+  readonly currentHeight: number;
+  renderScene(
+    scene: Scene,
+    camera: Camera,
+    snapshot?: FrameSnapshot,
+    extraPlugins?: readonly Vim3DRenderPlugin[],
+    beforeAll?: (context: RenderSceneContext) => void,
+  ): void;
+  onPluginsChange(listener: () => void): () => void;
+}
+
+function isComposedFrameRenderer(renderer: FrameRenderer): renderer is InternalComposedFrameRenderer {
+  return COMPOSED_FRAME_RENDERER in renderer;
+}
+
 const blitVertex = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -43,9 +76,7 @@ void main() {
   }
 }`;
 
-export class Vim3DPresentation {
-  private readonly gtao: GtaoPlugin;
-  private readonly plugins: Vim3DRenderPlugin[];
+class RenderPipeline {
   private readonly viewport = new Vector4();
   private width = 0;
   private height = 0;
@@ -59,79 +90,17 @@ export class Vim3DPresentation {
   private blitMaterial?: ShaderMaterial;
   private blitGeometry?: PlaneGeometry;
 
-  constructor(private readonly adapter: Vim3DThreeScene, private readonly renderer: FrameRenderer,
-    private readonly options: PresentationOptions = {}) {
-    const { shadows, shadowMapSize } = options;
-    if (shadowMapSize !== undefined && (!Number.isInteger(shadowMapSize) || shadowMapSize < 256 ||
-        shadowMapSize > 8192 || (shadowMapSize & (shadowMapSize - 1)) !== 0)) {
-      throw new RangeError('Shadow map size must be a power of two from 256 to 8192');
-    }
-    resolveAmbientOcclusion(options.ambientOcclusion);
-    this.plugins = [...(options.plugins ?? [])];
-    pluginsSampleCount(this.plugins);
-    this.gtao = createGtaoPlugin(options.ambientOcclusion);
-    this.syncAdapterPlugins();
+  get currentWidth(): number { return this.width; }
+  get currentHeight(): number { return this.height; }
 
-    adapter.configureBeamShadows(shadows !== false, shadowMapSize);
-    const { sun } = adapter.world;
-    sun.castShadow = shadows !== false;
-    const { shadowMap } = renderer as { shadowMap?: WebGLRenderer['shadowMap'] };
-    const { shadow } = sun;
-    if (shadowMapSize !== undefined && (shadow.mapSize.x !== shadowMapSize || shadow.mapSize.y !== shadowMapSize)) {
-      shadow.map?.dispose();
-      shadow.map = null;
-      shadow.mapSize.setScalar(shadowMapSize);
-      shadow.needsUpdate = true;
-      if (shadowMap) shadowMap.needsUpdate = true;
-    }
-    if (shadowMap && shadows !== false) {
-      shadowMap.enabled = true;
-      shadowMap.type = PCFShadowMap;
-    }
-    adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
-  }
-
-  /** Merged override flags declared by active render plugins (empty when the renderer does not support plugins). */
-  get overrides(): RenderPluginOverrides {
-    return this.renderer instanceof WebGLRenderer ? mergePluginOverrides(this.plugins) : {};
-  }
-
-  /** Registers an additional render plugin. Returns an unsubscribe function. */
-  addPlugin(plugin: Vim3DRenderPlugin): () => void {
-    pluginsSampleCount([...this.plugins, plugin]);
-    this.plugins.push(plugin);
-    this.syncAdapterPlugins();
-    if (this.width > 0 && this.height > 0) plugin.resize?.(this.width, this.height);
-    return () => {
-      const index = this.plugins.indexOf(plugin);
-      if (index !== -1) {
-        this.plugins.splice(index, 1);
-        this.syncAdapterPlugins();
-      }
-    };
-  }
-
-  render(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
-    const { adapter: { toneMapping }, renderer } = this;
-    const { toneMapping: overrideToneMapping } = this.overrides;
-    const previous = renderer.toneMapping;
-    if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = toneMapping;
-    try {
-      this.renderFrame(camera, sceneAO, snapshot);
-    } finally {
-      if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = previous;
-    }
-  }
-
-  private renderFrame(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
-    const { adapter: { scene }, renderer } = this;
-    this.gtao.setSceneAO(sceneAO);
-    if (!(renderer instanceof WebGLRenderer)) {
-      this.gtao.dispose?.();
-      renderer.render(scene, camera);
-      return;
-    }
-
+  render(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    camera: Camera,
+    plugins: readonly Vim3DRenderPlugin[],
+    snapshot?: FrameSnapshot,
+    beforeAll?: (context: RenderSceneContext) => void,
+  ): void {
     const viewport = renderer.getCurrentViewport(this.viewport);
     const width = Math.max(1, Math.round(viewport.z));
     const height = Math.max(1, Math.round(viewport.w));
@@ -139,7 +108,7 @@ export class Vim3DPresentation {
       this.width = width;
       this.height = height;
       this.disposeTargets();
-      for (const plugin of this.plugins) plugin.resize?.(width, height);
+      for (const plugin of plugins) plugin.resize?.(width, height);
     }
 
     const reversedDepth = Boolean(renderer.capabilities?.reversedDepthBuffer);
@@ -147,72 +116,74 @@ export class Vim3DPresentation {
       renderer, scene, camera, world: snapshot?.world, snapshot, width, height, reversedDepth,
     };
 
-    this.gtao.beforeScene?.(sceneContext);
-    for (const plugin of this.plugins) plugin.beforeScene?.(sceneContext);
+    beforeAll?.(sceneContext);
 
-    if (!pluginsNeedPipeline(this.plugins)) {
-      this.disposeTargets();
-      renderer.render(scene, camera);
-      return;
-    }
-
-    const samples = pluginsSampleCount(this.plugins);
-    const { sceneTarget, hdrA, hdrB } = this.ensureTargets(renderer, width, height, samples);
-    const outputTarget = renderer.getRenderTarget();
-    const cubeFace = renderer.getActiveCubeFace();
-    const mipLevel = renderer.getActiveMipmapLevel();
+    let ranBefore = 0;
     try {
-      renderer.setRenderTarget(sceneTarget);
-      renderer.render(scene, camera);
-
-      let hdrIn: WebGLRenderTarget = sceneTarget;
-      let hdrOut: WebGLRenderTarget = hdrA;
-      const color: Texture = sceneTarget.texture;
-      const depth = sceneTarget.depthTexture!;
-      const makeContext = (): RenderPassContext => ({
-        ...sceneContext, color, depth, sceneTarget, hdrIn, hdrOut, outputTarget,
-      });
-
-      for (const pass of this.passesFor('pre-composite')) {
-        pass.render(makeContext());
+      for (const plugin of plugins) {
+        plugin.beforeScene?.(sceneContext);
+        ranBefore++;
       }
-      for (const pass of this.passesFor('hdr')) {
-        pass.render(makeContext());
-        if (pass.writesHdr) {
-          const previous = hdrIn;
-          hdrIn = hdrOut;
-          hdrOut = previous === sceneTarget ? hdrB : previous;
+
+      if (!pluginsNeedPipeline(plugins)) {
+        this.disposeTargets();
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const samples = pluginsSampleCount(plugins);
+      const { sceneTarget, hdrA, hdrB } = this.ensureTargets(renderer, width, height, samples);
+      const outputTarget = renderer.getRenderTarget();
+      const cubeFace = renderer.getActiveCubeFace();
+      const mipLevel = renderer.getActiveMipmapLevel();
+      const overrides = mergePluginOverrides(plugins);
+      try {
+        renderer.setRenderTarget(sceneTarget);
+        renderer.render(scene, camera);
+
+        let hdrIn: WebGLRenderTarget = sceneTarget;
+        let hdrOut: WebGLRenderTarget = hdrA;
+        const color: Texture = sceneTarget.texture;
+        const depth = sceneTarget.depthTexture!;
+        const makeContext = (): RenderPassContext => ({
+          ...sceneContext, color, depth, sceneTarget, hdrIn, hdrOut, outputTarget,
+        });
+
+        for (const pass of this.passesFor(plugins, 'pre-composite')) {
+          pass.render(makeContext());
         }
-      }
-      const toneMapPasses = this.passesFor('tone-map');
-      if (toneMapPasses.length > 0) {
-        for (const pass of toneMapPasses) pass.render(makeContext());
-      } else {
-        this.blitToOutput(renderer, hdrIn.texture, outputTarget, !this.overrides.toneMapping);
+        for (const pass of this.passesFor(plugins, 'hdr')) {
+          pass.render(makeContext());
+          if (pass.writesHdr) {
+            const previous = hdrIn;
+            hdrIn = hdrOut;
+            hdrOut = previous === sceneTarget ? hdrB : previous;
+          }
+        }
+        const toneMapPasses = this.passesFor(plugins, 'tone-map');
+        if (toneMapPasses.length > 0) {
+          for (const pass of toneMapPasses) pass.render(makeContext());
+        } else {
+          this.blitToOutput(renderer, hdrIn.texture, outputTarget, !overrides.toneMapping);
+        }
+      } finally {
+        renderer.setRenderTarget(outputTarget, cubeFace, mipLevel);
       }
     } finally {
-      renderer.setRenderTarget(outputTarget, cubeFace, mipLevel);
+      for (let i = ranBefore - 1; i >= 0; i--) {
+        plugins[i].afterScene?.(sceneContext);
+      }
     }
   }
 
   dispose(): void {
-    this.gtao.dispose?.();
-    for (const plugin of this.plugins) plugin.dispose?.();
-    this.plugins.length = 0;
-    this.adapter.setPluginOverrides({});
-    this.adapter.setMaterialHooks([]);
     this.disposeTargets();
     this.disposeBlit();
   }
 
-  private syncAdapterPlugins(): void {
-    this.adapter.setPluginOverrides(this.overrides);
-    this.adapter.setMaterialHooks(this.plugins);
-  }
-
-  private passesFor(stage: RenderPassStage): RenderPluginPass[] {
+  private passesFor(plugins: readonly Vim3DRenderPlugin[], stage: RenderPassStage): RenderPluginPass[] {
     const result: RenderPluginPass[] = [];
-    for (const plugin of this.plugins) {
+    for (const plugin of plugins) {
       if (!plugin.passes) continue;
       for (const pass of plugin.passes) {
         if (pass.stage === stage) result.push(pass);
@@ -289,5 +260,201 @@ export class Vim3DPresentation {
     this.blitMaterial = undefined;
     this.blitScene = undefined;
     this.blitCamera = undefined;
+  }
+}
+
+/**
+ * Wraps a `WebGLRenderer` and an ordered list of `Vim3DRenderPlugin`s into a reusable `FrameRenderer`.
+ * Works both standalone (`frameRenderer.render(scene, camera)`) and when passed to `Vim3DPlayer` or
+ * `Vim3DPresentation` via `{ renderer }`, where its plugins' `overrides` and `onMaterial` hooks
+ * integrate automatically with `Vim3DThreeScene`.
+ */
+export function createFrameRenderer(
+  renderer: WebGLRenderer,
+  options: FrameRendererOptions = {},
+): ComposedFrameRenderer {
+  const plugins = [...(options.plugins ?? [])];
+  pluginsSampleCount(plugins);
+  const pipeline = new RenderPipeline();
+  const listeners = new Set<() => void>();
+  const notify = () => { for (const listener of listeners) listener(); };
+
+  const composed: InternalComposedFrameRenderer = {
+    [COMPOSED_FRAME_RENDERER]: true,
+    renderer,
+    get currentWidth(): number {
+      return pipeline.currentWidth;
+    },
+    get currentHeight(): number {
+      return pipeline.currentHeight;
+    },
+    get plugins(): readonly Vim3DRenderPlugin[] {
+      return plugins;
+    },
+    get toneMapping(): ToneMapping {
+      return renderer.toneMapping;
+    },
+    set toneMapping(value: ToneMapping) {
+      renderer.toneMapping = value;
+    },
+    getSize(target: Vector2): Vector2 {
+      return renderer.getSize(target);
+    },
+    render(scene: Scene, camera: Camera): void {
+      pipeline.render(renderer, scene, camera, plugins);
+    },
+    renderScene(
+      scene: Scene,
+      camera: Camera,
+      snapshot?: FrameSnapshot,
+      extraPlugins?: readonly Vim3DRenderPlugin[],
+      beforeAll?: (context: RenderSceneContext) => void,
+    ): void {
+      const combined = extraPlugins && extraPlugins.length > 0 ? [...plugins, ...extraPlugins] : plugins;
+      pipeline.render(renderer, scene, camera, combined, snapshot, beforeAll);
+    },
+    addPlugin(plugin: Vim3DRenderPlugin): () => void {
+      pluginsSampleCount([...plugins, plugin]);
+      plugins.push(plugin);
+      if (pipeline.currentWidth > 0 && pipeline.currentHeight > 0) {
+        plugin.resize?.(pipeline.currentWidth, pipeline.currentHeight);
+      }
+      notify();
+      return () => {
+        const index = plugins.indexOf(plugin);
+        if (index !== -1) {
+          plugins.splice(index, 1);
+          notify();
+        }
+      };
+    },
+    onPluginsChange(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    dispose(): void {
+      for (let i = plugins.length - 1; i >= 0; i--) plugins[i].dispose?.();
+      plugins.length = 0;
+      listeners.clear();
+      pipeline.dispose();
+    },
+  };
+  return composed;
+}
+
+export class Vim3DPresentation {
+  private readonly gtao: GtaoPlugin;
+  private readonly plugins: Vim3DRenderPlugin[];
+  private readonly pipeline = new RenderPipeline();
+  private readonly unbindComposed?: () => void;
+
+  constructor(private readonly adapter: Vim3DThreeScene, private readonly renderer: FrameRenderer,
+    private readonly options: PresentationOptions = {}) {
+    const { shadows, shadowMapSize } = options;
+    if (shadowMapSize !== undefined && (!Number.isInteger(shadowMapSize) || shadowMapSize < 256 ||
+        shadowMapSize > 8192 || (shadowMapSize & (shadowMapSize - 1)) !== 0)) {
+      throw new RangeError('Shadow map size must be a power of two from 256 to 8192');
+    }
+    resolveAmbientOcclusion(options.ambientOcclusion);
+    this.plugins = [...(options.plugins ?? [])];
+    pluginsSampleCount(this.allPlugins());
+    this.gtao = createGtaoPlugin(options.ambientOcclusion);
+    this.syncAdapterPlugins();
+    if (isComposedFrameRenderer(renderer)) {
+      this.unbindComposed = renderer.onPluginsChange(() => this.syncAdapterPlugins());
+    }
+
+    adapter.configureBeamShadows(shadows !== false, shadowMapSize);
+    const { sun } = adapter.world;
+    sun.castShadow = shadows !== false;
+    const targetRenderer = isComposedFrameRenderer(renderer) ? renderer.renderer : renderer;
+    const { shadowMap } = targetRenderer as { shadowMap?: WebGLRenderer['shadowMap'] };
+    const { shadow } = sun;
+    if (shadowMapSize !== undefined && (shadow.mapSize.x !== shadowMapSize || shadow.mapSize.y !== shadowMapSize)) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.setScalar(shadowMapSize);
+      shadow.needsUpdate = true;
+      if (shadowMap) shadowMap.needsUpdate = true;
+    }
+    if (shadowMap && shadows !== false) {
+      shadowMap.enabled = true;
+      shadowMap.type = PCFShadowMap;
+    }
+    adapter.configureAuthoredShadows(shadows !== false, shadowMapSize);
+  }
+
+  /** Merged override flags declared by active render plugins (empty when the renderer does not support plugins). */
+  get overrides(): RenderPluginOverrides {
+    if (this.renderer instanceof WebGLRenderer || isComposedFrameRenderer(this.renderer)) {
+      return mergePluginOverrides(this.allPlugins());
+    }
+    return {};
+  }
+
+  /** Registers an additional render plugin. Returns an unsubscribe function. */
+  addPlugin(plugin: Vim3DRenderPlugin): () => void {
+    pluginsSampleCount([...this.allPlugins(), plugin]);
+    this.plugins.push(plugin);
+    this.syncAdapterPlugins();
+    const dims = isComposedFrameRenderer(this.renderer) ? this.renderer : this.pipeline;
+    if (dims.currentWidth > 0 && dims.currentHeight > 0) {
+      plugin.resize?.(dims.currentWidth, dims.currentHeight);
+    }
+    return () => {
+      const index = this.plugins.indexOf(plugin);
+      if (index !== -1) {
+        this.plugins.splice(index, 1);
+        this.syncAdapterPlugins();
+      }
+    };
+  }
+
+  render(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
+    const { adapter: { toneMapping }, renderer } = this;
+    const { toneMapping: overrideToneMapping } = this.overrides;
+    const previous = renderer.toneMapping;
+    if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = toneMapping;
+    try {
+      this.renderFrame(camera, sceneAO, snapshot);
+    } finally {
+      if (!overrideToneMapping && toneMapping !== undefined && previous !== undefined) renderer.toneMapping = previous;
+    }
+  }
+
+  private renderFrame(camera: Camera, sceneAO?: SceneAmbientOcclusion, snapshot?: FrameSnapshot): void {
+    const { adapter: { scene }, renderer } = this;
+    this.gtao.setSceneAO(sceneAO);
+    if (isComposedFrameRenderer(renderer)) {
+      renderer.renderScene(scene, camera, snapshot, this.plugins, context => this.gtao.beforeScene?.(context));
+      return;
+    }
+    if (!(renderer instanceof WebGLRenderer)) {
+      this.gtao.dispose?.();
+      renderer.render(scene, camera);
+      return;
+    }
+    this.pipeline.render(renderer, scene, camera, this.plugins, snapshot, context => this.gtao.beforeScene?.(context));
+  }
+
+  dispose(): void {
+    this.unbindComposed?.();
+    this.gtao.dispose?.();
+    for (let i = this.plugins.length - 1; i >= 0; i--) this.plugins[i].dispose?.();
+    this.plugins.length = 0;
+    this.adapter.setPluginOverrides({});
+    this.adapter.setMaterialHooks([]);
+    this.pipeline.dispose();
+  }
+
+  private allPlugins(): readonly Vim3DRenderPlugin[] {
+    return isComposedFrameRenderer(this.renderer)
+      ? [...this.renderer.plugins, ...this.plugins]
+      : this.plugins;
+  }
+
+  private syncAdapterPlugins(): void {
+    this.adapter.setPluginOverrides(this.overrides);
+    this.adapter.setMaterialHooks(this.allPlugins());
   }
 }
