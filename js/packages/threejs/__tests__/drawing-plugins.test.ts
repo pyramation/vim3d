@@ -420,3 +420,23 @@ test('createSectionCutPlugin isolates shared materials per mesh and keeps filter
   expect(meshB.material).toBe(shared);
   expect(meshExcluded.material).toBe(shared);
 });
+
+test('composeRenderPlugins unwinds earlier plugins if a later beforeScene throws', () => {
+  const studio = createStudioLightingPlugin({ background: 0xf7f5f0 });
+  const failingSection = createSectionCutPlugin({
+    resolveDash: () => ({ frequency: -1 }),
+  });
+  const style = composeRenderPlugins(studio, failingSection);
+  const scene = new Scene();
+  const originalBg = new Color(0x112233);
+  scene.background = originalBg;
+  const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
+  scene.add(mesh);
+  const camera = new PerspectiveCamera();
+
+  const frameRenderer = createFrameRenderer(mockRenderer(), { plugins: [style] });
+  expect(() => frameRenderer.render(scene, camera)).toThrow(RangeError);
+  expect(scene.background).toBe(originalBg);
+  expect(scene.children.filter(c => c.name === 'vim3d-studio-lighting')).toHaveLength(0);
+  frameRenderer.dispose();
+});

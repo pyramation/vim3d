@@ -148,7 +148,16 @@ export function composeRenderPlugins(
     }),
     ...(hasBefore && {
       beforeScene(context) {
-        for (const plugin of active) plugin.beforeScene?.(context);
+        let ran = 0;
+        try {
+          for (const plugin of active) {
+            plugin.beforeScene?.(context);
+            ran++;
+          }
+        } catch (error) {
+          for (let i = ran - 1; i >= 0; i--) active[i].afterScene?.(context);
+          throw error;
+        }
       },
     }),
     ...(hasAfter && {
