@@ -568,3 +568,59 @@ test('createSectionCutPlugin keeps cap shader when GTAO detaches on opacity anim
 
   frameRenderer.dispose();
 });
+
+test('createSectionCutPlugin preserves shared arrays, shader hooks, and live edits on shared materials', () => {
+  const shared = new MeshStandardMaterial({ color: 0xff0000, opacity: 1 });
+  shared.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n// host-haze');
+  };
+  shared.customProgramCacheKey = () => 'host-haze';
+
+  const sharedArray = [shared];
+  const meshCut = new Mesh(new BoxGeometry(1, 1, 1), sharedArray);
+  meshCut.name = 'cutMesh';
+  const meshExcluded = new Mesh(new BoxGeometry(1, 1, 1), sharedArray);
+  meshExcluded.name = 'excludedMesh';
+
+  const scene = new Scene();
+  scene.add(meshCut, meshExcluded);
+  const camera = new PerspectiveCamera();
+
+  const plane = new Plane(new Vector3(0, -1, 0), 1.0);
+  const section = createSectionCutPlugin({
+    planes: [plane],
+    capColor: 0x222222,
+    filter: mesh => mesh.name !== 'excludedMesh',
+  });
+
+  const webgl = mockRenderer();
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  frameRenderer.render(scene, camera);
+
+  // Shared array is not mutated; excludedMesh keeps the original array and material.
+  expect(sharedArray[0]).toBe(shared);
+  expect(meshExcluded.material).toBe(sharedArray);
+  expect(meshCut.material).not.toBe(sharedArray);
+  const cutMat = (meshCut.material as Material[])[0] as MeshStandardMaterial;
+  expect(cutMat).not.toBe(shared);
+
+  // Cloned material preserves the original onBeforeCompile and customProgramCacheKey alongside section cut.
+  const shader = mockShader();
+  cutMat.onBeforeCompile(shader, webgl);
+  expect(shader.fragmentShader).toContain('// host-haze');
+  expect(shader.fragmentShader).toContain('vim3dSectionCap');
+  expect(cutMat.customProgramCacheKey()).toContain('host-haze');
+  expect(cutMat.customProgramCacheKey()).toContain('vim3d-section-cut');
+
+  // Host edits to the shared material propagate to the cloned cut material on the next render.
+  shared.color.setHex(0x00ff00);
+  shared.opacity = 0.6;
+  frameRenderer.render(scene, camera);
+  expect(cutMat.color.getHex()).toBe(0x00ff00);
+  expect(cutMat.opacity).toBeCloseTo(0.6);
+  expect(cutMat.clippingPlanes).toEqual([plane]);
+
+  // Disposing restores the original shared array reference on meshCut.
+  frameRenderer.dispose();
+  expect(meshCut.material).toBe(sharedArray);
+});
