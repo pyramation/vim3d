@@ -645,3 +645,43 @@ test('patchMaterialShader preserves distinct default program cache keys for diff
   removeA();
   removeB();
 });
+
+test('createSectionCutPlugin deduplicates patchMaterialShader hooks like GTAO on cloned shared materials', () => {
+  const shared = new MeshPhongMaterial({ color: 0xdddddd });
+  const meshCut = new Mesh(new BoxGeometry(1, 1, 1), shared);
+  meshCut.name = 'cut';
+  const meshExcluded = new Mesh(new BoxGeometry(1, 1, 1), shared);
+  meshExcluded.name = 'excluded';
+
+  const scene = new Scene();
+  scene.add(meshCut, meshExcluded);
+  const camera = new PerspectiveCamera();
+
+  // Frame 0: GTAO patches shared material first, then section cut clones it.
+  const gtaoPatch = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D vim3dAOMap;');
+  };
+  patchMaterialShader(shared, 'vim3d-gtao', gtaoPatch);
+
+  const section = createSectionCutPlugin({
+    planes: [new Plane(new Vector3(0, -1, 0), 1.0)],
+    capColor: 0x222222,
+    filter: mesh => mesh.name !== 'excluded',
+  });
+  const webgl = mockRenderer();
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  frameRenderer.render(scene, camera);
+
+  const cutMat = meshCut.material as Material;
+  expect(cutMat).not.toBe(shared);
+
+  // Frame 1: GTAO sees the cloned material and calls patchMaterialShader with the same key.
+  patchMaterialShader(cutMat, 'vim3d-gtao', gtaoPatch);
+  const shader = mockShader();
+  cutMat.onBeforeCompile(shader, webgl);
+  const aoDeclCount = (shader.fragmentShader.match(/uniform sampler2D vim3dAOMap;/g) ?? []).length;
+  expect(aoDeclCount).toBe(1);
+  expect(shader.fragmentShader).toContain('vim3dSectionCap');
+
+  frameRenderer.dispose();
+});

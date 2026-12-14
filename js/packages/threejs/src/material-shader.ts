@@ -3,6 +3,8 @@ import { Material, type WebGLProgramParametersWithUniforms, type WebGLRenderer }
 export type MaterialShaderPatch = (shader: WebGLProgramParametersWithUniforms, renderer: WebGLRenderer) => void;
 
 interface Installed {
+  readonly baseCompile: Material['onBeforeCompile'];
+  readonly baseCacheKey: Material['customProgramCacheKey'];
   readonly patches: Map<string, MaterialShaderPatch>;
   readonly removers: Map<string, () => void>;
   readonly uninstall: () => void;
@@ -27,6 +29,8 @@ function install(material: Material): Installed {
   material.onBeforeCompile = compile;
   material.customProgramCacheKey = cacheKey;
   const entry: Installed = {
+    baseCompile: onBeforeCompile,
+    baseCacheKey: customProgramCacheKey,
     patches,
     removers: new Map(),
     uninstall() {
@@ -62,4 +66,23 @@ export function patchMaterialShader(material: Material, key: string, patch: Mate
   };
   entry.removers.set(key, remove);
   return remove;
+}
+
+/**
+ * Copies a material's `onBeforeCompile`, `customProgramCacheKey`, and registered
+ * `patchMaterialShader` patches onto a cloned material so subsequent calls to
+ * `patchMaterialShader` with the same keys deduplicate cleanly instead of duplicating GLSL.
+ */
+export function copyMaterialShaderPatches(source: Material, target: Material): void {
+  const entry = installed.get(source);
+  if (!entry) {
+    target.onBeforeCompile = source.onBeforeCompile;
+    target.customProgramCacheKey = source.customProgramCacheKey;
+    return;
+  }
+  target.onBeforeCompile = entry.baseCompile;
+  target.customProgramCacheKey = entry.baseCacheKey;
+  for (const [key, patch] of entry.patches) {
+    patchMaterialShader(target, key, patch);
+  }
 }

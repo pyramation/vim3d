@@ -7,7 +7,7 @@ import {
 } from 'three';
 
 import { isDisplayHelper } from './display.js';
-import { patchMaterialShader } from './material-shader.js';
+import { copyMaterialShaderPatches, patchMaterialShader } from './material-shader.js';
 import type { Vim3DRenderPlugin } from './plugins.js';
 
 function check(name: string, value: number, min: number, max = Infinity): number {
@@ -351,8 +351,7 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
             if (!rec || rec.original !== baseMaterial) {
               if (rec) disposeCloneRecord(object, meshEntry, index, rec);
               const clone = baseMaterial.clone();
-              clone.onBeforeCompile = baseMaterial.onBeforeCompile;
-              clone.customProgramCacheKey = baseMaterial.customProgramCacheKey;
+              copyMaterialShaderPatches(baseMaterial, clone);
               rec = { original: baseMaterial, clone };
               meshEntry.slots.set(index, rec);
               if (Array.isArray(object.material)) {
