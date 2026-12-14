@@ -228,10 +228,10 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
     if (prevCount !== origCount) material.needsUpdate = true;
   };
 
-  const disposeCloneRecord = (mesh: Mesh, meshEntry: SharedMeshClones, slot: number, record: { original: Material; clone: Material }) => {
-    if (meshEntry.clonedArray && mesh.material === meshEntry.clonedArray) {
-      if (meshEntry.clonedArray[slot] === record.clone) meshEntry.clonedArray[slot] = record.original;
-    } else if (!Array.isArray(mesh.material) && slot === 0 && mesh.material === record.clone) {
+  const disposeCloneRecord = (mesh: Mesh, slot: number, record: { original: Material; clone: Material }) => {
+    if (Array.isArray(mesh.material)) {
+      if (mesh.material[slot] === record.clone) mesh.material[slot] = record.original;
+    } else if (slot === 0 && mesh.material === record.clone) {
       mesh.material = record.original;
     }
     const trackedClone = tracked.get(record.clone);
@@ -242,20 +242,27 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
     record.clone.dispose();
   };
 
+  const canRestoreOriginalArray = (mesh: Mesh, meshEntry: SharedMeshClones): boolean => {
+    const { originalArray, clonedArray } = meshEntry;
+    if (!originalArray || !clonedArray || mesh.material !== clonedArray) return false;
+    if (clonedArray.length !== originalArray.length) return false;
+    return clonedArray.every((mat, i) => mat === originalArray[i]);
+  };
+
   const finalizeMeshClones = (mesh: Mesh, meshEntry: SharedMeshClones) => {
     if (meshEntry.slots.size > 0) return;
-    if (meshEntry.originalArray && mesh.material === meshEntry.clonedArray) {
-      mesh.material = meshEntry.originalArray;
+    if (canRestoreOriginalArray(mesh, meshEntry)) {
+      mesh.material = meshEntry.originalArray!;
     }
     sharedClones.delete(mesh);
   };
 
   const restoreAll = () => {
     for (const [mesh, meshEntry] of sharedClones) {
-      for (const [slot, record] of meshEntry.slots) disposeCloneRecord(mesh, meshEntry, slot, record);
+      for (const [slot, record] of meshEntry.slots) disposeCloneRecord(mesh, slot, record);
       meshEntry.slots.clear();
-      if (meshEntry.originalArray && mesh.material === meshEntry.clonedArray) {
-        mesh.material = meshEntry.originalArray;
+      if (canRestoreOriginalArray(mesh, meshEntry)) {
+        mesh.material = meshEntry.originalArray!;
       }
     }
     sharedClones.clear();
@@ -310,7 +317,7 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
           if (rec) {
             if (mat === rec.clone) return rec.original;
             // Caller replaced this mesh's material externally; drop the stale clone.
-            disposeCloneRecord(object, meshEntry!, index, rec);
+            disposeCloneRecord(object, index, rec);
             meshEntry!.slots.delete(index);
             finalizeMeshClones(object, meshEntry!);
           }
@@ -349,7 +356,7 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
             }
             let rec = meshEntry.slots.get(index);
             if (!rec || rec.original !== baseMaterial) {
-              if (rec) disposeCloneRecord(object, meshEntry, index, rec);
+              if (rec) disposeCloneRecord(object, index, rec);
               const clone = baseMaterial.clone();
               copyMaterialShaderPatches(baseMaterial, clone);
               rec = { original: baseMaterial, clone };
@@ -378,7 +385,7 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
             const meshEntry = sharedClones.get(object);
             const existing = meshEntry?.slots.get(index);
             if (meshEntry && existing) {
-              disposeCloneRecord(object, meshEntry, index, existing);
+              disposeCloneRecord(object, index, existing);
               meshEntry.slots.delete(index);
               finalizeMeshClones(object, meshEntry);
             }
@@ -426,7 +433,7 @@ export function createSectionCutPlugin(options: SectionCutPluginOptions = {}): S
         const keep = activeClones.get(mesh);
         for (const [slot, record] of meshEntry.slots) {
           if (!keep?.has(slot)) {
-            disposeCloneRecord(mesh, meshEntry, slot, record);
+            disposeCloneRecord(mesh, slot, record);
             meshEntry.slots.delete(slot);
           }
         }

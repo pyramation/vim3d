@@ -685,3 +685,44 @@ test('createSectionCutPlugin deduplicates patchMaterialShader hooks like GTAO on
 
   frameRenderer.dispose();
 });
+
+test('createSectionCutPlugin preserves host slot edits and restores clones inside host-replaced material arrays', () => {
+  const shared = new MeshStandardMaterial({ color: 0xcccccc });
+  const sideMat = new MeshStandardMaterial({ color: 0x888888 });
+  const replacement = new MeshStandardMaterial({ color: 0x0000ff });
+
+  const meshA = new Mesh(new BoxGeometry(1, 1, 1), [shared, sideMat]);
+  meshA.name = 'meshA';
+  const meshB = new Mesh(new BoxGeometry(1, 1, 1), [shared, sideMat]);
+  meshB.name = 'meshB';
+
+  const scene = new Scene();
+  scene.add(meshA, meshB);
+  const camera = new PerspectiveCamera();
+
+  const section = createSectionCutPlugin({
+    planes: [new Plane(new Vector3(0, -1, 0), 1.0)],
+    capColor: 0x222222,
+    filter: (_mesh, mat) => mat === shared,
+  });
+
+  const frameRenderer = createFrameRenderer(mockRenderer(), { plugins: [section] });
+  frameRenderer.render(scene, camera);
+
+  // Case 1: Host edits slot 1 on meshA's array; disabling section cut must preserve replacement in slot 1.
+  (meshA.material as Material[])[1] = replacement;
+  // Case 2: Host builds a new array for meshB keeping the cloned slot 0; disabling must restore original `shared`.
+  const meshBClone = (meshB.material as Material[])[0];
+  expect(meshBClone).not.toBe(shared);
+  meshB.material = [meshBClone, replacement];
+
+  section.setEnabled(false);
+  frameRenderer.render(scene, camera);
+
+  expect((meshA.material as Material[])[0]).toBe(shared);
+  expect((meshA.material as Material[])[1]).toBe(replacement);
+  expect((meshB.material as Material[])[0]).toBe(shared);
+  expect((meshB.material as Material[])[1]).toBe(replacement);
+
+  frameRenderer.dispose();
+});
