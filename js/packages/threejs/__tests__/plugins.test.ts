@@ -46,7 +46,7 @@ function mockRenderer(width = 800, height = 600, reversedDepthBuffer = false) {
 test('plugin helpers merge overrides, detect pipeline/reversedDepth, and validate samples', () => {
   const a: Vim3DRenderPlugin = { overrides: { sky: true }, samples: 2 };
   const b: Vim3DRenderPlugin = { overrides: { lights: true, haze: true }, reversedDepth: true, samples: 4, needsDepth: true };
-  expect(mergePluginOverrides([a, b])).toEqual({ sky: true, lights: true, haze: true, toneMapping: false });
+  expect(mergePluginOverrides([a, b])).toEqual({ sky: true, lights: true, authoredLights: false, haze: true, toneMapping: false });
   expect(pluginsNeedPipeline([a])).toBe(false);
   expect(pluginsNeedPipeline([a, b])).toBe(true);
   expect(pluginsNeedReversedDepth([a])).toBe(false);

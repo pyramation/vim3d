@@ -130,6 +130,7 @@ export class Vim3DWorld {
   constructor(private readonly loadImage: EnvironmentLoader | undefined = typeof document === 'undefined' ? undefined : loadEnvironment,
     private readonly onEnvironmentChange?: () => void) {
     this.group.name = '@world';
+    this.group.userData.vim3dWorld = true;
     this.sky = new Mesh(new SphereGeometry(1, 32, 16), new ShaderMaterial({
       vertexShader: skyVertex, fragmentShader: skyFragment, side: BackSide, depthWrite: false, depthTest: false,
       uniforms: { sunDirection: { value: new Vector3(0, 1, 0) }, daylight: { value: 1 }, sunVisible: { value: 1 },

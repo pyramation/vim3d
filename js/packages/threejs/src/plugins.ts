@@ -13,6 +13,8 @@ export interface RenderPluginOverrides {
   readonly sky?: boolean;
   /** Skip Vim3D's default `@world` sun and hemisphere fill lights. */
   readonly lights?: boolean;
+  /** Skip authored scene lights (`/obj/...` point, spot, directional, ambient, hemisphere, area, and light-instances). */
+  readonly authoredLights?: boolean;
   /** Skip Vim3D's default `Vim3DHaze` fog and shader injection. */
   readonly haze?: boolean;
   /** Skip applying `adapter.toneMapping` on the renderer (plugin grades/tone-maps its own output). */
@@ -75,6 +77,8 @@ export interface Vim3DRenderPlugin {
   readonly onMaterial?: (material: Material, context: RenderMaterialContext) => Material | void;
   /** Runs after camera setup and before the scene beauty render. */
   readonly beforeScene?: (context: RenderSceneContext) => void;
+  /** Runs in a `finally` block after the scene beauty render and all post-processing passes finish. */
+  readonly afterScene?: (context: RenderSceneContext) => void;
   /** Ordered post-processing passes executed after the scene renders into the shared HDR/depth target. */
   readonly passes?: readonly RenderPluginPass[];
   /** Called whenever the drawing viewport dimensions change. */
@@ -96,14 +100,74 @@ export type AmbientOcclusionOptions = boolean | {
 };
 
 export function mergePluginOverrides(plugins: readonly Vim3DRenderPlugin[]): RenderPluginOverrides {
-  let sky = false, lights = false, haze = false, toneMapping = false;
+  let sky = false, lights = false, authoredLights = false, haze = false, toneMapping = false;
   for (const plugin of plugins) {
     if (plugin.overrides?.sky) sky = true;
     if (plugin.overrides?.lights) lights = true;
+    if (plugin.overrides?.authoredLights) authoredLights = true;
     if (plugin.overrides?.haze) haze = true;
     if (plugin.overrides?.toneMapping) toneMapping = true;
   }
-  return { sky, lights, haze, toneMapping };
+  return { sky, lights, authoredLights, haze, toneMapping };
+}
+
+/**
+ * Composes multiple render plugins into one reusable `Vim3DRenderPlugin` (e.g. a named visual style).
+ * Falsy entries are ignored. `afterScene` and `dispose` run in reverse order so state restores LIFO.
+ */
+export function composeRenderPlugins(
+  ...plugins: readonly (Vim3DRenderPlugin | false | null | undefined)[]
+): Vim3DRenderPlugin {
+  const active = plugins.filter((plugin): plugin is Vim3DRenderPlugin => Boolean(plugin));
+  const overrides = mergePluginOverrides(active);
+  const hasMaterial = active.some(plugin => plugin.onMaterial);
+  const hasBefore = active.some(plugin => plugin.beforeScene);
+  const hasAfter = active.some(plugin => plugin.afterScene);
+  const hasResize = active.some(plugin => plugin.resize);
+  const hasDispose = active.some(plugin => plugin.dispose);
+  const passes = active.flatMap(plugin => plugin.passes ?? []);
+  const explicitSamples = active.filter(plugin => plugin.samples !== undefined);
+  const samples = explicitSamples.length > 0 ? pluginsSampleCount(explicitSamples) : undefined;
+  const names = active.map(plugin => plugin.name).filter(Boolean);
+  return {
+    ...(names.length > 0 && { name: names.join('+') }),
+    overrides,
+    needsDepth: active.some(plugin => Boolean(plugin.needsDepth)),
+    needsHdr: active.some(plugin => Boolean(plugin.needsHdr)),
+    reversedDepth: pluginsNeedReversedDepth(active),
+    ...(samples !== undefined && { samples }),
+    ...(hasMaterial && {
+      onMaterial(material, context) {
+        let current = material;
+        for (const plugin of active) {
+          const replaced = plugin.onMaterial?.(current, context);
+          if (replaced) current = replaced;
+        }
+        return current === material ? undefined : current;
+      },
+    }),
+    ...(hasBefore && {
+      beforeScene(context) {
+        for (const plugin of active) plugin.beforeScene?.(context);
+      },
+    }),
+    ...(hasAfter && {
+      afterScene(context) {
+        for (let i = active.length - 1; i >= 0; i--) active[i].afterScene?.(context);
+      },
+    }),
+    ...(passes.length > 0 && { passes }),
+    ...(hasResize && {
+      resize(width, height) {
+        for (const plugin of active) plugin.resize?.(width, height);
+      },
+    }),
+    ...(hasDispose && {
+      dispose() {
+        for (let i = active.length - 1; i >= 0; i--) active[i].dispose?.();
+      },
+    }),
+  };
 }
 
 export function pluginsNeedPipeline(plugins: readonly Vim3DRenderPlugin[]): boolean {

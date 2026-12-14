@@ -139,6 +139,43 @@ rejects out-of-range values with a `RangeError`.
   light before tone mapping; set `sky` to fog the background too.
 - **Bloom** thresholds in scene-linear light, so emissive surfaces and sun
   glints above `threshold` glow.
+- **Section cut** (`createSectionCutPlugin`) applies per-material clipping
+  planes (with optional `resolvePlanes` for multiple cut heights), fills
+  exposed back faces of closed solids with a flat cap colour (`capColor` /
+  `resolveCapColor`), and supports an optional world-space dash pattern
+  (`resolveDash`), enabling and restoring `localClippingEnabled` automatically.
+- **Outline** (`createOutlinePlugin`) renders eligible meshes into a
+  nearest-filtered object-ID target (respecting clipping planes and skipping
+  helpers, `@world` furniture, and faint transparent meshes) and composites
+  crisp edges over the HDR beauty buffer. Use `resolveId` to group sub-meshes
+  under one ID or return `null` to omit a mesh.
+- **Studio lighting** (`createStudioLightingPlugin`) supplies a fixed
+  hemisphere + directional rig and optional solid background while overriding
+  `@world` sky/lights, authored scene lights (`overrides.authoredLights`), and
+  haze.
+
+Bundle plugins into a single reusable style with `composeRenderPlugins(...)`,
+or wrap a `WebGLRenderer` and plugins into a standalone `FrameRenderer` with
+`createFrameRenderer(webglRenderer, { plugins })` — pass it directly to
+`Vim3DPlayer({ renderer })` or call `render(scene, camera)` on any Three.js
+scene:
+
+```ts
+import {
+  composeRenderPlugins, createFrameRenderer, createOutlinePlugin,
+  createSectionCutPlugin, createStudioLightingPlugin, Vim3DPlayer,
+} from '@vim3d/threejs';
+import { Plane, Vector3, WebGLRenderer } from 'three';
+
+const drawingStyle = composeRenderPlugins(
+  createStudioLightingPlugin({ background: 0xf7f5f0 }),
+  createSectionCutPlugin({ planes: [new Plane(new Vector3(0, -1, 0), 1.4)], capColor: 0x2b2e33 }),
+  createOutlinePlugin({ color: 0x1b1d20, opacity: 0.85, lineWidth: 1.3 }),
+);
+
+const renderer = createFrameRenderer(new WebGLRenderer({ canvas }), { plugins: [drawingStyle] });
+const player = new Vim3DPlayer(compiled.value, { renderer, shadows: false, ambientOcclusion: false });
+```
 
 `onMaterial` receives `tags`, the surface's authored semantic tags (Spec 2
 `tag NAME ...`). Custom plugins should match on tags and add shader code with

@@ -18,6 +18,13 @@ export type {
 } from './controls.js';
 export { DEFAULT_VIEW_BINDINGS, Vim3DViewControls } from './controls.js';
 export { DEFAULT_DISPLAY, Vim3DDisplay, type Vim3DDisplayState, type Vim3DDisplayToggle } from './display.js';
+export type {
+  OutlineMeshContext, OutlinePlugin, OutlinePluginOptions, SectionCutContext, SectionCutPlugin,
+  SectionCutPluginOptions, SectionDashOptions, StudioLightingPlugin, StudioLightingPluginOptions, StudioLightSpec,
+} from './drawing-plugins.js';
+export {
+  createOutlinePlugin, createSectionCutPlugin, createStudioLightingPlugin,
+} from './drawing-plugins.js';
 export { createExtrudeGeometry, createMeshGeometry, EXTRUDE_TILE } from './geometry.js';
 export { createIsometricCamera, type IsometricCameraOptions,updateIsometricCameraAspect } from './isometric.js';
 export { GAME_KEYMAP, rebindKeymap, VI_KEYMAP, type Vim3DKeyBinding, type Vim3DKeymapPreset, type Vim3DMode } from './keymap.js';
@@ -34,9 +41,13 @@ export type {
   RenderPluginPass, RenderSceneContext, Vim3DRenderPlugin,
 } from './plugins.js';
 export {
-  createGtaoPlugin, mergePluginOverrides, pluginsNeedPipeline, pluginsNeedReversedDepth, pluginsSampleCount,
+  composeRenderPlugins, createGtaoPlugin, mergePluginOverrides, pluginsNeedPipeline, pluginsNeedReversedDepth,
+  pluginsSampleCount,
 } from './plugins.js';
-export { type AmbientOcclusionOptions, type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation } from './presentation.js';
+export {
+  type AmbientOcclusionOptions, type ComposedFrameRenderer, createFrameRenderer, type FrameRendererOptions,
+  type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation,
+} from './presentation.js';
 export { Vim3DThreeScene } from './scene.js';
 export { type TerraformBrush, TerraformBrushController, type TerraformBrushOptions,TerraformHeightfieldSurface } from './terraform.js';
 export type { BuiltinTexture, TextureLoaderFunction } from './textures.js';

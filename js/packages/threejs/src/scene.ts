@@ -185,7 +185,7 @@ export class Vim3DThreeScene {
   private readonly boundsObjects = new Set<Object3D>();
   private beamShadows = true;
   private beamShadowMapSize?: number;
-  private lights: [AuthoredLight, LightSnapshot][] = [];
+  private lights: [AuthoredLight, LightSnapshot, boolean][] = [];
   private shadows = true;
   private shadowMapSize?: number;
   private readonly projectors?: ProjectorPreviews;
@@ -237,6 +237,7 @@ export class Vim3DThreeScene {
   /** Applies render-plugin override flags so overridden world/haze defaults are skipped cleanly. */
   setPluginOverrides(overrides: RenderPluginOverrides): void {
     const hadLightsOverride = Boolean(this.pluginOverrides.lights);
+    const hadAuthoredLightsOverride = Boolean(this.pluginOverrides.authoredLights);
     this.pluginOverrides = overrides;
     if (overrides.sky) {
       this.world.sky.visible = false;
@@ -247,6 +248,11 @@ export class Vim3DThreeScene {
       this.world.ambient.visible = false;
     } else if (hadLightsOverride) {
       this.world.ambient.visible = true;
+    }
+    if (overrides.authoredLights) {
+      for (const [light] of this.lights) light.visible = false;
+    } else if (hadAuthoredLightsOverride) {
+      for (const [light, , visible] of this.lights) light.visible = visible;
     }
     if (overrides.sky && overrides.lights) {
       this.world.group.visible = false;
@@ -296,7 +302,7 @@ export class Vim3DThreeScene {
     this.world.sky.material.uniforms.transformSky.value = this.transform === AgXToneMapping;
     this.haze.apply(this.scene, overrideHaze ? undefined : snapshot.world);
     const seen = new Set<string>();
-    const lights: [AuthoredLight, LightSnapshot][] = [];
+    const lights: [AuthoredLight, LightSnapshot, boolean][] = [];
     for (const sample of snapshot.objects) {
       const { path, geometry } = sample;
       seen.add(path);
@@ -408,13 +414,14 @@ export class Vim3DThreeScene {
             object.add(light);
           }
           light.matrixWorld.makeTranslation(...instance.position);
-          light.visible = sample.visible;
+          light.visible = sample.visible && !this.pluginOverrides.authoredLights;
           applyLight(light, instance, light.matrixWorld);
-          lights.push([light, instance]);
+          lights.push([light, instance, sample.visible]);
         }
       } else if (sample.light && isAuthoredLight(object)) {
         applyLight(object, sample.light, object.matrix);
-        lights.push([object, sample.light]);
+        if (this.pluginOverrides.authoredLights) object.visible = false;
+        lights.push([object, sample.light, sample.visible]);
       }
     }
     for (const [path, entry] of this.entries) {
