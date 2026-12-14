@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.7.3](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.7.2...@vim3d/blender@0.7.3) (2026-12-14)
+
+* Update the Three.js dependency to `^0.25.0` ([#181](https://github.com/pyramation/vim3d/pull/181)).
+
 ## [0.7.2](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.7.1...@vim3d/blender@0.7.2) (2026-12-12)
 
 * Update core and Three.js dependencies to `^0.21.0` and `^0.24.0` ([#178](https://github.com/pyramation/vim3d/pull/178), [#179](https://github.com/pyramation/vim3d/pull/179)).

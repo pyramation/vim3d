@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.25.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.24.0...@vim3d/threejs@0.25.0) (2026-12-14)
+
+### Features
+
+* Add native `createSectionCutPlugin`, `createOutlinePlugin` and `createStudioLightingPlugin` render plugins, `composeRenderPlugins`, and `createFrameRenderer` ([#181](https://github.com/pyramation/vim3d/pull/181)).
+
 # [0.24.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.23.0...@vim3d/threejs@0.24.0) (2026-12-12)
 
 ### Features
