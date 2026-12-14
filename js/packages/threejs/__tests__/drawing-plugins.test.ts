@@ -440,3 +440,29 @@ test('composeRenderPlugins unwinds earlier plugins if a later beforeScene throws
   expect(scene.children.filter(c => c.name === 'vim3d-studio-lighting')).toHaveLength(0);
   frameRenderer.dispose();
 });
+
+test('createOutlinePlugin leaves scene materials untouched if resolveId throws mid-traversal', () => {
+  const matA = new MeshStandardMaterial({ color: 0xaa0000 });
+  const matB = new MeshStandardMaterial({ color: 0x00aa00 });
+  const meshA = new Mesh(new BoxGeometry(1, 1, 1), matA);
+  meshA.name = 'first';
+  const meshB = new Mesh(new BoxGeometry(1, 1, 1), matB);
+  meshB.name = 'boom';
+
+  const scene = new Scene();
+  scene.add(meshA, meshB);
+  const camera = new PerspectiveCamera();
+
+  const outline = createOutlinePlugin({
+    resolveId: mesh => {
+      if (mesh.name === 'boom') throw new Error('bad id');
+      return mesh.name;
+    },
+  });
+
+  const frameRenderer = createFrameRenderer(mockRenderer(), { plugins: [outline] });
+  expect(() => frameRenderer.render(scene, camera)).toThrow('bad id');
+  expect(meshA.material).toBe(matA);
+  expect(meshB.material).toBe(matB);
+  frameRenderer.dispose();
+});

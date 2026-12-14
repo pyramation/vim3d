@@ -605,7 +605,7 @@ export function createOutlinePlugin(options: OutlinePluginOptions = {}): Outline
         }
 
         const target = ensureTarget(width, height);
-        const swapped: [Mesh, Material | Material[]][] = [];
+        const swapped: [Mesh, Material | Material[], MeshBasicMaterial][] = [];
         const hidden: Object3D[] = [];
         const keyToId = new Map<string | number, number>();
         let nextId = 1;
@@ -658,8 +658,7 @@ export function createOutlinePlugin(options: OutlinePluginOptions = {}): Outline
           }
 
           const idMat = acquireIdMaterial(swapped.length, id, primary);
-          swapped.push([object, object.material]);
-          object.material = idMat;
+          swapped.push([object, object.material, idMat]);
         });
 
         const prevBackground = scene.background;
@@ -671,6 +670,7 @@ export function createOutlinePlugin(options: OutlinePluginOptions = {}): Outline
         const prevShadowNeeds = renderer.shadowMap.needsUpdate;
 
         try {
+          for (const [mesh, , idMat] of swapped) mesh.material = idMat;
           for (const object of hidden) object.visible = false;
           scene.background = null;
           scene.fog = null;
