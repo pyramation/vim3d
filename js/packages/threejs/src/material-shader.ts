@@ -69,20 +69,39 @@ export function patchMaterialShader(material: Material, key: string, patch: Mate
 }
 
 /**
- * Copies a material's `onBeforeCompile`, `customProgramCacheKey`, and registered
- * `patchMaterialShader` patches onto a cloned material so subsequent calls to
- * `patchMaterialShader` with the same keys deduplicate cleanly instead of duplicating GLSL.
+ * Synchronizes `source`'s `onBeforeCompile`, `customProgramCacheKey`, and registered
+ * `patchMaterialShader` patches onto a cloned `target` material, adding new keys and removing
+ * keys that were removed from `source` while leaving `preserveKey` (if any) intact.
  */
-export function copyMaterialShaderPatches(source: Material, target: Material): void {
-  const entry = installed.get(source);
-  if (!entry) {
-    target.onBeforeCompile = source.onBeforeCompile;
-    target.customProgramCacheKey = source.customProgramCacheKey;
+export function syncMaterialShaderPatches(source: Material, target: Material, preserveKey?: string): void {
+  const srcEntry = installed.get(source);
+  const dstEntry = installed.get(target);
+  if (!srcEntry) {
+    if (dstEntry) {
+      for (const [key, remove] of [...dstEntry.removers]) {
+        if (key !== preserveKey) remove();
+      }
+    } else {
+      if (target.onBeforeCompile !== source.onBeforeCompile) {
+        target.onBeforeCompile = source.onBeforeCompile;
+        target.needsUpdate = true;
+      }
+      if (target.customProgramCacheKey !== source.customProgramCacheKey) {
+        target.customProgramCacheKey = source.customProgramCacheKey;
+        target.needsUpdate = true;
+      }
+    }
     return;
   }
-  target.onBeforeCompile = entry.baseCompile;
-  target.customProgramCacheKey = entry.baseCacheKey;
-  for (const [key, patch] of entry.patches) {
-    patchMaterialShader(target, key, patch);
+  if (!dstEntry) {
+    target.onBeforeCompile = srcEntry.baseCompile;
+    target.customProgramCacheKey = srcEntry.baseCacheKey;
+  } else {
+    for (const [key, remove] of [...dstEntry.removers]) {
+      if (key !== preserveKey && !srcEntry.patches.has(key)) remove();
+    }
+  }
+  for (const [key, patch] of srcEntry.patches) {
+    if (key !== preserveKey) patchMaterialShader(target, key, patch);
   }
 }

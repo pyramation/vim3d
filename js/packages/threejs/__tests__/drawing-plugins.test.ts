@@ -401,24 +401,35 @@ test('createSectionCutPlugin isolates shared materials per mesh and keeps filter
   });
 
   const webgl = mockRenderer();
-  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  let duringA: Material | undefined;
+  let duringB: Material | undefined;
+  let duringExcluded: Material | undefined;
+  const spy: Vim3DRenderPlugin = {
+    name: 'spy',
+    beforeScene() {
+      duringA = meshA.material as Material;
+      duringB = meshB.material as Material;
+      duringExcluded = meshExcluded.material as Material;
+    },
+  };
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section, spy] });
   frameRenderer.render(scene, camera);
 
-  // Each included mesh gets its own clone with its own plane; excluded mesh keeps untouched shared material.
-  expect(meshA.material).not.toBe(shared);
-  expect(meshB.material).not.toBe(shared);
-  expect(meshA.material).not.toBe(meshB.material);
-  expect((meshA.material as MeshStandardMaterial).clippingPlanes).toEqual([planeA]);
-  expect((meshB.material as MeshStandardMaterial).clippingPlanes).toEqual([planeB]);
-  expect(meshExcluded.material).toBe(shared);
+  // During render, each included mesh gets its own clone with its own plane; excluded mesh keeps untouched shared material.
+  expect(duringA).not.toBe(shared);
+  expect(duringB).not.toBe(shared);
+  expect(duringA).not.toBe(duringB);
+  expect((duringA as MeshStandardMaterial).clippingPlanes).toEqual([planeA]);
+  expect((duringB as MeshStandardMaterial).clippingPlanes).toEqual([planeB]);
+  expect(duringExcluded).toBe(shared);
   expect(shared.clippingPlanes).toBeNull();
   expect(shared.side).toBe(FrontSide);
 
-  // Disposing restores the original shared material onto every mesh.
-  frameRenderer.dispose();
+  // Immediately after render (afterScene), every mesh is back on the original shared material.
   expect(meshA.material).toBe(shared);
   expect(meshB.material).toBe(shared);
   expect(meshExcluded.material).toBe(shared);
+  frameRenderer.dispose();
 });
 
 test('composeRenderPlugins unwinds earlier plugins if a later beforeScene throws', () => {
@@ -594,33 +605,43 @@ test('createSectionCutPlugin preserves shared arrays, shader hooks, and live edi
   });
 
   const webgl = mockRenderer();
-  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  let duringCutMat: MeshStandardMaterial | undefined;
+  let duringCutArr: Material[] | undefined;
+  let duringExcludedArr: Material[] | undefined;
+  const spy: Vim3DRenderPlugin = {
+    name: 'spy',
+    beforeScene() {
+      duringCutArr = meshCut.material as Material[];
+      duringCutMat = duringCutArr[0] as MeshStandardMaterial;
+      duringExcludedArr = meshExcluded.material as Material[];
+    },
+  };
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section, spy] });
   frameRenderer.render(scene, camera);
 
-  // Shared array is not mutated; excludedMesh keeps the original array and material.
+  // Shared array is never mutated; excludedMesh keeps the original array; afterScene restores meshCut to sharedArray.
   expect(sharedArray[0]).toBe(shared);
-  expect(meshExcluded.material).toBe(sharedArray);
-  expect(meshCut.material).not.toBe(sharedArray);
-  const cutMat = (meshCut.material as Material[])[0] as MeshStandardMaterial;
-  expect(cutMat).not.toBe(shared);
+  expect(duringExcludedArr).toBe(sharedArray);
+  expect(duringCutArr).not.toBe(sharedArray);
+  expect(duringCutMat).not.toBe(shared);
+  expect(meshCut.material).toBe(sharedArray);
 
   // Cloned material preserves the original onBeforeCompile and customProgramCacheKey alongside section cut.
   const shader = mockShader();
-  cutMat.onBeforeCompile(shader, webgl);
+  duringCutMat!.onBeforeCompile(shader, webgl);
   expect(shader.fragmentShader).toContain('// host-haze');
   expect(shader.fragmentShader).toContain('vim3dSectionCap');
-  expect(cutMat.customProgramCacheKey()).toContain('host-haze');
-  expect(cutMat.customProgramCacheKey()).toContain('vim3d-section-cut');
+  expect(duringCutMat!.customProgramCacheKey()).toContain('host-haze');
+  expect(duringCutMat!.customProgramCacheKey()).toContain('vim3d-section-cut');
 
   // Host edits to the shared material propagate to the cloned cut material on the next render.
   shared.color.setHex(0x00ff00);
   shared.opacity = 0.6;
   frameRenderer.render(scene, camera);
-  expect(cutMat.color.getHex()).toBe(0x00ff00);
-  expect(cutMat.opacity).toBeCloseTo(0.6);
-  expect(cutMat.clippingPlanes).toEqual([plane]);
+  expect(duringCutMat!.color.getHex()).toBe(0x00ff00);
+  expect(duringCutMat!.opacity).toBeCloseTo(0.6);
+  expect(duringCutMat!.clippingPlanes).toEqual([plane]);
 
-  // Disposing restores the original shared array reference on meshCut.
   frameRenderer.dispose();
   expect(meshCut.material).toBe(sharedArray);
 });
@@ -661,7 +682,7 @@ test('createSectionCutPlugin deduplicates patchMaterialShader hooks like GTAO on
   const gtaoPatch = (shader: WebGLProgramParametersWithUniforms) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D vim3dAOMap;');
   };
-  patchMaterialShader(shared, 'vim3d-gtao', gtaoPatch);
+  const removeGtao = patchMaterialShader(shared, 'vim3d-gtao', gtaoPatch);
 
   const section = createSectionCutPlugin({
     planes: [new Plane(new Vector3(0, -1, 0), 1.0)],
@@ -669,31 +690,47 @@ test('createSectionCutPlugin deduplicates patchMaterialShader hooks like GTAO on
     filter: mesh => mesh.name !== 'excluded',
   });
   const webgl = mockRenderer();
-  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  let cutMat: Material | undefined;
+  const spy: Vim3DRenderPlugin = {
+    name: 'spy',
+    beforeScene() {
+      cutMat = meshCut.material as Material;
+    },
+  };
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section, spy] });
   frameRenderer.render(scene, camera);
 
-  const cutMat = meshCut.material as Material;
   expect(cutMat).not.toBe(shared);
+  expect(meshCut.material).toBe(shared);
 
-  // Frame 1: GTAO sees the cloned material and calls patchMaterialShader with the same key.
-  patchMaterialShader(cutMat, 'vim3d-gtao', gtaoPatch);
-  const shader = mockShader();
-  cutMat.onBeforeCompile(shader, webgl);
-  const aoDeclCount = (shader.fragmentShader.match(/uniform sampler2D vim3dAOMap;/g) ?? []).length;
-  expect(aoDeclCount).toBe(1);
-  expect(shader.fragmentShader).toContain('vim3dSectionCap');
+  // Frame 1: GTAO sees shared (not clone) and re-sync keeps exactly one vim3dAOMap declaration.
+  patchMaterialShader(cutMat!, 'vim3d-gtao', gtaoPatch);
+  const shader1 = mockShader();
+  cutMat!.onBeforeCompile(shader1, webgl);
+  expect((shader1.fragmentShader.match(/uniform sampler2D vim3dAOMap;/g) ?? []).length).toBe(1);
+  expect(shader1.fragmentShader).toContain('vim3dSectionCap');
+
+  // Frame 2: Removing GTAO from shared removes it from the clone too while keeping section cut.
+  removeGtao();
+  frameRenderer.render(scene, camera);
+  const shader2 = mockShader();
+  cutMat!.onBeforeCompile(shader2, webgl);
+  expect(shader2.fragmentShader).not.toContain('vim3dAOMap');
+  expect(shader2.fragmentShader).toContain('vim3dSectionCap');
 
   frameRenderer.dispose();
 });
 
-test('createSectionCutPlugin preserves host slot edits and restores clones inside host-replaced material arrays', () => {
+test('createSectionCutPlugin preserves host edits to retained material arrays between frames', () => {
   const shared = new MeshStandardMaterial({ color: 0xcccccc });
   const sideMat = new MeshStandardMaterial({ color: 0x888888 });
   const replacement = new MeshStandardMaterial({ color: 0x0000ff });
 
-  const meshA = new Mesh(new BoxGeometry(1, 1, 1), [shared, sideMat]);
+  const arrA = [shared, sideMat];
+  const arrB = [shared, sideMat];
+  const meshA = new Mesh(new BoxGeometry(1, 1, 1), arrA);
   meshA.name = 'meshA';
-  const meshB = new Mesh(new BoxGeometry(1, 1, 1), [shared, sideMat]);
+  const meshB = new Mesh(new BoxGeometry(1, 1, 1), arrB);
   meshB.name = 'meshB';
 
   const scene = new Scene();
@@ -709,12 +746,11 @@ test('createSectionCutPlugin preserves host slot edits and restores clones insid
   const frameRenderer = createFrameRenderer(mockRenderer(), { plugins: [section] });
   frameRenderer.render(scene, camera);
 
-  // Case 1: Host edits slot 1 on meshA's array; disabling section cut must preserve replacement in slot 1.
-  (meshA.material as Material[])[1] = replacement;
-  // Case 2: Host builds a new array for meshB keeping the cloned slot 0; disabling must restore original `shared`.
-  const meshBClone = (meshB.material as Material[])[0];
-  expect(meshBClone).not.toBe(shared);
-  meshB.material = [meshBClone, replacement];
+  // Between frames, meshes hold their original arrays directly, so host edits apply immediately.
+  expect(meshA.material).toBe(arrA);
+  expect(meshB.material).toBe(arrB);
+  arrA[1] = replacement;
+  meshB.material = [shared, replacement];
 
   section.setEnabled(false);
   frameRenderer.render(scene, camera);
