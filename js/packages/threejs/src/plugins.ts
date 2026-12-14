@@ -7,6 +7,7 @@ import {
 
 import type { SurfaceMaterial } from './geometry.js';
 import { GTAOPass } from './gtao.js';
+import { patchMaterialShader } from './material-shader.js';
 
 export interface RenderPluginOverrides {
   /** Skip Vim3D's default `@world` sky dome and environment lighting. */
@@ -246,10 +247,7 @@ export function createGtaoPlugin(hostOptions?: AmbientOcclusionOptions): GtaoPlu
 
   const applyAO = (material: SurfaceMaterial) => {
     if (materials.has(material)) return;
-    const { onBeforeCompile, customProgramCacheKey } = material;
-    const cacheKey = customProgramCacheKey.call(material);
-    material.onBeforeCompile = (shader, renderer) => {
-      onBeforeCompile.call(material, shader, renderer);
+    const remove = patchMaterialShader(material, 'vim3d-gtao', shader => {
       Object.assign(shader.uniforms, {
         vim3dAOMap: map, vim3dAOViewport: viewport, vim3dAOStrength: strength,
       });
@@ -261,14 +259,8 @@ export function createGtaoPlugin(hostOptions?: AmbientOcclusionOptions): GtaoPlu
         vec2 vim3dAOUv = (gl_FragCoord.xy - vim3dAOViewport.xy) / vim3dAOViewport.zw;
         reflectedLight.indirectDiffuse *= mix(1.0, texture2D(vim3dAOMap, vim3dAOUv).r, vim3dAOStrength);
       `);
-    };
-    material.customProgramCacheKey = () => cacheKey + ':vim3d-gtao';
-    material.needsUpdate = true;
-    materials.set(material, () => {
-      material.onBeforeCompile = onBeforeCompile;
-      material.customProgramCacheKey = customProgramCacheKey;
-      material.needsUpdate = true;
     });
+    materials.set(material, remove);
   };
 
   return {

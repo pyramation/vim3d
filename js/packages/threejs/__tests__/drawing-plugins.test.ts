@@ -531,3 +531,40 @@ test('player.addPlugin delivers current viewport dimensions when wrapping a Comp
   player.dispose();
   frameRenderer.dispose();
 });
+
+test('createSectionCutPlugin keeps cap shader when GTAO detaches on opacity animation', () => {
+  const mat = new MeshPhongMaterial({ color: 0xdddddd });
+  const mesh = new Mesh(new BoxGeometry(1, 1, 1), mat);
+  mesh.name = 'animatedWall';
+  const scene = new Scene();
+  scene.add(mesh);
+  const camera = new PerspectiveCamera();
+
+  // Simulate GTAO attaching via patchMaterialShader first, then section cut attaching second.
+  const removeGtao = patchMaterialShader(mat, 'vim3d-gtao', shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n// gtao');
+  });
+
+  const section = createSectionCutPlugin({
+    planes: [new Plane(new Vector3(0, -1, 0), 1.0)],
+    capColor: 0x222222,
+  });
+  const webgl = mockRenderer();
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  frameRenderer.render(scene, camera);
+
+  // Material turns transparent: GTAO detaches its patch.
+  mat.transparent = true;
+  mat.opacity = 0.5;
+  removeGtao();
+  frameRenderer.render(scene, camera);
+
+  // Section-cut patch must still be active on the transparent frame and subsequent opaque frames.
+  const shader = mockShader();
+  mat.onBeforeCompile(shader, webgl);
+  expect(shader.fragmentShader).toContain('vim3dSectionCap');
+  expect(mat.customProgramCacheKey()).toContain('vim3d-section-cut');
+  expect(mat.customProgramCacheKey()).not.toContain('vim3d-gtao');
+
+  frameRenderer.dispose();
+});
