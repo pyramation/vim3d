@@ -1,7 +1,7 @@
 import { type CompiledScene, compileScene } from '@vim3d/core';
 import {
   BoxGeometry, Color, DoubleSide, FrontSide, Line, LineBasicMaterial, type Material, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, NearestFilter, NoToneMapping, PerspectiveCamera,
+  MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, NearestFilter, NoToneMapping, PerspectiveCamera,
   Plane, Scene, type ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4,
   type WebGLProgramParametersWithUniforms, WebGLRenderer, type WebGLRenderTarget,
 } from 'three';
@@ -375,4 +375,48 @@ test('composeRenderPlugins and createFrameRenderer integrate natively with Vim3D
   player.dispose();
   frameRenderer.dispose();
   expect(lifecycle).toEqual(['before:1', 'before:2', 'after:2', 'after:1', 'dispose:2', 'dispose:1']);
+});
+
+test('createSectionCutPlugin isolates shared materials per mesh and keeps filtered meshes untouched', () => {
+  const shared = new MeshStandardMaterial({ color: 0xffffff });
+  const meshA = new Mesh(new BoxGeometry(1, 1, 1), shared);
+  meshA.name = 'meshA';
+  const meshB = new Mesh(new BoxGeometry(1, 1, 1), shared);
+  meshB.name = 'meshB';
+  const meshExcluded = new Mesh(new BoxGeometry(1, 1, 1), shared);
+  meshExcluded.name = 'meshExcluded';
+
+  const scene = new Scene();
+  scene.add(meshA, meshB, meshExcluded);
+  const camera = new PerspectiveCamera();
+
+  const planeA = new Plane(new Vector3(0, -1, 0), 1.0);
+  const planeB = new Plane(new Vector3(0, -1, 0), 2.5);
+
+  const section = createSectionCutPlugin({
+    planes: [planeA],
+    capColor: 0x222222,
+    filter: mesh => mesh.name !== 'meshExcluded',
+    resolvePlanes: ({ mesh }) => (mesh.name === 'meshB' ? [planeB] : undefined),
+  });
+
+  const webgl = mockRenderer();
+  const frameRenderer = createFrameRenderer(webgl, { plugins: [section] });
+  frameRenderer.render(scene, camera);
+
+  // Each included mesh gets its own clone with its own plane; excluded mesh keeps untouched shared material.
+  expect(meshA.material).not.toBe(shared);
+  expect(meshB.material).not.toBe(shared);
+  expect(meshA.material).not.toBe(meshB.material);
+  expect((meshA.material as MeshStandardMaterial).clippingPlanes).toEqual([planeA]);
+  expect((meshB.material as MeshStandardMaterial).clippingPlanes).toEqual([planeB]);
+  expect(meshExcluded.material).toBe(shared);
+  expect(shared.clippingPlanes).toBeNull();
+  expect(shared.side).toBe(FrontSide);
+
+  // Disposing restores the original shared material onto every mesh.
+  frameRenderer.dispose();
+  expect(meshA.material).toBe(shared);
+  expect(meshB.material).toBe(shared);
+  expect(meshExcluded.material).toBe(shared);
 });
