@@ -41,6 +41,8 @@ const COMPOSED_FRAME_RENDERER = Symbol('vim3d.composedFrameRenderer');
 
 interface InternalComposedFrameRenderer extends ComposedFrameRenderer {
   readonly [COMPOSED_FRAME_RENDERER]: true;
+  readonly currentWidth: number;
+  readonly currentHeight: number;
   renderScene(
     scene: Scene,
     camera: Camera,
@@ -280,6 +282,12 @@ export function createFrameRenderer(
   const composed: InternalComposedFrameRenderer = {
     [COMPOSED_FRAME_RENDERER]: true,
     renderer,
+    get currentWidth(): number {
+      return pipeline.currentWidth;
+    },
+    get currentHeight(): number {
+      return pipeline.currentHeight;
+    },
     get plugins(): readonly Vim3DRenderPlugin[] {
       return plugins;
     },
@@ -389,8 +397,9 @@ export class Vim3DPresentation {
     pluginsSampleCount([...this.allPlugins(), plugin]);
     this.plugins.push(plugin);
     this.syncAdapterPlugins();
-    if (this.pipeline.currentWidth > 0 && this.pipeline.currentHeight > 0) {
-      plugin.resize?.(this.pipeline.currentWidth, this.pipeline.currentHeight);
+    const dims = isComposedFrameRenderer(this.renderer) ? this.renderer : this.pipeline;
+    if (dims.currentWidth > 0 && dims.currentHeight > 0) {
+      plugin.resize?.(dims.currentWidth, dims.currentHeight);
     }
     return () => {
       const index = this.plugins.indexOf(plugin);

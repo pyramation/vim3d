@@ -507,3 +507,27 @@ translate -3 6 -3
 
   player.dispose();
 });
+
+test('player.addPlugin delivers current viewport dimensions when wrapping a ComposedFrameRenderer', () => {
+  const webgl = mockRenderer(800, 600);
+  const frameRenderer = createFrameRenderer(webgl);
+  const player = new Vim3DPlayer(compiled(architecturalScene), {
+    renderer: frameRenderer,
+    shadows: false,
+    ambientOcclusion: false,
+  });
+
+  player.seek(0);
+
+  const sizes: [number, number][] = [];
+  player.addPlugin({
+    name: 'late-plugin',
+    resize(w, h) {
+      sizes.push([w, h]);
+    },
+  });
+  expect(sizes).toEqual([[800, 600]]);
+
+  player.dispose();
+  frameRenderer.dispose();
+});
