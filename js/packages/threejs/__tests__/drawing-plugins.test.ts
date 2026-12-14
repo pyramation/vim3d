@@ -466,3 +466,44 @@ test('createOutlinePlugin leaves scene materials untouched if resolveId throws m
   expect(meshB.material).toBe(matB);
   frameRenderer.dispose();
 });
+
+test('removing authoredLights override keeps light-off objects hidden and refits shadows on paused redraw', () => {
+  const sceneText = `vim3d 2
+add cube
+name block
+
+add light
+name enabledLamp
+light shadow on
+light intensity 5
+translate 3 6 3
+
+add light
+name disabledLamp
+light off
+translate -3 6 -3
+`;
+  const studio = createStudioLightingPlugin();
+  const webgl = mockRenderer();
+  const player = new Vim3DPlayer(compiled(sceneText), {
+    renderer: webgl,
+    shadows: true,
+    ambientOcclusion: false,
+  });
+  const removeStudio = player.addPlugin(studio);
+  player.seek(0);
+
+  const enabledLamp = player.adapter.getObject('/obj/enabledLamp')!;
+  const disabledLamp = player.adapter.getObject('/obj/disabledLamp')!;
+  expect(enabledLamp.visible).toBe(false);
+  expect(disabledLamp.visible).toBe(false);
+  expect(enabledLamp.castShadow).toBe(false);
+
+  // Removing studio without evaluating a new frame restores enabledLamp + shadows, keeping disabledLamp off.
+  removeStudio();
+  expect(enabledLamp.visible).toBe(true);
+  expect(enabledLamp.castShadow).toBe(true);
+  expect(disabledLamp.visible).toBe(false);
+
+  player.dispose();
+});

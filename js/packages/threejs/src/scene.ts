@@ -251,8 +251,10 @@ export class Vim3DThreeScene {
     }
     if (overrides.authoredLights) {
       for (const [light] of this.lights) light.visible = false;
+      if (!hadAuthoredLightsOverride) this.refitShadows();
     } else if (hadAuthoredLightsOverride) {
       for (const [light, , visible] of this.lights) light.visible = visible;
+      this.refitShadows();
     }
     if (overrides.sky && overrides.lights) {
       this.world.group.visible = false;
@@ -414,14 +416,17 @@ export class Vim3DThreeScene {
             object.add(light);
           }
           light.matrixWorld.makeTranslation(...instance.position);
-          light.visible = sample.visible && !this.pluginOverrides.authoredLights;
+          light.visible = sample.visible;
           applyLight(light, instance, light.matrixWorld);
-          lights.push([light, instance, sample.visible]);
+          const authoredVisible = light.visible;
+          if (this.pluginOverrides.authoredLights) light.visible = false;
+          lights.push([light, instance, authoredVisible]);
         }
       } else if (sample.light && isAuthoredLight(object)) {
         applyLight(object, sample.light, object.matrix);
+        const authoredVisible = object.visible;
         if (this.pluginOverrides.authoredLights) object.visible = false;
-        lights.push([object, sample.light, sample.visible]);
+        lights.push([object, sample.light, authoredVisible]);
       }
     }
     for (const [path, entry] of this.entries) {
