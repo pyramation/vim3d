@@ -624,3 +624,24 @@ test('createSectionCutPlugin preserves shared arrays, shader hooks, and live edi
   frameRenderer.dispose();
   expect(meshCut.material).toBe(sharedArray);
 });
+
+test('patchMaterialShader preserves distinct default program cache keys for different onBeforeCompile hooks', () => {
+  const matA = new MeshStandardMaterial();
+  matA.onBeforeCompile = shader => {
+    shader.fragmentShader += '\n// hook-a';
+  };
+  const matB = new MeshStandardMaterial();
+  matB.onBeforeCompile = shader => {
+    shader.fragmentShader += '\n// hook-b';
+  };
+
+  const removeA = patchMaterialShader(matA, 'vim3d-gtao', () => {});
+  const removeB = patchMaterialShader(matB, 'vim3d-gtao', () => {});
+
+  expect(matA.customProgramCacheKey()).not.toBe(matB.customProgramCacheKey());
+  expect(matA.customProgramCacheKey()).toContain('hook-a');
+  expect(matB.customProgramCacheKey()).toContain('hook-b');
+
+  removeA();
+  removeB();
+});

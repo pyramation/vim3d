@@ -1,4 +1,4 @@
-import type { Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
+import { Material, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 
 export type MaterialShaderPatch = (shader: WebGLProgramParametersWithUniforms, renderer: WebGLRenderer) => void;
 
@@ -13,12 +13,15 @@ const installed = new WeakMap<Material, Installed>();
 function install(material: Material): Installed {
   const patches = new Map<string, MaterialShaderPatch>();
   const { onBeforeCompile, customProgramCacheKey } = material;
+  const baseDefaultKey = customProgramCacheKey === Material.prototype.customProgramCacheKey
+    ? customProgramCacheKey.call(material)
+    : undefined;
   const compile: Material['onBeforeCompile'] = (shader, renderer) => {
     onBeforeCompile.call(material, shader, renderer);
     for (const patch of patches.values()) patch(shader, renderer);
   };
   const cacheKey = () => {
-    const base = customProgramCacheKey.call(material);
+    const base = baseDefaultKey ?? customProgramCacheKey.call(material);
     return patches.size ? base + ':' + [...patches.keys()].join(':') : base;
   };
   material.onBeforeCompile = compile;
