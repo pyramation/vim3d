@@ -12,7 +12,7 @@ export interface RenderScene {
   readonly camera?: RenderCamera;
   readonly meshes: readonly RenderMesh[];
   readonly curves?: readonly RenderCurve[];
-  /** Direct lights with shadows; units follow SPEC-2 Lighting. */
+  /** Direct lights with shadows; units follow SPEC.md Lighting. */
   readonly lights: readonly RenderLight[];
   /** Environment fill irradiance for a normal n: `c0 + t × c1`, `t = (n.y + 1) / 2`. */
   readonly fill: { readonly c0: Vec3; readonly c1: Vec3 };
@@ -27,7 +27,7 @@ export interface RenderScene {
   };
   readonly pathTracing?: PathTracingSettings;
   readonly displayTransform?: DisplayTransform;
-  /** Visible light shafts (SPEC-2 Beams), world space. */
+  /** Visible light shafts (SPEC.md Beams), world space. */
   readonly beams: readonly RenderBeam[];
   readonly projectors?: readonly ProjectorSnapshot[];
   readonly haze?: HazeSettings;
@@ -310,7 +310,7 @@ function cameraOf(scene: CompiledScene, snapshot: FrameSnapshot): RenderCamera |
   return object?.camera && { ...object.camera };
 }
 
-/** Evaluated frame to a `RenderScene`: geometry tessellated exactly as the Three.js viewer does, lights resolved per SPEC-2. */
+/** Evaluated frame to a `RenderScene`: geometry tessellated exactly as the Three.js viewer does, lights resolved per SPEC.md. */
 export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, options: ExportRenderSceneOptions = {}): RenderScene {
   const three = new Vim3DThreeScene({ previewProjectors: false });
   try {

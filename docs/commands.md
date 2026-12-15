@@ -4,7 +4,7 @@ Every command a scene can use, made from the table in
 [`src/Commands.cpp`](../src/Commands.cpp) by `./src/vim3d --commands`. That one
 table also runs each command, checks it (`--check`, `strict`) and answers
 `help`, so this page, the checker and Vim3D itself cannot disagree;
-`tests/docs.sh` fails if this page is out of date. [SPEC.md](SPEC.md) says what
+`tests/docs.sh` fails if this page is out of date. [LEGACY-SPEC.md](LEGACY-SPEC.md) says what
 the commands mean.
 
 How the arguments are written:
@@ -33,7 +33,7 @@ For example, `import buildings/hall.vim3d as east` makes `/obj/east` the
 current transform root and mounts imported nodes under `east` in their
 respective contexts. Import the same file under another alias to place it
 again. Paths are relative to the file containing the import, and imports
-cannot run in timed events. See [Scene imports](SPEC-2.md#scene-imports).
+cannot run in timed events. See [Scene imports](SPEC.md#scene-imports).
 
 ## Generated Spec 1 command table
 

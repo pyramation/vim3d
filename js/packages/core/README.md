@@ -73,7 +73,7 @@ evaluated scalar values and final local and world transforms; a renderer
 does not run expressions or constraints again.
 
 Use `serializeStorageGraph(toStorageGraph(scene.value))` after successful
-compilation to store the scene in the [`@fbp/spec` format](../../../docs/SPEC-2.md#2-storing-the-graph).
+compilation to store the scene in the [`@fbp/spec` format](../../../docs/SPEC.md#2-storing-the-graph).
 Use `fromStorageGraph(JSON.parse(text))` to load it back into a compiled scene
 without rereading source or assets. The saved graph routes cross-context
 data through subnet boundary ports and excludes view settings.

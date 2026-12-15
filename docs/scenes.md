@@ -1,9 +1,9 @@
 # Scene files and examples
 
-This is the introduction. [SPEC.md](SPEC.md) is the full definition of the format.
+This is the introduction. [LEGACY-SPEC.md](LEGACY-SPEC.md) is the full definition of the format.
 
 A file that starts with `vim3d 2` may also `include` other files, `repeat` lines and
-`define` commands of its own (SPEC.md §1.2).
+`define` commands of its own (LEGACY-SPEC.md §1.2).
 
 A scene file is plain text containing Vim3D commands, evaluated in order. It
 does not require an extension or a header. Use one command per line, separate
@@ -15,7 +15,7 @@ inside point blocks or after command arguments.
 
 Check a scene with `./src/vim3d --check path/to/scene`: it prints each problem as
 `FILE:LINE: message`, or `fine`, and opens no window. A `strict` line in a
-scene makes a run with a problem stop before drawing. See [SPEC.md §1.1](SPEC.md#11-errors).
+scene makes a run with a problem stop before drawing. See [LEGACY-SPEC.md §1.1](LEGACY-SPEC.md#11-errors).
 
 Launch with `./src/vim3d path/to/scene` or use `load path/to/scene` inside an
 open session to run commands against the current scene. Run from the repository

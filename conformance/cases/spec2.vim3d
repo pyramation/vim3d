@@ -1,5 +1,5 @@
 vim3d 2
-# Spec 2 (docs/SPEC-2.md) lines are an error in a Spec 1 reader, each naming Spec 2
+# Spec 2 (docs/SPEC.md) lines are an error in a Spec 1 reader, each naming Spec 2
 add null
 name hero
 add cube

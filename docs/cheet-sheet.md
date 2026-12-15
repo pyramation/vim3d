@@ -15,4 +15,4 @@ see [the web viewer keys](basic-commands.md#web-viewer).
 
 Use `:` to go into command mode. Every command, with what it takes, is in
 [commands.md](commands.md), made from Vim3D's own command table; `:help` lists
-them in the window. What they mean is in [SPEC.md](SPEC.md).
+them in the window. What they mean is in [LEGACY-SPEC.md](LEGACY-SPEC.md).

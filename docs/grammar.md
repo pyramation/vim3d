@@ -1,10 +1,10 @@
 # The scene grammar
 
-For frame evaluation, expressions, and channels, see the [Vim3D 2.0 Specification](SPEC-2.md).
+For frame evaluation, expressions, and channels, see the [Vim3D 2.0 Specification](SPEC.md).
 
 This page is for writing a Vim3D scene reader in another language. It gives the
 exact syntax of a scene, how `include`, `repeat` and `define` expand, and how a
-command's arguments are written. [SPEC.md](SPEC.md) says what each command
+command's arguments are written. [LEGACY-SPEC.md](LEGACY-SPEC.md) says what each command
 *does*; [commands.md](commands.md) lists every command.
 
 A scene is read in four layers. Each layer's output feeds the next one, and the
@@ -142,7 +142,7 @@ count is `index` (none outside a repeat):
 8. A line in Spec 2 (`expr`, `parent`, `add null`, `add gable`, `add hip`,
    `add baywindow`, a JSON `load channel`, or a
    `/obj` or `/ch` path, `ch()`, `chf()`, `cht()` read or expression variable
-   in a non-file command's arguments; [SPEC.md](SPEC.md) §1.2) is a problem
+   in a non-file command's arguments; [LEGACY-SPEC.md](LEGACY-SPEC.md) §1.2) is a problem
    naming Spec 2, and is dropped.
 9. Any other line with words is a line that runs.
 
@@ -208,7 +208,7 @@ for them.
 ## 6. Running
 
 What each command does to the scene, and how frames, channels and `at` work,
-is [SPEC.md](SPEC.md) §2 to §9. The reference for the result is the native
+is [LEGACY-SPEC.md](LEGACY-SPEC.md) §2 to §9. The reference for the result is the native
 engine's export (`export FILE 3 quit`, see [export.md](export.md)): a renderer or
 an evaluator conforms when its export of a scene matches the native one.
 
