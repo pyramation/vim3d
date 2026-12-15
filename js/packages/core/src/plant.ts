@@ -631,6 +631,126 @@ export function evaluateStamp(
 
 // ---- A plant: a definition (skeleton, stems, leaves) and a few numbers. ----
 
+type Line = { primitive: 'curve'; vertices: Vec3[]; radii?: number[] };
+type Mark = { position: Vec3; tangent: Vec3; up: Vec3; symbol: string; value?: number; radius: number };
+
+const place = (p: Vec3) => p.map(c => Math.round(c * 1e6)).join(',');
+
+/** Which line each line grows from: the earlier one that ends where it starts. -1 for a line from the ground. */
+function parents(lines: readonly Line[]): number[] {
+  const ends = new Map<string, number>();
+  return lines.map((line, index) => {
+    const parent = ends.get(place(line.vertices[0])) ?? -1;
+    ends.set(place(line.vertices[line.vertices.length - 1]), index);
+    return parent;
+  });
+}
+
+const lengthOf = (line: Line) => line.vertices.reduce((sum, p, k) => k ? sum + Math.hypot(...sub(p, line.vertices[k - 1])) : 0, 0);
+
+/**
+ * Stem widths by Leonardo's rule: where a stem forks, r^n of the stem is the sum of r^n of what it forks into.
+ * With only `base` or only `tip`, every end shoot is alike and the whole is scaled to fit the one given. With both,
+ * a stem also thickens steadily toward the ground, as if each stretch carried its share of leaves (the pipe model):
+ * r^n = (end shoots above) * tip^n + (length of plant above) * k, with k chosen so the thickest stem comes to `base`.
+ */
+function widths(lines: readonly Line[], exponent: number, base: number | undefined, tip: number | undefined): Line[] {
+  const parent = parents(lines);
+  const ends = lines.map(() => 0), above = lines.map(lengthOf), forks = lines.map(() => false);
+  let root = -1;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!forks[i]) ends[i] = 1;
+    if (parent[i] >= 0) {
+      forks[parent[i]] = true;
+      ends[parent[i]] += ends[i];
+      above[parent[i]] += above[i];
+    } else if (root < 0 || ends[i] > ends[root] || (ends[i] === ends[root] && above[i] > above[root])) root = i;
+  }
+  if (root < 0) return [...lines];
+  const unit = tip === undefined ? base! ** exponent / ends[root] : tip ** exponent;
+  const growth = base !== undefined && tip !== undefined ? Math.max(0, (base ** exponent - ends[root] * unit) / (above[root] || 1)) : 0;
+  // When there are too many end shoots for `base` to hold them, the whole is scaled down to it.
+  const fit = base === undefined ? 1 : base / (ends[root] * unit + growth * above[root]) ** (1 / exponent);
+  return lines.map((line, i) => {
+    let along = 0;
+    return { ...line, radii: line.vertices.map((p, k) => {
+      if (k) along += Math.hypot(...sub(p, line.vertices[k - 1]));
+      return fit * (ends[i] * unit + growth * (above[i] - along)) ** (1 / exponent);
+    }) };
+  });
+}
+
+/**
+ * Sag under the plant's own weight, by the law for a beam held at one end: a stem bends in proportion to the length
+ * of plant it carries and to 1 / r^k, so a twig hangs and a bough hardly moves. `amount` is in degrees.
+ */
+function sag(lines: readonly Line[], marks: readonly Mark[], amount: number, stiffness: number): { lines: Line[]; marks: Mark[] } {
+  const parent = parents(lines);
+  const carried = lines.map(lengthOf);
+  const beyond = lines.map(() => 0);
+  let whole = 0, stoutest = 0, low = Infinity, high = -Infinity;
+  for (const line of lines) for (const p of line.vertices) { low = Math.min(low, p[1]); high = Math.max(high, p[1]); }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    carried[i] += beyond[i];
+    if (parent[i] >= 0) beyond[parent[i]] += carried[i];
+    else {
+      whole = Math.max(whole, carried[i]);
+      stoutest = Math.max(stoutest, lines[i].radii?.[0] ?? 1);
+    }
+  }
+  const tall = high - low || whole || 1;
+  // Which line and vertex each mark stands on.
+  const stands = new Map<string, [number, number]>();
+  lines.forEach((line, i) => line.vertices.forEach((p, k) => { if (k || parent[i] < 0) stands.set(place(p), [i, k]); }));
+  type Turn = [Vec3, Vec3, Vec3];
+  const identity: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const apply = (m: Turn, v: Vec3): Vec3 => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
+  const about = (axis: Vec3, angle: number, m: Turn): Turn => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const turn = (v: Vec3): Vec3 => {
+      const side = cross(axis, v), along = dot(axis, v) * (1 - c);
+      return [v[0] * c + side[0] * s + axis[0] * along, v[1] * c + side[1] * s + axis[1] * along, v[2] * c + side[2] * s + axis[2] * along];
+    };
+    // The columns of the new turn are the old columns turned.
+    const cols = [0, 1, 2].map(j => turn([m[0][j], m[1][j], m[2][j]]));
+    return [[cols[0][0], cols[1][0], cols[2][0]], [cols[0][1], cols[1][1], cols[2][1]], [cols[0][2], cols[1][2], cols[2][2]]];
+  };
+  const bent: Line[] = [], turns: Turn[][] = [];
+  lines.forEach((line, i) => {
+    const from = parent[i];
+    let turn = from < 0 ? identity : turns[from][turns[from].length - 1];
+    const vertices: Vec3[] = [from < 0 ? line.vertices[0] : bent[from].vertices[bent[from].vertices.length - 1]];
+    const here: Turn[] = [turn];
+    let left = carried[i];
+    for (let k = 1; k < line.vertices.length; k++) {
+      const step = sub(line.vertices[k], line.vertices[k - 1]);
+      const way = normalize(apply(turn, step));
+      const axis = cross(way, [0, -1, 0]), across = Math.hypot(...axis);
+      const radius = line.radii?.[k - 1] ?? 1;
+      if (across > 1e-9) {
+        // Bending is spread along the stem, so cutting a stem into more pieces does not bend it more.
+        const share = Math.hypot(...step) / tall;
+        const angle = Math.min(14, amount * share * across * (left / whole) * (stoutest / radius) ** stiffness) * (Math.PI / 180);
+        // Never past hanging straight down.
+        turn = about(scaled(axis, 1 / across), Math.min(angle, Math.atan2(across, -way[1]) * 0.6), turn);
+      }
+      vertices.push(add3(vertices[k - 1], apply(turn, step)));
+      here.push(turn);
+      left -= Math.hypot(...step);
+    }
+    bent.push({ ...line, vertices });
+    turns.push(here);
+  });
+  return { lines: bent, marks: marks.map(mark => {
+    const at = stands.get(place(mark.position));
+    if (!at) return mark;
+    const turn = turns[at[0]][at[1]];
+    return { ...mark, position: bent[at[0]].vertices[at[1]], tangent: apply(turn, mark.tangent), up: apply(turn, mark.up) };
+  }) };
+}
+
+const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
 /** Meshes being gathered, one for each image they are drawn with (and one for those with none). */
 class Gathered {
   private readonly byImage = new Map<unknown, PlantMesh>([[undefined, { primitive: 'mesh', positions: [], indices: [], colors: [] }]]);
@@ -713,11 +833,31 @@ export function evaluatePlant(
     bend: numberOf(skeleton.gravity ?? 0, names, 'skeleton.gravity', invalid),
   } });
 
+  let polylines = grown.polylines as unknown as Line[];
+  let points = grown.points as unknown as Mark[];
+  // Widths from one law in place of the rules' own, then sag under the plant's weight.
+  if (stems.exponent !== undefined) {
+    const exponent = numberOf(stems.exponent, names, 'stems.exponent', invalid);
+    if (!(exponent >= 1 && exponent <= 4)) return invalid('stems.exponent must be from 1 to 4');
+    const base = stems.base !== undefined ? numberOf(stems.base, names, 'stems.base', invalid)
+      : Object.hasOwn(names, 'thickness') ? names.thickness : undefined;
+    const tip = stems.tip === undefined ? undefined : numberOf(stems.tip, names, 'stems.tip', invalid);
+    if ((tip !== undefined && !(tip > 0)) || (base !== undefined && !(base > 0))) return invalid('stems.base and stems.tip must be positive');
+    if (base === undefined && tip === undefined) return invalid('stems.exponent needs stems.base, stems.tip or a thickness');
+    polylines = widths(polylines, exponent, base, tip);
+    // Marks stand on the stems, so they take the stems' new widths.
+    const wide = new Map<string, number>();
+    for (const line of polylines) line.vertices.forEach((p, k) => wide.set(place(p), line.radii![k]));
+    points = points.map(mark => ({ ...mark, radius: wide.get(place(mark.position)) ?? mark.radius }));
+  }
+  if (skeleton.sag !== undefined) {
+    const amount = numberOf(skeleton.sag, names, 'skeleton.sag', invalid);
+    const stiffness = numberOf(skeleton.stiffness ?? 3, names, 'skeleton.stiffness', invalid);
+    if (!(amount >= 0) || !(stiffness >= 0 && stiffness <= 4)) return invalid('skeleton.sag cannot be negative; stiffness is from 0 to 4');
+    if (amount && polylines.length) ({ lines: polylines, marks: points } = sag(polylines, points, amount, stiffness));
+  }
   // The fit: the skeleton is stretched so it stands `height` tall and `spread` wide, whatever the rules drew.
   // Stem thickness and leaf size are left as the definition gave them.
-  type Mark = { position: Vec3; tangent: Vec3; up: Vec3; symbol: string; value?: number; radius: number };
-  let polylines = grown.polylines as unknown as { primitive: 'curve'; vertices: Vec3[]; radii?: number[] }[];
-  let points = grown.points as unknown as Mark[];
   if ((definition.fit ?? true) && Object.hasOwn(names, 'height') && Object.hasOwn(names, 'spread')) {
     let top = 0, reach = 0;
     for (const p of [...polylines.flatMap(line => line.vertices), ...points.map(mark => mark.position)]) {

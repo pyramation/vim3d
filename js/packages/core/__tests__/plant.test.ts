@@ -257,3 +257,66 @@ test('the leaves example evaluates', () => {
   const geo = value(evaluateFrame(value(compileScene({ path: 'leaves.vim3d', text })), 0)).contexts.geo;
   expect(geo.filter(entry => entry.type === 'geo:leaf')).toHaveLength(7);
 });
+
+type Lines = { vertices: number[][]; radii: number[] }[];
+
+test('stem widths follow Leonardo\'s rule, and thicken toward the ground when both ends are given', () => {
+  const lines = (stems: object) => node('/geo/p', `node /geo/p geo:plant\nset definition ${JSON.stringify({
+    fit: false, skeleton: { axiom: '^(90)F[+F[+F][-F]][-F]', rules: [], generations: 0, angle: 30, step: 1 }, stems,
+  })}`).polylines as unknown as Lines;
+  // Three end shoots of width w: the fork below two of them is w * 2^(1/2), the trunk w * 3^(1/2).
+  const [trunk, bough, twig, , other] = lines({ exponent: 2, base: 0.3 });
+  const w = 0.3 / Math.sqrt(3);
+  expect(trunk.radii.map(round)).toEqual([0.3, 0.3]);
+  expect(bough.radii[1]).toBeCloseTo(w * Math.SQRT2);
+  expect(twig.radii[1]).toBeCloseTo(w);
+  expect(other.radii[1]).toBeCloseTo(w);
+  expect(bough.radii[1] ** 2 + other.radii[1] ** 2).toBeCloseTo(trunk.radii[1] ** 2);
+  // Only the end width given: every end shoot is that wide.
+  expect(lines({ exponent: 2, tip: 0.01 })[0].radii[0]).toBeCloseTo(0.01 * Math.sqrt(3));
+  // Both: ends at `tip`, the ground at `base`, each stem narrowing along its length, the rule still holding at forks.
+  const both = lines({ exponent: 2, base: 0.3, tip: 0.01 });
+  expect(both[0].radii[0]).toBeCloseTo(0.3);
+  expect(both[2].radii[1]).toBeCloseTo(0.01);
+  expect(both[0].radii[1]).toBeLessThan(both[0].radii[0]);
+  expect(both[1].radii[0] ** 2 + both[4].radii[0] ** 2).toBeCloseTo(both[0].radii[1] ** 2);
+  expect(codes(`node /geo/p geo:plant\nset definition ${JSON.stringify({ skeleton: { axiom: 'F', rules: [], generations: 0 }, stems: { exponent: 9, base: 1 } })}`))
+    .toEqual(['invalid-plant']);
+  expect(codes(`node /geo/p geo:plant\nset definition ${JSON.stringify({ skeleton: { axiom: 'F', rules: [], generations: 0 }, stems: { exponent: 2 } })}`))
+    .toEqual(['invalid-plant']);
+});
+
+test('a plant sags under its own weight: thin stems hang, thick ones hold, upright ones stand', () => {
+  const grow = (axiom: string, sag: number, stems: object = { radius: 1 }) => {
+    const outputs = node('/geo/p', `node /geo/p geo:plant\nset definition ${JSON.stringify({
+      fit: false, skeleton: { axiom, rules: [], generations: 0, angle: 30, step: 1, sag }, stems, leaves: { L: { length: 0.2 } },
+    })}`);
+    return { lines: outputs.polylines as unknown as Lines, marks: outputs.points as unknown as { position: number[]; tangent: number[] }[] };
+  };
+  const end = (lines: Lines) => lines[lines.length - 1].vertices.at(-1)!;
+  const pieces = (lines: Lines) => lines.flatMap(line => line.vertices.slice(1).map((p, k) => [line.vertices[k], p]));
+  // A level stem of four pieces, one width throughout.
+  const level = '!(0.05)FFFFL';
+  expect(end(grow(level, 0).lines)[1]).toBeCloseTo(0);
+  const hung = grow(level, 20);
+  expect(end(hung.lines)[1]).toBeLessThan(-0.1);
+  // It bends most at the held end, where it carries the most.
+  const drop = pieces(hung.lines).map(([from, to]) => from[1] - to[1]);
+  expect(drop).toHaveLength(4);
+  expect(drop[0]).toBeGreaterThan(0);
+  expect(drop[1] - drop[0]).toBeGreaterThan(drop[3] - drop[2]);
+  // The leaf at its end moves and turns with it.
+  expect(hung.marks[0].position).toEqual(end(hung.lines));
+  expect(hung.marks[0].tangent[1]).toBeLessThan(-0.05);
+  // Pieces keep their length.
+  for (const [from, to] of pieces(hung.lines)) expect(Math.hypot(...to.map((c, i) => c - from[i]))).toBeCloseTo(1);
+  // A thin shoot off a thick stem hangs far more than the stem does.
+  const forked = grow('!(0.2)FF[!(0.02)+FFL]FF', 6).lines;
+  const straight = grow('!(0.2)FF[!(0.02)+FFL]FF', 0).lines;
+  const fall = (line: number) => end([straight[line]])[1] - end([forked[line]])[1];
+  expect(forked).toHaveLength(3);
+  expect(fall(1)).toBeGreaterThan(fall(0) * 5);
+  // Straight up: nothing to bend it.
+  expect(end(grow('^(90)!(0.05)FFFF', 50).lines).map(round)).toEqual([0, 4, 0]);
+  expect(codes(`node /geo/p geo:plant\nset definition ${JSON.stringify({ skeleton: { axiom: 'F', rules: [], generations: 0, sag: -1 } })}`)).toEqual(['invalid-plant']);
+});

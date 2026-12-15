@@ -1696,8 +1696,8 @@ A definition is an object:
 | --- | --- |
 | `params` | The numbers that can be set: `{"height": {"default": 6, "min": 0.5, "max": 40}}`, or just a number. |
 | `derive` | Numbers worked out from the parameters, in order: `{"leaf": "clamp(height*0.05, 0.03, 0.5)"}`. |
-| `skeleton` | `axiom`, `rules`, `generations`, `angle`, `step`, as on `geo:lsystem`, and `gravity` (its `bend`, pulling down). `${...}` in the axiom and rules is replaced by its value. |
-| `stems` | `radius` (multiplies the skeleton's radii), `sides`, `color`, and `thinColor` for stems thinner than `thin`. `bark`, `ridges` and `barkColor` (the furrows) apply to the thicker stems; `flare` widens the first stem where it meets the ground. |
+| `skeleton` | `axiom`, `rules`, `generations`, `angle`, `step`, as on `geo:lsystem`, and `gravity` (its `bend`, pulling down), `sag` and `stiffness` (below). `${...}` in the axiom and rules is replaced by its value. |
+| `stems` | `radius` (multiplies the skeleton's radii), `sides`, `color`, and `thinColor` for stems thinner than `thin`. `bark`, `ridges` and `barkColor` (the furrows) apply to the thicker stems; `flare` widens the first stem where it meets the ground. `exponent`, `base` and `tip` set the widths by one law (below). |
 | `leaves` | One entry per marked letter, holding `geo:leaf`'s parameters. |
 | `fit` | `true` (the default) stretches the skeleton to stand `height` tall and `spread` wide when the definition has both parameters. |
 
@@ -1722,6 +1722,34 @@ down; `droop` turns that on or off for any type. A frond or a flower is then a p
 skeleton and leaves. `bind` works as on `geo:stamp`, with `index` (the
 mark's number) as one more field, so `{"seed": "index"}` makes every
 frond different.
+
+Two laws can stand in for numbers written into the rules.
+
+**Widths.** With `stems.exponent` (n, from 1 to 4; trees measure between
+2 and 3) the `!` widths in the rules are ignored, and where a stem forks
+its width follows Leonardo's rule: `r^n` of the stem is the sum of `r^n`
+of the stems it forks into. `stems.tip` is the width of an end shoot and
+`stems.base` the width of the thickest stem at the ground (default: the
+plant's `thickness`). With only one of them, every end shoot is alike
+and the whole is scaled to fit. With both, a stem also thickens steadily
+toward the ground, as if every stretch carried its share of leaves:
+`r^n = e * tip^n + k * l`, where `e` is the number of end shoots above
+the point, `l` the length of stem above it, and `k` is chosen so the
+ground comes to `base`.
+
+**Sag.** `skeleton.sag` (degrees) bends the grown skeleton under its own
+weight, after the widths are set. Each piece of stem turns toward
+straight down by
+
+    sag * (piece length / plant height) * sin(angle from vertical)
+        * (length of plant it carries / all of it)
+        * (thickest stem's radius / its radius) ^ stiffness
+
+and everything beyond it turns with it. `stiffness` is 3 unless given
+(0 to 4; a solid beam's law is 4). A thin shoot hangs, a bough hardly
+moves, and an upright stem does not bend. Leaves, flowers and fruit move
+and turn with the stem they stand on. `gravity` bends each shoot as it
+is drawn, whatever its width; `sag` knows the width and the load.
 
 `detail image` on the plant draws every leaf entry that does not say
 otherwise from an image, which cuts a tree's leaf triangles by about six
