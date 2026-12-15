@@ -9,6 +9,7 @@ import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { evaluateCopy, evaluatePlace } from './place.js';
+import { evaluatePlant, evaluateStamp, leafDefaults, leafMesh, tubeMesh } from './plant.js';
 import { tintMesh } from './point-cloud.js';
 import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
@@ -250,10 +251,36 @@ const geo: BuiltinNodeType[] = [
       finite((inputs.base ?? props.base) as number, path + '/base'), props.roof, path) }),
   },
   {
-    type: 'geo:lsystem', inputs: [], outputs: ports('object', 'geometry', 'polylines', 'polygons', 'footprint'),
+    type: 'geo:lsystem', inputs: [], outputs: ports('object', 'geometry', 'polylines', 'polygons', 'footprint', 'points'),
     props: [{ name: 'axiom', type: 'string', required: true }, { name: 'rules', type: 'object', default: [] },
-      { name: 'seed', type: 'number', required: true }, ...numeric({ generations: 1, angle: 90, step: 1 })],
+      { name: 'seed', type: 'number', required: true }, ...numeric({ generations: 1, angle: 90, step: 1 }),
+      { name: 'marks', type: 'string', default: '' }],
     evaluate: lsystem,
+  },
+  {
+    type: 'geo:tube', inputs: ports('object', 'paths'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'paths', type: 'object' }, ...numeric({ radius: 1, sides: 6 })],
+    evaluate: ({ path, props, inputs }) => ({ geometry: freeze({ ...tubeMesh(inputs.paths ?? props.paths,
+      { radius: props.radius as number, sides: props.sides as number }, path) }) }),
+  },
+  {
+    type: 'geo:leaf', inputs: [], outputs: ports('object', 'geometry'),
+    props: [...numeric(leafDefaults), { name: 'shape', type: 'string', default: 'lance' }, { name: 'color', type: 'string' },
+      { name: 'tipColor', type: 'string' }, { name: 'ribColor', type: 'string' }],
+    evaluate: ({ path, props }) => ({ geometry: freeze({ ...leafMesh(props, path) }) }),
+  },
+  {
+    type: 'geo:stamp', inputs: ports('object', 'points'), outputs: ports('object', 'geometry'),
+    props: [{ name: 'type', type: 'string', required: true }, { name: 'props', type: 'object' }, { name: 'bind', type: 'object' },
+      { name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    evaluate: context => ({ geometry: freeze(evaluateStamp(context, type => geo.find(node => node.type === type))) }),
+  },
+  {
+    type: 'geo:plant', inputs: [], outputs: ports('object', 'geometry', 'stems', 'leaves', 'points', 'polylines'),
+    props: [{ name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'params', type: 'object' },
+      { name: 'height', type: 'number' }, { name: 'spread', type: 'number' }, { name: 'age', type: 'number' },
+      { name: 'thickness', type: 'number' }, { name: 'seed', type: 'number', default: 1 }],
+    evaluate: context => evaluatePlant(context, type => geo.find(node => node.type === type)),
   },
   {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),

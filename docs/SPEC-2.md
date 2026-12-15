@@ -1242,7 +1242,11 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
-| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
+| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1), `marks` (string, empty) | — | `geometry`, `polylines`, `polygons`, `footprint`, `points` (objects) |
+| `geo:tube` | `paths` (object), `radius` (1), `sides` (6) | `paths` (object, overrides prop) | `geometry` (object) |
+| `geo:leaf` | `length` (1), `width` (0.25), `arch` (30°), `fold` (0.2), `twist` (0°), `segments` (5), `stalk` (0), `shade` (1), `shape` (`lance`), `color`, `tipColor`, `ribColor` (`#rrggbb` strings) | — | `geometry` (object) |
+| `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
+| `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1525,7 +1529,9 @@ final string as follows (other letters are ignored):
 | `+`, `-` | Turn left or right about local up. From the initial heading a left turn is toward −Z. |
 | `&`, `^` | Pitch down or up. |
 | `~` | Turn by a uniformly drawn angle between minus and plus the turn angle. |
-| `[`, `]` | Save or restore position and orientation, ending the current polyline. |
+| `/`, `\` | Roll about the heading, so the next branch leaves the stem on another side. In `rules`, a JSON array, write the backslash twice. |
+| `!` | Set the radius the next stretch is drawn to; it needs an argument, as in `!(0.05)`. |
+| `[`, `]` | Save or restore position, orientation and radius, ending the current polyline. |
 | `{`, `.`, `}` | Start a polygon, record the current position, and close the polygon. Use `f` between vertices to avoid drawing the edges twice. |
 
 Turns take an argument in degrees or use the `angle` prop. A pen-up move
@@ -1543,8 +1549,125 @@ generation is capped at 100,000 symbols, and at most 64 alternatives are
 allowed per predecessor and arity. Invalid rules, limit violations, and
 unbalanced turtle delimiters report `invalid-geometry`.
 
+Once a scene uses `!`, every polyline also carries `radii`, one per
+vertex. A stretch tapers from the radius where it starts to the one set
+for it. A branch that sets its radius before drawing starts at that
+radius, not its parent's. Without `!` there are no `radii`.
+
+`marks` names letters that leave a point where the turtle stands. Each
+point on the `points` output is `{ position, tangent, up, symbol, value,
+radius }`: the turtle's position, heading and up, the letter, its
+argument if it has one, and the radius there. This is what `geo:copy`
+and `geo:stamp` take as points, so a mark is somewhere to put a leaf.
+
 See [the L-system example](examples/lsystem.vim3d) for a Koch curve and
 a three-facet bay footprint wired into an extrusion.
+
+#### Plants
+
+A plant is three things: a skeleton (an L-system), stems (tubes round
+the skeleton's lines), and leaves (a shape made at each of the
+skeleton's marks). Each is a node, and `geo:plant` is the three of them
+behind a few numbers. The result is grown when the scene is evaluated,
+so a scene holds the recipe and not the triangles.
+
+`geo:tube` wraps a tube with `sides` sides round each curve of `paths`
+(one curve, a list, or a merge of them, such as `geo:lsystem.polylines`).
+A curve with `radii` is drawn at those radii times `radius`; one without
+is drawn at `radius`. The far end of each tube is closed.
+
+`geo:leaf` makes one leaf as a mesh with a colour at every corner. It
+grows from the origin along +X, lies across Z, and bends toward −Y.
+`length` and `width` are in scene units. `arch` is how far it bends over
+by its tip and `twist` how far it turns about its midrib, in degrees.
+`fold` lifts the edges into a V (0 is flat). `shape` is the outline:
+`strap`, `sword`, `lance`, `ovate` or `heart`. `stalk` adds a bare stalk
+before the blade. `color` runs to `tipColor` along the leaf, `ribColor`
+tints the midrib, and `shade` multiplies them all. Both faces are drawn.
+
+`geo:stamp` makes a node of `type` at every point and moves it there, as
+`geo:copy` moves a finished geometry. The difference is that each point
+can set the node's parameters. `props` are the parameters every copy
+shares. `bind` maps a parameter to a field of the point, read from the
+point itself and then from its `attributes`: `{"length": "value"}`, or
+`{"length": {"from": "value", "scale": 0.1, "offset": 0.3}}`. Points
+that give the same values share one copy. When the node gives meshes the
+result is one mesh, so a thousand leaves are one object to draw. `orient`
+is as for `geo:copy`. A stamp cannot stamp `geo:stamp` or `geo:plant`.
+
+```
+node /geo/shoots geo:lsystem
+set axiom "^(90)!(0.06)A(6)"
+set rules ["A(n) ? n > 0 = F(0.45)!(n*0.008)[+(48)F(0.3)K(n)]/(137.5)A(n-1)"]
+set generations 7
+set marks K
+set seed 1
+node /geo/wood geo:tube
+connect /geo/shoots/polylines /geo/wood/paths
+node /geo/foliage geo:stamp
+set type geo:leaf
+set bind {"length": {"from": "value", "scale": 0.16, "offset": 0.3}}
+connect /geo/shoots/points /geo/foliage/points
+```
+
+`geo:plant` grows a whole plant from a definition:
+
+```
+node /geo/oak geo:plant
+set kind tree
+set height 9
+set spread 8
+set age 7
+set thickness 0.34
+set seed 11
+```
+
+`kind` names a built-in definition: `tree`, `conifer`, `palm` or
+`shrub`. `definition` gives one in the scene instead. `height`, `spread`,
+`age` and `thickness` set the parameters of those names; `params` sets
+any others the definition has. A parameter the definition lacks reports
+`invalid-plant`, and a value outside a parameter's limits is held to
+them. The same definition, parameters and `seed` always give the same
+plant.
+
+A definition is an object:
+
+| Key | Meaning |
+| --- | --- |
+| `params` | The numbers that can be set: `{"height": {"default": 6, "min": 0.5, "max": 40}}`, or just a number. |
+| `derive` | Numbers worked out from the parameters, in order: `{"leaf": "clamp(height*0.05, 0.03, 0.5)"}`. |
+| `skeleton` | `axiom`, `rules`, `generations`, `angle`, `step`, as on `geo:lsystem`. `${...}` in the axiom and rules is replaced by its value. |
+| `stems` | `radius` (multiplies the skeleton's radii), `sides`, `color`, and `thinColor` for stems thinner than `thin`. |
+| `leaves` | One entry per marked letter, holding `geo:leaf`'s parameters. |
+| `fit` | `true` (the default) stretches the skeleton to stand `height` tall and `spread` wide when the definition has both parameters. |
+
+Numbers in `derive`, `skeleton`, `stems` and a leaf entry can be given as
+arithmetic over the parameters and earlier derived values: `+ - * / % ^`,
+parentheses, `pi`, and `min`, `max`, `clamp`, `abs`, `round`, `floor`,
+`ceil`, `sqrt`, `sin`, `cos`, `pow`. The plant's `seed` is available as
+`seed`.
+
+In a leaf entry, a mark's argument multiplies the leaf's `length`, so a
+rule can write `L(0.6)` for a smaller leaf. `vary` gives each leaf its
+own share of chance, drawn from the plant's seed: `{"length": 0.25}`
+varies length by up to a quarter either way, and `twist` takes degrees.
+`droop` (true by default) bends leaves toward the ground whichever way
+their stem has rolled.
+
+A leaf entry with a `type` puts that node at each mark in place of a
+leaf: any geometry node that gives coloured meshes, another `geo:plant`
+included. A frond or a flower is then a plant of its own, with its own
+skeleton and leaves. `bind` works as on `geo:stamp`, with `index` (the
+mark's number) as one more field, so `{"seed": "index"}` makes every
+frond different.
+
+The outputs are `geometry` (stems and leaves merged), `stems` and
+`leaves` (one mesh each, so they can take different materials), and the
+fitted skeleton's `points` and `polylines`.
+
+See [the plants example](examples/plants.vim3d): the built-in kinds, a
+fern defined in the scene whose fronds are plants, and the same pieces
+wired by hand.
 
 #### Heightfields and draping
 

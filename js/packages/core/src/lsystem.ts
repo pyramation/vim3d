@@ -19,10 +19,11 @@ type Argument = (value: number) => number;
 type Invalid = (message: string) => never;
 type Rule = { modules: Module<Argument>[]; accepts: (value: number) => boolean; weight: number };
 type Point = [number, number, number];
-type Curve = { primitive: 'curve'; vertices: Point[] };
+type Curve = { primitive: 'curve'; vertices: Point[]; radii?: number[] };
+type Mark = { position: Point; tangent: Point; up: Point; symbol: string; value?: number; radius: number };
 
 function readModules<T>(text: string, argument: (text: string) => T, invalid: Invalid): Module<T>[] {
-  const token = /\s*([A-Za-z+&^[\]{}.~-])(?:\s*\(([^()]*)\))?/y;
+  const token = /\s*([A-Za-z+&^[\]{}.~!/\\-])(?:\s*\(([^()]*)\))?/y;
   const input = text.trimEnd();
   const modules: Module<T>[] = [];
   while (token.lastIndex < input.length) {
@@ -101,7 +102,7 @@ function readRules(raw: string[], invalid: Invalid): Map<string, Rule[]> {
   return rules;
 }
 
-function seededRandom(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let state = (seed | 0) ^ Math.imul(Math.floor(seed / 0x100000000), 0x9e3779b1);
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -175,9 +176,18 @@ function footprintOf(vertices: Point[]): number[][] | undefined {
   if (Number.isFinite(area) && Math.abs(area) > 1e-9) return vertices.map(([px, , pz]) => [px, pz]);
 }
 
-function trace(modules: Module<number>[], angle: number, step: number, random: () => number, invalid: Invalid): ContextValues {
+function trace(
+  modules: Module<number>[], angle: number, step: number, marked: string, random: () => number, invalid: Invalid,
+): ContextValues {
   let position: Point = [0, 0, 0], heading: Point = [1, 0, 0], up: Point = [0, 1, 0];
-  const states: { position: Point; heading: Point; up: Point }[] = [];
+  // `radius` is what the next stretch is drawn to; `arrived` is the radius where the turtle stands. A shoot that has
+  // drawn nothing yet is `fresh`: setting its radius sets both, so it starts at its own size, not its parent's.
+  let radius = 1, arrived = 1, fresh = true;
+  const states: { position: Point; heading: Point; up: Point; radius: number; arrived: number; fresh: boolean }[] = [];
+  const points: Mark[] = [];
+  // Radii are kept only once a scene sets one, so scenes without `!` keep the curves they always had.
+  let sized = false;
+  let radii: number[] = [];
   const open: Point[][] = [];
   const polylines: Curve[] = [];
   const polygons: Curve[] = [];
@@ -186,21 +196,30 @@ function trace(modules: Module<number>[], angle: number, step: number, random: (
   let footprint: number[][] | undefined;
   function endLine() {
     if (line.length > 1) {
-      const curve: Curve = { primitive: 'curve', vertices: line };
+      const curve: Curve = sized ? { primitive: 'curve', vertices: line, radii } : { primitive: 'curve', vertices: line };
       polylines.push(curve);
       geometries.push(curve);
     }
     line = [];
+    radii = [];
   }
   for (const { symbol, argument } of modules) {
     switch (symbol) {
     case 'F': case 'f': {
       if (symbol === 'f') endLine();
-      else if (!line.length) line.push(position);
+      else if (!line.length) {
+        line.push(position);
+        radii.push(arrived);
+      }
       const next = combine(position, 1, heading, argument ?? step);
       if (!next.every(Number.isFinite)) return invalid('turtle coordinates must be finite');
       position = next;
-      if (symbol === 'F') line.push(position);
+      if (symbol === 'F') {
+        line.push(position);
+        radii.push(radius);
+      }
+      arrived = radius;
+      fresh = false;
       break;
     }
     case '+': case '-': case '~': {
@@ -215,15 +234,34 @@ function trace(modules: Module<number>[], angle: number, step: number, random: (
       [heading, up] = [combine(heading, cos, up, sin), combine(up, cos, heading, -sin)];
       break;
     }
+    case '/': case '\\': {
+      // Roll about the way the turtle faces, so branches can leave a stem all the way round it.
+      const turn = (argument ?? angle) * (Math.PI / 180) * (symbol === '/' ? 1 : -1);
+      up = combine(up, Math.cos(turn), cross(heading, up), Math.sin(turn));
+      break;
+    }
     case '[':
       endLine();
-      states.push({ position, heading, up });
+      states.push({ position, heading, up, radius, arrived, fresh });
+      fresh = true;
       break;
     case ']': {
       endLine();
       const saved = states.pop();
       if (!saved) return invalid('unmatched ]');
-      ({ position, heading, up } = saved);
+      ({ position, heading, up, radius, arrived, fresh } = saved);
+      break;
+    }
+    case '!': {
+      // Sets the radius the next stretch is drawn to, so a stem tapers along it.
+      if (argument === undefined) return invalid('! needs a radius, as in !(0.05)');
+      if (!(argument > 0)) return invalid('a radius must be positive');
+      if (!sized) {
+        sized = true;
+        for (const curve of polylines) curve.radii = curve.vertices.map(() => 1);
+      }
+      radius = argument;
+      if (fresh) arrived = radius;
       break;
     }
     case '{': open.push([]); break;
@@ -244,15 +282,20 @@ function trace(modules: Module<number>[], angle: number, step: number, random: (
       geometries.push(polygon);
       break;
     }
+    default:
+      // A marked letter leaves a point where the turtle stands, facing the way it faces: somewhere to put a leaf.
+      if (marked.includes(symbol)) {
+        points.push({ position, tangent: heading, up, symbol, ...(argument !== undefined && { value: argument }), radius: arrived });
+      }
     }
   }
   if (states.length || open.length) return invalid('unclosed branch or polygon');
   endLine();
-  return { geometry: { kind: 'merge', geometries }, polylines, polygons, footprint: footprint ?? [] };
+  return { geometry: { kind: 'merge', geometries }, polylines, polygons, footprint: footprint ?? [], points };
 }
 
 export function lsystem({ path, props }: { path: string; props: ContextValues }): ContextValues {
-  const { axiom, rules, generations, angle, step, seed } = props;
+  const { axiom, rules, generations, angle, step, seed, marks = '' } = props;
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
   if (typeof axiom !== 'string') return invalid('axiom must be a string');
   if (axiom.length > maxText) return invalid(`axiom exceeds ${maxText} characters`);
@@ -262,9 +305,12 @@ export function lsystem({ path, props }: { path: string; props: ContextValues })
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   if (typeof angle !== 'number' || !Number.isFinite(angle)) return invalid('angle must be finite');
   if (typeof step !== 'number' || !Number.isFinite(step) || !(step > 0)) return invalid('step must be positive and finite');
+  if (typeof marks !== 'string' || !/^[A-Za-z]*$/.test(marks) || /[Ff]/.test(marks)) {
+    return invalid('marks must be letters other than F and f');
+  }
   const productions = ruleStrings(rules, invalid);
   const turn = angle || 0;
-  const key = JSON.stringify([axiom, productions, generations, turn, step, seed]);
+  const key = JSON.stringify([axiom, productions, generations, turn, step, seed, marks]);
   const cached = results.get(key);
   if (cached) {
     results.delete(key);
@@ -272,7 +318,7 @@ export function lsystem({ path, props }: { path: string; props: ContextValues })
     return cached;
   }
   const random = seededRandom(seed);
-  const result = freeze(trace(rewrite(axiom, productions, generations, random, invalid), turn, step, random, invalid));
+  const result = freeze(trace(rewrite(axiom, productions, generations, random, invalid), turn, step, marks, random, invalid));
   if (results.size >= maxCachedResults) results.delete(results.keys().next().value!);
   results.set(key, result);
   return result;
