@@ -28,6 +28,7 @@ const usage = `Usage:
       [--ao-resolution-scale <0..1>] [--shadow-map-size <256..8192>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
       [--builders <module.mjs>] [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
+      [--show-tag <tag>]... [--hide-tag <tag>]...   show hidden objects, or hide shown ones, by tag (Three.js viewer)
   vim3d-cli photo <image> --source <buildings.pmtiles|buildings.fgb URL> --out <dir>
       [--heading <degrees>] [--pitch <degrees>] [--range <metres>] [--zoom <n>]
       [--layers <layer,...>] [--height-field <property>] [--browser <executable>]
@@ -150,6 +151,8 @@ async function run([command, ...args]: string[]): Promise<number> {
         host: { type: 'string' },
         'no-open': { type: 'boolean' },
         'no-controls': { type: 'boolean' },
+        'show-tag': { type: 'string', multiple: true },
+        'hide-tag': { type: 'string', multiple: true },
       } as const : {}),
     },
   });
@@ -170,7 +173,9 @@ async function run([command, ...args]: string[]): Promise<number> {
     if (values.port !== undefined && !(/^\d+$/.test(values.port) && Number(values.port) <= 65535)) {
       throw new Error(`Invalid port: ${values.port}`);
     }
+    if ((values['show-tag'] || values['hide-tag']) && values.blocks) throw new Error('--show-tag and --hide-tag require the Three.js viewer');
     return view({
+      showTags: values['show-tag'], hideTags: values['hide-tag'],
       scene: path, blocks: values.blocks, builders: values.builders, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
       port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, report,
     });

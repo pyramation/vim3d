@@ -11,7 +11,7 @@ import { capturePngs } from './render';
 import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
 type View = { camera?: string; backgroundColor?: [number, number, number] };
-type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph; builders?: string } | { diagnostics: { message: string }[] };
+type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; tagVisibility?: { show: string[]; hide: string[] }; graph: StorageGraph; builders?: string } | { diagnostics: { message: string }[] };
 
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
@@ -61,7 +61,7 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   const help = (payload.controls === false ? [] : ['drag orbits', 'shift-drag pans', 'scroll zooms', 'right-drag + WASD flies', ': commands', '? keys'])
     .concat('space plays/pauses', '←/→ steps').join(' · ');
   const player = new Vim3DPlayer(result.value, {
-    renderer, loop: true, camera: payload.view?.camera,
+    renderer, loop: true, camera: payload.view?.camera, tagVisibility: payload.tagVisibility,
     onFrame: ({ frame }) => {
       overlay.hidden = true;
       hud.textContent = `${payload.name} · frame ${frame} · ${help}`;

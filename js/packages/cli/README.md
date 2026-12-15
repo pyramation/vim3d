@@ -185,6 +185,10 @@ wheel or a pinch zooms; W/A/S/D fly, Q/E go down and up; F frames the scene
 and R resets to the scene camera. Navigation keeps its view through playback and live
 reloads. `--no-controls` turns it off.
 
+`--show-tag TAG` shows objects the scene hides (Spec 2 `hide`) that carry that
+tag, and `--hide-tag TAG` hides shown ones. Repeat either for more tags. They
+apply to the Three.js viewer.
+
 Pass `--port PORT` (`0` picks a free port), `--host HOST`, `--no-open` to
 skip opening a browser, and `--fps`/`--frame-count` as for `eval`. Press
 Ctrl+C to stop the server.

@@ -1,0 +1,20 @@
+{
+  "about": "The same calls go through the TypeScript builder (@vim3d/builder) and the Python one (python/vim3d_builder); both must write basic.vim3d, and that file must compile.",
+  "options": { "precision": 3 },
+  "calls": [
+    ["comment", { "text": "A small house, written by a builder.\n\nSee conformance/builder/basic.json." }],
+    ["raw", { "text": "world sky on\nworld sun on\n" }],
+    ["box", { "name": "post", "size": [0.3, 2.4, 0.3], "at": [1, 1.2, 4], "rotate": [45, 0, 1, 0],
+              "material": { "diffuse": [0.6, 0.6, 0.6], "roughness": 0.85, "metalness": 0 } }],
+    ["extrude", { "name": "slab", "footprint": [[0, 0], [8, 0], [8, 5.25], [0, 5.25]], "height": 0.3, "base": 2.7,
+                  "material": { "diffuse": [0.8, 0.78, 0.74, 1], "roughness": 0.9 }, "tags": ["floor"] }],
+    ["extrude", { "name": "wall-fill", "footprint": [[0, 0], [8, 0], [8, 0.2], [0, 0.2]], "height": 2.7,
+                  "material": { "diffuse": [0.18, 0.19, 0.21] }, "tags": ["wall", "section", "wall"], "hidden": true }],
+    ["mesh", { "name": "gable", "positions": [0, 3, 0, 8, 3, 0, 4, 4.5, 0], "indices": [0, 1, 2],
+               "colors": [1, 0, 0, 0, 1, 0, 0, 0, 1], "scale": [1, 1, 1],
+               "material": { "emission": [0.1, 0.05, 0], "transmission": 0.2, "ior": 1.45 } }],
+    ["box", { "name": "numbers", "size": [0.0005, 1.0005, 2.9995], "at": [-0.0004, -1.5, 1e-9] }],
+    ["camera", { "name": "Front", "position": [4, 2, 14], "lookat": [4, 1.5, 0], "fovy": 40, "znear": 0.2, "zfar": 400 }],
+    ["camera", { "name": "Plain", "position": [0, 10, 0], "lookat": [0, 0, 0.001] }]
+  ]
+}

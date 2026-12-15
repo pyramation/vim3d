@@ -344,6 +344,28 @@ diffuse 0.05 0.2 0.3 1
 tag water
 ```
 
+#### Hidden objects
+
+`hide` takes the current `geo` or curve object out of the picture and `show`
+puts it back. Neither takes an argument. An object is shown unless hidden.
+Both are edit commands and work in timed events. The object snapshot's
+`visible` carries the result, and it survives the storage round trip. A
+hidden object is still in the scene: it keeps its path, its transform and
+its children, and geometry nodes can still read it.
+
+Hidden objects are how one scene file serves more than one view. Tag the
+objects only some views want, hide them, and let a host show them by tag:
+`@vim3d/threejs` takes `tagVisibility: { show: ['section'] }`, and
+`vim3d-cli view --show-tag section` does the same from the command line.
+A host's `hide` list wins over its `show` list, and both win over the scene.
+
+```vim3d
+add geo
+name wall-fill
+tag section
+hide
+```
+
 #### Ambient occlusion
 
 | Command | Meaning |

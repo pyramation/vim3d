@@ -173,6 +173,12 @@ function disposeEntry({ object, type, ownedMaterial, proceduralMaterial, procedu
   }
 }
 
+/** Tags whose objects a host shows or hides, whatever the scene authored for them. */
+export interface TagVisibility {
+  readonly show?: readonly string[];
+  readonly hide?: readonly string[];
+}
+
 export class Vim3DThreeScene {
   readonly scene: Scene = new Scene();
   readonly world: Vim3DWorld;
@@ -191,9 +197,29 @@ export class Vim3DThreeScene {
   private readonly projectors?: ProjectorPreviews;
   private pluginOverrides: RenderPluginOverrides = {};
   private materialHooks: readonly Vim3DRenderPlugin[] = [];
+  private shownTags: ReadonlySet<string> = new Set();
+  private hiddenTags: ReadonlySet<string> = new Set();
+
+  /**
+   * Shows or hides objects by their authored tags, over what the scene says (`hide`, `show`). An object with a
+   * tag in `hide` is hidden; otherwise one with a tag in `show` is shown; otherwise the scene decides. Takes effect
+   * at the next `applyFrameSnapshot`.
+   */
+  setTagVisibility(visibility: TagVisibility): void {
+    this.shownTags = new Set(visibility.show ?? []);
+    this.hiddenTags = new Set(visibility.hide ?? []);
+  }
+
+  private visibleByTags(authored: boolean, tags: readonly string[] | undefined): boolean {
+    if (!tags || (!this.shownTags.size && !this.hiddenTags.size)) return authored;
+    if (tags.some(tag => this.hiddenTags.has(tag))) return false;
+    return authored || tags.some(tag => this.shownTags.has(tag));
+  }
 
   constructor(options: { readonly loadTexture?: TextureLoaderFunction; readonly loadEnvironment?: EnvironmentLoader;
-    readonly onEnvironmentChange?: () => void; readonly onMediaChange?: () => void; readonly previewProjectors?: boolean } = {}) {
+    readonly onEnvironmentChange?: () => void; readonly onMediaChange?: () => void; readonly previewProjectors?: boolean;
+    readonly tagVisibility?: TagVisibility } = {}) {
+    if (options.tagVisibility) this.setTagVisibility(options.tagVisibility);
     this.world = new Vim3DWorld(options.loadEnvironment, options.onEnvironmentChange);
     if (options.loadTexture) this.textures.load = options.loadTexture;
     if (options.previewProjectors !== false) this.projectors = new ProjectorPreviews(options.loadTexture, options.onMediaChange);
@@ -341,7 +367,7 @@ export class Vim3DThreeScene {
       }
       object.matrixWorld.copy(object.matrix);
       object.matrixWorldNeedsUpdate = true;
-      object.visible = sample.visible;
+      object.visible = this.visibleByTags(sample.visible, sample.material?.tags);
       if (entry.proceduralMaterial && object instanceof Group) {
         if ((entry.proceduralMaterial instanceof MeshPhysicalMaterial) !== physical) {
           entry.proceduralMaterial.dispose();

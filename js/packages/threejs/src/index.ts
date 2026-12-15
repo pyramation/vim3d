@@ -48,7 +48,7 @@ export {
   type AmbientOcclusionOptions, type ComposedFrameRenderer, createFrameRenderer, type FrameRendererOptions,
   type PresentationOptions, type SceneAmbientOcclusion, Vim3DPresentation,
 } from './presentation.js';
-export { Vim3DThreeScene } from './scene.js';
+export { type TagVisibility, Vim3DThreeScene } from './scene.js';
 export { type TerraformBrush, TerraformBrushController, type TerraformBrushOptions,TerraformHeightfieldSurface } from './terraform.js';
 export type { BuiltinTexture, TextureLoaderFunction } from './textures.js';
 export { BUILTIN_TEXTURES, createBuiltinTexture, TextureCache } from './textures.js';

@@ -1,0 +1,74 @@
+vim3d 2
+# A small house, written by a builder.
+#
+# See conformance/builder/basic.json.
+world sky on
+world sun on
+
+add geo
+name post
+position 1 1.2 4
+rotate 45 0 1 0
+diffuse 0.6 0.6 0.6 1
+roughness 0.85
+metalness 0
+node /geo/post geo:box
+set width 0.3
+set height 2.4
+set depth 0.3
+connect /geo/post/geometry /obj/post/geometry
+
+add geo
+name slab
+diffuse 0.8 0.78 0.74 1
+roughness 0.9
+tag floor
+node /geo/slab geo:extrude
+set footprint [[0, 0], [8, 0], [8, 5.25], [0, 5.25]]
+set height 0.3
+set base 2.7
+connect /geo/slab/geometry /obj/slab/geometry
+
+add geo
+name wall-fill
+diffuse 0.18 0.19 0.21 1
+tag section wall
+hide
+node /geo/wall-fill geo:extrude
+set footprint [[0, 0], [8, 0], [8, 0.2], [0, 0.2]]
+set height 2.7
+connect /geo/wall-fill/geometry /obj/wall-fill/geometry
+
+add geo
+name gable
+scale 1 1 1
+emission 0.1 0.05 0 1
+transmission 0.2
+ior 1.45
+node /geo/gable geo:mesh
+set positions [0, 3, 0, 8, 3, 0, 4, 4.5, 0]
+set indices [0, 1, 2]
+set colors [1, 0, 0, 0, 1, 0, 0, 0, 1]
+connect /geo/gable/geometry /obj/gable/geometry
+
+add geo
+name numbers
+position 0 -1.5 0
+node /geo/numbers geo:box
+set width 0.001
+set height 1.001
+set depth 3
+connect /geo/numbers/geometry /obj/numbers/geometry
+
+add camera
+name Front
+position 4 2 14
+camera lookat 4 1.5 0
+fovy 40
+znear 0.2
+zfar 400
+
+add camera
+name Plain
+position 0 10 0
+camera lookat 0 0 0.001
