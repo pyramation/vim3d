@@ -2,6 +2,8 @@ import {
   type ContextValue, type ContextValues, fail, type Formula, formula, freeze, isRecord, seededRandom,
 } from '@vim3d/core';
 
+import { partMakers, type PartMesh } from './parts.js';
+
 /**
  * A shape grammar over boxes (after Wonka et al. 2003 and Müller et al. 2006).
  *
@@ -353,7 +355,7 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, seed } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed } = props;
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
   for (const [name, value] of Object.entries({ width, height, depth })) {
@@ -365,6 +367,12 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
     return invalid('params must be an object of numbers');
   }
   if (!isRecord(colors)) return invalid('colors must be an object of colour strings');
+  if (!isRecord(parts)) return invalid('parts must be an object of parts by name');
+  for (const [name, part] of Object.entries(parts)) {
+    if (!isRecord(part) || typeof part.type !== 'string' || !Object.hasOwn(partMakers, part.type)) {
+      return invalid(`parts.${name} needs a type, one of ${Object.keys(partMakers).join(', ')}`);
+    }
+  }
   const clash = Object.keys(params).find(name => (scopeNames as readonly string[]).includes(name));
   if (clash) return invalid(`a parameter cannot be named ${clash}`);
   const w = width as number, h = height as number, d = depth as number;
@@ -379,6 +387,7 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
 
   const positions: number[] = [], normals: number[] = [], colours: number[] = [], indices: number[] = [];
   const tones = new Map<string, Rgb>();
+  const built = new Map<string, PartMesh>();
   const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb) => {
     const first = positions.length / 3;
     for (const corner of [origin, add(origin, u), add(add(origin, u), v), add(origin, v)]) {
@@ -394,6 +403,27 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
     if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
     const [sx, sy, sz] = at.size;
     if (sx <= 1e-9 || sy <= 1e-9) continue;
+    const part = parts[name] as Record<string, ContextValue> | undefined;
+    if (part) {
+      // A part is made to the piece's size, once for each size, and set in the piece's own frame.
+      const { type, ...own } = part;
+      const size = type === 'geo:roof' ? { width: sx, depth: sy } : { width: sx, height: sy };
+      const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4)]);
+      let mesh = built.get(made);
+      if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...own, ...size }, `${path}/parts/${name}`));
+      const first = positions.length / 3;
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const [px, py, pz] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+        const [nx, ny, nz] = [mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]];
+        for (let c = 0; c < 3; c++) {
+          positions.push(at.origin[c] + at.x[c] * px + at.y[c] * py + at.z[c] * pz);
+          normals.push(at.x[c] * nx + at.y[c] * ny + at.z[c] * nz);
+        }
+      }
+      for (const c of mesh.colors) colours.push(c);
+      for (const index of mesh.indices) indices.push(first + index);
+      continue;
+    }
     if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone);
     else for (const face of Object.values(facesOf(at))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
   }

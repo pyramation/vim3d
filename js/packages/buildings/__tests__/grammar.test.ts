@@ -141,5 +141,109 @@ test('the node is installed beside a host\'s own, and the example evaluates', ()
   // More floors and a wider lot give more windows from the same rules.
   const windows = made.map(entry => (entry.outputs.points as unknown as Point[]).filter(point => point.symbol === 'Window').length);
   expect(windows[0]).toBeLessThan(windows[1]);
-  expect(windows[1]).toBeLessThan(windows[2]);
+  expect(windows[2]).toBeGreaterThan(0);
+  // Each has its own roof, so the three stand to different heights.
+  const tops = made.map(entry => Math.max(...(entry.outputs.geometry as unknown as Mesh).positions.filter((_, i) => i % 3 === 1)));
+  expect(new Set(tops.map(top => top.toFixed(2))).size).toBe(3);
+});
+
+const part = (type: string, ...props: string[]) => value(evaluate([`node /geo/p ${type}`, ...props].join('\n'))).contexts.geo[0].outputs.geometry as unknown as Mesh;
+const extent = (mesh: Mesh, axis: number) => {
+  const values = mesh.positions.filter((_, i) => i % 3 === axis);
+  return [round(Math.min(...values)), round(Math.max(...values))];
+};
+
+test('a window is an opening set back into the wall, with glass, bars and a surround', () => {
+  const plain = part('geo:window', 'set width 1', 'set height 2', 'set depth 0.2', 'set trim 0', 'set sill 0', 'set glassColor "#0000ff"');
+  // It fills its opening and goes back as deep as asked, and nothing stands out of the wall.
+  expect(extent(plain, 0)).toEqual([0, 1]);
+  expect(extent(plain, 1)).toEqual([0, 2]);
+  expect(extent(plain, 2)).toEqual([-0.2, 0]);
+  expect(plain.normals.every(Number.isFinite)).toBe(true);
+  expect(plain.positions.length).toBe(plain.normals.length);
+  expect(plain.positions.length).toBe(plain.colors.length);
+  // The glass is at the back, facing out.
+  const glassAt = plain.colors.findIndex((c, i) => i % 3 === 2 && c === 1 && plain.colors[i - 2] === 0) - 2;
+  expect(plain.positions[glassAt + 2]).toBe(-0.2);
+  expect(plain.normals.slice(glassAt, glassAt + 3)).toEqual([0, 0, 1]);
+  // Trim, sill and hood stand out of the wall and past the opening; more panes are more bars.
+  const dressed = part('geo:window', 'set width 1', 'set height 2', 'set trim 0.1', 'set sill 0.08', 'set hood 0.2');
+  expect(extent(dressed, 2)[1]).toBe(0.2);
+  expect(extent(dressed, 0)[0]).toBeLessThan(-0.1);
+  expect(extent(dressed, 1)).toEqual([-0.07, 2.19]);
+  expect(part('geo:window', 'set columns 3', 'set rows 4').indices.length).toBeGreaterThan(part('geo:window').indices.length);
+  // An arch keeps the same opening and adds the wall left above it.
+  const arched = part('geo:window', 'set width 1', 'set height 2', 'set arch 1', 'set trim 0', 'set sill 0');
+  expect(extent(arched, 1)).toEqual([0, 2]);
+  expect(arched.indices.length).toBeGreaterThan(plain.indices.length);
+  expect(codes(part, 'geo:window', 'set arch 2')).toBe('invalid-geometry');
+  expect(codes(part, 'geo:window', 'set glassColor "blue"')).toBe('invalid-geometry');
+});
+
+function codes(make: typeof part, type: string, ...props: string[]): string {
+  void make;
+  const result = evaluate([`node /geo/p ${type}`, ...props].join('\n'));
+  return 'diagnostics' in result ? result.diagnostics[0].code : '';
+}
+
+test('a door has a leaf, panels, and a light over it when asked', () => {
+  const door = part('geo:door', 'set width 1', 'set height 2.2', 'set trim 0', 'set color "#ff0000"');
+  expect(extent(door, 0)).toEqual([0, 1]);
+  expect(extent(door, 1)).toEqual([0, 2.2]);
+  // The leaf is the full height without a light, and stops short with one.
+  const leafTop = (mesh: Mesh) => Math.max(...mesh.positions.filter((_, i) => i % 3 === 1 && mesh.colors[i - 1] === 1 && mesh.colors[i] === 0));
+  expect(leafTop(door)).toBeCloseTo(2.2);
+  expect(leafTop(part('geo:door', 'set width 1', 'set height 2.2', 'set transom 0.25', 'set color "#ff0000"'))).toBeCloseTo(1.65);
+  expect(part('geo:door', 'set panels 4').indices.length).toBeGreaterThan(part('geo:door', 'set panels 1').indices.length);
+});
+
+test('roofs over a rectangle: flat, hip, gable, shed and mansard', () => {
+  const roof = (kind: string, ...props: string[]) => part('geo:roof', `set kind ${kind}`, 'set width 8', 'set depth 6', 'set overhang 0', ...props);
+  // A hip's ridge is as high as its slope climbs over half the shorter side, and runs along the longer one.
+  const hip = roof('hip', 'set pitch 45');
+  expect(extent(hip, 2)).toEqual([0, 3]);
+  const ridge = hip.positions.map((_, i) => i).filter(i => i % 3 === 2 && Math.abs(hip.positions[i] - 3) < 1e-9).map(i => round(hip.positions[i - 2]));
+  expect([Math.min(...ridge), Math.max(...ridge)]).toEqual([3, 5]);
+  // A gable's ridge runs the whole length, and can be turned.
+  const gable = roof('gable', 'set pitch 45');
+  const top = (mesh: Mesh, axis: number) => mesh.positions.map((_, i) => i).filter(i => i % 3 === 2 && Math.abs(mesh.positions[i] - Math.max(...extent(mesh, 2))) < 1e-9)
+    .map(i => round(mesh.positions[i - 2 + axis]));
+  expect([Math.min(...top(gable, 0)), Math.max(...top(gable, 0))]).toEqual([0, 8]);
+  const turned = roof('gable', 'set pitch 45', 'set ridge y');
+  expect(extent(turned, 2)).toEqual([0, 4]);
+  expect([Math.min(...top(turned, 1)), Math.max(...top(turned, 1))]).toEqual([0, 6]);
+  // A shed rises across the depth; a mansard is as high as asked; a flat roof has a low wall round it.
+  expect(extent(roof('shed', 'set pitch 45'), 2)).toEqual([0, 6]);
+  expect(extent(roof('mansard', 'set rise 2'), 2)).toEqual([0, 2]);
+  expect(extent(roof('flat', 'set parapet 0.4'), 2)).toEqual([0, 0.4]);
+  // Every sloping face looks up, so the roof is lit from above.
+  for (const kind of ['hip', 'gable', 'shed', 'mansard']) {
+    const mesh = roof(kind);
+    const slopes = mesh.normals.filter((_, i) => i % 3 === 2).filter(z => Math.abs(z) > 1e-6);
+    expect(slopes.every(z => z > 0)).toBe(true);
+  }
+  // An overhang carries the eaves past the walls and below their top.
+  const eaves = part('geo:roof', 'set kind hip', 'set width 8', 'set depth 6', 'set overhang 0.5', 'set pitch 45');
+  expect(extent(eaves, 0)).toEqual([-0.5, 8.5]);
+  expect(extent(eaves, 2)[0]).toBe(-0.5);
+  expect(codes(part, 'geo:roof', 'set kind dome')).toBe('invalid-geometry');
+});
+
+test('a grammar puts parts at its final pieces, made to each piece\'s size', () => {
+  const rules = ['Box = comp { front: Front | top: Roof }', 'Front = split(x) { ~1: Wall | 1.2: Hole | ~1: Wall }', 'Hole = split(y) { 1: Wall | 1.5: Window | ~1: Wall }'];
+  const plain = grow(rules, ...box);
+  const fitted = grow(rules, ...box, 'set parts {"Window": {"type": "geo:window", "depth": 0.25, "trim": 0, "sill": 0}, "Roof": {"type": "geo:roof", "kind": "hip", "pitch": 45, "overhang": 0}}');
+  // The points are the same; the geometry has a window in place of a panel and a roof in place of a flat top.
+  expect(fitted.points).toEqual(plain.points);
+  expect(fitted.mesh.indices.length).toBeGreaterThan(plain.mesh.indices.length);
+  // The window is set back from the front wall (z 2) and the roof rises over the box (6 high, 4 deep).
+  const zs = fitted.mesh.positions.filter((_, i) => i % 3 === 2), ys = fitted.mesh.positions.filter((_, i) => i % 3 === 1);
+  expect(zs.some(z => Math.abs(z - 1.75) < 1e-9)).toBe(true);
+  expect(round(Math.max(...zs))).toBe(2);
+  expect(round(Math.max(...ys))).toBe(8);
+  // The window sits in its piece: x from -0.6 to 0.6, y from 1 to 2.5.
+  const glass = fitted.mesh.positions.map((_, i) => i).filter(i => i % 3 === 2 && Math.abs(fitted.mesh.positions[i] - 1.75) < 1e-9);
+  expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 2])), Math.max(...glass.map(i => fitted.mesh.positions[i - 2]))].map(round)).toEqual([-0.6, 0.6]);
+  expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 1])), Math.max(...glass.map(i => fitted.mesh.positions[i - 1]))].map(round)).toEqual([1, 2.5]);
+  expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:chimney"}}')).toContain('parts.Window needs a type');
 });

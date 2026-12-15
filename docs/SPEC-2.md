@@ -1250,6 +1250,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
+| `geo:window`, `geo:door`, `geo:roof` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1832,10 +1833,11 @@ wired by hand, and a row with bark, hanging withes, blossom and fruit.
 
 #### Buildings
 
-`geo:grammar` is not built into `@vim3d/core`. It comes from the package
+`geo:grammar` and the parts `geo:window`, `geo:door` and `geo:roof` are
+not built into `@vim3d/core`. They come from the package
 `@vim3d/buildings`, installed through the context registry (§7):
 `compileScene(source, { contexts: buildings() })`. The Vim3D command
-line and the Blender exporter install it for every scene.
+line and the Blender exporter install them for every scene.
 
 Where `geo:lsystem` rewrites a string, `geo:grammar` rewrites a
 **shape**: a name and a box in space (an origin, three axes `x`, `y`,
@@ -1852,6 +1854,7 @@ and the same rules on another lot give another building.
 | `height` | Above 0, the start shape is a box that tall, standing on the ground and centred on the origin. At 0 (the default) it is a lot: a flat shape lying on the ground, to be extruded. |
 | `params` | Numbers the rules can name: `{"floors": 3}`. |
 | `colors` | The colour of final pieces by name: `{"Wall": "#c9b79a"}`. A name without one gets a grey fixed by the name. |
+| `parts` | A part to build at final pieces, by name: `{"Window": {"type": "geo:window", "arch": 1}}`. See "Parts" below. |
 | `seed` | Chooses between rules with weights (1). |
 
 A rule is `Name = successor`, `Name ? condition = successor`, and either
@@ -1912,6 +1915,37 @@ set rules ["Lot = extrude(floors * 3 + 0.6) Mass", "Mass = comp { front: Front |
 set width 9
 set depth 12
 set params {"floors": 3}
+```
+
+**Parts.** A window, a door and a roof are nodes of their own, each a
+function of a few numbers, with a `geometry` output. Lengths are in
+scene units and colours are `"#rrggbb"`.
+
+A window or a door fills an opening: it is built with x across the
+opening, y up it and z out of the wall, the opening's lower left corner
+at the origin and the wall face at z = 0. The opening is cut back
+`depth` into the wall, so the part carries its own reveal.
+
+| Node | Props |
+| --- | --- |
+| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. |
+| `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
+| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. |
+
+Roof kinds: `flat`; `hip`, four slopes, as high as half the shorter side
+times tan(`pitch`); `gable`, two slopes and a triangle of wall at each
+end; `shed`, one slope rising along y; `mansard`, steep slopes then a
+flat top.
+
+In a grammar's `parts`, an entry is a part's `type` and props. The part
+is built at every final piece of that name, to the piece's `x` and `y`
+sizes (which replace its `width` and `height`, or a roof's `width` and
+`depth`) and in the piece's own frame, so a window faces out of whatever
+wall it is in and a roof on a `top` face stands upright. `geo:stamp`
+can place any other geometry at the grammar's `points`.
+
+```vim3d
+set parts {"Window": {"type": "geo:window", "hood": 0.18}, "Door": {"type": "geo:door", "transom": 0.2}, "Roof": {"type": "geo:roof", "kind": "mansard"}}
 ```
 
 See [the buildings example](examples/buildings.vim3d).

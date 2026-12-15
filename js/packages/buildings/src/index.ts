@@ -1,11 +1,18 @@
-import { type ExtensionContextDefinition, type ExtensionNodeType } from '@vim3d/core';
+import { type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
 import { evaluateGrammar } from './grammar.js';
+import { doorDefaults, doorMesh, roofDefaults, roofMesh, windowDefaults, windowMesh } from './parts.js';
 
 export const name = '@vim3d/buildings';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
+export { doorMesh, type PartMesh, roofKinds, roofMesh, windowMesh } from './parts.js';
 
-/** The building nodes: `geo:grammar`. */
+const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
+  .map(([name, value]) => ({ name, type: 'number', default: value }));
+const strings = (...names: string[]): ExtensionPropDefinition[] => names.map(name => ({ name, type: 'string' }));
+const geometry = [{ name: 'geometry', type: 'object' as const }];
+
+/** The building nodes: `geo:grammar`, and the parts `geo:window`, `geo:door` and `geo:roof`. */
 export function buildingNodeTypes(): ExtensionNodeType[] {
   return [
     {
@@ -14,9 +21,25 @@ export function buildingNodeTypes(): ExtensionNodeType[] {
         { name: 'rules', type: 'object', required: true }, { name: 'start', type: 'string' },
         { name: 'width', type: 'number', default: 10 }, { name: 'height', type: 'number', default: 0 },
         { name: 'depth', type: 'number', default: 10 }, { name: 'params', type: 'object' }, { name: 'colors', type: 'object' },
+        { name: 'parts', type: 'object' },
         { name: 'seed', type: 'number', default: 1 },
       ],
       evaluate: evaluateGrammar,
+    },
+    {
+      type: 'geo:window', inputs: [], outputs: geometry,
+      props: [...numeric(windowDefaults), ...strings('frameColor', 'glassColor', 'trimColor', 'sillColor', 'wallColor')],
+      evaluate: ({ path, props }) => ({ geometry: freeze({ ...windowMesh(props, path) }) }),
+    },
+    {
+      type: 'geo:door', inputs: [], outputs: geometry,
+      props: [...numeric(doorDefaults), ...strings('color', 'frameColor', 'glassColor', 'trimColor', 'wallColor')],
+      evaluate: ({ path, props }) => ({ geometry: freeze({ ...doorMesh(props, path) }) }),
+    },
+    {
+      type: 'geo:roof', inputs: [], outputs: geometry,
+      props: [...numeric(roofDefaults), { name: 'kind', type: 'string', default: 'hip' }, ...strings('ridge', 'color', 'wallColor')],
+      evaluate: ({ path, props }) => ({ geometry: freeze({ ...roofMesh(props, path) }) }),
     },
   ];
 }
