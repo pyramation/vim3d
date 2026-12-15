@@ -24,6 +24,16 @@ Press **:** to enter a command, **Enter** to run it, and **Esc** to cancel.
 Try `add cube`, then `translate 0 10 0`. Left-drag to orbit, middle-drag to
 zoom, or right-drag to pan.
 
+## Coordinate system and units
+
+Vim3D uses a **right-handed, Y-up** coordinate system, with **1 scene unit = 1 meter**.
+In a geographically aligned scene, **+X is east, +Y is up, and −Z is north**
+(so +Z is south). For example, moving 10 meters north changes Z by −10.
+Author rotations and camera field of view in degrees.
+
+See the coordinate conventions in the [scene format](docs/SPEC.md#coordinate-system-and-units)
+and the [Vim3D 2.0 specification](docs/SPEC-2.md#coordinate-system-and-units).
+
 ## Guides
 
 - [The scene format](docs/SPEC.md): what a scene file is and what each command does, with
