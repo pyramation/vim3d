@@ -202,4 +202,25 @@ describe('PBR material fields and texture bindings', () => {
       });
     }
   });
+
+  it('hides and shows geometry, in timed events too, and round-trips it', () => {
+    const scene = value(compileScene({
+      path: 'memory',
+      text: ['add cube', 'name wall', 'tag section', 'hide', 'at 2 s wall', 'at 2 show', 'at 3 hide', 'add cube', 'name plain'].join('\n'),
+    }, { frameCount: 4 }));
+    const visible = (target: typeof scene, frame: number, name: string) =>
+      value(evaluateFrame(target, frame)).objects.find(o => o.path === '/obj/' + name)!.visible;
+    expect([0, 2, 3].map(frame => visible(scene, frame, 'wall'))).toEqual([false, true, false]);
+    expect(visible(scene, 0, 'plain')).toBe(true);
+    expect(value(evaluateFrame(scene, 0)).objects.find(o => o.path === '/obj/wall')!.material!.tags).toEqual(['section']);
+
+    const loaded = value(fromStorageGraph(JSON.parse(serializeStorageGraph(toStorageGraph(scene)))));
+    expect([0, 2, 3].map(frame => visible(loaded, frame, 'wall'))).toEqual([false, true, false]);
+
+    for (const text of ['add cube\nhide now', 'add cube\nshow 1', 'add light\nhide']) {
+      expect(compileScene({ path: 'memory', text })).toMatchObject({
+        diagnostics: [expect.objectContaining({ code: expect.stringMatching(/^invalid-(operands|subject)$/) })],
+      });
+    }
+  });
 });

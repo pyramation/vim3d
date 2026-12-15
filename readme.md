@@ -43,6 +43,8 @@ zoom, or right-drag to pan.
   how a scene gets there, the commands, and what carries over.
 - [Export for another renderer](docs/export.md) — write the drawn scene, frame
   by frame, as JSON that a converter turns into glTF for Blender.
+- [Write scenes from code](js/packages/builder/README.md): a small builder in TypeScript (`@vim3d/builder`)
+  and [Python](python/README.md) that writes boxes, extrusions, cameras and instances as scene text.
 - [Agent skills](docs/agent-skills.md) — install reusable skills for scene
   authoring, public data by reference, and city GIS.
 - [Build a live San Francisco scene](docs/sf-city.md) — view-scoped terrain

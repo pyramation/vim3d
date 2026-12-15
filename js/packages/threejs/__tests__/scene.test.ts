@@ -402,3 +402,23 @@ test('removes absent objects and disposes their resources exactly once', () => {
   expect(materialDispose).toHaveBeenCalledTimes(1);
   expect(lightDispose).toHaveBeenCalledTimes(1);
 });
+
+test('hides what the scene hides and lets a host show or hide by tag', () => {
+  const scene = value(compileScene({
+    path: 'memory',
+    text: ['add cube', 'name wall', 'tag section', 'hide', 'add cube', 'name roof', 'tag roof', 'add cube', 'name plain'].join('\n'),
+  }));
+  const snapshot = value(evaluateFrame(scene, 0));
+  const shown = (adapter: Vim3DThreeScene) => {
+    adapter.applyFrameSnapshot(snapshot);
+    return ['wall', 'roof', 'plain'].map(name => adapter.getObject('/obj/' + name).visible);
+  };
+  const adapter = new Vim3DThreeScene();
+  expect(shown(adapter)).toEqual([false, true, true]);
+  adapter.setTagVisibility({ show: ['section'], hide: ['roof'] });
+  expect(shown(adapter)).toEqual([true, false, true]);
+  adapter.setTagVisibility({});
+  expect(shown(adapter)).toEqual([false, true, true]);
+  expect(shown(new Vim3DThreeScene({ tagVisibility: { show: ['section'] } }))).toEqual([true, true, true]);
+  adapter.dispose();
+});

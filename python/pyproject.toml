@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vim3d-builder"
+version = "0.1.0"
+description = "Write Vim3D scene files from code: boxes, extrusions, meshes, cameras and instances as compact scene text."
+readme = "README.md"
+license = { text = "BSD-3-Clause" }
+requires-python = ">=3.9"
+authors = [{ name = "Dan Lynch" }]
+
+[project.urls]
+Homepage = "https://github.com/pyramation/vim3d/tree/master/python"
+
+[tool.setuptools]
+packages = ["vim3d_builder"]

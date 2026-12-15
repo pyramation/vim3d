@@ -177,6 +177,16 @@ const renderer = createFrameRenderer(new WebGLRenderer({ canvas }), { plugins: [
 const player = new Vim3DPlayer(compiled.value, { renderer, shadows: false, ambientOcclusion: false });
 ```
 
+A scene can hide objects (Spec 2 `hide`) that only some views want, such as
+the solid wall fill of an architectural drawing. Show or hide them by tag
+with `tagVisibility` on the player (or `Vim3DThreeScene`), or change it later
+with `player.adapter.setTagVisibility(...)` and a `player.seek` to the
+current frame:
+
+```ts
+new Vim3DPlayer(scene, { canvas, tagVisibility: { show: ['section'], hide: ['roof'] } });
+```
+
 `onMaterial` receives `tags`, the surface's authored semantic tags (Spec 2
 `tag NAME ...`). Custom plugins should match on tags and add shader code with
 `patchMaterialShader(material, key, patch)`, which chains `onBeforeCompile`

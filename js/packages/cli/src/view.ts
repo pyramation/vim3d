@@ -21,6 +21,9 @@ export interface ViewOptions {
   port?: number;
   open?: boolean;
   controls?: boolean;
+  /** Tags whose hidden objects the Three.js viewer shows, and whose shown objects it hides. */
+  showTags?: string[];
+  hideTags?: string[];
   fps?: number;
   frameCount?: number;
   report(diagnostics: readonly Diagnostic[]): number;
@@ -220,6 +223,8 @@ export async function view(options: ViewOptions): Promise<number> {
         const scene = load();
         return json(response, 'diagnostics' in scene ? scene : { ...scene,
           ...(options.controls === false && { controls: false }),
+          ...((options.showTags?.length || options.hideTags?.length) && {
+            tagVisibility: { show: options.showTags ?? [], hide: options.hideTags ?? [] } }),
           ...(builderModule && { builders: '/tile-builders.mjs' }),
         });
       }

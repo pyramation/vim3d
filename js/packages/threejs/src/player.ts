@@ -5,7 +5,7 @@ import { type Camera, OrthographicCamera, PerspectiveCamera, Vector2, WebGLRende
 import { isometricTarget } from './isometric.js';
 import { pluginsNeedPipeline, pluginsNeedReversedDepth, type Vim3DRenderPlugin } from './plugins.js';
 import { type FrameRenderer, type PresentationOptions, Vim3DPresentation } from './presentation.js';
-import { Vim3DThreeScene } from './scene.js';
+import { type TagVisibility, Vim3DThreeScene } from './scene.js';
 import type { TextureLoaderFunction } from './textures.js';
 import type { EnvironmentLoader } from './world.js';
 
@@ -41,6 +41,8 @@ export interface PlayerOptions extends PresentationOptions {
   readonly loadEnvironment?: EnvironmentLoader;
   /** Enable WebGL2 reversed depth buffer when creating the owned WebGLRenderer. */
   readonly reversedDepthBuffer?: boolean;
+  /** Tags to show or hide over what the scene authored (`hide`, `show`); see `Vim3DThreeScene.setTagVisibility`. */
+  readonly tagVisibility?: TagVisibility;
 }
 
 const browserScheduler: FrameScheduler = {
@@ -79,7 +81,7 @@ export class Vim3DPlayer {
     assertFps(this.fps);
     this.loop = options.loop ?? false;
     const redraw = () => { if (!this.disposed) this.redraw(); };
-    this.adapter = new Vim3DThreeScene({ loadTexture: options.loadTexture, loadEnvironment: options.loadEnvironment,
+    this.adapter = new Vim3DThreeScene({ tagVisibility: options.tagVisibility, loadTexture: options.loadTexture, loadEnvironment: options.loadEnvironment,
       onEnvironmentChange: redraw, onMediaChange: redraw });
     this.scheduler = options.scheduler ?? browserScheduler;
     if (!options.renderer) {

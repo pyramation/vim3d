@@ -299,6 +299,12 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
       if (!asset) fail('invalid-operands', 'Expected texture ASSET, texture repeat U V, texture normal|roughness ASSET or texture none', source);
       return state => { state.texture = asset === 'none' ? undefined : asset; };
     }
+    case 'hide': case 'show': {
+      if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', command + ' requires a geometry object', source);
+      checkArity(command, args, [0], source);
+      const visible = command === 'show';
+      return state => { state.visible = visible; };
+    }
     case 'tag': {
       if (object.kind !== 'geo' && object.kind !== 'curve') fail('invalid-subject', 'tag requires a geometry object', source);
       if (!args.length) fail('invalid-operands', 'Expected tag NAME [NAME ...] or tag none', source);
@@ -382,5 +388,5 @@ export function propertyEdit(command: string, args: string[], object: SceneObjec
 export const editCommands = new Set([
   'position', 'translate', 'scale', 'rotate', 'matrix', 'diffuse', 'specular', 'ambient',
   'shininess', 'emission', 'roughness', 'metalness', 'transmission', 'ior',
-  'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'tag', 'latlon',
+  'fovy', 'znear', 'zfar', 'up', 'camera', 'light', 'beam', 'texture', 'tag', 'hide', 'show', 'latlon',
 ]);

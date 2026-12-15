@@ -396,6 +396,16 @@ test('--no-controls turns camera navigation off in both modes', async () => {
   expect(await stop()).toBe(0);
 });
 
+test('--show-tag and --hide-tag reach the Three.js viewer', async () => {
+  const url = await serve();
+  expect((await (await fetch(url + 'scene.json')).json()).tagVisibility).toBeUndefined();
+  expect(await stop()).toBe(0);
+
+  const tagged = await serve('--show-tag', 'section', '--show-tag', 'grid', '--hide-tag', 'roof');
+  expect((await (await fetch(tagged + 'scene.json')).json()).tagVisibility).toEqual({ show: ['section', 'grid'], hide: ['roof'] });
+  expect(await stop()).toBe(0);
+});
+
 test('refuses other hostnames and survives malformed requests', async () => {
   const url = new URL(await serve());
   const status = (host: string) => new Promise<number | undefined>((done, fail) => {
