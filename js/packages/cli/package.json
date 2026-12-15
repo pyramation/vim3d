@@ -33,6 +33,7 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
+    "@vim3d/buildings": "workspace:^",
     "@vim3d/core": "workspace:^",
     "@vim3d/plants": "workspace:^",
     "@vim3d/geojson": "workspace:^",

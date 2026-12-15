@@ -1,0 +1,63 @@
+view bgcolor 0.78 0.84 0.9
+display none
+
+# Three buildings from one set of rules. Each starts as a lot, is extruded into a mass, and the mass is cut into
+# facades, floors, bays and openings. Only the lot's size and the number of floors differ.
+
+s Cam0
+position 14 12 34
+camera lookat 0 5 0
+fovy 34
+
+add light
+light directional
+rotate -50 1 0 0
+rotate 30 0 1 0
+diffuse 1 0.97 0.9 1
+
+add light
+light hemisphere
+light intensity 1.2
+
+node /geo/ground geo:box
+set width 60
+set height 0.1
+set depth 30
+add geo
+name ground
+position 0 -0.05 0
+diffuse 0.62 0.6 0.55 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/a geo:grammar
+set rules ["Lot = extrude(floors * storey + base + 0.6) Mass", "Mass = comp { front: Front | side: Side | top: Roof }", "Front = split(y) { base: Ground | ~storey: Floor * | 0.6: Cornice }", "Side = split(y) { base: Wall | ~storey: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~bay: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }", "Ground = split(x) { ~1: Wall | 1.2: Entry | ~1: Wall }", "Entry = split(y) { 2.2: Door | ~1: Wall }"]
+set width 6
+set depth 10
+set params {"floors": 2, "storey": 3, "base": 3.4, "bay": 2.2}
+set colors {"Wall": "#c9b79a", "Window": "#2c3e50", "Door": "#5a3a22", "Cornice": "#efe8d8", "Roof": "#6b6b6b"}
+add geo
+name a
+position -14 0 0
+connect /geo/a/geometry /obj/a/geometry
+
+node /geo/b geo:grammar
+set rules ["Lot = extrude(floors * storey + base + 0.6) Mass", "Mass = comp { front: Front | side: Side | top: Roof }", "Front = split(y) { base: Ground | ~storey: Floor * | 0.6: Cornice }", "Side = split(y) { base: Wall | ~storey: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~bay: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }", "Ground = split(x) { ~1: Wall | 1.2: Entry | ~1: Wall }", "Entry = split(y) { 2.2: Door | ~1: Wall }"]
+set width 9
+set depth 12
+set params {"floors": 3, "storey": 3, "base": 3.4, "bay": 2.2}
+set colors {"Wall": "#c9b79a", "Window": "#2c3e50", "Door": "#5a3a22", "Cornice": "#efe8d8", "Roof": "#6b6b6b"}
+add geo
+name b
+position -1 0 0
+connect /geo/b/geometry /obj/b/geometry
+
+node /geo/c geo:grammar
+set rules ["Lot = extrude(floors * storey + base + 0.6) Mass", "Mass = comp { front: Front | side: Side | top: Roof }", "Front = split(y) { base: Ground | ~storey: Floor * | 0.6: Cornice }", "Side = split(y) { base: Wall | ~storey: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~bay: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }", "Ground = split(x) { ~1: Wall | 1.2: Entry | ~1: Wall }", "Entry = split(y) { 2.2: Door | ~1: Wall }"]
+set width 14
+set depth 10
+set params {"floors": 5, "storey": 3, "base": 3.4, "bay": 2.2}
+set colors {"Wall": "#c9b79a", "Window": "#2c3e50", "Door": "#5a3a22", "Cornice": "#efe8d8", "Roof": "#6b6b6b"}
+add geo
+name c
+position 12 0 0
+connect /geo/c/geometry /obj/c/geometry

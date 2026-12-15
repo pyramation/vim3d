@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { buildings } from '@vim3d/buildings';
 import { compileScene, evaluateFrame } from '@vim3d/core';
 import { plants } from '@vim3d/plants';
 
@@ -57,7 +58,7 @@ async function main(argv: string[]): Promise<number> {
   };
   const path = resolve(positionals[0]);
   const text = readFileSync(path, 'utf8');
-  const compiled = compileScene({ path, text }, { contexts: plants(), readFile: file => {
+  const compiled = compileScene({ path, text }, { contexts: buildings(plants()), readFile: file => {
     try {
       return readFileSync(resolve(dirname(path), file));
     } catch (error) {

@@ -41,6 +41,9 @@ importers:
 
   packages/blender:
     dependencies:
+      '@vim3d/buildings':
+        specifier: workspace:^
+        version: link:../buildings/dist
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
@@ -62,8 +65,22 @@ importers:
         version: 0.8.2
     publishDirectory: dist
 
+  packages/buildings:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
   packages/cli:
     dependencies:
+      '@vim3d/buildings':
+        specifier: workspace:^
+        version: link:../buildings/dist
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist

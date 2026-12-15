@@ -1,0 +1,412 @@
+import {
+  type ContextValue, type ContextValues, fail, type Formula, formula, freeze, isRecord, seededRandom,
+} from '@vim3d/core';
+
+/**
+ * A shape grammar over boxes (after Wonka et al. 2003 and Müller et al. 2006).
+ *
+ * A shape is a name and a scope: a box in space with an origin, three axes and three sizes. A rule replaces a named
+ * shape by others, mostly by cutting its scope into parts. A name with no rule is a final piece and becomes geometry.
+ * Where a plant's rules add, a building's divide: the whole comes first and the detail later.
+ */
+type Vec3 = [number, number, number];
+type Invalid = (message: string) => never;
+
+/** A box: `x`, `y` and `z` are unit axes, `size` its lengths along them. A flat scope has a `z` size of 0 and faces `z`. */
+export interface Scope {
+  readonly origin: Vec3;
+  readonly x: Vec3;
+  readonly y: Vec3;
+  readonly z: Vec3;
+  readonly size: Vec3;
+}
+
+type Part = { flexible: boolean; size: Formula; then: Item[]; repeat: boolean };
+type Item =
+  | { op: 'name'; name: string }
+  | { op: 'push' } | { op: 'pop' }
+  | { op: 'split'; axis: 0 | 1 | 2; parts: Part[] }
+  | { op: 'comp'; faces: Map<string, Item[]> }
+  | { op: 'extrude'; by: Formula }
+  | { op: 'move' | 'size'; by: [Formula, Formula, Formula] };
+type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number };
+
+/** What arithmetic in a rule can name, besides the node's own `params`: the scope's sizes and its place in a split. */
+const scopeNames = ['w', 'h', 'd', 'index', 'count'] as const;
+const faceNames = ['front', 'back', 'left', 'right', 'top', 'bottom', 'side', 'all'];
+const maxPieces = 100_000, maxDepth = 64;
+
+const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const negate = (a: Vec3): Vec3 => [0 - a[0], 0 - a[1], 0 - a[2]];
+
+/** The first = that stands alone: not part of <=, >=, == or !=. */
+function equals(text: string): number {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '=') continue;
+    if (text[i + 1] === '=') { i++; continue; }
+    if (i && '<>!'.includes(text[i - 1])) continue;
+    return i;
+  }
+  return -1;
+}
+
+/** The last : outside every bracket, which is where a rule's weight begins. */
+function weightAt(text: string): number {
+  let depth = 0, found = -1;
+  for (let i = 0; i < text.length; i++) {
+    if ('({'.includes(text[i])) depth++;
+    else if (')}'.includes(text[i])) depth--;
+    else if (text[i] === ':' && !depth) found = i;
+  }
+  return found;
+}
+
+function readRules(raw: readonly string[], names: Readonly<Record<string, number>>, invalid: Invalid): Map<string, Rule[]> {
+  const rules = new Map<string, Rule[]>();
+  const read = (text: string) => formula(text, scopeNames, names, invalid);
+  for (const entry of raw) {
+    const split = equals(entry);
+    const head = split < 0 ? null : /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\?([\s\S]*))?$/.exec(entry.slice(0, split));
+    if (!head) return invalid(`invalid rule '${entry}'`);
+    let body = entry.slice(split + 1), weight = 1;
+    const colon = weightAt(body);
+    if (colon >= 0) {
+      weight = Number(body.slice(colon + 1).trim());
+      if (!(weight >= 0 && weight <= 1)) return invalid('rule weight must be between 0 and 1');
+      body = body.slice(0, colon);
+    }
+    let at = 0;
+    const wrong = (what: string): never => invalid(`${what} at character ${at + 1} of '${body.trim()}'`);
+    const space = () => { while (at < body.length && /\s/.test(body[at])) at++; };
+    const take = (char: string) => { space(); return body[at] === char ? (at++, true) : false; };
+    const expect = (char: string) => { if (!take(char)) wrong(`expected ${char}`); };
+    /** The text inside the bracket that opens here, split at its top-level commas. */
+    const inBrackets = (): string[] => {
+      expect('(');
+      const found: string[] = [];
+      let depth = 1, from = at;
+      for (; at < body.length; at++) {
+        if (body[at] === '(') depth++;
+        else if (body[at] === ')' && --depth === 0) break;
+        else if (body[at] === ',' && depth === 1) { found.push(body.slice(from, at)); from = at + 1; }
+      }
+      if (at >= body.length) wrong('missing )');
+      found.push(body.slice(from, at++));
+      return found;
+    };
+    const sequence = (ends: string): Item[] => {
+      const items: Item[] = [];
+      for (;;) {
+        space();
+        if (at >= body.length || ends.includes(body[at])) return items;
+        if (take('[')) { items.push({ op: 'push' }); continue; }
+        if (take(']')) { items.push({ op: 'pop' }); continue; }
+        const word = /^[A-Za-z_][A-Za-z0-9_]*/.exec(body.slice(at))?.[0];
+        if (!word) return wrong(`unexpected '${body[at]}'`);
+        at += word.length;
+        space();
+        if (word === 'split' && body[at] === '(') {
+          const letter = inBrackets().join(',').trim();
+          if (letter.length !== 1 || !'xyz'.includes(letter)) return wrong('split takes x, y or z');
+          const axis = 'xyz'.indexOf(letter) as 0 | 1 | 2;
+          expect('{');
+          const parts: Part[] = [];
+          do {
+            const flexible = take('~');
+            space();
+            let depth = 0;
+            const from = at;
+            for (; at < body.length && !(body[at] === ':' && !depth); at++) {
+              if (body[at] === '(') depth++;
+              else if (body[at] === ')') depth--;
+              else if ('{}|'.includes(body[at])) return wrong('a part needs a size and a colon, as in 1.2: Window');
+            }
+            if (at >= body.length) return wrong('a part needs a size and a colon, as in 1.2: Window');
+            const size = read(body.slice(from, at++).trim());
+            const then = sequence('|}*');
+            parts.push({ flexible, size, then, repeat: take('*') });
+          } while (take('|'));
+          expect('}');
+          items.push({ op: 'split', axis, parts });
+        } else if (word === 'comp' && (body[at] === '{' || body[at] === '(')) {
+          if (body[at] === '(') inBrackets();
+          expect('{');
+          const faces = new Map<string, Item[]>();
+          do {
+            space();
+            const face = /^[a-z]+/.exec(body.slice(at))?.[0];
+            if (!face || !faceNames.includes(face)) return wrong('a face is one of ' + faceNames.join(', '));
+            at += face.length;
+            expect(':');
+            faces.set(face, sequence('|}'));
+          } while (take('|'));
+          expect('}');
+          items.push({ op: 'comp', faces });
+        } else if (word === 'extrude' && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 1) return wrong('extrude takes one length');
+          items.push({ op: 'extrude', by: read(inputs[0].trim()) });
+        } else if ((word === 'move' || word === 'size') && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 3) return wrong(word + ' takes three numbers');
+          items.push({ op: word, by: inputs.map(input => read(input.trim())) as [Formula, Formula, Formula] });
+        } else items.push({ op: 'name', name: word });
+      }
+    };
+    const then = sequence('');
+    if (at < body.length) wrong(`unexpected '${body[at]}'`);
+    const listed = rules.get(head[1]) ?? [];
+    const condition = head[2]?.trim() ?? '';
+    listed.push({ ...(condition && { accepts: read(condition) }), condition, then, weight });
+    rules.set(head[1], listed);
+  }
+  return rules;
+}
+
+/** The faces of a box as flat scopes, each with x along the face, y up it and z facing out. */
+function facesOf({ origin, x, y, z, size: [sx, sy, sz] }: Scope): Record<string, Scope> {
+  return {
+    front: { origin: add(origin, z, sz), x, y, z, size: [sx, sy, 0] },
+    back: { origin: add(origin, x, sx), x: negate(x), y, z: negate(z), size: [sx, sy, 0] },
+    right: { origin: add(add(origin, x, sx), z, sz), x: negate(z), y, z: x, size: [sz, sy, 0] },
+    left: { origin, x: z, y, z: negate(x), size: [sz, sy, 0] },
+    top: { origin: add(add(origin, y, sy), z, sz), x, y: negate(z), z: y, size: [sx, sz, 0] },
+    bottom: { origin, x, y: z, z: negate(y), size: [sx, sz, 0] },
+  };
+}
+
+export interface Piece {
+  readonly name: string;
+  readonly scope: Scope;
+  readonly index: number;
+  readonly count: number;
+}
+
+export interface GrammarOptions {
+  readonly rules: readonly string[];
+  /** The name the start shape has. Default: the first rule's. */
+  readonly start?: string;
+  readonly scope: Scope;
+  readonly params: Readonly<Record<string, number>>;
+  readonly seed: number;
+}
+
+/** Rewrites the start shape until only final pieces are left. */
+export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
+  const rules = readRules(options.rules, options.params, invalid);
+  const start = options.start ?? rules.keys().next().value;
+  if (start === undefined) return invalid('rules cannot be empty');
+  const random = seededRandom(options.seed);
+  const pieces: Piece[] = [];
+  type Place = { index: number; count: number };
+  const values = (scope: Scope, place: Place) => [scope.size[0], scope.size[1], scope.size[2], place.index, place.count];
+  const number = (value: number, what: string) => (Number.isFinite(value) ? value : invalid(what + ' must be a finite number'));
+
+  function shape(name: string, scope: Scope, place: Place, depth: number): void {
+    if (name === 'Nil') return;
+    const listed = rules.get(name);
+    if (!listed) {
+      if (pieces.length >= maxPieces) return invalid(`more than ${maxPieces} pieces`);
+      pieces.push({ name, scope, ...place });
+      return;
+    }
+    if (depth > maxDepth) return invalid(`rules nest more than ${maxDepth} deep at ${name}`);
+    const input = values(scope, place);
+    // Rules are tried in the order written: the first whose condition holds is used, so a rule with no condition
+    // after others is what happens otherwise. Rules that follow it with the same condition are its alternatives,
+    // and chance picks among them by weight.
+    const first = listed.findIndex(rule => !rule.accepts || rule.accepts(input) !== 0);
+    if (first < 0) return;
+    let last = first;
+    while (last + 1 < listed.length && listed[last + 1].condition === listed[first].condition) last++;
+    const open = listed.slice(first, last + 1).filter(rule => rule.weight > 0);
+    if (!open.length) return;
+    let chosen = open[open.length - 1];
+    if (open.length > 1) {
+      let draw = random() * open.reduce((sum, rule) => sum + rule.weight, 0);
+      for (const rule of open) if ((draw -= rule.weight) < 0) { chosen = rule; break; }
+    }
+    run(chosen.then, scope, place, depth + 1);
+  }
+
+  function run(items: readonly Item[], from: Scope, place: Place, depth: number): void {
+    let scope = from;
+    const held: Scope[] = [];
+    for (const item of items) {
+      const input = values(scope, place);
+      switch (item.op) {
+      case 'name': shape(item.name, scope, place, depth); break;
+      case 'push': held.push(scope); break;
+      case 'pop': {
+        const back = held.pop();
+        if (!back) return invalid('unmatched ]');
+        scope = back;
+        break;
+      }
+      case 'move': {
+        const [dx, dy, dz] = item.by.map(by => number(by(input), 'a move'));
+        scope = { ...scope, origin: add(add(add(scope.origin, scope.x, dx), scope.y, dy), scope.z, dz) };
+        break;
+      }
+      case 'size': {
+        const size = item.by.map(by => number(by(input), 'a size')) as Vec3;
+        if (size.some(length => length < 0)) return invalid('a size cannot be negative');
+        scope = { ...scope, size };
+        break;
+      }
+      case 'extrude': {
+        const by = number(item.by(input), 'an extrusion');
+        if (scope.size[2] > 1e-9) return invalid('extrude needs a flat shape, such as a face or a lot');
+        const [sx, sy] = scope.size;
+        if (scope.z[1] > 0.999) {
+          // A lot lying on the ground becomes a mass standing on it, with y up.
+          scope = { origin: add(scope.origin, scope.y, sy), x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, Math.abs(by), sy] };
+          if (by < 0) scope = { ...scope, origin: add(scope.origin, scope.y, by) };
+        } else {
+          // A face pushed out of the wall, or into it when the length is below zero.
+          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)] };
+        }
+        break;
+      }
+      case 'comp': {
+        if (!(scope.size[2] > 1e-9)) return invalid('comp needs a solid shape');
+        for (const [face, flat] of Object.entries(facesOf(scope))) {
+          const then = item.faces.get(face) ?? (face !== 'top' && face !== 'bottom' ? item.faces.get('side') : undefined) ?? item.faces.get('all');
+          if (then) run(then, flat, { index: 0, count: 1 }, depth);
+        }
+        break;
+      }
+      case 'split': {
+        const length = scope.size[item.axis];
+        const wanted = item.parts.map(part => {
+          const size = number(part.size(input), 'a part size');
+          return size >= 0 ? size : invalid('a part size cannot be negative');
+        });
+        let fixed = 0, flexible = 0, repeated = 0;
+        item.parts.forEach((part, i) => {
+          if (part.repeat) repeated += wanted[i];
+          else if (part.flexible) flexible += wanted[i];
+          else fixed += wanted[i];
+        });
+        // As many copies of the repeated parts as come nearest to their wanted size, and never none.
+        const copies = repeated > 0 ? Math.max(1, Math.round((length - fixed - flexible) / repeated)) : 0;
+        // Flexible and repeated parts stretch or shrink together to fill what the fixed parts leave.
+        const loose = flexible + copies * repeated;
+        const stretch = loose > 0 ? Math.max(0, length - fixed) / loose : 0;
+        // Fixed parts keep their size unless they do not fit, when all shrink alike.
+        const squeeze = fixed > length ? length / fixed : 1;
+        const laid: { part: Part; size: number }[] = [];
+        for (let i = 0; i < item.parts.length; i++) {
+          if (!item.parts[i].repeat) {
+            laid.push({ part: item.parts[i], size: wanted[i] * (item.parts[i].flexible ? stretch : squeeze) });
+            continue;
+          }
+          // Repeated parts that stand together repeat together: A* B* gives A B A B.
+          let last = i;
+          while (last + 1 < item.parts.length && item.parts[last + 1].repeat) last++;
+          for (let copy = 0; copy < copies; copy++) {
+            for (let k = i; k <= last; k++) laid.push({ part: item.parts[k], size: wanted[k] * stretch });
+          }
+          i = last;
+        }
+        const kept = laid.filter(({ size }) => size > 1e-9);
+        const axis = [scope.x, scope.y, scope.z][item.axis];
+        let along = 0;
+        kept.forEach(({ part, size }, index) => {
+          const sizes = [...scope.size] as Vec3;
+          sizes[item.axis] = size;
+          run(part.then, { ...scope, origin: add(scope.origin, axis, along), size: sizes }, { index, count: kept.length }, depth);
+          along += size;
+        });
+        break;
+      }
+      }
+    }
+    if (held.length) return invalid('unclosed [');
+  }
+
+  shape(start, options.scope, { index: 0, count: 1 }, 0);
+  return pieces;
+}
+
+type Rgb = [number, number, number];
+
+/** `#rrggbb` as linear red, green and blue, which is what a mesh's colours are. */
+function linear(value: unknown, what: string, invalid: Invalid): Rgb {
+  if (typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value)) return invalid(what + ' must be a colour such as "#a0522d"');
+  return [1, 3, 5].map(at => {
+    const c = parseInt(value.slice(at, at + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as Rgb;
+}
+
+/** A shade of warm grey for a name with no colour given, fixed by the name. */
+function shadeOf(name: string): Rgb {
+  let bits = 0;
+  for (const char of name) bits = Math.imul(bits ^ char.charCodeAt(0), 0x9e3779b1);
+  const light = 0.35 + 0.4 * (((bits >>> 8) & 0xff) / 255);
+  return [light, light * 0.97, light * 0.92];
+}
+
+export function evaluateGrammar({ path, props }: { path: string; props: ContextValues }): ContextValues {
+  const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
+  const key = JSON.stringify(props);
+  const before = results.get(key);
+  if (before) return before;
+  const { rules, start, width, height, depth, params = {}, colors = {}, seed } = props;
+  if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
+  if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
+  for (const [name, value] of Object.entries({ width, height, depth })) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return invalid(name + ' must be a number, 0 or more');
+  }
+  if (!(width as number > 0) || !(depth as number > 0)) return invalid('width and depth must be more than 0');
+  if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
+  if (!isRecord(params) || !Object.values(params).every(value => typeof value === 'number' && Number.isFinite(value))) {
+    return invalid('params must be an object of numbers');
+  }
+  if (!isRecord(colors)) return invalid('colors must be an object of colour strings');
+  const clash = Object.keys(params).find(name => (scopeNames as readonly string[]).includes(name));
+  if (clash) return invalid(`a parameter cannot be named ${clash}`);
+  const w = width as number, h = height as number, d = depth as number;
+  // With a height the start shape is a box standing on the ground; without, a lot lying on it, to be extruded.
+  const scope: Scope = h > 0
+    ? { origin: [-w / 2, 0, -d / 2], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [w, h, d] }
+    : { origin: [-w / 2, 0, d / 2], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0], size: [w, d, 0] };
+  const pieces = derive({
+    rules: rules as string[], ...(start !== undefined && { start: start as string }), scope,
+    params: { width: w, height: h, depth: d, ...params as Record<string, number> }, seed,
+  }, invalid);
+
+  const positions: number[] = [], normals: number[] = [], colours: number[] = [], indices: number[] = [];
+  const tones = new Map<string, Rgb>();
+  const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb) => {
+    const first = positions.length / 3;
+    for (const corner of [origin, add(origin, u), add(add(origin, u), v), add(origin, v)]) {
+      positions.push(...corner);
+      normals.push(...normal);
+      colours.push(...tone);
+    }
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  };
+  const scaled = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
+  for (const { name, scope: at } of pieces) {
+    let tone = tones.get(name);
+    if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
+    const [sx, sy, sz] = at.size;
+    if (sx <= 1e-9 || sy <= 1e-9) continue;
+    if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone);
+    else for (const face of Object.values(facesOf(at))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+  }
+  const result = freeze({
+    geometry: { primitive: 'mesh', positions, indices, normals, colors: colours } as unknown as ContextValue,
+    // Each final piece, as somewhere to put a part: where it is, which way it faces, and how big it is.
+    points: pieces.map(({ name, scope: at, index, count }) => ({
+      position: at.origin, tangent: at.x, up: at.y, normal: at.z, size: at.size, symbol: name, value: at.size[0], index, count,
+    })) as unknown as ContextValue,
+  });
+  if (results.size >= 32) results.delete(results.keys().next().value!);
+  results.set(key, result);
+  return result;
+}
+
+const results = new Map<string, ContextValues>();

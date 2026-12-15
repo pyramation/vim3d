@@ -1249,6 +1249,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1828,6 +1829,92 @@ See [the leaves example](examples/leaves.vim3d) for seven leaves drawn
 from images, and [the plants example](examples/plants.vim3d): the built-in kinds, a
 fern defined in the scene whose fronds are plants, the same pieces
 wired by hand, and a row with bark, hanging withes, blossom and fruit.
+
+#### Buildings
+
+`geo:grammar` is not built into `@vim3d/core`. It comes from the package
+`@vim3d/buildings`, installed through the context registry (§7):
+`compileScene(source, { contexts: buildings() })`. The Vim3D command
+line and the Blender exporter install it for every scene.
+
+Where `geo:lsystem` rewrites a string, `geo:grammar` rewrites a
+**shape**: a name and a box in space (an origin, three axes `x`, `y`,
+`z` and three sizes). A rule replaces a named shape by others, mostly by
+cutting its box into parts, and each part is rewritten in turn. A name
+with no rule is a final piece. So a building is a short list of rules,
+and the same rules on another lot give another building.
+
+| Prop | Meaning |
+| --- | --- |
+| `rules` | A list of rule strings (required). |
+| `start` | The name of the start shape (the first rule's). |
+| `width`, `depth` | The start shape's size along X and Z (10 each). |
+| `height` | Above 0, the start shape is a box that tall, standing on the ground and centred on the origin. At 0 (the default) it is a lot: a flat shape lying on the ground, to be extruded. |
+| `params` | Numbers the rules can name: `{"floors": 3}`. |
+| `colors` | The colour of final pieces by name: `{"Wall": "#c9b79a"}`. A name without one gets a grey fixed by the name. |
+| `seed` | Chooses between rules with weights (1). |
+
+A rule is `Name = successor`, `Name ? condition = successor`, and either
+with `: weight` at the end. The successor is a list of the following.
+
+| Written | Does |
+| --- | --- |
+| `Name` | Makes a shape of that name with the current box. |
+| `split(x) { size: successor \| ... }` | Cuts the box along `x`, `y` or `z` into parts, in order. |
+| `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. |
+| `extrude(length)` | Gives a flat shape depth. A lot becomes a mass standing on it, with `y` up. Any other face is pushed out along the way it faces, or into the wall when the length is below 0. |
+| `move(x, y, z)`, `size(x, y, z)` | Moves the box along its own axes, or sets its three sizes. |
+| `[`, `]` | Remembers the box, and puts it back. |
+| `Nil` | Nothing. |
+
+**Sizes in a split.** A part's size is fixed (`1.2`) or flexible
+(`~1.2`). Fixed parts get their size. Flexible parts share what is left
+in proportion to their sizes: with length `L`, fixed sizes summing to
+`A` and flexible sizes `f_i`, part `i` is `f_i * (L - A) / sum(f)`.
+Fixed parts that do not fit all shrink alike.
+
+**Repeats.** A part followed by `*` is repeated. With `R` the sum of the
+repeated parts' sizes and `F` the sum of the other flexible sizes, there
+are `n = max(1, round((L - A - F) / R))` copies, and repeated parts are
+then flexible, so the row always fills the length exactly. Repeated
+parts that stand together repeat together: `~1: A * | ~3: B *` gives
+`A B A B`.
+
+**A face** from `comp` is a flat shape (its `z` size is 0) with `x`
+along it, `y` up it (on the top, toward the back) and `z` the way it
+faces, so `split(x)` on a facade cuts it into bays and `split(y)` into
+floors.
+
+**Arithmetic** in sizes and conditions is that of `geo:lsystem` rules.
+It can name the node's `params`, `width`, `height` and `depth`; the
+current box's sizes `w`, `h` and `d`; and `index` and `count`, the
+shape's place in the split that made it (from 0) and how many parts that
+split made.
+
+**Which rule.** Rules for a name are tried in the order written, and
+the first whose condition holds is used, so a rule with no condition
+after others says what happens otherwise. The rules straight after it
+with the same condition (or also none) are its alternatives: `seed`
+picks among them by weight (1 unless given). If no rule's condition
+holds the shape is dropped.
+
+The outputs are `geometry`, one mesh with a colour at every corner (a
+box for a solid piece, a rectangle for a flat one), and `points`, one
+for each final piece: `{ position, tangent, up, normal, size, symbol,
+value, index, count }`: the box's origin, its `x`, `y` and `z` axes, its
+three sizes, its name, and its `x` size as `value`. These are what
+`geo:stamp` takes, so a final piece is somewhere to put a window. At
+most 100,000 pieces are made and rules nest at most 64 deep.
+
+```vim3d
+node /geo/house geo:grammar
+set rules ["Lot = extrude(floors * 3 + 0.6) Mass", "Mass = comp { front: Front | side: Wall | top: Roof }", "Front = split(y) { ~3: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~2.2: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }"]
+set width 9
+set depth 12
+set params {"floors": 3}
+```
+
+See [the buildings example](examples/buildings.vim3d).
 
 #### Heightfields and draping
 
