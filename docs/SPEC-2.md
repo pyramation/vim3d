@@ -5,6 +5,15 @@ For the original C++ format, see the [Vim3D 1.0 Specification](SPEC.md).
 This specification defines frame evaluation, contexts, expressions, and the
 node graph for `@vim3d/core` and `@vim3d/threejs`.
 
+## Coordinate system and units
+
+Vim3D uses a **right-handed, Y-up** coordinate system, with **1 scene unit = 1 meter**.
+In the local geographic frame defined by [`world origin`](#world),
+**+X is east, +Y is up, and −Z is north** (so +Z is south).
+Rotations and camera field of view are specified in degrees;
+[expression trigonometry](#3-expressions) uses radians.
+See also [space in the scene format reference](SPEC.md#coordinate-system-and-units).
+
 ## 1. Contexts and names
 
 **`/obj`** is a network of scene objects: geometry, cameras,
@@ -108,6 +117,10 @@ The Three.js player uses this camera unless the host supplies a camera.
 When no camera is selected, cameras in the host scene take precedence
 over imported cameras.
 
+An authored camera with no transform starts at the origin, looking along
+local −Z with +Y up. Its default vertical field of view is 45 degrees, and
+its near and far clipping distances are 0.1 and 1000 meters.
+
 Use `view transform standard|agx` to select the display transform without
 changing the scene's lighting. Standard is the default; AgX compresses
 highlights for display. The Blender CLI can override this choice with
@@ -186,8 +199,8 @@ It does not change the upper sky or affect HDRI environments.
 `world environment intensity` still scales only lighting and reflections,
 and `world sky off` still hides the backdrop.
 
-The local frame is east-north-up at the origin, mapped onto the Y-up
-right-handed scene axes: +X east, +Y up, −Z north, one unit per metre.
+The local east-north-up frame at the origin is mapped onto the
+[scene axes](#coordinate-system-and-units).
 The edit command `latlon LAT LON [ELEV]` sets the current object's
 translation to the exact WGS84 position (ellipsoid to ECEF to local ENU,
 no flat-earth approximation); `ELEV` defaults to the origin's height. It

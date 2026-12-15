@@ -207,8 +207,14 @@ which is `Cam0` unless a scene changes it, whatever is current.
 
 ## 5. Space
 
-- Right-handed, **y up**, as in OpenGL. Units have no size of their own; the
-  primitives below set the scale.
+### Coordinate system and units
+
+Vim3D uses a **right-handed, Y-up** coordinate system. Distances and dimensions
+are in scene units, with **1 scene unit = 1 meter**. For geographic alignment,
+**+X is east, +Y is up, and −Z is north** (so +Z is south).
+Rotations and camera field of view are specified in degrees.
+See also [geographic alignment in the Vim3D 2.0 specification](SPEC-2.md#coordinate-system-and-units).
+
 - From a camera at negative z looking toward positive z, positive x is on the
   **left** of the picture.
 - Every object has a 4×4 matrix (its position, turn and size) relative to its
@@ -271,7 +277,8 @@ strength at any distance.
 
 ### 6.3 The camera
 
-Select it first (`s Cam0`), then:
+The default camera `Cam0` starts at (−16, 10, −16), looking at (0, 1, 0)
+with +Y up. Select it first (`s Cam0`), then:
 
 | Command | Does |
 | --- | --- |
@@ -279,7 +286,7 @@ Select it first (`s Cam0`), then:
 | `camera lookat X Y Z` | the point it looks at |
 | `up X Y Z` | which way is up in the picture |
 | `fovy DEG` | how tall the view is, in degrees (default 90: wide; 30 to 50 looks natural) |
-| `znear N`, `zfar N` | the nearest and farthest it sees |
+| `znear N`, `zfar N` | near and far clipping distances (defaults 0.1 and 500 meters) |
 
 ### 6.4 The picture
 
