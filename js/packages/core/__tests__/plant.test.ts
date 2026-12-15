@@ -210,3 +210,50 @@ test('grass is all leaves, and a weeping tree hangs below its boughs', () => {
   // Most leaves on the withes point downward.
   expect(willow.filter(mark => mark.tangent[1] < 0).length).toBeGreaterThan(willow.length / 2);
 });
+
+type Image = { width: number; height: number; pixels: number[] };
+
+test('a leaf can be drawn from a generated image on a plain strip', () => {
+  const leaf = (extra = '') => node('/geo/leaf', 'node /geo/leaf geo:leaf\nset detail image\nset segments 4\n' + extra).geometry as Mesh & { image: Image; uvs: number[] };
+  const plain = leaf();
+  expect(plain.positions).toHaveLength(3 * 3 * 5);
+  expect(plain.indices).toHaveLength(3 * 2 * 2 * 4);
+  expect(plain.uvs).toHaveLength(2 * 3 * 5);
+  const { width, height, pixels } = plain.image;
+  expect([width, height, pixels.length]).toEqual([128, 256, 128 * 256 * 4]);
+  const alpha = (image: Image, x: number, y: number) => image.pixels[(y * image.width + x) * 4 + 3];
+  // The middle of the blade is leaf and its corners are not.
+  expect(alpha(plain.image, 64, 128)).toBe(255);
+  expect(alpha(plain.image, 2, 250)).toBe(0);
+  // The midrib is a different colour from the blade beside it.
+  const green = (x: number) => plain.image.pixels[(128 * width + x) * 4 + 1];
+  expect(Math.abs(green(64) - green(40))).toBeGreaterThan(10);
+  // The same numbers give the same image, so leaves share it; a different seed grows different fine veins.
+  expect(leaf().image).toBe(plain.image);
+  expect(leaf('set seed 2').image).not.toBe(plain.image);
+  const covered = (image: Image) => image.pixels.filter((value, i) => i % 4 === 3 && value).length;
+  expect(covered(leaf('set lobes 4\nset lobeDepth 0.8').image)).toBeLessThan(covered(plain.image));
+  expect(covered(leaf('set shape heart\nset width 0.8\nset holes 0.8').image))
+    .toBeLessThan(covered(leaf('set shape heart\nset width 0.8').image));
+  for (const venation of ['palmate', 'parallel', 'open', 'none']) expect(covered(leaf('set venation ' + venation).image)).toBeGreaterThan(2000);
+  expect(codes('node /geo/leaf geo:leaf\nset detail image\nset venation spiral')).toEqual(['invalid-geometry']);
+  expect(codes('node /geo/leaf geo:leaf\nset detail photo')).toEqual(['invalid-geometry']);
+});
+
+test('a plant drawn with leaf images uses far fewer triangles, and its leaves share one image', () => {
+  const plant = (detail: string) => node('/geo/p', `node /geo/p geo:plant\nset kind tree\nset detail ${detail}`).leaves as unknown as Mesh & { image?: Image };
+  const mesh = plant('mesh'), image = plant('image');
+  expect(mesh.image).toBeUndefined();
+  expect(image.image!.pixels).toHaveLength(128 * 256 * 4);
+  expect(image.indices.length * 4).toBeLessThan(mesh.indices.length);
+  // A blossom tree has leaves drawn with an image and flowers that are not: two meshes.
+  const mixed = node('/geo/p', 'node /geo/p geo:plant\nset kind blossom\nset detail image').leaves as unknown as { kind: string; geometries: Mesh[] };
+  expect(mixed.kind).toBe('merge');
+  expect(mixed.geometries).toHaveLength(2);
+});
+
+test('the leaves example evaluates', () => {
+  const text = readFileSync(resolve(__dirname, '../../../../docs/examples/leaves.vim3d'), 'utf8');
+  const geo = value(evaluateFrame(value(compileScene({ path: 'leaves.vim3d', text })), 0)).contexts.geo;
+  expect(geo.filter(entry => entry.type === 'geo:leaf')).toHaveLength(7);
+});

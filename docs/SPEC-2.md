@@ -1244,11 +1244,11 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1), `marks` (string, empty), `tropism` (`[0, -1, 0]`), `bend` (0°) | — | `geometry`, `polylines`, `polygons`, `footprint`, `points` (objects) |
 | `geo:tube` | `paths` (object), `radius` (1), `sides` (6), `bark` (0), `ridges` (0) | `paths` (object, overrides prop) | `geometry` (object) |
-| `geo:leaf` | `length` (1), `width` (0.25), `arch` (30°), `fold` (0.2), `twist` (0°), `segments` (5), `stalk` (0), `shade` (1), `lobes` (0), `lobeDepth` (0.5), `wave` (0), `veins` (0), `shape` (`lance`), `color`, `tipColor`, `ribColor`, `edgeColor` (`#rrggbb` strings) | — | `geometry` (object) |
+| `geo:leaf` | `length` (1), `width` (0.25), `arch` (30°), `fold` (0.2), `twist` (0°), `segments` (5), `stalk` (0), `shade` (1), `lobes` (0), `lobeDepth` (0.5), `wave` (0), `veins` (0), `shape` (`lance`), `color`, `tipColor`, `ribColor`, `edgeColor`, `veinColor` (`#rrggbb` strings), `detail` (`mesh`), and for `detail image`: `venation` (`pinnate`), `teeth` (0), `toothDepth` (0.15), `holes` (0), `resolution` (128), `seed` (0); for `shape taper`: `baseTaper` (0.6), `tipTaper` (1) | — | `geometry` (object) |
 | `geo:flower` | `petals` (5), `length` (0.1), `width` (0.05), `open` (65°), `curl` (25°), `layers` (1), `center` (0.02), `fold` (0.15), `shade` (1), `shape` (`spoon`), `color`, `tipColor`, `edgeColor`, `centerColor` | — | `geometry` (object) |
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
-| `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1601,6 +1601,39 @@ with `veins`, that many side veins. `shade` multiplies them all. Both
 faces are drawn, and the mesh carries texture coordinates: across the
 blade, and along it.
 
+`shape taper` gives the outline as two numbers instead of a name: the
+half-width along the leaf is `t^baseTaper * (1 - t)^tipTaper`. Equal
+values put the widest point in the middle; a larger `baseTaper` moves it
+toward the tip, and larger values make the ends more pointed.
+
+With `detail image` the leaf's outline, veins and colours are drawn
+into an image that the node makes from its own numbers, and the mesh is
+a plain strip as wide as the blade's widest point (four triangles a
+segment) that the image is cut out of. The mesh carries the image as
+`image: { width, height, pixels }`: `resolution` pixels across and twice
+as many along, RGBA bytes with the stalk in the first row, colours in
+sRGB, and alpha 255 inside the blade and 0 outside. A renderer draws the
+mesh with the image multiplied by the mesh's colours, discards what is
+see-through, and draws both faces. Leaves with the same numbers share
+one image.
+
+- `venation` is how the veins run. `pinnate`: a midrib with `veins` side
+  veins on each side that curve toward the tip. `palmate`: main veins
+  fanning from the stalk, with a hand-shaped outline of `lobes` points
+  cut `lobeDepth` deep between them. `parallel`: `veins` veins on each
+  side running from stalk to tip. `open`: veins that only fork, grown
+  from the stalk. `none`: no veins.
+- Between the main veins of a pinnate, palmate or open leaf, fine veins
+  are grown: sources are scattered in the blade, each pulls on the
+  nearest vein, a pulled vein grows a step toward the average of its
+  sources, and a source is used up when a vein comes close. `seed`
+  scatters the sources. A vein's thickness is the cube root of the sum
+  of the cubes of the veins it feeds.
+- `teeth` cuts that many saw teeth into each edge, `toothDepth` deep.
+- `holes` (0 to 1) opens holes midway between the main veins.
+- `veinColor` is the veins' colour (default: `ribColor`, or a paler
+  shade of `color`).
+
 `geo:flower` makes a flower at the end of a stem that runs along +X:
 `petals` petals in each of `layers` rings round a centre of radius
 `center`. `open` is how far the petals lean away from the stem's line
@@ -1690,11 +1723,17 @@ skeleton and leaves. `bind` works as on `geo:stamp`, with `index` (the
 mark's number) as one more field, so `{"seed": "index"}` makes every
 frond different.
 
+`detail image` on the plant draws every leaf entry that does not say
+otherwise from an image, which cuts a tree's leaf triangles by about six
+times. All leaves of one entry share one image, whatever their size.
+
 The outputs are `geometry` (stems and leaves merged), `stems` and
-`leaves` (one mesh each, so they can take different materials), and the
+`leaves` (one mesh each, or for leaves one mesh for each image they are
+drawn with), and the
 fitted skeleton's `points` and `polylines`.
 
-See [the plants example](examples/plants.vim3d): the built-in kinds, a
+See [the leaves example](examples/leaves.vim3d) for seven leaves drawn
+from images, and [the plants example](examples/plants.vim3d): the built-in kinds, a
 fern defined in the scene whose fronds are plants, the same pieces
 wired by hand, and a row with bark, hanging withes, blossom and fruit.
 

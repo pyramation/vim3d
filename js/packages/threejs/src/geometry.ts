@@ -1,8 +1,9 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Group, Line, LineBasicMaterial, LineSegments, Mesh,
+  BoxGeometry, BufferGeometry, CircleGeometry, DataTexture, DoubleSide, Group, Line, LineBasicMaterial, LinearFilter,
+  LinearMipmapLinearFilter, LineSegments, type Material, Mesh,
   type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
   PlaneGeometry, Points, PointsMaterial,
-  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, Vector2, Vector3,
+  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
@@ -82,6 +83,40 @@ function numbers(value: unknown, count: number): value is number[] {
 
 /** Metres per texture tile on extruded walls and roofs. */
 export const EXTRUDE_TILE = 4;
+
+const imageTextures = new WeakMap<object, DataTexture>();
+const imageMaterials = new WeakMap<object, WeakMap<Material, Material>>();
+
+/**
+ * A mesh can carry an image made by the scene itself (`{ width, height, pixels }`, RGBA bytes): its colours, and where
+ * it is see-through. The image multiplies the mesh's colours; both faces are drawn.
+ */
+function withImage<T extends Material>(material: T, image: unknown): T {
+  if (image === null || typeof image !== 'object') return material;
+  const { width, height, pixels } = image as Record<string, unknown>;
+  if (typeof width !== 'number' || typeof height !== 'number' || !Array.isArray(pixels) || pixels.length !== width * height * 4) return material;
+  let made = imageMaterials.get(image);
+  if (!made) imageMaterials.set(image, made = new WeakMap());
+  let own = made.get(material);
+  if (!own) {
+    let texture = imageTextures.get(image);
+    if (!texture) {
+      texture = new DataTexture(Uint8Array.from(pixels as number[]), width, height);
+      texture.colorSpace = SRGBColorSpace;
+      texture.generateMipmaps = true;
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.magFilter = LinearFilter;
+      texture.needsUpdate = true;
+      imageTextures.set(image, texture);
+    }
+    own = material.clone();
+    (own as Material & { map: DataTexture | null }).map = texture;
+    own.alphaTest = 0.5;
+    own.side = DoubleSide;
+    made.set(material, own);
+  }
+  return own as T;
+}
 
 const sameNumbers = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -347,14 +382,14 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       return group;
     }
     if (primitive === 'extrude' || primitive === 'mesh') {
-      const { footprint, height, positions, indices, uvs, normals, smooth, roof, colors } = value as Record<string, unknown>;
-      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors];
+      const { footprint, height, positions, indices, uvs, normals, smooth, roof, colors, image } = value as Record<string, unknown>;
+      const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors, image];
       const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
           && sameNumbers(previous.userData.key, key)) {
         previous.material = primitive === 'extrude'
           ? [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]
-          : (Array.isArray(colors) ? materials.color() : material);
+          : (Array.isArray(colors) ? withImage(materials.color(), image) : material);
         return previous;
       }
       if (primitive === 'extrude' && Array.isArray(footprint) && typeof height === 'number') {
@@ -367,7 +402,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         const vertexColors = Array.isArray(colors) ? colors : undefined;
         const mesh = shadowed(new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
           Array.isArray(uvs) ? uvs : undefined, Array.isArray(normals) ? normals : undefined, smooth === true, vertexColors),
-        vertexColors ? materials.color() : material));
+        vertexColors ? withImage(materials.color(), image) : material));
         mesh.userData = { primitive, key, flags };
         return mesh;
       }

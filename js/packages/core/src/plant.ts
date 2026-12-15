@@ -1,4 +1,5 @@
 import { isRecord } from './contexts.js';
+import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
 import { lsystem, seededRandom } from './lsystem.js';
 import { cross, dot, matrix, normalize, point as transformed, scale as scaled, sub } from './math.js';
 import { isOrient, type Orient, placement } from './place.js';
@@ -11,6 +12,8 @@ type Invalid = (message: string) => never;
 type Rgb = [number, number, number];
 export type PlantMesh = {
   primitive: 'mesh'; positions: number[]; indices: number[]; normals?: number[]; colors?: number[]; uvs?: number[];
+  /** An image the mesh is drawn with: its colours, and where it is see-through. Both faces are then drawn. */
+  image?: LeafImage;
 };
 
 // ---- Small arithmetic, for a definition's derived values: numbers, names, + - * / % ^, and a few functions. ----
@@ -119,9 +122,16 @@ const shapes: Record<string, (t: number) => number> = {
   spoon: t => Math.sin(Math.PI * Math.min(1, t) ** 1.7) ** 0.7,
 };
 
+/** sRGB bytes of a colour, for an image. */
+function bytes(value: unknown, label: string, invalid: Invalid): [number, number, number] {
+  if (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)) return [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16)) as [number, number, number];
+  return rgb(value, label, invalid).map(c => 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)) as [number, number, number];
+}
+
 export const leafDefaults = {
   length: 1, width: 0.25, arch: 30, fold: 0.2, twist: 0, segments: 5, stalk: 0, shade: 1,
-  lobes: 0, lobeDepth: 0.5, wave: 0, veins: 0,
+  lobes: 0, lobeDepth: 0.5, wave: 0, veins: 0, teeth: 0, toothDepth: 0.15, holes: 0, resolution: 128,
+  baseTaper: 0.6, tipTaper: 1,
 };
 
 /** Corners across the blade: edge, midrib, edge; and half-way points when there is detail to carry. */
@@ -145,15 +155,23 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
   if (lobeDepth < 0 || lobeDepth > 1) return invalid('lobeDepth must be from 0 to 1');
   if (stalk < 0 || veins < 0) return invalid('stalk and veins cannot be negative');
   // Lobes and veins need enough rows to show.
-  const segments = Math.min(64, Math.max(read('segments'), lobes * 6, Math.ceil(veins) * 2));
+  const segments = Math.min(64, Math.max(read('segments'), lobes * 6, props.ribColor === undefined ? 0 : Math.ceil(veins) * 2));
   const shape = props.shape ?? 'lance';
-  const profile = typeof shape === 'string' ? shapes[shape] : undefined;
-  if (!profile) return invalid('shape must be one of ' + Object.keys(shapes).join(', '));
+  // `taper` is the outline as two numbers: how slowly it widens from the stalk and how slowly it narrows to the tip.
+  const baseTaper = read('baseTaper'), tipTaper = read('tipTaper');
+  if (!(baseTaper > 0) || !(tipTaper > 0)) return invalid('baseTaper and tipTaper must be positive');
+  const widest = baseTaper / (baseTaper + tipTaper), most = widest ** baseTaper * (1 - widest) ** tipTaper;
+  const profile = shape === 'taper' ? (t: number) => Math.max(0, t) ** baseTaper * Math.max(0, 1 - t) ** tipTaper / most
+    : typeof shape === 'string' ? shapes[shape] : undefined;
+  if (!profile) return invalid('shape must be taper or one of ' + Object.keys(shapes).join(', '));
+  const detail = props.detail ?? 'mesh';
+  if (detail !== 'mesh' && detail !== 'image') return invalid('detail must be mesh or image');
+  if (detail === 'image') return imageLeaf(props, profile, { length, width, fold, stalk, shade, arch, twist, segments: read('segments'), lobes, lobeDepth, veins }, read, invalid);
   const colour = (name: string) => props[name] === undefined ? undefined : scaled(rgb(props[name], name, invalid), shade) as Rgb;
   const base = colour('color') ?? scaled(rgb('#2f6b2a', 'color', invalid), shade) as Rgb;
   const tip = colour('tipColor') ?? base, rib = colour('ribColor'), edge = colour('edgeColor');
 
-  const across = veins || wave || edge ? detailed : plain;
+  const across = (veins && rib) || wave || edge ? detailed : plain;
   const positions: number[] = [], colors: number[] = [], indices: number[] = [], uvs: number[] = [];
   const vertex = (p: Vec3, c: Rgb, u: number, v: number) => {
     positions.push(p[0], p[1], p[2]);
@@ -212,6 +230,67 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
   // A leaf is seen from above and below: every face is given again, facing the other way.
   for (let i = 0, count = indices.length; i < count; i += 3) indices.push(indices[i], indices[i + 2], indices[i + 1]);
   return { primitive: 'mesh', positions, indices, colors, uvs };
+}
+
+/**
+ * A leaf whose outline, veins and colours are an image: the mesh is a plain strip as wide as the blade's widest
+ * point, bent and folded like any leaf, and the image cuts the outline out of it.
+ */
+function imageLeaf(
+  props: ContextValues, profile: (t: number) => number, size: Record<string, number>,
+  read: (name: keyof typeof leafDefaults) => number, invalid: Invalid,
+): PlantMesh {
+  const { length, width, fold, stalk, shade, arch, twist, lobes, lobeDepth, veins } = size;
+  const venation = (props.venation ?? 'pinnate') as Venation;
+  if (!venations.includes(venation)) return invalid('venation must be one of ' + venations.join(', '));
+  const teeth = read('teeth'), toothDepth = read('toothDepth'), holes = read('holes'), resolution = read('resolution');
+  if (!Number.isInteger(resolution) || resolution < 16 || resolution > 512) return invalid('resolution must be a whole number from 16 to 512');
+  if (teeth < 0 || toothDepth < 0 || toothDepth > 1 || holes < 0 || holes > 1) return invalid('teeth, toothDepth and holes are out of range');
+  const seed = props.seed ?? 0;
+  if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
+  const color = bytes(props.color ?? '#2f6b2a', 'color', invalid);
+  const look = {
+    // Leaves of one kind differ a little in size but share one image, drawn at the kind's own proportions.
+    profile, aspect: typeof props.proportion === 'number' && props.proportion > 0 ? props.proportion : width / length, lobes, lobeDepth, teeth, toothDepth, venation, veins: veins || 6, holes, color,
+    tipColor: props.tipColor === undefined ? color : bytes(props.tipColor, 'tipColor', invalid),
+    // Without a colour of their own, veins are a paler shade of the leaf.
+    veinColor: props.veinColor ?? props.ribColor
+      ? bytes(props.veinColor ?? props.ribColor, 'veinColor', invalid)
+      : color.map(c => Math.min(255, c * 1.35 + 28)) as [number, number, number],
+    ...(props.edgeColor !== undefined && { edgeColor: bytes(props.edgeColor, 'edgeColor', invalid) }),
+    seed, resolution,
+  };
+  const key = JSON.stringify([props.shape ?? 'lance', read('baseTaper'), read('tipTaper'), look]);
+  const image = leafImage(look, key);
+
+  // Few rows are needed: the strip only has to carry the bend.
+  const segments = Math.max(1, Math.min(size.segments, 8));
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [], uvs: number[] = [];
+  let at: Vec3 = [stalk, 0, 0], bend = 0;
+  for (let k = 0; k <= segments; k++) {
+    const t = k / segments, turn = twist * t;
+    const heading: Vec3 = [Math.cos(bend), -Math.sin(bend), 0], normal: Vec3 = [Math.sin(bend), Math.cos(bend), 0];
+    const side: Vec3 = [normal[0] * -Math.sin(turn), normal[1] * -Math.sin(turn), Math.cos(turn)];
+    const lifted = cross(side, heading), half = width / 2;
+    for (const offset of plain) {
+      const lift = fold * half * Math.abs(offset);
+      positions.push(at[0] + side[0] * half * offset + lifted[0] * lift, at[1] + side[1] * half * offset + lifted[1] * lift,
+        at[2] + side[2] * half * offset + lifted[2] * lift);
+      colors.push(shade, shade, shade);
+      uvs.push((offset + 1) / 2, t);
+    }
+    if (k < segments) {
+      at = [at[0] + heading[0] * length / segments, at[1] + heading[1] * length / segments, at[2]];
+      bend += arch * 2 * (k + 1) / (segments * (segments + 1));
+    }
+  }
+  for (let k = 0; k < segments; k++) {
+    for (let j = 0; j < 2; j++) {
+      const a = k * 3 + j, b = a + 1, c = a + 3, d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+  return { primitive: 'mesh', positions, indices, colors, uvs, image };
 }
 
 // ---- A flower and a fruit. Both sit at the end of a stem that runs along +X. ----
@@ -466,6 +545,7 @@ function addPlaced(into: PlantMesh, mesh: PlantMesh, point: unknown, orient: Ori
     const colors = into.colors ??= [];
     for (const c of mesh.colors) colors.push(c);
   }
+  if (mesh.image) into.image = mesh.image;
   // Texture coordinates are kept only while every mesh added has them.
   if (mesh.uvs && (into.uvs?.length ?? 0) === first * 2) {
     const uvs = into.uvs ??= [];
@@ -520,7 +600,7 @@ export function evaluateStamp(
   const samples = pointsOf(inputs.points ?? props.points, invalid);
   // Points that set the same values share one copy of the template.
   const made = new Map<string, ContextValue>();
-  const meshes: PlantMesh = { primitive: 'mesh', positions: [], indices: [] };
+  const meshes = new Gathered();
   const placed: ContextValue[] = [];
   let allMeshes = true;
   samples.forEach((point, index) => {
@@ -538,15 +618,33 @@ export function evaluateStamp(
       made.set(key, geometry);
     }
     const wrong = (message: string) => invalid(`point ${index}: ${message}`);
-    if (allMeshes && isMesh(geometry)) addPlaced(meshes, geometry, point, orient, wrong);
+    if (allMeshes && isMesh(geometry)) addPlaced(meshes.into(geometry), geometry, point, orient, wrong);
     else allMeshes = false;
     placed.push({ kind: 'transform', geometry, ...placement(point, orient, wrong) });
   });
   // Meshes are joined into one, so a thousand leaves are one object to draw. Anything else is placed as geo:copy does.
-  return allMeshes ? meshes as unknown as ContextValue : { kind: 'merge', geometries: placed };
+  if (!allMeshes) return { kind: 'merge', geometries: placed };
+  const joined = meshes.meshes;
+  for (const mesh of joined) if (mesh.colors && mesh.colors.length !== mesh.positions.length) delete mesh.colors;
+  return (joined.length === 1 ? joined[0] : { kind: 'merge', geometries: joined }) as unknown as ContextValue;
 }
 
 // ---- A plant: a definition (skeleton, stems, leaves) and a few numbers. ----
+
+/** Meshes being gathered, one for each image they are drawn with (and one for those with none). */
+class Gathered {
+  private readonly byImage = new Map<unknown, PlantMesh>([[undefined, { primitive: 'mesh', positions: [], indices: [], colors: [] }]]);
+  into(mesh: PlantMesh): PlantMesh {
+    let found = this.byImage.get(mesh.image);
+    if (!found) this.byImage.set(mesh.image, found = { primitive: 'mesh', positions: [], indices: [], colors: [] });
+    return found;
+  }
+  /** The meshes that hold anything, or the empty plain one if none does. */
+  get meshes(): PlantMesh[] {
+    const filled = [...this.byImage.values()].filter(mesh => mesh.positions.length);
+    return filled.length ? filled : [this.byImage.get(undefined)!];
+  }
+}
 
 /** Every mesh in a geometry made of meshes and merges of them. */
 function meshesIn(geometry: unknown, invalid: Invalid): PlantMesh[] {
@@ -557,11 +655,17 @@ function meshesIn(geometry: unknown, invalid: Invalid): PlantMesh[] {
   return invalid('a plant can only carry nodes that give meshes');
 }
 
+const grownPlants = new Map<string, ContextValues>();
+
 export function evaluatePlant(
   context: ExtensionNodeEvalContext, lookup: (type: string) => ExtensionNodeType | undefined,
 ): ContextValues {
   const { path, props } = context;
   const invalid = (message: string): never => fail('invalid-plant', path + ': ' + message);
+  // A plant is a function of its props alone, so one grown before is handed back as it was.
+  const memo = JSON.stringify(props);
+  const before = grownPlants.get(memo);
+  if (before) return before;
   const { kind, seed } = props;
   if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(plantKinds, kind))) {
     return invalid('kind must be one of ' + Object.keys(plantKinds).join(', '));
@@ -642,7 +746,9 @@ export function evaluatePlant(
   // Leaves: each kind is a leaf made afresh at each of its marks. A mark's value scales the length, and `vary` gives
   // every leaf its own share of chance, from the plant's seed.
   const random = seededRandom(seed * 7919 + 13);
-  const leafMeshes: PlantMesh = { primitive: 'mesh', positions: [], indices: [], colors: [] };
+  const gathered = new Gathered();
+  const detail = props.detail;
+  if (detail !== undefined && detail !== 'mesh' && detail !== 'image') return invalid('detail must be mesh or image');
   for (const [symbol, raw] of Object.entries(leaves)) {
     if (!isRecord(raw)) return invalid(`leaves.${symbol} must be an object`);
     const { vary = {}, type = 'geo:leaf', bind, ...rest } = raw;
@@ -686,7 +792,7 @@ export function evaluatePlant(
         const placed = point.value === undefined ? hung : { ...hung, scale: point.value };
         for (const part of parts) {
           if (!part.colors) return invalid(`leaves.${symbol}: ${type} gives a mesh without colours`);
-          addPlaced(leafMeshes, part, placed, 'full', message => invalid(`mark ${index}: ${message}`));
+          addPlaced(gathered.into(part), part, placed, 'full', message => invalid(`mark ${index}: ${message}`));
         }
       }
       continue;
@@ -698,7 +804,8 @@ export function evaluatePlant(
     }
     for (const [index, point] of points.entries()) {
       if (point.symbol !== symbol) continue;
-      const own: Record<string, ContextValue> = { ...leafDefaults, ...base };
+      const own: Record<string, ContextValue> = { ...leafDefaults, ...(detail !== undefined && { detail }), ...base };
+      own.proportion = (own.width as number) / (own.length as number);
       if (point.value !== undefined) own.length = (own.length as number) * point.value;
       for (const [name, amount] of Object.entries(vary)) {
         if (!Object.hasOwn(leafDefaults, name) || typeof amount !== 'number') return invalid(`leaves.${symbol}.vary.${name} must be a number for a leaf value`);
@@ -709,12 +816,19 @@ export function evaluatePlant(
       // A drooping leaf bends toward the ground whichever way its stem rolled; otherwise it keeps the turtle's up.
       const { tangent } = point;
       const placed = droop && Math.abs(tangent[1]) < 0.98 ? { ...point, up: [0, 1, 0] } : point;
-      addPlaced(leafMeshes, leafMesh(own, `${path}/leaves/${symbol}/${index}`), placed, 'full', message => invalid(`leaf ${index}: ${message}`));
+      const leaf = leafMesh(own, `${path}/leaves/${symbol}/${index}`);
+      addPlaced(gathered.into(leaf), leaf, placed, 'full', message => invalid(`leaf ${index}: ${message}`));
     }
   }
-  return freeze({
-    geometry: { kind: 'merge', geometries: [stemMesh, leafMeshes] as unknown as ContextValue[] },
-    stems: stemMesh as unknown as ContextValue, leaves: leafMeshes as unknown as ContextValue,
+  const leafMeshes = gathered.meshes;
+  const result = freeze({
+    geometry: { kind: 'merge', geometries: [stemMesh, ...leafMeshes] as unknown as ContextValue[] },
+    // One mesh, or one for each image the leaves are drawn with.
+    stems: stemMesh as unknown as ContextValue,
+    leaves: (leafMeshes.length === 1 ? leafMeshes[0] : { kind: 'merge', geometries: leafMeshes }) as unknown as ContextValue,
     points: points as unknown as ContextValue, polylines: polylines as unknown as ContextValue,
   });
+  if (grownPlants.size >= 64) grownPlants.delete(grownPlants.keys().next().value!);
+  grownPlants.set(memo, result);
+  return result;
 }

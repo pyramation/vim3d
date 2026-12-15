@@ -269,7 +269,9 @@ const geo: BuiltinNodeType[] = [
   {
     type: 'geo:leaf', inputs: [], outputs: ports('object', 'geometry'),
     props: [...numeric(leafDefaults), { name: 'shape', type: 'string', default: 'lance' }, { name: 'color', type: 'string' },
-      { name: 'tipColor', type: 'string' }, { name: 'ribColor', type: 'string' }, { name: 'edgeColor', type: 'string' }],
+      { name: 'tipColor', type: 'string' }, { name: 'ribColor', type: 'string' }, { name: 'edgeColor', type: 'string' },
+      { name: 'veinColor', type: 'string' }, { name: 'detail', type: 'string', default: 'mesh' },
+      { name: 'venation', type: 'string', default: 'pinnate' }, { name: 'seed', type: 'number', default: 0 }],
     evaluate: ({ path, props }) => ({ geometry: freeze({ ...leafMesh(props, path) }) }),
   },
   {
@@ -293,7 +295,7 @@ const geo: BuiltinNodeType[] = [
     type: 'geo:plant', inputs: [], outputs: ports('object', 'geometry', 'stems', 'leaves', 'points', 'polylines'),
     props: [{ name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'params', type: 'object' },
       { name: 'height', type: 'number' }, { name: 'spread', type: 'number' }, { name: 'age', type: 'number' },
-      { name: 'thickness', type: 'number' }, { name: 'seed', type: 'number', default: 1 }],
+      { name: 'thickness', type: 'number' }, { name: 'seed', type: 'number', default: 1 }, { name: 'detail', type: 'string' }],
     evaluate: context => evaluatePlant(context, type => geo.find(node => node.type === type)),
   },
   {

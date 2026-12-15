@@ -47,7 +47,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
     },
     stems: { radius: 1, sides: 8, color: '#5a4532', barkColor: '#33261b', bark: 0.2, flare: 0.4,
       thinColor: '#3f4a2a', thin: 'thickness*0.2' },
-    leaves: { N: { length: 'needle*2.2', width: 'needle*0.9', arch: 12, fold: 0.5, shape: 'sword', segments: 2,
+    leaves: { N: { length: 'needle*2.2', width: 'needle*0.9', arch: 12, fold: 0.5, venation: 'parallel', veins: 3, shape: 'sword', segments: 2,
       color: '#1f4a2c', tipColor: '#2f6a3a', vary: { length: 0.3, twist: 30, shade: 0.25 } } },
   },
   // A palm: a bare trunk with a crown of fronds, each a rib that arches over with leaflets down both sides.
@@ -70,7 +70,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
     },
     stems: { radius: 1, sides: 10, color: '#8a7a64', barkColor: '#5a4c3c', bark: 0.12, flare: 0.5,
       thinColor: '#5f7a34', thin: 'thickness*0.3' },
-    leaves: { P: { length: 'leaflet', width: 'leaflet*0.16', arch: 38, fold: 0.5, shape: 'sword', segments: 3,
+    leaves: { P: { length: 'leaflet', width: 'leaflet*0.16', arch: 38, fold: 0.5, venation: 'parallel', veins: 3, shape: 'sword', segments: 3,
       color: '#3f7a2f', tipColor: '#5f9a3a', vary: { length: 0.2, arch: 0.4, twist: 12, shade: 0.18 } } },
   },
   // A shrub: several stems from the ground, forking low, leafy all the way up.
@@ -113,7 +113,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
     },
     stems: { radius: 1, sides: 10, color: '#6b5a44', barkColor: '#3b3024', bark: 0.25, ridges: 8, flare: 0.7,
       thinColor: '#8a8f3a', thin: 'thickness*0.05' },
-    leaves: { L: { length: 'leaf', width: 'leaf*0.16', arch: 25, fold: 0.3, shape: 'lance', segments: 3, color: '#5f8a34',
+    leaves: { L: { length: 'leaf', width: 'leaf*0.16', arch: 25, fold: 0.3, venation: 'parallel', veins: 3, shape: 'lance', segments: 3, color: '#5f8a34',
       tipColor: '#8aa84a', vary: { length: 0.3, arch: 0.6, twist: 30, shade: 0.2 } } },
   },
   // A tree in flower: the branching tree, with blossom at every shoot and only a few young leaves.
@@ -206,7 +206,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
       ],
       generations: 16, angle: 25, step: 1,
     },
-    leaves: { B: { length: 'height*1.15', width: 'thickness', arch: 55, fold: 0.6, shape: 'needle', segments: 6, color: '#3f7a2c',
+    leaves: { B: { length: 'height*1.15', width: 'thickness', arch: 55, fold: 0.6, venation: 'parallel', veins: 3, shape: 'needle', segments: 6, color: '#3f7a2c',
       tipColor: '#9aa84a', vary: { length: 0.3, arch: 0.6, twist: 40, shade: 0.2 } } },
   },
   // A tropical foliage plant: long stalks from the ground, each holding one big split leaf.
@@ -224,7 +224,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
       generations: 14, angle: 25, step: 1, gravity: 2,
     },
     stems: { radius: 1, sides: 6, color: '#4f7a34' },
-    leaves: { M: { length: 'leaf', width: 'leaf*0.9', arch: 28, fold: 0.18, shape: 'heart', lobes: 4, lobeDepth: 0.7, wave: 0.03,
+    leaves: { M: { length: 'leaf', width: 'leaf*0.9', arch: 28, fold: 0.18, shape: 'heart', lobes: 4, lobeDepth: 0.7, holes: 0.5, wave: 0.03,
       color: '#2f7a3a', tipColor: '#3f8f40', ribColor: '#a8cc6a', veins: 5, vary: { length: 0.25, arch: 0.4, twist: 14, shade: 0.15 } } },
   },
   // Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little under their own weight.
@@ -247,7 +247,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
       generations: 16, angle: 25, step: 1, gravity: 2.5,
     },
     stems: { radius: 1, sides: 8, color: '#8aa23a', thinColor: '#6f8a34', thin: 'thickness*0.3' },
-    leaves: { L: { length: 'leaf', width: 'leaf*0.16', arch: 28, fold: 0.35, shape: 'lance', segments: 3, color: '#4f8a30',
+    leaves: { L: { length: 'leaf', width: 'leaf*0.16', arch: 28, fold: 0.35, venation: 'parallel', veins: 3, shape: 'lance', segments: 3, color: '#4f8a30',
       tipColor: '#86a84a', vary: { length: 0.3, arch: 0.6, twist: 30, shade: 0.2 } } },
   },
 };
