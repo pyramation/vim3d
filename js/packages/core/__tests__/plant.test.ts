@@ -337,11 +337,11 @@ test('bark can be drawn from a repeating image on a plain tube', () => {
   expect(image.pixels.filter((value, i) => i % 4 === 3 && value !== 255)).toHaveLength(0);
   expect(Math.max(...shades) - Math.min(...shades)).toBeGreaterThan(60);
   // Along the stem counts in turns round it, the image being twice as tall as wide: a stretch of length l and mean
-  // radius r adds l / (2 pi r * 2). The first narrows from 0.5 to 0.25; the second is 0.25 throughout and winds faster.
+  // radius r adds l / (2 pi r * 2). The first is 0.5 throughout; the second narrows to 0.25 and winds faster.
   const along = (ring: number) => drawn.uvs[ring * 9 * 2 + 1];
   expect(along(0)).toBe(0);
-  expect(along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.375 * 2));
-  expect(along(2) - along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.25 * 2));
+  expect(along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.5 * 2));
+  expect(along(2) - along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.375 * 2));
   // It repeats: the two edges are no more different than neighbours are.
   const row = (y: number) => Array.from({ length: 128 }, (_, x) => image.pixels[(y * 128 + x) * 4]);
   const jump = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
