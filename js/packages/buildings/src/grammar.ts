@@ -2,6 +2,7 @@ import {
   type ContextValue, type ContextValues, fail, type Formula, formula, freeze, isRecord, seededRandom,
 } from '@vim3d/core';
 
+import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers, type PartMesh } from './parts.js';
 
 /**
@@ -440,3 +441,59 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
 }
 
 const results = new Map<string, ContextValues>();
+
+/** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
+export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {
+  const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
+  const { kind = 'victorian', definition, seed, params = {}, colors = {} } = props;
+  if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
+  if (!isRecord(params) || !isRecord(colors)) return invalid('params and colors must be objects');
+  let chosen: BuildingKind;
+  if (definition !== undefined) {
+    if (!isRecord(definition)) return invalid('definition must be an object');
+    const base = typeof definition.kind === 'string' && Object.hasOwn(kinds, definition.kind) ? kinds[definition.kind] : undefined;
+    if (definition.kind !== undefined && !base) return invalid('definition.kind must be one of ' + Object.keys(kinds).join(', '));
+    // A definition is a whole kind, or changes to a named one.
+    chosen = { ...(base ?? { width: 10, depth: 10, floors: 2, params: {}, palettes: [], parts: {}, rules: [] }), ...definition as object } as BuildingKind;
+    if (base) {
+      chosen = { ...chosen, params: { ...base.params, ...definition.params as object }, parts: { ...base.parts, ...definition.parts as object } };
+    }
+  } else if (typeof kind === 'string' && Object.hasOwn(kinds, kind)) chosen = kinds[kind];
+  else return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
+  if (!Array.isArray(chosen.rules) || !chosen.rules.length) return invalid('a definition needs rules');
+  if (!Array.isArray(chosen.palettes) || !isRecord(chosen.parts) || !isRecord(chosen.params)) return invalid('a definition\'s palettes must be a list, and its parts and params objects');
+
+  // Every number is drawn in a fixed order, whether or not the node overrides it, so changing one leaves the rest.
+  const random = seededRandom(seed);
+  const pick = (name: string, range: unknown, given: unknown, whole = false): number => {
+    const [low, high] = Array.isArray(range) ? range as unknown[] : [range, range];
+    if (typeof low !== 'number' || typeof high !== 'number' || !Number.isFinite(low) || !Number.isFinite(high) || high < low) {
+      return invalid(`${name} must be a number or a range such as [2, 3]`);
+    }
+    const draw = random();
+    if (given !== undefined) return typeof given === 'number' && Number.isFinite(given) ? given : invalid(name + ' must be a number');
+    return whole ? Math.min(high, Math.floor(low + draw * (high - low + 1))) : low + draw * (high - low);
+  };
+  const width = pick('width', chosen.width, props.width), depth = pick('depth', chosen.depth, props.depth);
+  const floors = pick('floors', chosen.floors, props.floors, true);
+  if (!(floors >= 1 && floors <= 200 && Number.isInteger(floors))) return invalid('floors must be a whole number from 1 to 200');
+  const numbers: Record<string, number> = { floors };
+  for (const [name, range] of Object.entries(chosen.params)) numbers[name] = pick('params.' + name, range, params[name]);
+  for (const [name, value] of Object.entries(params)) if (!(name in numbers)) numbers[name] = pick('params.' + name, value, value);
+  const palette = chosen.palettes.length ? chosen.palettes[Math.floor(random() * chosen.palettes.length)] : {};
+  if (!isRecord(palette)) return invalid('a palette must be an object of colours');
+  const tones: Record<string, ContextValue> = { ...palette as Record<string, ContextValue>, ...colors as Record<string, ContextValue> };
+  const parts: Record<string, Record<string, ContextValue>> = {};
+  for (const [name, part] of Object.entries(chosen.parts)) {
+    if (!isRecord(part)) return invalid(`parts.${name} must be an object`);
+    parts[name] = Object.fromEntries(Object.entries(part).map(([key, value]) => {
+      if (typeof value !== 'string' || !value.startsWith('@')) return [key, value as ContextValue];
+      const tone = tones[value.slice(1)];
+      return [key, tone === undefined ? invalid(`parts.${name}.${key} names ${value}, which is not a colour of the building`) : tone];
+    }));
+  }
+  return evaluateGrammar({
+    path,
+    props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, seed: Math.floor(random() * 2 ** 31) },
+  });
+}

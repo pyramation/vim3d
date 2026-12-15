@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
-import { buildings } from '../dist/index.js';
+import { buildingKinds, buildings } from '../dist/index.js';
 
 const contexts = buildings();
 function value<T>(result: Result<T>): T {
@@ -133,7 +133,7 @@ test.each([
 
 test('the node is installed beside a host\'s own, and the example evaluates', () => {
   expect(compileScene({ path: 'g.vim3d', text: scene(['A = B']) })).toHaveProperty('diagnostics');
-  expect(() => buildings(contexts)).toThrow('Duplicate node type: geo:grammar');
+  expect(() => buildings(contexts)).toThrow('Duplicate node type: geo:building');
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/buildings.vim3d'), 'utf8');
   const geo = value(evaluateFrame(value(compileScene({ path: 'buildings.vim3d', text }, { contexts })), 0)).contexts.geo;
   const made = geo.filter(entry => entry.type === 'geo:grammar');
@@ -246,4 +246,52 @@ test('a grammar puts parts at its final pieces, made to each piece\'s size', () 
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 2])), Math.max(...glass.map(i => fitted.mesh.positions[i - 2]))].map(round)).toEqual([-0.6, 0.6]);
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 1])), Math.max(...glass.map(i => fitted.mesh.positions[i - 1]))].map(round)).toEqual([1, 2.5]);
   expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:chimney"}}')).toContain('parts.Window needs a type');
+});
+
+const build = (...props: string[]) => {
+  const outputs = value(evaluate(['node /geo/b geo:building', ...props].join('\n'))).contexts.geo[0].outputs;
+  return { points: outputs.points as unknown as Point[], mesh: outputs.geometry as unknown as Mesh };
+};
+
+test.each(Object.keys(buildingKinds))('the %s kind builds, the same for the same seed and differently for another', kind => {
+  const one = build(`set kind ${kind}`, 'set seed 4');
+  expect(one.mesh.indices.length).toBeGreaterThan(300);
+  expect(one.mesh.indices.length / 3).toBeLessThan(40_000);
+  expect(one.mesh.positions.every(Number.isFinite)).toBe(true);
+  expect(one.mesh.normals.every(Number.isFinite)).toBe(true);
+  expect(Math.max(...one.mesh.indices)).toBeLessThan(one.mesh.positions.length / 3);
+  // It stands on the ground.
+  expect(round(Math.min(...one.mesh.positions.filter((_, i) => i % 3 === 1)))).toBe(0);
+  expect(build(`set kind ${kind}`, 'set seed 4').mesh.positions).toEqual(one.mesh.positions);
+  const others = [5, 6, 7].map(seed => JSON.stringify(build(`set kind ${kind}`, `set seed ${seed}`).mesh.positions));
+  expect(new Set([JSON.stringify(one.mesh.positions), ...others]).size).toBeGreaterThan(1);
+});
+
+test('a building takes its size, floors, numbers and colours from the node when given', () => {
+  const height = (mesh: Mesh) => Math.max(...mesh.positions.filter((_, i) => i % 3 === 1));
+  const two = build('set kind georgian', 'set floors 1', 'set width 12', 'set depth 10', 'set seed 2');
+  const four = build('set kind georgian', 'set floors 3', 'set width 12', 'set depth 10', 'set seed 2');
+  expect(height(four.mesh)).toBeGreaterThan(height(two.mesh) + 5);
+  expect(extent(two.mesh, 2)[0]).toBeGreaterThanOrEqual(-5.5);
+  // Giving one number leaves the others the seed chose: the same widths of bay, so the same count of pieces a floor.
+  const windows = (points: Point[]) => points.filter(point => point.symbol === 'Window').length;
+  expect(windows(four.points) - windows(two.points)).toBe(2 * 5);
+  // A colour of the node replaces the palette's, in the walls and in the parts that name it.
+  const red = build('set kind georgian', 'set seed 2', 'set colors {"Wall": "#ff0000"}').mesh.colors;
+  expect(red.some((c, i) => i % 3 === 0 && c === 1 && red[i + 1] === 0 && red[i + 2] === 0)).toBe(true);
+  // A definition changes a named kind, or is a whole one.
+  const tall = build('set definition {"kind": "modern", "floors": 4, "params": {"storey": 4}}', 'set seed 1');
+  expect(height(tall.mesh)).toBeGreaterThan(18);
+  const own = build('set definition {"width": 4, "depth": 4, "floors": 2, "rules": ["Lot = extrude(floors * 3) Box"], "palettes": [{"Box": "#00ff00"}]}');
+  expect(own.points).toHaveLength(1);
+  expect(own.points[0].size).toEqual([4, 6, 4]);
+  expect(own.mesh.colors.slice(0, 3)).toEqual([0, 1, 0]);
+  const bad = evaluate('node /geo/b geo:building\nset kind castle');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('kind must be one of victorian, edwardian, georgian, modern, warehouse, tower');
+});
+
+test('the street example evaluates', () => {
+  const text = readFileSync(resolve(__dirname, '../../../../docs/examples/street.vim3d'), 'utf8');
+  const geo = value(evaluateFrame(value(compileScene({ path: 'street.vim3d', text }, { contexts })), 0)).contexts.geo;
+  expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(10);
 });

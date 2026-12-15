@@ -1249,6 +1249,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object) |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
@@ -1833,8 +1834,8 @@ wired by hand, and a row with bark, hanging withes, blossom and fruit.
 
 #### Buildings
 
-`geo:grammar` and the parts `geo:window`, `geo:door` and `geo:roof` are
-not built into `@vim3d/core`. They come from the package
+`geo:building`, `geo:grammar` and the parts `geo:window`, `geo:door` and
+`geo:roof` are not built into `@vim3d/core`. They come from the package
 `@vim3d/buildings`, installed through the context registry (§7):
 `compileScene(source, { contexts: buildings() })`. The Vim3D command
 line and the Blender exporter install them for every scene.
@@ -1949,6 +1950,51 @@ set parts {"Window": {"type": "geo:window", "hood": 0.18}, "Door": {"type": "geo
 ```
 
 See [the buildings example](examples/buildings.vim3d).
+
+**`geo:building`** is one building of a kind: a set of rules with the
+numbers, parts and colours that finish them, run through `geo:grammar`
+on a lot. Its outputs are the grammar's.
+
+| Prop | Meaning |
+| --- | --- |
+| `kind` | `victorian` (the default), `edwardian`, `georgian`, `modern`, `warehouse` or `tower`. |
+| `seed` | Picks everything the kind leaves open (1). |
+| `width`, `depth` | The lot. The kind's own if not given. |
+| `floors` | Whole floors above the ground floor. |
+| `params` | Any of the kind's numbers, such as `{"storey": 3.5}`. |
+| `colors` | Colours by name, in place of the palette's: `{"Wall": "#ffffff"}`. |
+| `definition` | A kind written in the scene, in place of `kind`. |
+
+| Kind | What it is |
+| --- | --- |
+| `victorian` | A narrow row house of the 1880s: a bay window the full height on one side, hooded windows, a bracketed cornice, a flat or a gabled roof, strong colours. |
+| `edwardian` | The plainer house that followed: a flat front, a square bay over the garage, a heavy cornice, quiet colours. |
+| `georgian` | A brick town house: even bays of many-paned windows, the door under an arch in the middle, a stone band, a hipped roof. |
+| `modern` | Plain walls, long bands of glass, a panel of cladding, a flat roof. |
+| `warehouse` | Brick, tall storeys, piers between the bays, wide windows of small panes, one loading door. |
+| `tower` | An office tower: a base, a shaft and a top, each set back from the one below. Its windows are flat panels. |
+
+A kind gives each number as a value or a range, `[low, high]`, and the
+seed picks within the range. It gives `palettes`, sets of colours that
+go together, and the seed picks one. Where its rules have alternatives
+the seed picks among them. So one kind and ten seeds are ten different
+buildings of one family. A number given on the node replaces the seed's
+choice and leaves every other choice as it was.
+
+A `definition` has `rules`, `width`, `depth`, `floors`, `params`,
+`palettes` and `parts`. With a `kind` of its own it is that kind with
+changes: its `params` and `parts` are added to the kind's and the rest
+replace it. A colour in a part can name one of the building's colours
+with `@`, as in `"wallColor": "@Wall"`. The rules can name `floors` and
+every entry of `params`.
+
+```vim3d
+node /geo/house geo:building
+set kind victorian
+set seed 7
+```
+
+See [the street example](examples/street.vim3d).
 
 #### Heightfields and draping
 

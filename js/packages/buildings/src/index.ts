@@ -1,10 +1,12 @@
 import { type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
-import { evaluateGrammar } from './grammar.js';
+import { evaluateBuilding, evaluateGrammar } from './grammar.js';
+import { type BuildingKind, buildingKinds } from './kinds.js';
 import { doorDefaults, doorMesh, roofDefaults, roofMesh, windowDefaults, windowMesh } from './parts.js';
 
 export const name = '@vim3d/buildings';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
+export { type BuildingKind, buildingKinds } from './kinds.js';
 export { doorMesh, type PartMesh, roofKinds, roofMesh, windowMesh } from './parts.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
@@ -12,9 +14,18 @@ const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] =>
 const strings = (...names: string[]): ExtensionPropDefinition[] => names.map(name => ({ name, type: 'string' }));
 const geometry = [{ name: 'geometry', type: 'object' as const }];
 
-/** The building nodes: `geo:grammar`, and the parts `geo:window`, `geo:door` and `geo:roof`. */
-export function buildingNodeTypes(): ExtensionNodeType[] {
+/** The building nodes: `geo:building`, `geo:grammar`, and the parts `geo:window`, `geo:door` and `geo:roof`. */
+export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ExtensionNodeType[] {
   return [
+    {
+      type: 'geo:building', inputs: [], outputs: [{ name: 'geometry', type: 'object' }, { name: 'points', type: 'object' }],
+      props: [
+        { name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'floors', type: 'number' },
+        { name: 'width', type: 'number' }, { name: 'depth', type: 'number' }, { name: 'params', type: 'object' },
+        { name: 'colors', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
+      ],
+      evaluate: context => evaluateBuilding(context, kinds),
+    },
     {
       type: 'geo:grammar', inputs: [], outputs: [{ name: 'geometry', type: 'object' }, { name: 'points', type: 'object' }],
       props: [
@@ -50,9 +61,11 @@ export function buildingNodeTypes(): ExtensionNodeType[] {
  *
  *     compileScene(source, { contexts: buildings() })
  */
-export function buildings(base: readonly ExtensionContextDefinition[] = []): readonly ExtensionContextDefinition[] {
+export function buildings(
+  base: readonly ExtensionContextDefinition[] = [], options: { kinds?: Readonly<Record<string, BuildingKind>> } = {},
+): readonly ExtensionContextDefinition[] {
   const geo = base.find(context => context.name === 'geo' && context.stage === 'geo');
-  const nodes = buildingNodeTypes();
+  const nodes = buildingNodeTypes(options.kinds);
   const taken = geo?.nodeTypes.find(node => nodes.some(own => own.type === node.type));
   if (taken) throw new Error('Duplicate node type: ' + taken.type);
   const extended: ExtensionContextDefinition = geo

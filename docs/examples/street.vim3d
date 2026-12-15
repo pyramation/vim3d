@@ -1,0 +1,112 @@
+view bgcolor 0.78 0.84 0.9
+display none
+
+# A street of generated buildings: one node each, a kind and a seed. Change a seed and that building changes:
+# its size, its number of floors, its colours and which of its alternative rules are used.
+
+s Cam0
+position -4 10 86
+camera lookat 6 10 0
+fovy 40
+
+add light
+light directional
+rotate -50 1 0 0
+rotate 30 0 1 0
+diffuse 1 0.97 0.9 1
+
+add light
+light hemisphere
+light intensity 1.2
+
+node /geo/ground geo:box
+set width 140
+set height 0.1
+set depth 80
+add geo
+name ground
+position 0 -0.05 0
+diffuse 0.62 0.6 0.55 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+
+node /geo/b0 geo:building
+set kind victorian
+set seed 1
+add geo
+name b0
+position -39.6 0 0
+connect /geo/b0/geometry /obj/b0/geometry
+
+node /geo/b1 geo:building
+set kind victorian
+set seed 2
+add geo
+name b1
+position -30.8 0 0
+connect /geo/b1/geometry /obj/b1/geometry
+
+node /geo/b2 geo:building
+set kind victorian
+set seed 5
+add geo
+name b2
+position -22.0 0 0
+connect /geo/b2/geometry /obj/b2/geometry
+
+node /geo/b3 geo:building
+set kind edwardian
+set seed 1
+add geo
+name b3
+position -13.0 0 0
+connect /geo/b3/geometry /obj/b3/geometry
+
+node /geo/b4 geo:building
+set kind edwardian
+set seed 3
+add geo
+name b4
+position -3.7 0 0
+connect /geo/b4/geometry /obj/b4/geometry
+
+node /geo/b5 geo:building
+set kind georgian
+set seed 2
+add geo
+name b5
+position 7.8 0 0
+connect /geo/b5/geometry /obj/b5/geometry
+
+node /geo/b6 geo:building
+set kind modern
+set seed 1
+add geo
+name b6
+position 20.5 0 0
+connect /geo/b6/geometry /obj/b6/geometry
+
+node /geo/b7 geo:building
+set kind modern
+set seed 2
+add geo
+name b7
+position 32.5 0 0
+connect /geo/b7/geometry /obj/b7/geometry
+
+node /geo/b8 geo:building
+set kind warehouse
+set seed 2
+add geo
+name b8
+position 49.0 0 0
+connect /geo/b8/geometry /obj/b8/geometry
+
+node /geo/tower geo:building
+set kind tower
+set seed 1
+set floors 16
+add geo
+name tower
+position 30 0 -34
+connect /geo/tower/geometry /obj/tower/geometry

@@ -11,5 +11,17 @@ import { buildings } from '@vim3d/buildings';
 const scene = compileScene({ path: 'street.vim3d', text }, { contexts: buildings() });
 ```
 
+```vim3d
+node /geo/house geo:building
+set kind victorian
+set seed 7
+```
+
+- `geo:building`: one building of a kind (`victorian`, `edwardian`, `georgian`, `modern`, `warehouse`, `tower`), varied by `seed`.
+- `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`.
+- `geo:window`, `geo:door`, `geo:roof`: the parts, each a node of its own.
+
+Pass kinds of your own with `buildings([], { kinds })`.
+
 The Vim3D command line installs them for every scene. The nodes and the rule language are described under
 "Buildings" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).
