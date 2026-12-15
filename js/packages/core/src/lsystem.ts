@@ -1,3 +1,4 @@
+import { type Formula, formula } from './arithmetic.js';
 import { type ContextValues, fail, freeze } from './types.js';
 
 const maxGenerations = 16;
@@ -9,28 +10,56 @@ const results = new Map<string, ContextValues>();
 const decimal = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
 const identifier = '[A-Za-z][A-Za-z0-9_]*';
 const literal = new RegExp(`^${decimal}$`);
-const header = new RegExp(
-  `^([A-Za-z])(?:\\(\\s*(${identifier})\\s*\\))?` +
-  `(?:\\s*\\?\\s*(${identifier})\\s*(<=|>=|==|!=|<|>)\\s*(${decimal}))?\\s*=([\\s\\S]*)$`,
-);
-
-type Module<T> = { symbol: string; argument?: T };
-type Argument = (value: number) => number;
+type Module<T> = { symbol: string; args?: T[] };
 type Invalid = (message: string) => never;
-type Rule = { modules: Module<Argument>[]; accepts: (value: number) => boolean; weight: number };
+type Rule = { modules: Module<Formula>[]; accepts?: Formula; weight: number };
 type Point = [number, number, number];
 type Curve = { primitive: 'curve'; vertices: Point[]; radii?: number[] };
-type Mark = { position: Point; tangent: Point; up: Point; symbol: string; value?: number; radius: number };
+type Mark = { position: Point; tangent: Point; up: Point; symbol: string; value?: number; values?: number[]; radius: number };
+
+const symbols = /[A-Za-z+&^[\]{}.~!/\\$-]/;
+
+/** Where the bracket opened at `open` closes. */
+function closing(text: string, open: number, invalid: Invalid): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  return invalid(`missing ) after character ${open + 1}`);
+}
+
+/** The parts of a bracket's contents, split at the commas that are not inside a bracket of their own. */
+function parts(text: string): string[] {
+  const found: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth--;
+    else if (text[i] === ',' && !depth) {
+      found.push(text.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  found.push(text.slice(from).trim());
+  return found;
+}
 
 function readModules<T>(text: string, argument: (text: string) => T, invalid: Invalid): Module<T>[] {
-  const token = /\s*([A-Za-z+&^[\]{}.~!/\\-])(?:\s*\(([^()]*)\))?/y;
   const input = text.trimEnd();
   const modules: Module<T>[] = [];
-  while (token.lastIndex < input.length) {
-    const index = token.lastIndex;
-    const match = token.exec(input);
-    if (!match) return invalid(`invalid module at character ${index + 1}`);
-    modules.push(match[2] === undefined ? { symbol: match[1] } : { symbol: match[1], argument: argument(match[2].trim()) });
+  let at = 0;
+  while (at < input.length) {
+    if (/\s/.test(input[at])) { at++; continue; }
+    const symbol = input[at];
+    if (!symbols.test(symbol)) return invalid(`invalid module at character ${at + 1}`);
+    at++;
+    let open = at;
+    while (open < input.length && /\s/.test(input[open])) open++;
+    if (input[open] !== '(') { modules.push({ symbol }); continue; }
+    const close = closing(input, open, invalid);
+    modules.push({ symbol, args: parts(input.slice(open + 1, close)).map(argument) });
+    at = close + 1;
   }
   return modules;
 }
@@ -41,35 +70,7 @@ function readNumber(text: string, invalid: Invalid): number {
   return value;
 }
 
-function readArgument(text: string, param: string | undefined, invalid: Invalid): Argument {
-  if (param && text === param) return value => value;
-  if (param) {
-    const operation = new RegExp(`^${param}\\s*([+*/-])\\s*(${decimal})$`).exec(text);
-    if (operation) {
-      const operand = readNumber(operation[2], invalid);
-      switch (operation[1]) {
-      case '+': return value => value + operand;
-      case '-': return value => value - operand;
-      case '*': return value => value * operand;
-      case '/': return value => value / operand;
-      }
-    }
-  }
-  const constant = readNumber(text, invalid);
-  return () => constant;
-}
-
-function comparison(operator: string | undefined, limit: number): (value: number) => boolean {
-  switch (operator) {
-  case '<': return value => value < limit;
-  case '<=': return value => value <= limit;
-  case '>': return value => value > limit;
-  case '>=': return value => value >= limit;
-  case '==': return value => value === limit;
-  case '!=': return value => value !== limit;
-  default: return () => true;
-  }
-}
+const noNames = {};
 
 function ruleStrings(raw: unknown, invalid: Invalid): string[] {
   if (!Array.isArray(raw) || raw.length > maxText) return invalid('rules must be an array of production strings');
@@ -82,21 +83,39 @@ function ruleStrings(raw: unknown, invalid: Invalid): string[] {
   return raw;
 }
 
+/** The first = that stands alone: not part of <=, >=, == or !=. */
+function equals(text: string): number {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '=') continue;
+    if (text[i + 1] === '=') { i++; continue; }
+    if (i && '<>!'.includes(text[i - 1])) continue;
+    return i;
+  }
+  return -1;
+}
+
+const head = new RegExp(`^([A-Za-z])\\s*(?:\\(([^()]*)\\))?\\s*(?:\\?([\\s\\S]*))?$`);
+const name = new RegExp(`^${identifier}$`);
+
 function readRules(raw: string[], invalid: Invalid): Map<string, Rule[]> {
   const rules = new Map<string, Rule[]>();
   for (const entry of raw) {
-    const match = header.exec(entry.trimStart());
+    const text = entry.trimStart();
+    const split = equals(text);
+    const match = split < 0 ? null : head.exec(text.slice(0, split).trimEnd());
     if (!match) return invalid(`invalid production '${entry}'`);
-    const [, symbol, param, compared, operator, limit, body] = match;
-    if (compared && compared !== param) return invalid('a condition must compare the production parameter');
+    const [, symbol, listed, condition] = match;
+    const params = listed === undefined ? [] : parts(listed);
+    if (params.some(param => !name.test(param)) || new Set(params).size !== params.length) return invalid(`invalid production '${entry}'`);
+    const body = text.slice(split + 1);
     const colon = body.lastIndexOf(':');
     const weight = colon === -1 ? 1 : readNumber(body.slice(colon + 1).trim(), invalid);
     if (weight < 0 || weight > 1) return invalid('rule weight must be between 0 and 1');
-    const modules = readModules(colon === -1 ? body : body.slice(0, colon), text => readArgument(text, param, invalid), invalid);
-    const key = symbol + (param ? '()' : '');
+    const modules = readModules(colon === -1 ? body : body.slice(0, colon), part => formula(part, params, noNames, invalid), invalid);
+    const key = `${symbol}/${listed === undefined ? '' : params.length}`;
     const alternatives = rules.get(key) ?? [];
-    if (alternatives.length >= maxAlternatives) return invalid(`too many alternatives for ${key} (limit ${maxAlternatives})`);
-    alternatives.push({ modules, accepts: comparison(operator, operator ? readNumber(limit, invalid) : 0), weight });
+    if (alternatives.length >= maxAlternatives) return invalid(`too many alternatives for ${symbol} (limit ${maxAlternatives})`);
+    alternatives.push({ modules, ...(condition !== undefined && { accepts: formula(condition.trim(), params, noNames, invalid) }), weight });
     rules.set(key, alternatives);
   }
   return rules;
@@ -112,13 +131,13 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-function choose(alternatives: Rule[] | undefined, value: number, random: () => number): Rule | undefined {
+function choose(alternatives: Rule[] | undefined, values: readonly number[], random: () => number): Rule | undefined {
   if (!alternatives) return;
   let weight = 0;
   let last: Rule | undefined;
   let count = 0;
   for (const rule of alternatives) {
-    if (rule.weight > 0 && rule.accepts(value)) {
+    if (rule.weight > 0 && (!rule.accepts || rule.accepts(values) !== 0)) {
       last = rule;
       weight += rule.weight;
       count++;
@@ -127,25 +146,28 @@ function choose(alternatives: Rule[] | undefined, value: number, random: () => n
   if (count <= 1) return last;
   let draw = random() * weight;
   for (const rule of alternatives) {
-    if (rule.weight > 0 && rule.accepts(value) && (draw -= rule.weight) < 0) return rule;
+    if (rule.weight > 0 && (!rule.accepts || rule.accepts(values) !== 0) && (draw -= rule.weight) < 0) return rule;
   }
   return last;
 }
 
 function rewrite(axiom: string, rawRules: string[], generations: number, random: () => number, invalid: Invalid): Module<number>[] {
   const rules = readRules(rawRules, invalid);
-  let modules = readModules(axiom, text => readNumber(text, invalid), invalid);
+  let modules = readModules(axiom, text => {
+    const value = formula(text, [], noNames, invalid)([]);
+    return Number.isFinite(value) ? value : invalid(`invalid number '${text}'`);
+  }, invalid);
   for (let generation = 0; generation < generations && modules.length; generation++) {
     const next: Module<number>[] = [];
     for (const module of modules) {
-      const value = module.argument ?? 0;
-      const rule = choose(rules.get(module.symbol + (module.argument === undefined ? '' : '()')), value, random);
+      const values = module.args ?? [];
+      const rule = choose(rules.get(`${module.symbol}/${module.args ? values.length : ''}`), values, random);
       if (next.length + (rule?.modules.length ?? 1) > maxModules) return invalid(`expansion exceeds ${maxModules} modules`);
       if (!rule) next.push(module);
       else for (const template of rule.modules) {
-        const argument = template.argument?.(value);
-        if (argument !== undefined && !Number.isFinite(argument)) return invalid('production argument must be finite');
-        next.push(argument === undefined ? { symbol: template.symbol } : { symbol: template.symbol, argument });
+        const args = template.args?.map(argument => argument(values));
+        if (args?.some(argument => !Number.isFinite(argument))) return invalid('production argument must be finite');
+        next.push(args ? { symbol: template.symbol, args } : { symbol: template.symbol });
       }
     }
     modules = next;
@@ -204,7 +226,8 @@ function trace(
     line = [];
     radii = [];
   }
-  for (const { symbol, argument } of modules) {
+  for (const { symbol, args } of modules) {
+    const argument = args?.[0];
     switch (symbol) {
     case 'F': case 'f': {
       if (symbol === 'f') endLine();
@@ -270,6 +293,13 @@ function trace(
       ({ position, heading, up, radius, arrived, fresh } = saved);
       break;
     }
+    case '$': {
+      // Roll until up is as near to straight up as the heading allows, so what branches next spreads level.
+      const level = combine([0, 1, 0], 1, heading, -heading[1]);
+      const size = Math.hypot(...level);
+      if (size > 1e-9) up = [level[0] / size, level[1] / size, level[2] / size];
+      break;
+    }
     case '!': {
       // Sets the radius the next stretch is drawn to, so a stem tapers along it.
       if (argument === undefined) return invalid('! needs a radius, as in !(0.05)');
@@ -303,7 +333,10 @@ function trace(
     default:
       // A marked letter leaves a point where the turtle stands, facing the way it faces: somewhere to put a leaf.
       if (marked.includes(symbol)) {
-        points.push({ position, tangent: heading, up, symbol, ...(argument !== undefined && { value: argument }), radius: arrived });
+        points.push({
+          position, tangent: heading, up, symbol, ...(argument !== undefined && { value: argument }),
+          ...(args && args.length > 1 && { values: args }), radius: arrived,
+        });
       }
     }
   }

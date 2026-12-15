@@ -104,3 +104,49 @@ test.each([
     diagnostics: [{ code: 'invalid-geometry', message: '/geo/trace: ' + message }],
   });
 });
+
+test('rules take several parameters, full arithmetic, and conditions joined with && and ||', () => {
+  // Each step halves the length and doubles the count; the condition stops it at 1.
+  const result = outputs('set axiom "A(8, 0)"',
+    'set rules ["A(l, n) ? l > 1 && n < 9 = F(l/2)[+(90)F(min(l, 3) * (1 + n))]A(l/2, n+1)", "A(l, n) ? l <= 1 || n >= 9 = F(sqrt(l*l*4))"]',
+    'set generations 8', 'set seed 0');
+  const lines = (result.polylines as Curve[]).map(line => line.vertices.map(point => point.map(round)));
+  // Forward 4, 2, 1, then the last rule's 2; side shoots of min(l,3)*(1+n) = 3, 6, 6.
+  expect(lines).toEqual([
+    [[0, 0, 0], [4, 0, 0]], [[4, 0, 0], [4, 0, -3]],
+    [[4, 0, 0], [6, 0, 0]], [[6, 0, 0], [6, 0, -6]],
+    [[6, 0, 0], [7, 0, 0]], [[7, 0, 0], [7, 0, -6]],
+    [[7, 0, 0], [9, 0, 0]],
+  ]);
+  // The count of arguments tells rules apart.
+  const mixed = outputs('set axiom "AA(2)A(2,3)"', 'set rules ["A = F(1)", "A(a) = F(a)", "A(a,b) = F(a+b)"]', 'set generations 1', 'set seed 0');
+  expect((mixed.polylines as Curve[])[0].vertices.map(point => round(point[0]))).toEqual([0, 1, 3, 8]);
+  // A mark carries every argument.
+  const marked = outputs('set axiom "FK(2, 0.5, 7)"', 'set marks K', 'set generations 0', 'set seed 0');
+  expect(marked.points).toMatchObject([{ symbol: 'K', value: 2, values: [2, 0.5, 7] }]);
+});
+
+test('$ rolls the turtle so that what branches next spreads level', () => {
+  // Heading up and along, rolled a quarter turn: without $ a left turn leaves the vertical plane's side, with it level.
+  const side = (axiom: string) => {
+    const lines = outputs(`set axiom "${axiom}"`, 'set generations 0', 'set seed 0').polylines as Curve[];
+    const [from, to] = lines[lines.length - 1].vertices.slice(-2);
+    return to.map((c, i) => round(c - from[i]));
+  };
+  expect(side('^(45)/(90)F+(90)F')[1]).not.toBe(0);
+  expect(side('^(45)/(90)F$+(90)F')).toEqual([0, 0, -1]);
+  // Straight up there is no level to find, and nothing changes.
+  expect(side('^(90)/(30)F$+(90)F')).toEqual(side('^(90)/(30)F+(90)F'));
+});
+
+test.each([
+  ['set rules ["A(l, l) = F"]', "invalid production 'A(l, l) = F'"],
+  ['set rules ["A(l) = F(w)"]', "'w' is not a parameter (in 'w')"],
+  ['set rules ["A(l) ? l > = F"]', "'l >' ends early"],
+  ['set axiom "F(1"', 'missing ) after character 2'],
+  ['set axiom "F(1/0)"', "invalid number '1/0'"],
+])('rejects invalid rules: %s', (prop, message) => {
+  expect(evaluate(scene('set axiom F', 'set seed 1', 'set generations 1', prop))).toMatchObject({
+    diagnostics: [{ code: 'invalid-geometry', message: '/geo/trace: ' + message }],
+  });
+});

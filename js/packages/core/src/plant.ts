@@ -1,3 +1,4 @@
+import { arithmetic } from './arithmetic.js';
 import { isRecord } from './contexts.js';
 import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
 import { lsystem, seededRandom } from './lsystem.js';
@@ -15,72 +16,6 @@ export type PlantMesh = {
   /** An image the mesh is drawn with: its colours, and where it is see-through. Both faces are then drawn. */
   image?: LeafImage;
 };
-
-// ---- Small arithmetic, for a definition's derived values: numbers, names, + - * / % ^, and a few functions. ----
-
-const functions: Record<string, (...values: number[]) => number> = {
-  min: Math.min, max: Math.max, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, sqrt: Math.sqrt,
-  sin: Math.sin, cos: Math.cos, pow: Math.pow, clamp: (value, low, high) => Math.max(low, Math.min(high, value)),
-};
-
-export function arithmetic(text: string, names: Readonly<Record<string, number>>, invalid: Invalid): number {
-  const tokens = text.match(/\s*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|[-+*/%^(),])/gy);
-  if (!tokens || tokens.join('').length !== text.trimEnd().length) return invalid(`cannot read '${text}'`);
-  const list = tokens.map(token => token.trim());
-  let at = 0;
-  const take = (token: string) => (list[at] === token ? (at++, true) : false);
-  const primary = (): number => {
-    const token = list[at++];
-    if (token === undefined) return invalid(`'${text}' ends early`);
-    if (token === '(') {
-      const value = sum();
-      if (!take(')')) return invalid(`missing ) in '${text}'`);
-      return value;
-    }
-    if (token === '-') return -power();
-    if (token === '+') return power();
-    if (/^[\d.]/.test(token)) return Number(token);
-    if (!/^[A-Za-z_]/.test(token)) return invalid(`unexpected '${token}' in '${text}'`);
-    if (take('(')) {
-      const call = functions[token];
-      if (!call) return invalid(`unknown function ${token} in '${text}'`);
-      const values: number[] = [];
-      if (!take(')')) {
-        do values.push(sum()); while (take(','));
-        if (!take(')')) return invalid(`missing ) in '${text}'`);
-      }
-      return call(...values);
-    }
-    if (token === 'pi') return Math.PI;
-    if (!Object.hasOwn(names, token)) return invalid(`'${token}' is not a parameter (in '${text}')`);
-    return names[token];
-  };
-  const power = (): number => {
-    const base = primary();
-    return take('^') ? base ** power() : base;
-  };
-  const product = (): number => {
-    let value = power();
-    for (;;) {
-      if (take('*')) value *= power();
-      else if (take('/')) value /= power();
-      else if (take('%')) value %= power();
-      else return value;
-    }
-  };
-  const sum = (): number => {
-    let value = product();
-    for (;;) {
-      if (take('+')) value += product();
-      else if (take('-')) value -= product();
-      else return value;
-    }
-  };
-  const value = sum();
-  if (at !== list.length) return invalid(`unexpected '${list[at]}' in '${text}'`);
-  if (!Number.isFinite(value)) return invalid(`'${text}' is not a finite number`);
-  return value;
-}
 
 /** A number, or a string of arithmetic over the names. */
 function numberOf(value: unknown, names: Readonly<Record<string, number>>, label: string, invalid: Invalid): number {

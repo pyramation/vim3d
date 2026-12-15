@@ -1514,13 +1514,17 @@ range from 0 (disabled) to 1 (the default). Choices are made in authored
 order. The explicit safe integer `seed` initializes a fresh seeded random
 stream for each evaluation, shared by rewrite choices and random turns.
 
-A symbol can carry one finite numeric argument, for example `F(8)`.
-Its rule binds the argument to a name, as in
-`"F(len) ? len > 2 = F(len/2)+(90)F(len/2)"`. The optional guard compares
-the parameter with a numeric literal using `<`, `<=`, `>`, `>=`, `==`,
-or `!=`. In replacements, arguments can be numeric literals, the
-parameter, or the parameter followed by one of `+`, `-`, `*`, `/` and a
-numeric literal. Rules with and without a parameter match separately.
+A symbol can carry finite numeric arguments, for example `F(8)` or
+`A(1.4, 0.16)`. Its rule gives each a name, as in
+`"A(l, w) ? l > 0.1 && w > 0.002 = !(w)F(l)[&(45)A(l*0.6, w*0.707)]/(137.5)A(l*0.9, w*0.707)"`.
+The optional condition after `?` and every argument in the replacement
+are arithmetic over those names: numbers, `+ - * / % ^`, brackets, `pi`,
+and `min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`,
+`pow`, `exp`, `log`, `clamp`. A condition also has `<`, `<=`, `>`, `>=`,
+`==`, `!=`, `&&` and `||`, and holds when it is not zero. Arguments in
+the axiom are arithmetic over numbers alone. A rule matches a symbol
+with the same count of arguments, so `A`, `A(n)` and `A(l, w)` are three
+different things. The turtle reads a symbol's first argument.
 
 The turtle starts at the origin, facing +X with +Y up. It interprets the
 final string as follows (other letters are ignored):
@@ -1532,6 +1536,7 @@ final string as follows (other letters are ignored):
 | `&`, `^` | Pitch down or up. |
 | `~` | Turn by a uniformly drawn angle between minus and plus the turn angle. |
 | `/`, `\` | Roll about the heading, so the next branch leaves the stem on another side. In `rules`, a JSON array, write the backslash twice. |
+| `$` | Roll until local up is as near to straight up as the heading allows, so the branches that follow spread level. Nothing happens when heading straight up or down. |
 | `!` | Set the radius the next stretch is drawn to; it needs an argument, as in `!(0.05)`. |
 | `[`, `]` | Save or restore position, orientation and radius, ending the current polyline. |
 | `{`, `.`, `}` | Start a polygon, record the current position, and close the polygon. Use `f` between vertices to avoid drawing the edges twice. |
@@ -1565,7 +1570,8 @@ a shoot of many short steps hangs under its own weight; a negative
 `marks` names letters that leave a point where the turtle stands. Each
 point on the `points` output is `{ position, tangent, up, symbol, value,
 radius }`: the turtle's position, heading and up, the letter, its
-argument if it has one, and the radius there. This is what `geo:copy`
+first argument if it has one (and `values`, all of them, when it has
+more than one), and the radius there. This is what `geo:copy`
 and `geo:stamp` take as points, so a mark is somewhere to put a leaf.
 
 See [the L-system example](examples/lsystem.vim3d) for a Koch curve and
