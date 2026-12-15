@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { aimForClearance, compileScene, type Diagnostic, evaluateFrame, geodeticToScene, inspectBeam,
   type InspectBeamResult, sceneToGeodetic, type Vec3 } from '@vim3d/core';
+import { plants } from '@vim3d/plants';
 import { flatGeobuf, pmTiles } from '@vim3d/tiles';
 
 import { buildPhotoScene, photoBeamQuery, photoCamera, photoView } from './photo.js';
@@ -145,7 +146,7 @@ export async function runPhoto(args: string[], usage: string, report: (diagnosti
   }
   if (movedCoverageLimited) console.warn('PMTiles tile budget limits coverage to the photo view; the moved view may omit buildings.');
   if (buildings === 0) throw new Error('No visible buildings found; check the source, pose, and query zoom');
-  const scene = compileScene({ path, text }, { readFile: sceneReader(path) });
+  const scene = compileScene({ path, text }, { readFile: sceneReader(path), contexts: plants() });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   const scale = 960 / Math.max(pose.width, pose.height);
   const size = [Math.max(1, Math.round(pose.width * scale)), Math.max(1, Math.round(pose.height * scale))] as const;

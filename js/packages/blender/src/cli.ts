@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { compileScene, evaluateFrame } from '@vim3d/core';
+import { plants } from '@vim3d/plants';
 
 import { toRenderScene } from './export.js';
 import { renderWithBlender } from './render.js';
@@ -56,7 +57,7 @@ async function main(argv: string[]): Promise<number> {
   };
   const path = resolve(positionals[0]);
   const text = readFileSync(path, 'utf8');
-  const compiled = compileScene({ path, text }, { readFile: file => {
+  const compiled = compileScene({ path, text }, { contexts: plants(), readFile: file => {
     try {
       return readFileSync(resolve(dirname(path), file));
     } catch (error) {

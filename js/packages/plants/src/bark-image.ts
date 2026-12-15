@@ -1,5 +1,6 @@
+import { freeze } from '@vim3d/core';
+
 import { type LeafImage } from './leaf-image.js';
-import { freeze } from './types.js';
 
 /**
  * Bark drawn into a small image that repeats in both directions: across the image is once round the stem, up the

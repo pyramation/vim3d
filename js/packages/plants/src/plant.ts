@@ -1,15 +1,14 @@
-import { arithmetic } from './arithmetic.js';
+import {
+  arithmetic, type ContextValue, type ContextValues, type ExtensionNodeEvalContext, type ExtensionNodeType, fail, freeze, isOrient,
+  isRecord, lsystem, type Orient, placement, seededRandom, type Vec3, vector,
+} from '@vim3d/core';
+
 import { barkImage, type BarkPattern, barkPatterns } from './bark-image.js';
-import { isRecord } from './contexts.js';
 import { type CrownShape, crownShapes, growCrown } from './crown.js';
 import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
-import { lsystem, seededRandom } from './lsystem.js';
-import { cross, dot, matrix, normalize, point as transformed, scale as scaled, sub } from './math.js';
-import { isOrient, type Orient, placement } from './place.js';
 import { plantKinds } from './plant-kinds.js';
-import {
-  type ContextValue, type ContextValues, type ExtensionNodeEvalContext, type ExtensionNodeType, fail, freeze, type Vec3,
-} from './types.js';
+
+const { cross, dot, matrix, normalize, point: transformed, scale: scaled, sub } = vector;
 
 type Invalid = (message: string) => never;
 type Rgb = [number, number, number];
@@ -752,22 +751,28 @@ function meshesIn(geometry: unknown, invalid: Invalid): PlantMesh[] {
   return invalid('a plant can only carry nodes that give meshes');
 }
 
-const grownPlants = new Map<string, ContextValues>();
+/** Plant definitions by name. */
+export type PlantKinds = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+// Plants already grown, for each set of kinds they were grown from.
+const grownFrom = new WeakMap<PlantKinds, Map<string, ContextValues>>();
 
 export function evaluatePlant(
-  context: ExtensionNodeEvalContext, lookup: (type: string) => ExtensionNodeType | undefined,
+  context: ExtensionNodeEvalContext, lookup: (type: string) => ExtensionNodeType | undefined, kinds: PlantKinds = plantKinds,
 ): ContextValues {
   const { path, props } = context;
   const invalid = (message: string): never => fail('invalid-plant', path + ': ' + message);
   // A plant is a function of its props alone, so one grown before is handed back as it was.
   const memo = JSON.stringify(props);
+  let grownPlants = grownFrom.get(kinds);
+  if (!grownPlants) grownFrom.set(kinds, grownPlants = new Map());
   const before = grownPlants.get(memo);
   if (before) return before;
   const { kind, seed } = props;
-  if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(plantKinds, kind))) {
-    return invalid('kind must be one of ' + Object.keys(plantKinds).join(', '));
+  if (kind !== undefined && (typeof kind !== 'string' || !Object.hasOwn(kinds, kind))) {
+    return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
   }
-  const definition = props.definition ?? (kind === undefined ? undefined : plantKinds[kind as string]);
+  const definition = props.definition ?? (kind === undefined ? undefined : kinds[kind as string]);
   if (!isRecord(definition)) return invalid('set kind to a built-in plant, or definition to an object (see the specification)');
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   const { skeleton, stems = {}, leaves = {}, derive = {}, params = {} } = definition;

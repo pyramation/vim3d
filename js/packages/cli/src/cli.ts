@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
+import { plants } from '@vim3d/plants';
 import { ElevationSources } from '@vim3d/tiles';
 
 import { runPhoto } from './photo-command.js';
@@ -200,7 +201,7 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   const text = new TextDecoder().decode(readFileSync(path));
   const elevation = new ElevationSources();
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts() });
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(plants()) });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });

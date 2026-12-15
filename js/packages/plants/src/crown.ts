@@ -1,4 +1,4 @@
-import { seededRandom } from './lsystem.js';
+import { seededRandom } from '@vim3d/core';
 
 /**
  * A tree grown into a crown by competing for space (after Runions, Lane and Prusinkiewicz, 2007).

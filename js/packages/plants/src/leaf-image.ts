@@ -1,5 +1,4 @@
-import { seededRandom } from './lsystem.js';
-import { freeze } from './types.js';
+import { freeze, seededRandom } from '@vim3d/core';
 
 /**
  * A leaf drawn into a small image: its outline (as coverage), its veins and its colours. The image is a function of

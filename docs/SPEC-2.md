@@ -1579,6 +1579,16 @@ a three-facet bay footprint wired into an extrusion.
 
 #### Plants
 
+The nodes of this section (`geo:tube`, `geo:leaf`, `geo:flower`,
+`geo:fruit`, `geo:stamp` and `geo:plant`) are not built into
+`@vim3d/core`. They come from the package `@vim3d/plants`, which a host
+installs through the context registry (§7):
+`compileScene(source, { contexts: plants() })`. The Vim3D command line
+and the Blender exporter install them for every scene. A scene that uses
+one where they are not installed is rejected as naming an unknown node
+type. `geo:lsystem`, with its marks, radii and `points` output, is built
+in.
+
 A plant is three things: a skeleton (an L-system), stems (tubes round
 the skeleton's lines), and leaves (a shape made at each of the
 skeleton's marks). Each is a node, and `geo:plant` is the three of them

@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { compileScene, evaluateFrame, type Result } from '../dist/index.js';
+import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
+
+import { plantKinds, plants } from '../dist/index.js';
+
+const contexts = plants();
 
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -11,7 +15,7 @@ function value<T>(result: Result<T>): T {
 type Mesh = { primitive: string; positions: number[]; indices: number[]; colors?: number[]; normals?: number[] };
 type Curve = { vertices: number[][]; radii?: number[] };
 type Mark = { position: number[]; tangent: number[]; up: number[]; symbol: string; value?: number; radius: number };
-const evaluate = (text: string) => evaluateFrame(value(compileScene({ path: 'plant.vim3d', text })), 0);
+const evaluate = (text: string) => evaluateFrame(value(compileScene({ path: 'plant.vim3d', text }, { contexts })), 0);
 const node = (path: string, text: string) => {
   const found = value(evaluate(text)).contexts.geo.find(entry => entry.path === path);
   if (!found) throw new Error('no node ' + path);
@@ -146,7 +150,7 @@ test('a plant can be defined in the scene, and can carry plants at its marks', (
 
 test('the plants example evaluates', () => {
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/plants.vim3d'), 'utf8');
-  const geo = value(evaluateFrame(value(compileScene({ path: 'plants.vim3d', text })), 0)).contexts.geo;
+  const geo = value(evaluateFrame(value(compileScene({ path: 'plants.vim3d', text }, { contexts })), 0)).contexts.geo;
   expect(geo.filter(entry => entry.type === 'geo:plant')).toHaveLength(14);
 });
 
@@ -254,7 +258,7 @@ test('a plant drawn with leaf images uses far fewer triangles, and its leaves sh
 
 test('the leaves example evaluates', () => {
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/leaves.vim3d'), 'utf8');
-  const geo = value(evaluateFrame(value(compileScene({ path: 'leaves.vim3d', text })), 0)).contexts.geo;
+  const geo = value(evaluateFrame(value(compileScene({ path: 'leaves.vim3d', text }, { contexts })), 0)).contexts.geo;
   expect(geo.filter(entry => entry.type === 'geo:leaf')).toHaveLength(7);
 });
 
@@ -403,4 +407,24 @@ test('a crown is grown into its shape by competing for space', () => {
   expect(bad({ points: 0 })).toEqual(['invalid-plant']);
   expect(bad({ reach: 0.01 })).toEqual(['invalid-plant']);
   expect(bad({}, {})).toEqual(['invalid-plant']);
+});
+
+test('the nodes are installed beside a host\'s own, and a host can add kinds', () => {
+  // Without the package a scene has no plant node.
+  expect(compileScene({ path: 'p.vim3d', text: 'node /geo/p geo:plant\nset kind tree' })).toHaveProperty('diagnostics');
+  // A host's other geometry nodes stay, and can be stamped.
+  const dot = { type: 'host:dot', inputs: [], outputs: [{ name: 'geometry', type: 'object' as const }], props: [],
+    evaluate: () => ({ geometry: { primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } }) };
+  const withHost = plants([{ name: 'geo', stage: 'geo', nodeTypes: [dot] }]);
+  expect(withHost).toHaveLength(1);
+  expect(withHost[0].nodeTypes.map(node => node.type)).toEqual(['host:dot', 'geo:tube', 'geo:leaf', 'geo:flower', 'geo:fruit', 'geo:stamp', 'geo:plant']);
+  const stamped = value(evaluateFrame(value(compileScene({ path: 'p.vim3d', text:
+    'node /geo/s geo:stamp\nset type host:dot\nset points [{"position": [0, 0, 0]}, {"position": [5, 0, 0]}]' }, { contexts: withHost })), 0));
+  expect((stamped.contexts.geo[0].outputs.geometry as unknown as Mesh).positions).toHaveLength(18);
+  expect(() => plants(withHost)).toThrow('Duplicate node type: geo:tube');
+  // A kind of the host's own, by name.
+  const mine = plants([], { kinds: { reed: { ...plantKinds.grass } } });
+  const grown = value(evaluateFrame(value(compileScene({ path: 'p.vim3d', text: 'node /geo/p geo:plant\nset kind reed' }, { contexts: mine })), 0));
+  expect((grown.contexts.geo[0].outputs.leaves as unknown as Mesh).indices.length).toBeGreaterThan(0);
+  expect(codes('node /geo/p geo:plant\nset kind reed')).toEqual(['invalid-plant']);
 });

@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@vim3d/core": "workspace:^",
+    "@vim3d/plants": "workspace:^",
     "@vim3d/threejs": "workspace:^",
     "three": "^0.185.1"
   },

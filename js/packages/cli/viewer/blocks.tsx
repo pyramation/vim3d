@@ -1,4 +1,5 @@
-import { blockRegistry as sceneRegistry } from '@vim3d/react';
+import { plants } from '@vim3d/plants';
+import { createBlockRegistry } from '@vim3d/react';
 import { type BlockProps, composeRegistry, DocumentRenderer } from 'blocks-renderer';
 import type { UIDocument } from 'blocks-schema';
 import { blockRegistry as texRegistry } from 'latex2react';
@@ -34,7 +35,7 @@ function Page({ props, children }: BlockProps) {
   );
 }
 
-const registry = composeRegistry({ 'vim3d-cli:Page': Page }, texRegistry, sceneRegistry);
+const registry = composeRegistry({ 'vim3d-cli:Page': Page }, texRegistry, createBlockRegistry({ contexts: plants() }));
 
 function View() {
   const [payload, setPayload] = useState<Payload>();

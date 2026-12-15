@@ -44,6 +44,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/plants':
+        specifier: workspace:^
+        version: link:../plants/dist
       '@vim3d/threejs':
         specifier: workspace:^
         version: link:../threejs/dist
@@ -67,6 +70,9 @@ importers:
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist
+      '@vim3d/plants':
+        specifier: workspace:^
+        version: link:../plants/dist
       '@vim3d/tiles':
         specifier: workspace:^
         version: link:../tiles/dist
@@ -165,6 +171,17 @@ importers:
       '@types/earcut':
         specifier: ^2.1.4
         version: 2.1.4
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
+  packages/plants:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+    devDependencies:
       makage:
         specifier: ^0.8.0
         version: 0.8.2
