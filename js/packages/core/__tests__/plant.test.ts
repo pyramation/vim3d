@@ -71,11 +71,13 @@ test('bad radii and marks are refused', () => {
 test('a tube follows each curve at its radii and closes the far end', () => {
   const tube = node('/geo/t', ['node /geo/l geo:lsystem', 'set seed 1', 'set axiom "^(90)!(0.5)F(2)!(0.25)F(2)"',
     'node /geo/t geo:tube', 'set sides 4', 'set radius 2', 'connect /geo/l/polylines /geo/t/paths'].join('\n')).geometry as Mesh;
-  expect(tube.positions).toHaveLength(3 * 4 * 3);
+  // Each ring repeats its first corner, so a texture can wrap round the stem.
+  expect(tube.positions).toHaveLength(3 * 5 * 3);
+  expect((tube as Mesh & { uvs: number[] }).uvs).toHaveLength(2 * 5 * 3);
   expect(tube.indices).toHaveLength(3 * (2 * 4 * 2 + 2));
-  const radius = (ring: number) => Math.hypot(tube.positions[ring * 12], tube.positions[ring * 12 + 2]);
+  const radius = (ring: number) => Math.hypot(tube.positions[ring * 15], tube.positions[ring * 15 + 2]);
   expect([0, 1, 2].map(ring => round(radius(ring)))).toEqual([1, 1, 0.5]);
-  expect(tube.positions[25]).toBeCloseTo(4);
+  expect(tube.positions[31]).toBeCloseTo(4);
   expect(Object.isFrozen(tube.positions)).toBe(true);
 });
 
@@ -86,7 +88,7 @@ test('a leaf grows along +X, is two-sided, and takes a colour', () => {
   expect(ys.every(y => Math.abs(y) < 1e-9)).toBe(true);
   expect(leaf.indices.length % 6).toBe(0);
   expect(leaf.colors!.slice(0, 3)).toEqual([1, 1, 1]);
-  expect(codes('node /geo/leaf geo:leaf\nset shape round')).toEqual(['invalid-geometry']);
+  expect(codes('node /geo/leaf geo:leaf\nset shape square')).toEqual(['invalid-geometry']);
 });
 
 test('a stamp makes its node afresh at each point, with parameters taken from the point', () => {
@@ -105,14 +107,14 @@ test('a stamp makes its node afresh at each point, with parameters taken from th
 
 test('a plant of a built-in kind stands as tall and as wide as it is told', () => {
   const plant = (...props: string[]) => node('/geo/p', ['node /geo/p geo:plant', ...props].join('\n'));
-  for (const kind of ['tree', 'conifer', 'palm', 'shrub']) {
-    const { stems, leaves, points } = plant('set kind ' + kind, 'set height 5', 'set spread 3', 'set seed 2');
+  for (const kind of ['tree', 'conifer', 'palm', 'shrub', 'willow', 'blossom', 'citrus', 'flower', 'bamboo', 'tropical']) {
+    const { stems, leaves, points } = plant('set kind ' + kind, 'set height 2.5', 'set spread 1.5', 'set seed 2');
     const { top, reach } = extent(stems as unknown as Mesh);
-    expect(top).toBeGreaterThan(4.9);
-    expect(top).toBeLessThan(5.2);
-    expect(reach).toBeGreaterThan(1.3);
-    expect(reach).toBeLessThan(1.9);
-    expect((points as Mark[]).length).toBeGreaterThan(50);
+    expect(top).toBeGreaterThan(2.45);
+    expect(top).toBeLessThan(2.6);
+    expect(reach).toBeGreaterThan(0.3);
+    expect(reach).toBeLessThan(1);
+    expect((points as Mark[]).length).toBeGreaterThan(7);
     expect((leaves as unknown as Mesh).colors).toHaveLength((leaves as unknown as Mesh).positions.length);
   }
   const first = plant('set kind tree', 'set seed 1').stems as unknown as Mesh;
@@ -145,5 +147,66 @@ test('a plant can be defined in the scene, and can carry plants at its marks', (
 test('the plants example evaluates', () => {
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/plants.vim3d'), 'utf8');
   const geo = value(evaluateFrame(value(compileScene({ path: 'plants.vim3d', text })), 0)).contexts.geo;
-  expect(geo.filter(entry => entry.type === 'geo:plant')).toHaveLength(6);
+  expect(geo.filter(entry => entry.type === 'geo:plant')).toHaveLength(14);
+});
+
+test('a tropism bends each step toward its pull, and not at all when the turtle already faces it', () => {
+  const end = (...props: string[]) => (lsystem('set axiom "FFFF"', ...props).polylines as Curve[])[0].vertices[4];
+  expect(end().map(round)).toEqual([4, 0, 0]);
+  const drooped = end('set bend 20');
+  expect(drooped[1]).toBeLessThan(-0.5);
+  expect(drooped[0]).toBeLessThan(4);
+  expect(round(drooped[2])).toBe(0);
+  expect(end('set bend 20', 'set tropism [0, 1, 0]')[1]).toBeCloseTo(-drooped[1]);
+  expect(end('set bend 20', 'set tropism [1, 0, 0]').map(round)).toEqual([4, 0, 0]);
+  expect(codes('node /geo/l geo:lsystem\nset seed 1\nset axiom F\nset bend 5\nset tropism [0, 0, 0]')).toEqual(['invalid-geometry']);
+});
+
+test('bark roughens a tube and cuts long stretches into shorter rings', () => {
+  const tube = (extra: string) => node('/geo/t', ['node /geo/l geo:lsystem', 'set seed 1', 'set axiom "^(90)F(2)F(2)"',
+    'node /geo/t geo:tube', 'set sides 12', 'set radius 0.2', extra, 'connect /geo/l/polylines /geo/t/paths'].join('\n')).geometry as Mesh;
+  const smooth = tube('set bark 0'), rough = tube('set bark 0.3\nset ridges 4');
+  expect(smooth.positions).toHaveLength(3 * 13 * 3);
+  expect(rough.positions.length).toBeGreaterThan(smooth.positions.length);
+  const radii = (mesh: Mesh) => [...Array(12).keys()].map(j => Math.hypot(mesh.positions[j * 3], mesh.positions[j * 3 + 2]));
+  expect(new Set(radii(smooth).map(round)).size).toBe(1);
+  expect(Math.max(...radii(rough)) - Math.min(...radii(rough))).toBeGreaterThan(0.02);
+  expect(tube('set bark 0.3\nset ridges 4')).toEqual(rough);
+});
+
+test('lobes, veins and an edge colour add detail to a leaf', () => {
+  const leaf = (extra = '') => node('/geo/leaf', 'node /geo/leaf geo:leaf\nset arch 0\nset fold 0\n' + extra).geometry as Mesh;
+  const plain = leaf(), split = leaf('set lobes 3\nset lobeDepth 0.8');
+  expect(plain.positions).toHaveLength(3 * 3 * 6);
+  expect(split.positions.length).toBeGreaterThan(plain.positions.length);
+  const widths = (mesh: Mesh) => mesh.positions.filter((_, i) => i % 3 === 2).map(Math.abs);
+  // A notch: somewhere along the middle of the blade it narrows and widens again.
+  const edge = widths(split).filter((_, i) => i % 3 === 0).slice(2, -2);
+  expect(edge.some((w, i) => i > 0 && i < edge.length - 1 && w < edge[i - 1] && w < edge[i + 1])).toBe(true);
+  expect(leaf('set veins 4\nset ribColor "#ffffff"').positions).toHaveLength(3 * 5 * 9);
+  expect(codes('node /geo/leaf geo:leaf\nset lobes 99')).toEqual(['invalid-geometry']);
+});
+
+test('a flower opens round +X and a fruit hangs below its stem', () => {
+  const flower = node('/geo/f', 'node /geo/f geo:flower\nset petals 6\nset length 1\nset open 90\nset curl 0\nset center 0').geometry as Mesh;
+  const ys = flower.positions.filter((_, i) => i % 3 === 1), zs = flower.positions.filter((_, i) => i % 3 === 2);
+  expect(Math.max(...ys)).toBeCloseTo(1, 1);
+  expect(Math.min(...ys)).toBeCloseTo(-1, 1);
+  expect(Math.max(...zs)).toBeGreaterThan(0.8);
+  const more = node('/geo/f', 'node /geo/f geo:flower\nset petals 6\nset layers 2').geometry as Mesh;
+  expect(more.positions.length).toBeGreaterThan(flower.positions.length);
+  const fruit = node('/geo/q', 'node /geo/q geo:fruit\nset size 0.2\nset length 1.5\nset stalk 0.05').geometry as Mesh;
+  const down = fruit.positions.filter((_, i) => i % 3 === 1);
+  expect(Math.max(...down)).toBeCloseTo(-0.05);
+  expect(Math.min(...down)).toBeCloseTo(-0.35);
+  expect(codes('node /geo/f geo:flower\nset petals 0')).toEqual(['invalid-geometry']);
+});
+
+test('grass is all leaves, and a weeping tree hangs below its boughs', () => {
+  const grass = node('/geo/p', 'node /geo/p geo:plant\nset kind grass\nset height 0.5');
+  expect((grass.stems as unknown as Mesh).positions).toHaveLength(0);
+  expect(extent(grass.leaves as unknown as Mesh).top).toBeGreaterThan(0.3);
+  const willow = node('/geo/p', 'node /geo/p geo:plant\nset kind willow').points as Mark[];
+  // Most leaves on the withes point downward.
+  expect(willow.filter(mark => mark.tangent[1] < 0).length).toBeGreaterThan(willow.length / 2);
 });

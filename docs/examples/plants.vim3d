@@ -2,8 +2,8 @@ view bgcolor 0.78 0.84 0.9
 display none
 
 s Cam0
-position 0.5 6.5 34
-camera lookat 0.5 3.4 0
+position 0 9 42
+camera lookat 0 3 2
 fovy 34
 
 add light
@@ -17,9 +17,9 @@ light hemisphere
 light intensity 1.2
 
 node /geo/ground geo:box
-set width 46
+set width 60
 set height 0.1
-set depth 22
+set depth 34
 add geo
 name ground
 position 0 -0.05 0
@@ -106,3 +106,79 @@ add geo
 name foliage
 position 15 0 2
 connect /geo/foliage/geometry /obj/foliage/geometry
+
+# A second row: bark, gravity, flowers and fruit.
+
+# Withes that hang under their own weight (the skeleton's gravity).
+node /geo/willow geo:plant
+set kind willow
+set seed 2
+add geo
+name willow
+position -14.5 0 9
+connect /geo/willow/geometry /obj/willow/geometry
+
+# A flower at every shoot: a mark that carries geo:flower.
+node /geo/blossom geo:plant
+set kind blossom
+set seed 4
+add geo
+name blossom
+position -8 0 10
+connect /geo/blossom/geometry /obj/blossom/geometry
+
+# Fruit hanging among the leaves: geo:fruit.
+node /geo/citrus geo:plant
+set kind citrus
+set seed 3
+add geo
+name citrus
+position -2.5 0 11
+connect /geo/citrus/geometry /obj/citrus/geometry
+
+# Jointed canes.
+node /geo/bamboo geo:plant
+set kind bamboo
+set seed 1
+add geo
+name bamboo
+position 2 0 10
+connect /geo/bamboo/geometry /obj/bamboo/geometry
+
+# One split leaf on each stalk: lobes, veins and a ruffled edge.
+node /geo/tropical geo:plant
+set kind tropical
+set seed 2
+add geo
+name tropical
+position 5.5 0 12
+connect /geo/tropical/geometry /obj/tropical/geometry
+
+# Stalks that reach up for the light (gravity below zero).
+node /geo/daisies geo:plant
+set kind flower
+set seed 5
+add geo
+name daisies
+position 8 0 12.5
+connect /geo/daisies/geometry /obj/daisies/geometry
+
+# A tuft of blades, all leaves and no stems.
+node /geo/grass geo:plant
+set kind grass
+set seed 1
+add geo
+name grass
+position 9.5 0 13
+connect /geo/grass/geometry /obj/grass/geometry
+
+# The same, shorter and wider.
+node /geo/lawn geo:plant
+set kind grass
+set height 0.25
+set spread 0.7
+set seed 7
+add geo
+name lawn
+position 10.6 0 13.4
+connect /geo/lawn/geometry /obj/lawn/geometry

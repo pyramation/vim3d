@@ -177,7 +177,8 @@ function footprintOf(vertices: Point[]): number[][] | undefined {
 }
 
 function trace(
-  modules: Module<number>[], angle: number, step: number, marked: string, random: () => number, invalid: Invalid,
+  modules: Module<number>[], angle: number, step: number, marked: string, pull: Point, bend: number,
+  random: () => number, invalid: Invalid,
 ): ContextValues {
   let position: Point = [0, 0, 0], heading: Point = [1, 0, 0], up: Point = [0, 1, 0];
   // `radius` is what the next stretch is drawn to; `arrived` is the radius where the turtle stands. A shoot that has
@@ -219,7 +220,24 @@ function trace(
         radii.push(radius);
       }
       arrived = radius;
-      fresh = false;
+      // A move with the pen up draws nothing, so the shoot is still to start.
+      if (symbol === 'F') fresh = false;
+      if (bend) {
+        // A tropism: each step turns the turtle toward `pull`, most when it faces across it. With the pull
+        // downward this is a shoot bending under its own weight; upward, one reaching for light.
+        const axis = cross(heading, pull), across = Math.hypot(axis[0], axis[1], axis[2]);
+        if (across > 1e-9) {
+          const turn = bend * across * (Math.PI / 180), cos = Math.cos(turn), sin = Math.sin(turn);
+          const k: Point = [axis[0] / across, axis[1] / across, axis[2] / across];
+          const about = (v: Point): Point => {
+            const side = cross(k, v), along = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - cos);
+            return [v[0] * cos + side[0] * sin + k[0] * along, v[1] * cos + side[1] * sin + k[1] * along,
+              v[2] * cos + side[2] * sin + k[2] * along];
+          };
+          heading = about(heading);
+          up = about(up);
+        }
+      }
       break;
     }
     case '+': case '-': case '~': {
@@ -295,7 +313,7 @@ function trace(
 }
 
 export function lsystem({ path, props }: { path: string; props: ContextValues }): ContextValues {
-  const { axiom, rules, generations, angle, step, seed, marks = '' } = props;
+  const { axiom, rules, generations, angle, step, seed, marks = '', tropism = [0, -1, 0], bend = 0 } = props;
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
   if (typeof axiom !== 'string') return invalid('axiom must be a string');
   if (axiom.length > maxText) return invalid(`axiom exceeds ${maxText} characters`);
@@ -308,9 +326,16 @@ export function lsystem({ path, props }: { path: string; props: ContextValues })
   if (typeof marks !== 'string' || !/^[A-Za-z]*$/.test(marks) || /[Ff]/.test(marks)) {
     return invalid('marks must be letters other than F and f');
   }
+  if (typeof bend !== 'number' || !Number.isFinite(bend)) return invalid('bend must be finite');
+  if (!Array.isArray(tropism) || tropism.length !== 3 || !tropism.every(n => typeof n === 'number' && Number.isFinite(n))) {
+    return invalid('tropism must be a finite XYZ direction');
+  }
+  const size = Math.hypot(...tropism as number[]);
+  if (bend && !(size > 0)) return invalid('tropism cannot be zero');
+  const pull = (size ? (tropism as number[]).map(n => n / size) : [0, -1, 0]) as Point;
   const productions = ruleStrings(rules, invalid);
   const turn = angle || 0;
-  const key = JSON.stringify([axiom, productions, generations, turn, step, seed, marks]);
+  const key = JSON.stringify([axiom, productions, generations, turn, step, seed, marks, bend && pull, bend]);
   const cached = results.get(key);
   if (cached) {
     results.delete(key);
@@ -318,7 +343,7 @@ export function lsystem({ path, props }: { path: string; props: ContextValues })
     return cached;
   }
   const random = seededRandom(seed);
-  const result = freeze(trace(rewrite(axiom, productions, generations, random, invalid), turn, step, marks, random, invalid));
+  const result = freeze(trace(rewrite(axiom, productions, generations, random, invalid), turn, step, marks, pull, bend, random, invalid));
   if (results.size >= maxCachedResults) results.delete(results.keys().next().value!);
   results.set(key, result);
   return result;
