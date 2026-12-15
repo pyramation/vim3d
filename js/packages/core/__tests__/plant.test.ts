@@ -107,7 +107,7 @@ test('a stamp makes its node afresh at each point, with parameters taken from th
 
 test('a plant of a built-in kind stands as tall and as wide as it is told', () => {
   const plant = (...props: string[]) => node('/geo/p', ['node /geo/p geo:plant', ...props].join('\n'));
-  for (const kind of ['tree', 'conifer', 'palm', 'shrub', 'willow', 'blossom', 'citrus', 'flower', 'bamboo', 'tropical']) {
+  for (const kind of ['tree', 'oak', 'conifer', 'palm', 'shrub', 'willow', 'blossom', 'citrus', 'flower', 'bamboo', 'tropical']) {
     const { stems, leaves, points } = plant('set kind ' + kind, 'set height 2.5', 'set spread 1.5', 'set seed 2');
     const { top, reach } = extent(stems as unknown as Mesh);
     expect(top).toBeGreaterThan(2.45);
@@ -354,4 +354,53 @@ test('bark can be drawn from a repeating image on a plain tube', () => {
   // A plant told to use images does so for its bark as well as its leaves.
   const stems = node('/geo/p', 'node /geo/p geo:plant\nset kind tree\nset detail image').stems as unknown as { image?: Image };
   expect(stems.image!.pixels).toHaveLength(128 * 256 * 4);
+});
+
+test('a crown is grown into its shape by competing for space', () => {
+  const grow = (crown: object, extra = '') => node('/geo/p', `node /geo/p geo:plant\nset definition ${JSON.stringify({
+    fit: false, params: { height: 6, spread: 4, thickness: 0.2 }, skeleton: { crown: { points: 150, ...crown } },
+    stems: { exponent: 2.3, tip: 0.01 }, leaves: { L: { length: 0.2 } },
+  })}\n${extra}`);
+  const round = grow({ shape: 'round', trunk: 0.25 });
+  const lines = round.polylines as unknown as Lines;
+  expect(lines.length).toBeGreaterThan(40);
+  // One tree: every line but the trunk starts where an earlier line ends.
+  const ends = new Set<string>();
+  lines.forEach((line, index) => {
+    if (index) expect(ends.has(line.vertices[0].join())).toBe(true);
+    ends.add(line.vertices.at(-1)!.join());
+  });
+  expect(lines[0].vertices[0]).toEqual([0, 0, 0]);
+  // It stays inside its shape (give or take a step) and fills most of it.
+  const all = lines.flatMap(line => line.vertices);
+  const step = 6 * 0.035;
+  expect(Math.max(...all.map(p => p[1]))).toBeLessThan(6 + step);
+  expect(Math.max(...all.map(p => p[1]))).toBeGreaterThan(5);
+  expect(Math.max(...all.map(p => Math.hypot(p[0], p[2])))).toBeLessThan(2 + step);
+  expect(Math.max(...all.map(p => Math.hypot(p[0], p[2])))).toBeGreaterThan(1.5);
+  // Nothing branches below the crown.
+  expect(Math.min(...lines.slice(1).map(line => line.vertices[0][1]))).toBeGreaterThan(0.5);
+  // Steps are all one length.
+  for (const line of lines.slice(0, 20)) for (let k = 1; k < line.vertices.length; k++) {
+    expect(Math.hypot(...line.vertices[k].map((c, i) => c - line.vertices[k - 1][i]))).toBeCloseTo(step);
+  }
+  // The trunk is the thickest stem and the twigs end at `tip`, with leaves in pairs on them.
+  expect(lines[0].radii[0]).toBeCloseTo(0.2);
+  expect(Math.min(...lines.flatMap(line => line.radii))).toBeCloseTo(0.01);
+  const marks = round.points as unknown as { position: number[] }[];
+  expect(marks.length).toBeGreaterThan(100);
+  expect(marks[0].position).toEqual(marks[1].position);
+  // A cone is narrow at the top where a dome is wide at the bottom.
+  const widthAt = (shape: string, low: number, high: number) => Math.max(...(grow({ shape, trunk: 0.2 }).polylines as unknown as Lines)
+    .flatMap(line => line.vertices).filter(p => p[1] >= low && p[1] < high).map(p => Math.hypot(p[0], p[2])));
+  expect(widthAt('cone', 5, 6.5)).toBeLessThan(widthAt('cone', 1.5, 2.5) * 0.6);
+  // The seed scatters the points: the same seed gives the same tree.
+  expect(grow({ shape: 'round', trunk: 0.25 }).polylines).toEqual(round.polylines);
+  expect(grow({ shape: 'round', trunk: 0.25 }, 'set seed 9').polylines).not.toEqual(round.polylines);
+  const bad = (crown: object, stems: object = { exponent: 2.3, tip: 0.01 }) => codes(`node /geo/p geo:plant\nset definition ${JSON.stringify({
+    params: { height: 6, spread: 4, thickness: 0.2 }, skeleton: { crown }, stems })}`);
+  expect(bad({ shape: 'cube' })).toEqual(['invalid-plant']);
+  expect(bad({ points: 0 })).toEqual(['invalid-plant']);
+  expect(bad({ reach: 0.01 })).toEqual(['invalid-plant']);
+  expect(bad({}, {})).toEqual(['invalid-plant']);
 });

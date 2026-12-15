@@ -1,6 +1,7 @@
 import { arithmetic } from './arithmetic.js';
 import { barkImage, type BarkPattern, barkPatterns } from './bark-image.js';
 import { isRecord } from './contexts.js';
+import { type CrownShape, crownShapes, growCrown } from './crown.js';
 import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
 import { lsystem, seededRandom } from './lsystem.js';
 import { cross, dot, matrix, normalize, point as transformed, scale as scaled, sub } from './math.js';
@@ -403,8 +404,16 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
   const tall = 2;
   const barkColor = options.barkColor ?? (color && scaled(color, 0.55) as Rgb);
   const positions: number[] = [], normals: number[] = [], indices: number[] = [], colors: number[] = [], uvs: number[] = [];
-  const stride = sides + 1;
-  curvesOf(paths, invalid).forEach((curve, which) => {
+  const curves = curvesOf(paths, invalid);
+  // Twigs are seen small, so a curve much thinner than the thickest is given half the sides.
+  let thickest = 0;
+  for (const curve of curves) for (const r of curve.radii ?? [1]) thickest = Math.max(thickest, r);
+  const full = sides;
+  curves.forEach((curve, which) => {
+    let widest = 0;
+    for (const r of curve.radii ?? [1]) widest = Math.max(widest, r);
+    const sides = widest < thickest * 0.2 ? Math.max(3, Math.ceil(full / 2)) : full;
+    const stride = sides + 1;
     // Points that sit on top of the one before add nothing and have no direction.
     const centers: Vec3[] = [], sizes: number[] = [];
     curve.vertices.forEach((p, i) => {
@@ -786,23 +795,46 @@ export function evaluatePlant(
   }
   for (const [name, text] of Object.entries(derive)) names[name] = numberOf(text, names, `derive.${name}`, invalid);
 
-  // The skeleton: Vim3D's own L-system, marking where each kind of leaf goes.
-  const { axiom, rules = [] } = skeleton;
-  if (typeof axiom !== 'string') return invalid('skeleton.axiom must be a string');
-  if (!Array.isArray(rules) || !rules.every(rule => typeof rule === 'string')) return invalid('skeleton.rules must be strings');
   const marks = Object.keys(leaves).join('');
   if (!/^[A-Za-z]*$/.test(marks) || Object.keys(leaves).some(key => key.length !== 1)) return invalid('each leaf is keyed by the one letter that marks it');
-  const grown = lsystem({ path: path + '/skeleton', props: {
-    axiom: fill(axiom, names, invalid), rules: (rules as string[]).map(rule => fill(rule, names, invalid)), marks, seed,
-    generations: Math.round(numberOf(skeleton.generations ?? 1, names, 'skeleton.generations', invalid)),
-    angle: numberOf(skeleton.angle ?? 25, names, 'skeleton.angle', invalid),
-    step: numberOf(skeleton.step ?? 1, names, 'skeleton.step', invalid),
-    // How far a shoot bends toward the ground at each step; below zero it reaches up.
-    bend: numberOf(skeleton.gravity ?? 0, names, 'skeleton.gravity', invalid),
-  } });
+  let polylines: Line[], points: Mark[];
+  if (skeleton.crown !== undefined) {
+    // The skeleton grown into a crown shape by competing for space. Its widths can only come from the law.
+    const crown = skeleton.crown;
+    if (!isRecord(crown)) return invalid('skeleton.crown must be an object');
+    if (!Object.hasOwn(names, 'height') || !Object.hasOwn(names, 'spread')) return invalid('a crown needs height and spread parameters');
+    const read = (name: string, otherwise: number | string) => numberOf(crown[name] ?? otherwise, names, 'skeleton.crown.' + name, invalid);
+    const shape = (crown.shape ?? 'round') as CrownShape;
+    if (!crownShapes.includes(shape)) return invalid('skeleton.crown.shape must be one of ' + crownShapes.join(', '));
+    const step = read('step', 'height*0.035');
+    const options = {
+      shape, height: names.height, spread: names.spread, trunk: read('trunk', 0.3), points: Math.round(read('points', 400)),
+      reach: read('reach', step * 6), step, clear: read('clear', step * 2), lift: read('lift', 0), seed: seed as number,
+    };
+    if (!(options.step > 0) || !(options.reach > options.step) || !(options.clear > 0) || !(options.trunk >= 0 && options.trunk < 1)
+      || !(options.points >= 1 && options.points <= 5000)) {
+      return invalid('skeleton.crown: step and clear must be positive, reach more than step, trunk from 0 to under 1, points from 1 to 5000');
+    }
+    if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
+    if (stems.exponent === undefined) return invalid('a crown needs stems.exponent, for its widths');
+    ({ lines: polylines, marks: points } = growCrown(options, typeof crown.leaf === 'string' ? crown.leaf : marks[0] ?? 'L'));
+  } else {
+    // The skeleton: Vim3D's own L-system, marking where each kind of leaf goes.
+    const { axiom, rules = [] } = skeleton;
+    if (typeof axiom !== 'string') return invalid('skeleton.axiom must be a string');
+    if (!Array.isArray(rules) || !rules.every(rule => typeof rule === 'string')) return invalid('skeleton.rules must be strings');
+    const grown = lsystem({ path: path + '/skeleton', props: {
+      axiom: fill(axiom, names, invalid), rules: (rules as string[]).map(rule => fill(rule, names, invalid)), marks, seed,
+      generations: Math.round(numberOf(skeleton.generations ?? 1, names, 'skeleton.generations', invalid)),
+      angle: numberOf(skeleton.angle ?? 25, names, 'skeleton.angle', invalid),
+      step: numberOf(skeleton.step ?? 1, names, 'skeleton.step', invalid),
+      // How far a shoot bends toward the ground at each step; below zero it reaches up.
+      bend: numberOf(skeleton.gravity ?? 0, names, 'skeleton.gravity', invalid),
+    } });
 
-  let polylines = grown.polylines as unknown as Line[];
-  let points = grown.points as unknown as Mark[];
+    polylines = grown.polylines as unknown as Line[];
+    points = grown.points as unknown as Mark[];
+  }
   // Widths from one law in place of the rules' own, then sag under the plant's weight.
   if (stems.exponent !== undefined) {
     const exponent = numberOf(stems.exponent, names, 'stems.exponent', invalid);

@@ -1710,7 +1710,7 @@ set thickness 0.34
 set seed 11
 ```
 
-`kind` names a built-in definition: `tree`, `conifer`, `palm`, `shrub`,
+`kind` names a built-in definition: `tree`, `oak`, `conifer`, `palm`, `shrub`,
 `willow`, `blossom`, `citrus`, `flower`, `grass`, `tropical` or `bamboo`. `definition` gives one in the scene instead. `height`, `spread`,
 `age` and `thickness` set the parameters of those names; `params` sets
 any others the definition has. A parameter the definition lacks reports
@@ -1750,6 +1750,31 @@ down; `droop` turns that on or off for any type. A frond or a flower is then a p
 skeleton and leaves. `bind` works as on `geo:stamp`, with `index` (the
 mark's number) as one more field, so `{"seed": "index"}` makes every
 frond different.
+
+**A crown grown by competing for space.** In place of an axiom and
+rules, `skeleton.crown` grows the skeleton into a shape (after Runions,
+Lane and Prusinkiewicz, 2007). Points are scattered through the shape.
+Each pulls on the nearest twig within `reach`; a twig with points
+pulling on it grows one `step` toward their average direction; a point
+is used up when a twig comes within `clear` of it. Growth stops when no
+point is left in reach. The branches fill the shape evenly and do not
+cross. The definition needs `height` and `spread` parameters and
+`stems.exponent`, since widths can only come from the law.
+
+| `crown` field | Meaning |
+| --- | --- |
+| `shape` | `round` (the default), `dome`, `cone`, `column`, `vase` or `weeping`: the outline the crown fills, `spread` wide, from the top of the bare trunk to `height`. |
+| `trunk` | How far up the bare trunk runs, as a share of the height (0.3). |
+| `points` | How many points are scattered, 1 to 5000 (400). More make a denser, twiggier crown. |
+| `step` | The length of each piece of stem (`height*0.035`). |
+| `reach` | How far a point pulls from (six steps). |
+| `clear` | How near a twig comes before a point is used up (two steps). |
+| `lift` | Added to the upward pull at every step: above 0 the shoots reach up, below 0 they droop (0). |
+| `leaf` | The letter of the leaf entry put on the twigs (the first entry). |
+
+Leaves stand in pairs along the last pieces of each twig that forks no
+further, each pair turned on from the last by 137.5 degrees. The plant's
+`seed` scatters the points. At most 6000 pieces of stem are grown.
 
 Two laws can stand in for numbers written into the rules.
 

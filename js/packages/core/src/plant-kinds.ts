@@ -26,6 +26,19 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
     leaves: { L: { length: 'leaf', width: 'leaf*0.5', arch: 30, fold: 0.25, shape: 'ovate', color: '#2f6b2a',
       tipColor: '#4f8a34', ribColor: '#7fa04a', veins: 4, vary: { length: 0.25, arch: 0.5, twist: 25, shade: 0.2 } } },
   },
+  // An oak: a broad crown grown by competing for space, on a short thick trunk.
+  oak: {
+    params: {
+      height: { default: 8, min: 1, max: 40 }, spread: { default: 9, min: 1, max: 40 },
+      age: { default: 6, min: 2, max: 8 }, thickness: { default: 0.38, min: 0.02, max: 3 },
+    },
+    derive: { leaf: 'clamp(height*0.05, 0.03, 0.6)' },
+    skeleton: { crown: { shape: 'round', trunk: 0.22, points: 'age*350', step: 'height*0.022', lift: -0.05 }, sag: 14 },
+    stems: { radius: 1, exponent: 2.4, tip: 'thickness*0.035', sides: 10, color: '#6a5a48', barkColor: '#2e2620', bark: 0.3,
+      ridges: 12, flare: 0.7, thinColor: '#55602c', thin: 'thickness*0.07' },
+    leaves: { L: { length: 'leaf', width: 'leaf*0.55', arch: 25, fold: 0.2, shape: 'ovate', segments: 3,
+      color: '#2f6b2a', tipColor: '#4f8a34', veins: 5, vary: { length: 0.3, arch: 0.5, twist: 30, shade: 0.25 } } },
+  },
   // A conifer: one straight leader with whorls of drooping boughs, shorter toward the top.
   conifer: {
     params: {
