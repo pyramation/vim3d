@@ -31,17 +31,15 @@ In a geographically aligned scene, **+X is east, +Y is up, and −Z is north**
 (so +Z is south). For example, moving 10 meters north changes Z by −10.
 Author rotations and camera field of view in degrees.
 
-See the coordinate conventions in the [scene format](docs/SPEC.md#coordinate-system-and-units)
-and the [Vim3D 2.0 specification](docs/SPEC-2.md#coordinate-system-and-units).
+See the [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
 
 ## Guides
 
-- [The scene format](docs/SPEC.md): what a scene file is and what each command does, with
-  the core commands, time and channels, and the known pitfalls. Check scenes against it.
-- [The scene grammar](docs/grammar.md): the exact syntax and expansion rules, for a
+- [Vim3D specification](docs/SPEC.md) — scene syntax, frame order, channels,
+  expressions, and the node graph.
+- [Legacy scene format](docs/LEGACY-SPEC.md) — reference for the native executable.
+- [Legacy scene grammar](docs/grammar.md): the exact syntax and expansion rules, for a
   reader in any language, tested by the [conformance suite](conformance) of native output.
-- [Vim3D 2.0 specification](docs/SPEC-2.md) — frame order, channels, expressions,
-  and the node graph.
 - [Build and run](docs/build.md) — dependencies, platform notes, and launch paths.
 - [Interactive controls and commands](docs/basic-commands.md) — keyboard, mouse,
   and a first modeling exercise; see also the [command cheat sheet](docs/cheet-sheet.md).

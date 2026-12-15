@@ -3,7 +3,7 @@
 blender --background --factory-startup --python vim3d_cycles.py -- scene.json out.png '{"width":1280,...}'
 
 Vim3D is Y-up (+X east, +Y up, -Z north); Blender is Z-up, so (x, y, z) -> (x, -z, y).
-Light units follow SPEC-2 Lighting; three.js and Cycles both reflect albedo * E / pi:
+Light units follow SPEC.md Lighting; three.js and Cycles both reflect albedo * E / pi:
   directional: Sun strength = E (W/m^2)
   point, spot: power = 4 pi I (W), I radiant intensity
   area:        power = pi L w h (W), L radiance

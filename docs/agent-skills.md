@@ -11,7 +11,7 @@ agent to its `SKILL.md`.
   public sources and fetch only the data a view needs, without committing
   downloaded geometry, GeoJSON, elevation or other datasets.
 - [`vim3d-city-gis`](../.agents/skills/vim3d-city-gis/SKILL.md): compose
-  those layers in Spec 2, preview in Three.js, and bake a view for Cycles.
+  those layers in a Vim3D scene, preview in Three.js, and bake a view for Cycles.
 
 Give a city repository its own skill for local endpoints, fields and quirks
 beside the installed skills. The [San Francisco guide](sf-city.md) is a

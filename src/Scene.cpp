@@ -1142,7 +1142,7 @@ unsigned int closing(const vector<SceneLine> &lines, unsigned int at, unsigned i
     return close;
 }
 
-/* Spec 2 (docs/SPEC-2.md) is a different language, read by @vim3d/core. A line written in it is an
+/* Spec 2 (docs/SPEC.md) is a different language, read by @vim3d/core. A line written in it is an
  * error here, in every mode, so a Spec 2 scene stops instead of running half of it. */
 const char *spec2Tail = " is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core";
 
