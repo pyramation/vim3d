@@ -1243,7 +1243,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
 | `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1), `marks` (string, empty), `tropism` (`[0, -1, 0]`), `bend` (0°) | — | `geometry`, `polylines`, `polygons`, `footprint`, `points` (objects) |
-| `geo:tube` | `paths` (object), `radius` (1), `sides` (6), `bark` (0), `ridges` (0) | `paths` (object, overrides prop) | `geometry` (object) |
+| `geo:tube` | `paths` (object), `radius` (1), `sides` (6), `bark` (0), `ridges` (0), `detail` (`mesh`), `pattern` (`furrowed`), `color`, `barkColor` (`#rrggbb` strings), `seed` (0) | `paths` (object, overrides prop) | `geometry` (object) |
 | `geo:leaf` | `length` (1), `width` (0.25), `arch` (30°), `fold` (0.2), `twist` (0°), `segments` (5), `stalk` (0), `shade` (1), `lobes` (0), `lobeDepth` (0.5), `wave` (0), `veins` (0), `shape` (`lance`), `color`, `tipColor`, `ribColor`, `edgeColor`, `veinColor` (`#rrggbb` strings), `detail` (`mesh`), and for `detail image`: `venation` (`pinnate`), `teeth` (0), `toothDepth` (0.15), `holes` (0), `resolution` (128), `seed` (0); for `shape taper`: `baseTaper` (0.6), `tipTaper` (1) | — | `geometry` (object) |
 | `geo:flower` | `petals` (5), `length` (0.1), `width` (0.05), `open` (65°), `curl` (25°), `layers` (1), `center` (0.02), `fold` (0.15), `shade` (1), `shape` (`spoon`), `color`, `tipColor`, `edgeColor`, `centerColor` | — | `geometry` (object) |
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
@@ -1593,6 +1593,28 @@ cuts furrows that deep, as a share of the radius; `ridges` is how many
 run round the stem, or 0 for plain roughness. The mesh carries texture
 coordinates: once round the stem, and distance along it.
 
+With `detail image` and `bark` above 0 the bark is drawn into an image
+instead, and the tube stays plain: it is not cut into short rings, so it
+has fewer triangles. The mesh carries the image as `image: { width,
+height, pixels, repeat: true }`, 128 by 256 RGBA bytes in sRGB that
+repeat in both directions, to be multiplied by the mesh's colours: near
+white on the ridges, and in the cracks `barkColor` as a share of
+`color`. Across the image is once round the stem. Along it, the texture
+coordinate counts turns round the stem, not distance (a stretch of
+length `l` and mean radius `r` adds `l / (4 pi r)`), so the bark keeps
+its proportions as the stem narrows. `pattern` is one of:
+
+- `furrowed`: long ridges with cracks between, `ridges` of them round
+  the stem. The cracks are the lines where two cells of a scattered
+  grid meet (the second-nearest point's distance less the nearest's),
+  with the grid pushed about by noise and a finer set of cracks inside.
+- `plates`: the same with cells nearer square, as on a pine.
+- `bands`: rings round the stem, as on a palm or bamboo.
+- `smooth`: plain bark with short marks across it, as on a birch or
+  cherry.
+
+`bark` sets how dark and wide the cracks are. `seed` changes the image.
+
 `geo:leaf` makes one leaf as a mesh with a colour at every corner. It
 grows from the origin along +X, lies across Z, and bends toward −Y.
 `length` and `width` are in scene units. `arch` is how far it bends over
@@ -1757,7 +1779,8 @@ moves, and an upright stem does not bend. Leaves, flowers and fruit move
 and turn with the stem they stand on. `gravity` bends each shoot as it
 is drawn, whatever its width; `sag` knows the width and the load.
 
-`detail image` on the plant draws every leaf entry that does not say
+`detail image` on the plant draws the bark from an image when `stems`
+has `bark` (its `pattern` picks which), and draws every leaf entry that does not say
 otherwise from an image, which cuts a tree's leaf triangles by about six
 times. All leaves of one entry share one image, whatever their size.
 

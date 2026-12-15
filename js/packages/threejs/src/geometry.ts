@@ -3,7 +3,7 @@ import {
   LinearMipmapLinearFilter, LineSegments, type Material, Mesh,
   type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
   PlaneGeometry, Points, PointsMaterial,
-  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3,
+  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3,
 } from 'three';
 
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
@@ -106,6 +106,7 @@ function withImage<T extends Material>(material: T, image: unknown): T {
       texture.generateMipmaps = true;
       texture.minFilter = LinearMipmapLinearFilter;
       texture.magFilter = LinearFilter;
+      if ((image as { repeat?: unknown }).repeat === true) texture.wrapS = texture.wrapT = RepeatWrapping;
       texture.needsUpdate = true;
       imageTextures.set(image, texture);
     }

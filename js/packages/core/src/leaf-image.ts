@@ -7,7 +7,11 @@ import { freeze } from './types.js';
  *
  * Across the image is across the blade (the midrib runs up the middle); up the image is from stalk to tip.
  */
-export type LeafImage = { readonly width: number; readonly height: number; readonly pixels: readonly number[] };
+export type LeafImage = {
+  readonly width: number; readonly height: number; readonly pixels: readonly number[];
+  /** The image repeats in both directions (bark does); otherwise it is used once. */
+  readonly repeat?: boolean;
+};
 
 export type Venation = 'pinnate' | 'palmate' | 'parallel' | 'open' | 'none';
 export const venations: readonly Venation[] = ['pinnate', 'palmate', 'parallel', 'open', 'none'];

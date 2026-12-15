@@ -320,3 +320,38 @@ test('a plant sags under its own weight: thin stems hang, thick ones hold, uprig
   expect(end(grow('^(90)!(0.05)FFFF', 50).lines).map(round)).toEqual([0, 4, 0]);
   expect(codes(`node /geo/p geo:plant\nset definition ${JSON.stringify({ skeleton: { axiom: 'F', rules: [], generations: 0, sag: -1 } })}`)).toEqual(['invalid-plant']);
 });
+
+test('bark can be drawn from a repeating image on a plain tube', () => {
+  const tube = (extra: string) => node('/geo/t', ['node /geo/l geo:lsystem', 'set seed 1', 'set axiom "^(90)!(0.5)F(6)!(0.25)F(6)"',
+    'node /geo/t geo:tube', 'set sides 8', 'set bark 0.6', extra, 'connect /geo/l/polylines /geo/t/paths'].join('\n'))
+    .geometry as Mesh & { uvs: number[]; colors?: number[]; image?: Image & { repeat?: boolean } };
+  const shaped = tube(''), drawn = tube('set detail image\nset color "#806040"');
+  expect(shaped.image).toBeUndefined();
+  const image = drawn.image!;
+  expect([image.width, image.height, image.pixels.length, image.repeat]).toEqual([128, 256, 128 * 256 * 4, true]);
+  // The tube is not cut up to carry the bark, so it has far fewer triangles.
+  expect(drawn.indices.length * 2).toBeLessThan(shaped.indices.length);
+  expect(drawn.positions).toHaveLength(3 * 9 * 3);
+  // Opaque everywhere, with cracks darker than ridges.
+  const shades = image.pixels.filter((_, i) => i % 4 === 0);
+  expect(image.pixels.filter((value, i) => i % 4 === 3 && value !== 255)).toHaveLength(0);
+  expect(Math.max(...shades) - Math.min(...shades)).toBeGreaterThan(60);
+  // Along the stem counts in turns round it, the image being twice as tall as wide: a stretch of length l and mean
+  // radius r adds l / (2 pi r * 2). The first narrows from 0.5 to 0.25; the second is 0.25 throughout and winds faster.
+  const along = (ring: number) => drawn.uvs[ring * 9 * 2 + 1];
+  expect(along(0)).toBe(0);
+  expect(along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.375 * 2));
+  expect(along(2) - along(1)).toBeCloseTo(6 / (2 * Math.PI * 0.25 * 2));
+  // It repeats: the two edges are no more different than neighbours are.
+  const row = (y: number) => Array.from({ length: 128 }, (_, x) => image.pixels[(y * 128 + x) * 4]);
+  const jump = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+  expect(jump(row(0), row(255))).toBeLessThan(jump(row(0), row(40)));
+  // Each pattern is its own image, and the same numbers give the same one.
+  const images = ['furrowed', 'plates', 'bands', 'smooth'].map(pattern => tube(`set detail image\nset pattern ${pattern}`).image);
+  expect(new Set(images).size).toBe(4);
+  expect(tube('set detail image\nset pattern plates').image).toBe(images[1]);
+  expect(codes(['node /geo/t geo:tube', 'set paths []', 'set detail image', 'set bark 0.5', 'set pattern stripes'].join('\n'))).toEqual(['invalid-geometry']);
+  // A plant told to use images does so for its bark as well as its leaves.
+  const stems = node('/geo/p', 'node /geo/p geo:plant\nset kind tree\nset detail image').stems as unknown as { image?: Image };
+  expect(stems.image!.pixels).toHaveLength(128 * 256 * 4);
+});

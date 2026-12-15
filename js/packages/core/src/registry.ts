@@ -8,9 +8,11 @@ import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
 import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
+import { type BarkPattern } from './bark-image.js';
 import { evaluateCopy, evaluatePlace } from './place.js';
 import {
-  evaluatePlant, evaluateStamp, flowerDefaults, flowerMesh, fruitDefaults, fruitMesh, leafDefaults, leafMesh, tubeMesh,
+  evaluatePlant, evaluateStamp, flowerDefaults, flowerMesh, fruitDefaults, fruitMesh, leafDefaults, leafMesh, tubeColors,
+  tubeMesh,
 } from './plant.js';
 import { tintMesh } from './point-cloud.js';
 import { filterPoints } from './point-filter.js';
@@ -261,9 +263,13 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:tube', inputs: ports('object', 'paths'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'paths', type: 'object' }, ...numeric({ radius: 1, sides: 6, bark: 0, ridges: 0 })],
+    props: [{ name: 'paths', type: 'object' }, ...numeric({ radius: 1, sides: 6, bark: 0, ridges: 0, seed: 0 }),
+      { name: 'detail', type: 'string', default: 'mesh' }, { name: 'pattern', type: 'string', default: 'furrowed' },
+      { name: 'color', type: 'string' }, { name: 'barkColor', type: 'string' }],
     evaluate: ({ path, props, inputs }) => ({ geometry: freeze({ ...tubeMesh(inputs.paths ?? props.paths, {
       radius: props.radius as number, sides: props.sides as number, bark: props.bark as number, ridges: props.ridges as number,
+      seed: props.seed as number, detail: props.detail as string, pattern: props.pattern as BarkPattern,
+      ...tubeColors(props, path),
     }, path) }) }),
   },
   {

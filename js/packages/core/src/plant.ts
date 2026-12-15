@@ -1,4 +1,5 @@
 import { arithmetic } from './arithmetic.js';
+import { barkImage, type BarkPattern, barkPatterns } from './bark-image.js';
 import { isRecord } from './contexts.js';
 import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
 import { lsystem, seededRandom } from './lsystem.js';
@@ -350,6 +351,10 @@ function curvesOf(value: unknown, invalid: Invalid): Curve[] {
 }
 
 export interface TubeOptions {
+  /** `image` draws the bark as an image on a plain tube; `mesh` (the default) shapes and colours the tube. */
+  readonly detail?: string;
+  readonly pattern?: BarkPattern;
+  readonly seed?: number;
   /** The radius where a curve has none of its own; curves with radii are multiplied by it. */
   readonly radius: number;
   readonly sides: number;
@@ -374,12 +379,28 @@ function scatter(a: number, b: number, c: number): number {
   return (h >>> 0) / 0x7fffffff - 1;
 }
 
+/** The colours a tube node was given, read from its props. */
+export function tubeColors(props: Readonly<Record<string, unknown>>, node: string): Pick<TubeOptions, 'color' | 'barkColor'> {
+  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
+  return {
+    ...(props.color !== undefined && { color: rgb(props.color, 'color', invalid) }),
+    ...(props.barkColor !== undefined && { barkColor: rgb(props.barkColor, 'barkColor', invalid) }),
+  };
+}
+
 export function tubeMesh(paths: unknown, options: TubeOptions, node: string): PlantMesh {
-  const { radius, sides, color, thinColor, thin = 0, bark = 0, ridges = 0, flare = 0 } = options;
+  const { radius, sides, thinColor, thin = 0, ridges = 0, flare = 0, detail = 'mesh', pattern = 'furrowed' } = options;
+  // Drawn as an image, bark costs no triangles: the stem stays a plain tube and the image carries the cracks.
+  const drawn = detail === 'image' && (options.bark ?? 0) > 0;
+  const bark = drawn ? 0 : options.bark ?? 0;
+  const color = options.color ?? (drawn ? [1, 1, 1] as Rgb : undefined);
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   if (!(radius > 0) || !Number.isFinite(radius)) return invalid('radius must be positive');
   if (!Number.isInteger(sides) || sides < 3 || sides > 64) return invalid('sides must be a whole number from 3 to 64');
-  if (!(bark >= 0 && bark <= 1) || !(ridges >= 0) || !(flare >= 0)) return invalid('bark is from 0 to 1; ridges and flare cannot be negative');
+  if (!((options.bark ?? 0) >= 0 && (options.bark ?? 0) <= 1) || !(ridges >= 0) || !(flare >= 0)) return invalid('bark is from 0 to 1; ridges and flare cannot be negative');
+  if (detail !== 'mesh' && detail !== 'image') return invalid('detail must be mesh or image');
+  if (!barkPatterns.includes(pattern)) return invalid('pattern must be one of ' + barkPatterns.join(', '));
+  const tall = 2;
   const barkColor = options.barkColor ?? (color && scaled(color, 0.55) as Rgb);
   const positions: number[] = [], normals: number[] = [], indices: number[] = [], colors: number[] = [], uvs: number[] = [];
   const stride = sides + 1;
@@ -407,9 +428,14 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
       }
     }
     const first = positions.length / 3;
-    let u: Vec3 | undefined, travelled = 0;
+    let u: Vec3 | undefined, travelled = 0, wound = 0;
     centers.forEach((center, k) => {
-      if (k) travelled += Math.hypot(...sub(center, centers[k - 1]));
+      if (k) {
+        const length = Math.hypot(...sub(center, centers[k - 1]));
+        travelled += length;
+        // For an image: how far along counts in turns round the stem, so the bark keeps its shape as the stem narrows.
+        wound += length / (Math.PI * (sizes[k] + sizes[k - 1]) * tall);
+      }
       const tangent = normalize(sub(centers[Math.min(k + 1, centers.length - 1)], centers[Math.max(k - 1, 0)]));
       // Carry the ring's start direction along the curve, so the tube does not twist.
       const hint: Vec3 = u ?? (Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
@@ -431,7 +457,7 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
         const r = size * (1 + bark * (0.5 - furrow) + bark * 0.3 * rough);
         positions.push(center[0] + out[0] * r, center[1] + out[1] * r, center[2] + out[2] * r);
         normals.push(out[0], out[1], out[2]);
-        uvs.push(j / sides, travelled);
+        uvs.push(j / sides, drawn ? wound : travelled);
         if (tone) {
           const shade = bark && thick && barkColor ? mix(tone, barkColor, Math.max(0, Math.min(1, furrow * 0.85 + rough * 0.15))) : tone;
           colors.push(shade[0], shade[1], shade[2]);
@@ -448,7 +474,14 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
     const end = first + (centers.length - 1) * stride;
     for (let j = 1; j < sides - 1; j++) indices.push(end, end + j, end + j + 1);
   });
-  return { primitive: 'mesh', positions, indices, normals, uvs, ...(color && { colors }) };
+  if (!drawn) return { primitive: 'mesh', positions, indices, normals, uvs, ...(color && { colors }) };
+  // The cracks are the bark colour over the stem's own, as a share of it.
+  const base = options.color ?? [1, 1, 1], dark = options.barkColor ?? scaled(base, 0.55) as Rgb;
+  const image = barkImage({
+    pattern, ridges: ridges || 7, depth: options.bark!, seed: options.seed ?? 0, resolution: 128,
+    furrow: [0, 1, 2].map(c => Math.min(1, dark[c] / Math.max(base[c], 1e-6))) as [number, number, number],
+  });
+  return { primitive: 'mesh', positions, indices, normals, uvs, colors, image };
 }
 
 // ---- Stamping: one node type made afresh at every point, each point free to set some of its parameters. ----
@@ -805,6 +838,9 @@ export function evaluatePlant(
     points = points.map(mark => ({ ...mark, position: fit(mark.position), tangent: normalize(fit(mark.tangent)) }));
   }
 
+  const detail = props.detail;
+  if (detail !== undefined && detail !== 'mesh' && detail !== 'image') return invalid('detail must be mesh or image');
+
   // Stems: one tube round every line of the skeleton.
   const stemMesh = tubeMesh(polylines, {
     radius: numberOf(stems.radius ?? 1, names, 'stems.radius', invalid),
@@ -816,14 +852,14 @@ export function evaluatePlant(
     ridges: Math.round(numberOf(stems.ridges ?? 0, names, 'stems.ridges', invalid)),
     flare: numberOf(stems.flare ?? 0, names, 'stems.flare', invalid),
     ...(stems.barkColor !== undefined && { barkColor: rgb(stems.barkColor, 'stems.barkColor', invalid) }),
+    detail: (stems.detail ?? detail ?? 'mesh') as string, seed: typeof seed === 'number' ? seed : 0,
+    ...(stems.pattern !== undefined && { pattern: stems.pattern as BarkPattern }),
   }, path + '/stems');
 
   // Leaves: each kind is a leaf made afresh at each of its marks. A mark's value scales the length, and `vary` gives
   // every leaf its own share of chance, from the plant's seed.
   const random = seededRandom(seed * 7919 + 13);
   const gathered = new Gathered();
-  const detail = props.detail;
-  if (detail !== undefined && detail !== 'mesh' && detail !== 'image') return invalid('detail must be mesh or image');
   for (const [symbol, raw] of Object.entries(leaves)) {
     if (!isRecord(raw)) return invalid(`leaves.${symbol} must be an object`);
     const { vary = {}, type = 'geo:leaf', bind, ...rest } = raw;
