@@ -2,12 +2,12 @@ import { type ExtensionContextDefinition, type ExtensionNodeType, type Extension
 
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
-import { doorDefaults, doorMesh, roofDefaults, roofMesh, windowDefaults, windowMesh } from './parts.js';
+import { doorDefaults, doorMesh, roofDefaults, roofMesh, sidingDefaults, sidingMesh, windowDefaults, windowMesh } from './parts.js';
 
 export const name = '@vim3d/buildings';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
 export { type BuildingKind, buildingKinds } from './kinds.js';
-export { doorMesh, type PartMesh, roofKinds, roofMesh, windowMesh } from './parts.js';
+export { doorMesh, type PartMesh, roofKinds, roofMesh, sidingMesh, windowMesh } from './parts.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
   .map(([name, value]) => ({ name, type: 'number', default: value }));
@@ -23,6 +23,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'floors', type: 'number' },
         { name: 'width', type: 'number' }, { name: 'depth', type: 'number' }, { name: 'params', type: 'object' },
         { name: 'colors', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
+        { name: 'detail', type: 'string', default: 'full' },
       ],
       evaluate: context => evaluateBuilding(context, kinds),
     },
@@ -32,7 +33,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'rules', type: 'object', required: true }, { name: 'start', type: 'string' },
         { name: 'width', type: 'number', default: 10 }, { name: 'height', type: 'number', default: 0 },
         { name: 'depth', type: 'number', default: 10 }, { name: 'params', type: 'object' }, { name: 'colors', type: 'object' },
-        { name: 'parts', type: 'object' },
+        { name: 'parts', type: 'object' }, { name: 'detail', type: 'string', default: 'full' },
         { name: 'seed', type: 'number', default: 1 },
       ],
       evaluate: evaluateGrammar,
@@ -46,6 +47,11 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       type: 'geo:door', inputs: [], outputs: geometry,
       props: [...numeric(doorDefaults), ...strings('color', 'frameColor', 'glassColor', 'trimColor', 'wallColor')],
       evaluate: ({ path, props }) => ({ geometry: freeze({ ...doorMesh(props, path) }) }),
+    },
+    {
+      type: 'geo:siding', inputs: [], outputs: geometry,
+      props: [...numeric(sidingDefaults), ...strings('color', 'lineColor')],
+      evaluate: ({ path, props }) => ({ geometry: freeze({ ...sidingMesh(props, path) }) }),
     },
     {
       type: 'geo:roof', inputs: [], outputs: geometry,

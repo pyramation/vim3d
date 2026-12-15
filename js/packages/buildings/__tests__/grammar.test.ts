@@ -287,11 +287,47 @@ test('a building takes its size, floors, numbers and colours from the node when 
   expect(own.points[0].size).toEqual([4, 6, 4]);
   expect(own.mesh.colors.slice(0, 3)).toEqual([0, 1, 0]);
   const bad = evaluate('node /geo/b geo:building\nset kind castle');
-  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('kind must be one of victorian, edwardian, georgian, modern, warehouse, tower');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('kind must be one of victorian, edwardian, georgian, modern, contemporary, warehouse, tower');
 });
 
 test('the street example evaluates', () => {
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/street.vim3d'), 'utf8');
   const geo = value(evaluateFrame(value(compileScene({ path: 'street.vim3d', text }, { contexts })), 0)).contexts.geo;
   expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(10);
+});
+
+test('siding keeps its boards in line whatever height a piece starts at', () => {
+  const lines = (offset: number) => {
+    const mesh = part('geo:siding', 'set width 2', 'set height 1', 'set board 0.2', `set offset ${offset}`, 'set color "#ff0000"');
+    // The lower edge of every red board, as a height above the ground.
+    const ys = mesh.positions.filter((_, i) => i % 3 === 1 && mesh.colors[i - 1] === 1 && mesh.colors[i] === 0);
+    return [...new Set(ys.map(y => round(y + offset)))].sort((a, b) => a - b);
+  };
+  const whole = (y: number) => Math.abs((y - 0.022) / 0.2 - Math.round((y - 0.022) / 0.2)) < 1e-6 || Math.abs(y / 0.2 - Math.round(y / 0.2)) < 1e-6;
+  // Away from the cut ends of the piece, every edge is a whole number of boards up, or the shadow line above one.
+  for (const offset of [0, 0.07, 3.33]) expect(lines(offset).slice(1, -1).every(whole)).toBe(true);
+  const mesh = part('geo:siding', 'set width 2', 'set height 1', 'set board 0.2');
+  expect(extent(mesh, 1)).toEqual([0, 1]);
+  expect(extent(mesh, 2)).toEqual([0, 0]);
+  expect(mesh.indices).toHaveLength(5 * 2 * 6);
+  expect(codes(part, 'geo:siding', 'set height 100', 'set board 0.02')).toBe('invalid-geometry');
+});
+
+test('detail: panels drops the parts and mass is one box of the same size', () => {
+  const full = build('set kind contemporary', 'set seed 1'), panels = build('set kind contemporary', 'set seed 1', 'set detail panels');
+  const mass = build('set kind contemporary', 'set seed 1', 'set detail mass');
+  expect(panels.mesh.indices.length).toBeLessThan(full.mesh.indices.length / 4);
+  expect(mass.mesh.indices).toHaveLength(36);
+  // The same pieces at every level, so anything placed at them stays put.
+  expect(panels.points).toEqual(full.points);
+  expect(mass.points).toEqual(full.points);
+  // The box is as tall as the walls and as wide as the lot with everything that stands out of it.
+  expect(extent(mass.mesh, 1)[0]).toBe(0);
+  expect(extent(mass.mesh, 0)).toEqual(extent(panels.mesh, 0));
+  expect(extent(mass.mesh, 2)).toEqual(extent(panels.mesh, 2));
+  // A window without its part is a panel the colour of its glass.
+  const glass = build('set kind georgian', 'set seed 2', 'set detail panels', 'set definition {"kind": "georgian", "parts": {"Window": {"type": "geo:window", "glassColor": "#0000ff"}}}').mesh.colors;
+  expect(glass.some((c, i) => i % 3 === 2 && c === 1 && glass[i - 1] === 0 && glass[i - 2] === 0)).toBe(true);
+  const bad = evaluate('node /geo/b geo:building\nset detail tiny');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels or mass');
 });

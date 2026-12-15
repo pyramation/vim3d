@@ -274,7 +274,33 @@ export function roofMesh(props: Props, node: string): PartMesh {
   return mesh.mesh;
 }
 
+export const sidingDefaults = { width: 4, height: 3, board: 0.19, offset: 0 };
+
+/**
+ * A wall of boards laid across it, each with a line of shadow under its lower edge. The lines fall at whole numbers
+ * of `board` above the ground, where `offset` is the height of the wall's lower edge, so two pieces of wall side by
+ * side have their boards in line whatever their sizes.
+ */
+export function sidingMesh(props: Props, node: string): PartMesh {
+  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
+  const read = reader(props, sidingDefaults, invalid);
+  const w = read('width', 0.001), h = read('height', 0.001), board = read('board', 0.02), offset = read('offset', -1e6);
+  const color = colorOf(props, 'color', '#6f6a66', invalid);
+  const line = props.lineColor === undefined ? shade(color, 0.5) : colorOf(props, 'lineColor', '', invalid);
+  const mesh = new Mesh();
+  const gap = Math.min(0.022, board * 0.14);
+  if (h / board > 400) return invalid('more than 400 boards; make board larger');
+  // The first line at or below the wall's lower edge.
+  let from = Math.floor(offset / board + 1e-9) * board - offset;
+  for (; from < h - 1e-9; from += board) {
+    const y0 = Math.max(0, from), y1 = Math.min(h, from + gap), y2 = Math.min(h, from + board);
+    if (y1 > y0 + 1e-9) mesh.face([[0, y0, 0], [w, y0, 0], [w, y1, 0], [0, y1, 0]], line, [0, 0, 1]);
+    if (y2 > Math.max(y0, y1) + 1e-9) mesh.face([[0, Math.max(y0, y1), 0], [w, Math.max(y0, y1), 0], [w, y2, 0], [0, y2, 0]], color, [0, 0, 1]);
+  }
+  return mesh.mesh;
+}
+
 /** The part nodes by type, for a grammar to put at its final pieces. */
 export const partMakers: Readonly<Record<string, (props: Props, node: string) => PartMesh>> = {
-  'geo:window': windowMesh, 'geo:door': doorMesh, 'geo:roof': roofMesh,
+  'geo:window': windowMesh, 'geo:door': doorMesh, 'geo:roof': roofMesh, 'geo:siding': sidingMesh,
 };

@@ -356,7 +356,8 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full' } = props;
+  if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels or mass');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
   for (const [name, value] of Object.entries({ width, height, depth })) {
@@ -400,16 +401,20 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
   };
   const scaled = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
   for (const { name, scope: at } of pieces) {
-    let tone = tones.get(name);
-    if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
     const [sx, sy, sz] = at.size;
     if (sx <= 1e-9 || sy <= 1e-9) continue;
     const part = parts[name] as Record<string, ContextValue> | undefined;
-    if (part) {
+    if (part && detail !== 'full') {
+      // Without its part a piece is a flat panel in the part's main colour: glass for a window, the leaf for a door.
+      const flat = part.type === 'geo:window' ? part.glassColor ?? '#27384a' : part.color ?? colors[name];
+      if (flat !== undefined && !tones.has(name)) tones.set(name, linear(flat, `parts.${name}`, invalid));
+    } else if (part) {
       // A part is made to the piece's size, once for each size, and set in the piece's own frame.
       const { type, ...own } = part;
-      const size = type === 'geo:roof' ? { width: sx, depth: sy } : { width: sx, height: sy };
-      const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4)]);
+      const size: Record<string, number> = type === 'geo:roof' ? { width: sx, depth: sy } : { width: sx, height: sy };
+      // Siding keeps its boards in line from piece to piece by knowing how high the piece stands.
+      if (type === 'geo:siding') size.offset = at.origin[1];
+      const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4)]);
       let mesh = built.get(made);
       if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...own, ...size }, `${path}/parts/${name}`));
       const first = positions.length / 3;
@@ -425,8 +430,32 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
       for (const index of mesh.indices) indices.push(first + index);
       continue;
     }
+    let tone = tones.get(name);
+    if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
     if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone);
     else for (const face of Object.values(facesOf(at))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+  }
+  if (detail === 'mass') {
+    // The whole building as one box: the space its pieces take up, in the colour most of its walls have.
+    const low: Vec3 = [Infinity, Infinity, Infinity], high: Vec3 = [-Infinity, -Infinity, -Infinity];
+    const areas = new Map<string, number>();
+    for (const { name, scope: at } of pieces) {
+      const [sx, sy, sz] = at.size;
+      for (let corner = 0; corner < 8; corner++) {
+        const point = add(add(add(at.origin, at.x, corner & 1 ? sx : 0), at.y, corner & 2 ? sy : 0), at.z, corner & 4 ? sz : 0);
+        for (let c = 0; c < 3; c++) { low[c] = Math.min(low[c], point[c]); high[c] = Math.max(high[c], point[c]); }
+      }
+      if (Math.abs(at.z[1]) < 0.5) areas.set(name, (areas.get(name) ?? 0) + sx * sy);
+    }
+    positions.length = normals.length = colours.length = indices.length = 0;
+    if (pieces.length) {
+      const most = [...areas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pieces[0].name;
+      const part = parts[most] as Record<string, ContextValue> | undefined;
+      const given = colors[most] ?? part?.color;
+      const tone = given === undefined ? shadeOf(most) : linear(given, 'colors.' + most, invalid);
+      const box: Scope = { origin: low, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [high[0] - low[0], high[1] - low[1], high[2] - low[2]] };
+      for (const face of Object.values(facesOf(box))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+    }
   }
   const result = freeze({
     geometry: { primitive: 'mesh', positions, indices, normals, colors: colours } as unknown as ContextValue,
@@ -445,7 +474,7 @@ const results = new Map<string, ContextValues>();
 /** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
 export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
-  const { kind = 'victorian', definition, seed, params = {}, colors = {} } = props;
+  const { kind = 'victorian', definition, seed, params = {}, colors = {}, detail = 'full' } = props;
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   if (!isRecord(params) || !isRecord(colors)) return invalid('params and colors must be objects');
   let chosen: BuildingKind;
@@ -494,6 +523,6 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
   }
   return evaluateGrammar({
     path,
-    props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, seed: Math.floor(random() * 2 ** 31) },
+    props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31) },
   });
 }

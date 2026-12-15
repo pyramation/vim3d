@@ -160,6 +160,46 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       Roof: { type: 'geo:roof', kind: 'flat', parapet: 0.2, color: '@Deck', wallColor: '@Wall' },
     },
   },
+  // A city block of flats built since 2000: boarded walls, glazed bays in dark frames that stand out from the wall
+  // with a pale band at every floor, a pale fin beside each, and a concrete ground floor with the garage.
+  contemporary: {
+    width: [15, 21], depth: [16, 22], floors: [3, 4],
+    params: { base: [3.2, 3.6], storey: [3, 3.2], bay: [3.2, 3.8], out: [0.7, 1], pane: [2.4, 3] },
+    rules: [
+      'Lot = extrude(base + floors * storey + 0.4) Mass',
+      'Mass = comp { front: Front | side: Boards | top: Roof }',
+      'Front = split(y) { base: Ground | ~1: Upper }',
+      'Upper = split(x) { 0.5: extrude(out + 0.3) Fin | bay: Tower | ~1: Middle | bay: Tower | 0.5: extrude(out + 0.3) Fin } : 0.6',
+      'Upper = split(x) { 0.5: extrude(out + 0.3) Fin | bay: Tower | ~1: Middle } : 0.2',
+      'Upper = split(x) { ~1: Middle | bay: Tower | 0.5: extrude(out + 0.3) Fin } : 0.2',
+      'Tower = extrude(out) comp { front: TowerFront | left: Frame | right: Frame | top: Band | bottom: Frame }',
+      'TowerFront = split(y) { ~storey: TowerFloor * | 0.4: Frame }',
+      'TowerFloor = split(y) { 0.32: extrude(0.16) Band | ~1: TowerHole }',
+      'TowerHole = split(x) { 0.32: Frame | ~1: TowerUp | 0.32: Frame }',
+      'TowerUp = split(y) { 0.3: Frame | ~1: BayWindow | 0.3: Frame }',
+      'Middle = split(y) { ~storey: MiddleFloor * | 0.4: Boards }',
+      'MiddleFloor = split(x) { ~pane: MiddleBay * }',
+      'MiddleBay = split(x) { ~1: Boards | 1.25: MiddleUp | ~1: Boards }',
+      'MiddleUp = split(y) { 0.85: Boards | 1.7: Window | ~1: Boards }',
+      'Ground = split(x) { 0.5: Concrete | 3.2: GarageUp | 0.5: Concrete | 1.1: EntryUp | ~1: LowBoards | 0.5: Concrete }',
+      'GarageUp = split(y) { 2.5: Garage | ~1: Concrete }',
+      'EntryUp = split(y) { 2.3: Door | ~1: Concrete }',
+    ],
+    palettes: [
+      { Boards: '#6c6863', LowBoards: '#8c8270', Frame: '#57504f', Band: '#efede6', Fin: '#efede6', Concrete: '#c4c8c6', Door: '#5c6670', Garage: '#8fa3b0', Glass: '#a9c3d4', Deck: '#77787a' },
+      { Boards: '#c9b48c', LowBoards: '#8d8272', Frame: '#3f4347', Band: '#f1efe8', Fin: '#f1efe8', Concrete: '#bfc2c0', Door: '#3f4347', Garage: '#8e9aa3', Glass: '#a9c3d4', Deck: '#7a7873' },
+      { Boards: '#4f5f66', LowBoards: '#9a8f7c', Frame: '#2f3438', Band: '#e9e6dc', Fin: '#d9c9a8', Concrete: '#c8cac6', Door: '#a8552f', Garage: '#93a5ae', Glass: '#b3cad8', Deck: '#6e7072' },
+    ],
+    parts: {
+      Boards: { type: 'geo:siding', board: 0.19, color: '@Boards' },
+      LowBoards: { type: 'geo:siding', board: 0.19, color: '@LowBoards' },
+      BayWindow: { type: 'geo:window', columns: 2, rows: 1, frame: 0.07, trim: 0, sill: 0, depth: 0.1, glassColor: '@Glass', wallColor: '@Frame', frameColor: '@Band' },
+      Window: { type: 'geo:window', columns: 1, rows: 1, frame: 0.05, trim: 0, sill: 0.04, depth: 0.1, glassColor: '@Glass', wallColor: '@Boards', frameColor: '@Frame' },
+      Door: { type: 'geo:door', panels: 1, columns: 1, trim: 0, frame: 0.05, color: '@Door', wallColor: '@Concrete', frameColor: '@Frame' },
+      Garage: { type: 'geo:door', panels: 5, columns: 1, glazed: 1, trim: 0, frame: 0.06, color: '@Garage', glassColor: '@Garage', wallColor: '@Concrete', frameColor: '@Frame' },
+      Roof: { type: 'geo:roof', kind: 'flat', parapet: 0.3, color: '@Deck', wallColor: '@Boards' },
+    },
+  },
   // A brick warehouse: tall storeys, piers between the bays, wide windows of many small panes.
   warehouse: {
     width: [14, 20], depth: [16, 24], floors: [1, 3],
