@@ -13,7 +13,7 @@ export interface CatalogPart {
   readonly type: string;
   readonly about: string;
   /** Its kinds, each with what it is and the numbers and colours it comes with. None: the part has no kinds. */
-  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
+  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly words: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
   /** Its numbers: what each means, and what it is as it comes where the part has no kinds. */
   readonly numbers: readonly { readonly name: string; readonly value?: number; readonly note: string }[];
   readonly choices: readonly { readonly name: string; readonly from: readonly string[] }[];
@@ -117,9 +117,15 @@ const views: Readonly<Record<string, View>> = {
   'geo:bike-rack': { gap: 2.6, eye: [1, 1.7, 6.2], look: [0, 0.4, 0], fovy: 26, turn: -25 },
   'geo:planter': { gap: 2.8, eye: [0.8, 2.6, 8.6], look: [0, 0.2, 0], fovy: 28, turn: -15 },
   'geo:meter': { gap: 1.2, eye: [0.4, 1.3, 3.8], look: [0, 0.72, 0], fovy: 28, turn: 15 },
-  'geo:sign': { gap: 2.2, eye: [0.5, 1.8, 9], look: [0, 1.7, 0], fovy: 26, turn: 12 },
   'geo:mailbox': { gap: 1.5, eye: [1.2, 1.4, 3.6], look: [0, 0.62, 0], fovy: 30, turn: 20 },
   'geo:tree-grate': { gap: 2, eye: [0.8, 1.6, 2.6], look: [0, 0, 0], fovy: 34 },
+  'geo:sign': { gap: 1.5, eye: [0.2, 2.5, 8.2], look: [0, 2.45, 0], fovy: 22, turn: 8, per: 5, size: [1200, 330] },
+  'geo:shelter': { gap: 6, eye: [1, 2.6, 13], look: [0, 1.3, 0], fovy: 30, turn: 22 },
+  'geo:pole': { gap: 9, eye: [3, 6, 34], look: [0, 5.6, 0], fovy: 26, turn: 62, size: [1200, 520], set: 'set span 8\n' },
+  'geo:cone': { gap: 1.3, eye: [0.4, 1.1, 4.6], look: [0, 0.45, 0], fovy: 28, turn: 20, ground: 'asphalt' },
+  'geo:barrier': { gap: 4.2, eye: [1, 2.4, 13.5], look: [0, 0.75, 0], fovy: 30, turn: 24, ground: 'asphalt' },
+  'geo:newsbox': { gap: 2.1, eye: [0.5, 1.3, 5.2], look: [0, 0.62, 0], fovy: 30, turn: 18 },
+  'geo:car': { gap: 8.5, eye: [0, 4, 23], look: [0, 0.9, 0], fovy: 26, turn: -36, per: 4, ground: 'asphalt', size: [1200, 340] },
 };
 
 /** A row of one node, once for each of a few settings of it, from left to right. */
@@ -291,7 +297,7 @@ export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly 
     parts: parts.map((part): CatalogPart => ({
       ...(pictures => ({ picture: pictures[0], pictures }))(partPictures(part)),
       type: part.type, about: part.about, group: part.group,
-      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
+      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, words: (kind as { words?: Readonly<Record<string, string>> }).words ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
       words: Object.entries(part.words ?? {}).map(([name, value]) => ({ name, value })),
       tables: (part.tables ?? []).map(table => ({ title: table.title, about: table.about, rows: Object.entries(table.rows).map(([name, about]) => ({ name, about })) })),
       numbers: partNumbers(part).map(name => ({ name, ...(part.numbers && { value: part.numbers[name] }), note: partNotes[part.type]?.[name] ?? '' })),
@@ -380,7 +386,8 @@ A setting of the road or the sidewalk is laid over the kind's own:
 A street of your own is a \`definition\`: a \`road\`, a \`walk\` (left out: no sidewalk), a \`median\`, \`grates\`, and
 \`furniture\`, a list. Each thing in the list is a part and where it stands: \`type\`, its \`props\`, how far apart
 (\`every\`), how far along the first is (\`start\`), which \`sides\` (\`both\`, \`left\`, \`right\`, \`alternate\`, \`middle\`),
-how far \`back\` from the face of the curb, and which way it faces (\`road\`, \`walk\`, \`along\`).
+how far \`back\` from the face of the curb, and which way it faces (\`road\`, \`walk\`, \`along\`, or \`traffic\`: toward
+those who drive on its side). \`from end\` measures \`start\` from the end traffic on its side leaves by: a stop sign.
 
     node /geo/street geo:street
     set length 40
@@ -476,7 +483,13 @@ given them as its \`points\`, shines at every one:
         + part.lists.map(one => `| \`${one.name}\` | | ${one.note} |\n`).join('') + '\n';
     } else {
       if (part.choices.length) text += part.choices.map(choice => `\`${choice.name}\` is one of ${list(choice.from)}.`).join(' ') + '\n\n';
-      if (part.words.length) text += part.words.map(word => `\`${word.name}\` is written as it is to be painted: \`${word.value}\` unless told.`).join(' ') + '\n\n';
+      if (part.words.length && part.group === 'paint') text += part.words.map(word => `\`${word.name}\` is written as it is to be painted: \`${word.value}\` unless told.`).join(' ') + '\n\n';
+      else if (part.words.length) {
+        // What stands has its words by kind, or one for them all.
+        const own = part.kinds.filter(kind => Object.keys(kind.words).length);
+        text += `${list(part.words.map(word => word.name))} ${part.words.length > 1 ? 'are' : 'is'} what is written on it, in capital letters, figures and hyphens; a \`/\` starts a new line.`
+          + (own.length ? ` As they come: ${own.map(kind => `\`${kind.name}\` ${Object.entries(kind.words).map(([name, value]) => `${Object.keys(kind.words).length > 1 ? name + ' ' : ''}\`${value}\``).join(', ')}`).join('; ')}.` : ` As it comes: ${part.words.map(word => `\`${word.value}\``).join(', ')}.`) + '\n\n';
+      }
       if (part.lists.length) text += part.lists.map(one => `\`${one.name}\`: ${one.note}`).join(' ') + '\n\n';
     }
     for (const table of part.tables) {

@@ -1,8 +1,9 @@
 import { fail } from '@vim3d/core';
 
-import { type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
+import { chance, type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
 import { type StreetPart, streetParts } from './parts.js';
-import { roadWidth } from './road.js';
+import { roadTraffic, roadWidth } from './road.js';
+import { carPaints } from './vehicles.js';
 
 /** Something set out along a street, again and again. */
 export interface StreetFurniture {
@@ -19,7 +20,9 @@ export interface StreetFurniture {
   /** How far behind the face of the curb it stands (or the edge of the road, where there is no curb). */
   readonly back?: number;
   /** Which way its front is turned: to the `road`, away from it to the `walk`, or `along` the street. */
-  readonly face?: 'road' | 'walk' | 'along';
+  readonly face?: 'road' | 'walk' | 'along' | 'traffic';
+  /** Which end of its side `start` is measured from: the end traffic on that side comes in at, or the `end` it leaves by. */
+  readonly from?: 'start' | 'end';
 }
 
 /** A kind of street: its road, the sidewalk each side, what stands along it, and an island down the middle. */
@@ -33,25 +36,36 @@ export interface StreetDefinition {
   readonly median?: number;
   /** An iron grate in each tree pit. */
   readonly grates?: boolean;
+  /** The share of the spaces along its curbs that have a car in them, from 0 to 1. */
+  readonly cars?: number;
+  /** How busy its lanes are, from 0 (empty) to 1 (a car every 16, nose to tail at the lights). */
+  readonly traffic?: number;
   readonly furniture?: readonly StreetFurniture[];
 }
 export type StreetKinds = Readonly<Record<string, StreetDefinition>>;
 
+/** The cars a street has: each a kind of `geo:car` and one of the paints cars come in (-1: the kind's own). */
+const parkedCars: readonly (readonly [string, number])[] = [['sedan', 0], ['hatchback', 4], ['suv', 2], ['sedan', 3], ['hatchback', 1], ['pickup', 5], ['suv', 7], ['sedan', 8], ['van', 1], ['hatchback', 6], ['sedan', 9]];
+const movingCars: readonly (readonly [string, number])[] = [...parkedCars, ['taxi', -1], ['taxi', -1]];
+
 /** The streets `geo:street` knows by name. Each is a definition a scene could have written itself. */
 export const streetKinds: StreetKinds = {
   residential: {
-    about: 'A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, and an old lamp now and then.',
+    about: 'A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, an old lamp now and then, and poles along one side with their wires overhead.',
+    cars: 0.65,
     road: { width: 11, lanes: 2, parking: 2.2, centre: 'none', covers: 45, drains: 45, wear: 0.35 },
     walk: { width: 3, pits: 9, paving: 'scored' },
     furniture: [
       { type: 'geo:lamp', props: { kind: 'lantern', height: 3.8 }, every: 27, start: 4.5, sides: 'alternate', back: 0.55 },
       { type: 'geo:hydrant', every: 90, start: 22, sides: 'right', back: 0.6, face: 'road' },
-      { type: 'geo:sign', props: { kind: 'stop' }, every: 100000, start: 1.3, sides: 'right', back: 0.5, face: 'along' },
+      { type: 'geo:sign', props: { kind: 'stop' }, every: 100000, start: 1.3, from: 'end', sides: 'right', back: 0.5, face: 'traffic' },
+      { type: 'geo:pole', props: { kind: 'wood' }, every: 30, start: 15, sides: 'left', back: 0.45, face: 'road' },
       { type: 'geo:sign', props: { kind: 'name' }, every: 100000, start: 0.8, sides: 'left', back: 0.5 },
     ],
   },
   main: {
     about: 'A shopping street: wide sidewalks with a tree in a grate every few steps, lamps, benches, bins, meters and racks for bicycles, and a crossing at each end.',
+    cars: 0.75, traffic: 0.35,
     road: { width: 14, lanes: 2, parking: 2.4, centre: 'double', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.2 },
     walk: { width: 4.5, pits: 8, paving: 'scored' },
     grates: true,
@@ -63,13 +77,15 @@ export const streetKinds: StreetKinds = {
       { type: 'geo:bike-rack', props: { kind: 'hoop', count: 3 }, every: 40, start: 26, sides: 'both', back: 1.2, face: 'along' },
       { type: 'geo:mailbox', every: 120, start: 30.5, sides: 'right', back: 0.7, face: 'walk' },
       { type: 'geo:hydrant', every: 90, start: 21.5, sides: 'left', back: 0.6, face: 'road' },
-      { type: 'geo:sign', props: { kind: 'panel' }, every: 36, start: 10, sides: 'both', back: 0.45, face: 'along' },
+      { type: 'geo:sign', props: { kind: 'panel' }, every: 36, start: 10, sides: 'both', back: 0.45, face: 'traffic' },
+      { type: 'geo:newsbox', props: { kind: 'rack' }, every: 70, start: 19.5, sides: 'both', back: 0.75, face: 'walk' },
       { type: 'geo:signal', props: { kind: 'mast', arm: 5.5 }, every: 100000, start: 0.9, sides: 'both', back: 0.6, face: 'road' },
       { type: 'geo:signal', props: { kind: 'walk' }, every: 100000, start: 2.2, sides: 'both', back: 0.5, face: 'along' },
     ],
   },
   avenue: {
     about: 'An avenue: two lanes each way and parking, with a planted island down the middle and tall lights reaching over the road.',
+    cars: 0.6, traffic: 0.4,
     road: { width: 21, lanes: 4, parking: 2.4, centre: 'none', covers: 40, drains: 40, wear: 0.15 },
     walk: { width: 4, pits: 10 },
     median: 2.6,
@@ -79,10 +95,12 @@ export const streetKinds: StreetKinds = {
       { type: 'geo:bench', props: { kind: 'modern' }, every: 40, start: 16, sides: 'both', back: 0.9, face: 'walk' },
       { type: 'geo:bin', props: { kind: 'box' }, every: 40, start: 18.5, sides: 'both', back: 0.6, face: 'walk' },
       { type: 'geo:hydrant', every: 100, start: 33, sides: 'right', back: 0.6, face: 'road' },
+      { type: 'geo:sign', props: { kind: 'speed', text: 'SPEED/LIMIT/30' }, every: 120, start: 24, sides: 'both', back: 0.5, face: 'traffic' },
     ],
   },
   bikeway: {
     about: 'A street made over for bicycles: a green lane along each curb, kept from the traffic by a low curb and a row of parked cars, with racks to lock up at and a crossing at each end.',
+    cars: 0.7, traffic: 0.25,
     road: { kind: 'protected', crosswalks: 'both', stops: 'both', covers: 40, drains: 30, wear: 0.15 },
     walk: { width: 3.5, pits: 9, paving: 'scored' },
     grates: true,
@@ -91,19 +109,20 @@ export const streetKinds: StreetKinds = {
       { type: 'geo:bike-rack', props: { kind: 'hoop', count: 4 }, every: 27, start: 14, sides: 'both', back: 1.1, face: 'along' },
       { type: 'geo:bin', props: { kind: 'slatted' }, every: 36, start: 20.5, sides: 'both', back: 0.6, face: 'walk' },
       { type: 'geo:bench', props: { kind: 'modern' }, every: 36, start: 23.5, sides: 'both', back: 0.9, face: 'walk' },
-      { type: 'geo:sign', props: { kind: 'panel' }, every: 45, start: 5, sides: 'both', back: 0.45, face: 'along' },
+      { type: 'geo:sign', props: { kind: 'panel' }, every: 45, start: 5, sides: 'both', back: 0.45, face: 'traffic' },
       { type: 'geo:signal', props: { kind: 'post' }, every: 100000, start: 0.9, sides: 'both', back: 0.6, face: 'road' },
     ],
   },
   transit: {
-    about: 'A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a bench and a sign at each stop.',
+    about: 'A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a shelter and a sign at each stop.',
+    cars: 0.6, traffic: 0.35,
     road: { kind: 'transit', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.25 },
     walk: { width: 4, pits: 10, paving: 'tinted' },
     grates: true,
     furniture: [
       { type: 'geo:lamp', props: { kind: 'cobra' }, every: 30, start: 12, sides: 'both', back: 0.5, face: 'road' },
-      { type: 'geo:bench', props: { kind: 'slab' }, every: 60, start: 26, sides: 'both', back: 1.4, face: 'road' },
-      { type: 'geo:sign', props: { kind: 'panel' }, every: 60, start: 28.5, sides: 'both', back: 0.45, face: 'along' },
+      { type: 'geo:shelter', props: { kind: 'glass' }, every: 60, start: 26, sides: 'both', back: 2.6, face: 'road' },
+      { type: 'geo:sign', props: { kind: 'bus' }, every: 60, start: 29.5, sides: 'both', back: 0.45, face: 'traffic' },
       { type: 'geo:bin', props: { kind: 'box' }, every: 60, start: 24, sides: 'both', back: 0.6, face: 'walk' },
       { type: 'geo:hydrant', every: 90, start: 37, sides: 'right', back: 0.6, face: 'road' },
       { type: 'geo:signal', props: { kind: 'mast', arm: 6 }, every: 100000, start: 0.9, sides: 'both', back: 0.6, face: 'road' },
@@ -111,12 +130,12 @@ export const streetKinds: StreetKinds = {
     ],
   },
   alley: {
-    about: 'An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth and bins along one wall.',
+    about: 'An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth, bins along one wall, and poles that carry cables and a light.',
     road: { width: 5, lanes: 1, parking: 0, line: 0, color: '#34363a', covers: 25, wear: 0.8 },
     furniture: [
       { type: 'geo:bollard', props: { kind: 'post' }, every: 100000, start: 0.6, sides: 'both', back: -0.35 },
       { type: 'geo:bin', props: { kind: 'box' }, every: 14, start: 7, sides: 'left', back: -0.4, face: 'road' },
-      { type: 'geo:lamp', props: { kind: 'modern', height: 5 }, every: 30, start: 12, sides: 'right', back: -0.15, face: 'road' },
+      { type: 'geo:pole', props: { kind: 'service' }, every: 30, start: 15, sides: 'right', back: -0.2, face: 'road' },
     ],
   },
   path: {
@@ -132,7 +151,7 @@ export const streetKinds: StreetKinds = {
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const sidesOf = ['both', 'left', 'right', 'alternate', 'middle'], faces = ['road', 'walk', 'along'];
+const sidesOf = ['both', 'left', 'right', 'alternate', 'middle'], faces = ['road', 'walk', 'along', 'traffic'];
 
 /** One mesh, and where it is drawn: a matrix for each place. */
 export interface Drawn { geometry: Made; matrices: number[] }
@@ -149,7 +168,18 @@ export interface BuiltStreet {
   walk?: Props;
   width: number;
   far: number;
+  /** Its cars for a number: each different car by name, with every place one of it stands. Another number, other cars. */
+  fleet: (salt: number) => Map<string, number[]>;
+  /** The car of a name `fleet` gave. */
+  car: (key: string) => Made;
+  /**
+   * What is strung along it (poles and their wires), for a street that is a way in to a junction: `lead` is how far
+   * before its start the middle of the junction is, and `flip` stands what is on one side on the other.
+   */
+  strings: (flip: boolean, lead: number) => Strung[];
 }
+/** A thing strung along a street: one mesh and every place it stands, with its lantern and lights where it has them. */
+export interface Strung { key: string; geometry: Made; lantern?: Made; matrices: number[]; lights: Places['points']; points: Places['points'] }
 
 /** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. */
 export function streetBuilt(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts, once = true): BuiltStreet {
@@ -209,24 +239,60 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
   // What stands along it. Each thing is made once and drawn at every place it stands.
   const furniture = props.furniture ?? chosen.furniture ?? [];
   if (!Array.isArray(furniture)) return invalid('furniture must be a list');
-  const standing: BuiltStreet['standing'] = [], lanterns: Drawn[] = [];
+  const standing: BuiltStreet['standing'] = [], lanterns: Drawn[] = [], strung: ((flip: boolean, lead: number) => Strung[])[] = [];
   if (grates.length) standing.push({ geometry: part('geo:tree-grate').make({ size: Math.max(0.5, (typeof walk.pit === 'number' ? walk.pit : 1.2) - 0.16) }, node).geometry as Made, matrices: grates, tall: false });
   for (const [index, item] of (furniture as StreetFurniture[]).entries()) {
     const wrong = (message: string): never => invalid(`furniture ${index + 1}: ${message}`);
     if (!isRecord(item) || typeof item.type !== 'string') return wrong('must be an object with a type, such as "geo:bench"');
-    const { every, start = 0, sides = 'both', back = 0.6, face = 'road' } = item;
+    const { every, start = 0, sides = 'both', back = 0.6, face = 'road', from = 'start' } = item;
     if (typeof every !== 'number' || !(every >= 0.5)) return wrong('every must be a number from 0.5 up: how far apart they stand');
     // What stands once only, at an end of the street, belongs to the junction there where there is one.
     if (!once && every >= 10000) continue;
     if (typeof start !== 'number' || !(start >= 0) || typeof back !== 'number' || !Number.isFinite(back)) return wrong('start and back must be numbers');
     if (!sidesOf.includes(sides) || !faces.includes(face)) return wrong(`sides must be one of ${sidesOf.join(', ')} and face one of ${faces.join(', ')}`);
+    if (from !== 'start' && from !== 'end') return wrong('from must be start or end');
     if (item.type === 'geo:street' || (item.props !== undefined && !isRecord(item.props))) return wrong('props must be an object of settings for a part');
+    if (part(item.type).strung) {
+      // What is joined to the next of its kind stands evenly from end to end, so that the last span ends where the
+      // street does. On a way in to a junction the first stands at the corner, and its span that way reaches the
+      // middle of the junction, to meet the one from the far side.
+      const type = item.type, given = item.props ?? {}, memo = new Map<string, Strung[]>();
+      strung.push((flip, lead) => {
+        const before = memo.get(`${flip} ${lead}`);
+        if (before) return before;
+        const first = lead > 0 ? Math.min(1.2, length / 4) : 0, count = Math.max(1, Math.round(lead > 0 ? (length - first) / every + 0.5 : length / every));
+        const span = lead > 0 ? (length - first) / (count - 0.5) : length / count, start = lead > 0 ? first : span / 2, out = new Map<string, Strung>();
+        for (const side of sides === 'both' ? [1, -1] : sides === 'middle' ? [1] : [(sides === 'left' ? -1 : 1) * (flip ? -1 : 1)]) {
+          const z: Vec3 = face === 'road' ? [0, 0, -side] : face === 'walk' ? [0, 0, side] : face === 'traffic' ? [-side, 0, 0] : [side, 0, 0], along: Vec3 = [z[2], 0, -z[0]];
+          for (let k = 0; k < count; k++) {
+            let x = x0 + start + k * span;
+            const reach = (typeof walk.pit === 'number' ? walk.pit : 1.2) / 2 + 0.45;
+            if (walked && sides !== 'middle' && back < reach * 2 + 0.3) {
+              const pit = pits.find(place => Math.abs(place * side - x) < reach);
+              if (pit !== undefined) x = pit * side + (x >= pit * side ? reach : -reach);
+            }
+            // The junction is toward -x: ahead of a part whose +x is turned that way, behind one whose +x is not.
+            const corner = k === 0 && lead > 0 && along[0] !== 0, which = !corner ? '' : along[0] < 0 ? 'ahead' : 'back', key = `${index} ${which}`;
+            if (!out.has(key)) {
+              const made2 = part(type).make({ ...given, span, ...(corner && { [which]: 2 * (lead + first) }) }, node) as { geometry: Made; lantern?: Made; points?: Places };
+              out.set(key, { key, geometry: made2.geometry, ...(made2.lantern?.indices.length && { lantern: made2.lantern }), matrices: [], lights: [], points: made2.points?.points ?? [] });
+            }
+            const one = out.get(key)!, origin: Vec3 = sides === 'middle' ? [x, 0, 0] : [x, curb, side * (half + back)];
+            one.matrices.push(...along, 0, 0, 1, 0, 0, ...z, 0, ...origin, 1);
+            for (const light of one.points) one.lights.push({ ...light, position: moved(light.position, origin, along, z) });
+          }
+        }
+        memo.set(`${flip} ${lead}`, [...out.values()]);
+        return memo.get(`${flip} ${lead}`)!;
+      });
+      continue;
+    }
     const built = part(item.type).make(item.props ?? {}, node) as { geometry: Made; lantern?: Made; points?: Places };
     const matrices: number[] = [];
     for (let count = 0, at = x0 + start; at < -x0 - 0.3 && count < 4000; count++, at += every) {
       for (const side of sides === 'both' ? [1, -1] : sides === 'right' || sides === 'middle' ? [1] : sides === 'left' ? [-1] : [count % 2 ? -1 : 1]) {
         // The street's own ends differ by side: what is at the start on the right is at the far end on the left.
-        let x = side > 0 ? at : -at;
+        let x = (side > 0 ? at : -at) * (from === 'end' ? -1 : 1);
         // Clear of a tree pit.
         const reach = (typeof walk.pit === 'number' ? walk.pit : 1.2) / 2 + 0.45;
         if (walked && sides !== 'middle' && back < reach * 2 + 0.3) {
@@ -234,7 +300,8 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
           if (pit !== undefined) x = pit * side + (x >= pit * side ? reach : -reach);
         }
         const origin: Vec3 = sides === 'middle' ? [x, median > 0 && length > 20 && Math.abs(x) < -x0 - 8 ? 0.15 : 0, 0] : [x, curb, side * (half + back)];
-        const z: Vec3 = face === 'road' ? [0, 0, -side] : face === 'walk' ? [0, 0, side] : [side, 0, 0];
+        // Traffic on the right goes toward +x: what faces it looks back along the street.
+        const z: Vec3 = face === 'road' ? [0, 0, -side] : face === 'walk' ? [0, 0, side] : face === 'traffic' ? [-side, 0, 0] : [side, 0, 0];
         const along: Vec3 = [z[2], 0, -z[0]];
         matrices.push(...along, 0, 0, 1, 0, 0, ...z, 0, ...origin, 1);
         if (built.lantern) for (const light of built.points?.points ?? []) lamps.points.push({ ...light, position: moved(light.position, origin, along, z) });
@@ -245,7 +312,47 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
     standing.push({ geometry: built.geometry, matrices, tall: ['geo:lamp', 'geo:signal', 'geo:sign'].includes(item.type) });
     if (built.lantern?.indices.length) lanterns.push({ geometry: built.lantern, matrices });
   }
-  return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far };
+  // Its cars: some standing along the curbs, some in its lanes, and buses in a lane of their own. A few different
+  // ones are made, each in a paint of its own, and each is drawn wherever one of it stands.
+  const parked = number('cars', typeof chosen.cars === 'number' ? chosen.cars : 0, 0, 1), busy = number('traffic', typeof chosen.traffic === 'number' ? chosen.traffic : 0, 0, 1);
+  let ways: ReturnType<typeof roadTraffic> | undefined;
+  const fleet = (salt: number): Map<string, number[]> => {
+    const out = new Map<string, number[]>(), from = seed + salt * 7919;
+    if (!(parked > 0 || busy > 0)) return out;
+    const { lanes, stalls, from: a, to: b } = ways ??= roadTraffic(road, node);
+    const put = (variant: readonly [string, number], x: number, z: number, way: number): void => {
+      const key = variant.join(' ');
+      if (!out.has(key)) out.set(key, []);
+      out.get(key)!.push(way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, x, 0, z, 1);
+    };
+    stalls.forEach((stall, i) => {
+      if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.5, stall.z, stall.way);
+    });
+    lanes.forEach((lane, l) => {
+      const bus = lane.type === 'bus', every = bus ? 40 : 16;
+      if (!(lane.way && (lane.type === 'drive' || bus) && busy > 0)) return;
+      for (let x = a + every / 2, i = 0; x < b - every / 2 + 1e-9; x += every, i++) {
+        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way);
+      }
+    });
+    return out;
+  };
+  const car = (key: string): Made => {
+    const [name, paint] = key.split(' ');
+    return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;
+  };
+  // A street of a junction has what is strung along it from the junction too, which knows which way each street lies.
+  const strings = (flip: boolean, lead: number): Strung[] => strung.flatMap(one => one(flip, lead));
+  if (once) {
+    for (const one of strings(false, 0)) {
+      standing.push({ geometry: one.geometry, matrices: one.matrices, tall: true });
+      if (one.lantern) lanterns.push({ geometry: one.lantern, matrices: one.matrices });
+      lamps.points.push(...one.lights);
+    }
+  }
+  // A street of a junction has its cars from the junction, which gives each of its streets cars of its own.
+  if (once) for (const [key, matrices] of fleet(0)) standing.push({ geometry: car(key), matrices, tall: false });
+  return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far, fleet, car, strings };
 }
 
 /**
