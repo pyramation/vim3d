@@ -6,14 +6,15 @@ import { type StreetKinds, streetKinds, streetOf } from './street.js';
 
 export const name = '@vim3d/streets';
 export { type CatalogPart, type StreetCatalog, streetCatalog, streetCatalogMarkdown, type StreetPicture, type StreetWeight } from './catalog.js';
-export { type PartKind, type PartKinds } from './furniture.js';
+export { type PartKind, type PartKinds, signKinds } from './furniture.js';
 export { curbPaints, type PavingKind, pavingKinds, pavingMost } from './ground.js';
 export { type Arm, armNames, gridChoices, gridDefaults, gridMost, gridNotes, gridOf, junctionChoices, junctionDefaults, junctionKinds, junctionNotes, junctionOf, type Network } from './junction.js';
 export { arc, type Made, type Places, tube } from './kit.js';
 export { lampKinds, signalKinds } from './lights.js';
-export { aside, type Flat, lettering, type LineKind, lineKinds, type MarkingKind, markingKinds, paints, stroke } from './paint.js';
+export { aside, type Flat, lettering, type LineKind, lineKinds, type MarkingKind, markingKinds, paints, stroke, written } from './paint.js';
 export { partColors, partNotes, partNumbers, type StreetPart, streetParts } from './parts.js';
 export { laneTypes, type RoadKind, roadKinds, type RoadLane, roadTraffic, roadWidth } from './road.js';
+export { barrierKinds, coneKinds, newsboxKinds, poleKinds, shelterKinds } from './roadside.js';
 export { type BuiltStreet, type Drawn, streetBuilt, type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
 export { carKinds, carPaints } from './vehicles.js';
 export { coverKinds, patchKinds } from './wear.js';

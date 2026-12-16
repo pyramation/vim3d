@@ -12,7 +12,7 @@ scene units, which are metres.
 - [Where streets meet](#where-streets-meet): [`geo:junction`](#geojunction), [`geo:grid`](#geogrid)
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
-- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:car`](#geocar)
+- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox), [`geo:car`](#geocar)
 
 ## A street in three lines
 
@@ -42,7 +42,7 @@ for a tree in every pit; and `lamps`, where every light is.
 
 ![residential](images/street-residential.jpg)
 
-A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, and an old lamp now and then.
+A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, an old lamp now and then, and poles along one side with their wires overhead.
 
 Road: `width` 11, `lanes` 2, `parking` 2.2, `centre` none, `covers` 45, `drains` 45, `wear` 0.35. Sidewalk: `width` 3, `pits` 9, `paving` scored. 
 
@@ -50,10 +50,11 @@ Road: `width` 11, `lanes` 2, `parking` 2.2, `centre` none, `covers` 45, `drains`
 | --- | --- | ---: | ---: | --- | ---: | --- |
 | `geo:lamp` | lantern | 27 | 4.5 | alternate | 0.55 | road |
 | `geo:hydrant` |  | 90 | 22 | right | 0.6 | road |
-| `geo:sign` | stop | once | 1.3 | right | 0.5 | along |
+| `geo:sign` | stop | once | 1.3 | right | 0.5 | traffic |
+| `geo:pole` | wood | 30 | 15 | left | 0.45 | road |
 | `geo:sign` | name | once | 0.8 | left | 0.5 | road |
 
-At 90 long it stands 28 things. It is made as 6,442 triangles, which draw as 11,730.
+At 90 long it stands 31 things. It is made as 7,386 triangles, which draw as 13,982.
 
 ### `main`
 
@@ -72,11 +73,12 @@ Road: `width` 14, `lanes` 2, `parking` 2.4, `centre` double, `crosswalks` both, 
 | `geo:bike-rack` | hoop | 40 | 26 | both | 1.2 | along |
 | `geo:mailbox` |  | 120 | 30.5 | right | 0.7 | walk |
 | `geo:hydrant` |  | 90 | 21.5 | left | 0.6 | road |
-| `geo:sign` | panel | 36 | 10 | both | 0.45 | along |
+| `geo:sign` | panel | 36 | 10 | both | 0.45 | traffic |
+| `geo:newsbox` | rack | 70 | 19.5 | both | 0.75 | walk |
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 103 things. It is made as 10,622 triangles, which draw as 39,198.
+At 90 long it stands 107 things. It is made as 11,136 triangles, which draw as 41,674.
 
 ### `avenue`
 
@@ -93,8 +95,9 @@ Road: `width` 21, `lanes` 4, `parking` 2.4, `centre` none, `covers` 40, `drains`
 | `geo:bench` | modern | 40 | 16 | both | 0.9 | walk |
 | `geo:bin` | box | 40 | 18.5 | both | 0.6 | walk |
 | `geo:hydrant` |  | 100 | 33 | right | 0.6 | road |
+| `geo:sign` | speed | 120 | 24 | both | 0.5 | traffic |
 
-At 90 long it stands 53 things. It is made as 7,116 triangles, which draw as 19,630.
+At 90 long it stands 55 things. It is made as 7,268 triangles, which draw as 19,934.
 
 ### `bikeway`
 
@@ -110,36 +113,36 @@ Road: `kind` protected, `crosswalks` both, `stops` both, `covers` 40, `drains` 3
 | `geo:bike-rack` | hoop | 27 | 14 | both | 1.1 | along |
 | `geo:bin` | slatted | 36 | 20.5 | both | 0.6 | walk |
 | `geo:bench` | modern | 36 | 23.5 | both | 0.9 | walk |
-| `geo:sign` | panel | 45 | 5 | both | 0.45 | along |
+| `geo:sign` | panel | 45 | 5 | both | 0.45 | traffic |
 | `geo:signal` | post | once | 0.9 | both | 0.6 | road |
 
-At 90 long it stands 71 things. It is made as 8,716 triangles, which draw as 23,940.
+At 90 long it stands 71 things. It is made as 8,926 triangles, which draw as 24,780.
 
 ### `transit`
 
 ![transit](images/street-transit.jpg)
 
-A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a bench and a sign at each stop.
+A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a shelter and a sign at each stop.
 
 Road: `kind` transit, `crosswalks` both, `crossing` ladder, `stops` both, `covers` 35, `drains` 30, `wear` 0.25. Sidewalk: `width` 4, `pits` 10, `paving` tinted. A grate in every tree pit.
 
 | Along it | Kind | Every | From | Side | Behind the curb | Facing |
 | --- | --- | ---: | ---: | --- | ---: | --- |
 | `geo:lamp` | cobra | 30 | 12 | both | 0.5 | road |
-| `geo:bench` | slab | 60 | 26 | both | 1.4 | road |
-| `geo:sign` | panel | 60 | 28.5 | both | 0.45 | along |
+| `geo:shelter` | glass | 60 | 26 | both | 2.6 | road |
+| `geo:sign` | bus | 60 | 29.5 | both | 0.45 | traffic |
 | `geo:bin` | box | 60 | 24 | both | 0.6 | walk |
 | `geo:hydrant` |  | 90 | 37 | right | 0.6 | road |
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 64 things. It is made as 9,074 triangles, which draw as 20,014.
+At 90 long it stands 64 things. It is made as 9,316 triangles, which draw as 20,982.
 
 ### `alley`
 
 ![alley](images/street-alley.jpg)
 
-An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth and bins along one wall.
+An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth, bins along one wall, and poles that carry cables and a light.
 
 Road: `width` 5, `lanes` 1, `parking` 0, `line` 0, `color` #34363a, `covers` 25, `wear` 0.8. No sidewalk. 
 
@@ -147,9 +150,9 @@ Road: `width` 5, `lanes` 1, `parking` 0, `line` 0, `color` #34363a, `covers` 25,
 | --- | --- | ---: | ---: | --- | ---: | --- |
 | `geo:bollard` | post | once | 0.6 | both | -0.35 | road |
 | `geo:bin` | box | 14 | 7 | left | -0.4 | road |
-| `geo:lamp` | modern | 30 | 12 | right | -0.15 | road |
+| `geo:pole` | service | 30 | 15 | right | -0.2 | road |
 
-At 90 long it stands 11 things. It is made as 1,514 triangles, which draw as 2,064.
+At 90 long it stands 11 things. It is made as 1,804 triangles, which draw as 2,934.
 
 ### `path`
 
@@ -180,7 +183,8 @@ A setting of the road or the sidewalk is laid over the kind's own:
 A street of your own is a `definition`: a `road`, a `walk` (left out: no sidewalk), a `median`, `grates`, and
 `furniture`, a list. Each thing in the list is a part and where it stands: `type`, its `props`, how far apart
 (`every`), how far along the first is (`start`), which `sides` (`both`, `left`, `right`, `alternate`, `middle`),
-how far `back` from the face of the curb, and which way it faces (`road`, `walk`, `along`).
+how far `back` from the face of the curb, and which way it faces (`road`, `walk`, `along`, or `traffic`: toward
+those who drive on its side). `from end` measures `start` from the end traffic on its side leaves by: a stop sign.
 
     node /geo/street geo:street
     set length 40
@@ -304,7 +308,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 
 Besides `geometry` it gives `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit of its streets. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 89 things. It is made as 10,838 triangles, which draw as 35,604.
+The one pictured first stands 95 things. It is made as 12,708 triangles, which draw as 39,016.
 
 ### `geo:grid`
 
@@ -374,7 +378,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 Besides `geometry` it gives `lots`: Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 423 things. It is made as 7,234 triangles, which draw as 153,574.
+The one pictured first stands 495 things. It is made as 11,244 triangles, which draw as 203,638.
 
 ## The ground
 
@@ -782,7 +786,9 @@ Colours: `color` #70757a, `headColor` #3d4347.
 
 ![stop, yield, round, panel, name](images/sign.jpg)
 
-A sign on a post, facing +z. It has no lettering.
+![speed, oneway, warning, bus](images/sign-2.jpg)
+
+A sign on a post, facing +z, with what it says written on it.
 
 | Kind | What it is | `height` | `size` |
 | --- | --- | ---: | ---: |
@@ -791,10 +797,16 @@ A sign on a post, facing +z. It has no lettering.
 | `round` | A round sign with a red ring: a limit or a ban. | 2.1 | 0.6 |
 | `panel` | An upright panel: parking rules, a notice. | 2.1 | 0.45 |
 | `name` | Street names: two green blades crossed at the top of a post, one for each street. | 2.7 | 0.9 |
+| `speed` | A speed limit: a white panel with a black edge, the number large under the words. | 2.1 | 0.6 |
+| `oneway` | One way: a white arrow on a black board, pointing toward +x. | 2.3 | 0.9 |
+| `warning` | A warning: a yellow diamond with a black edge. | 2.1 | 0.85 |
+| `bus` | A bus stop: a blue flag with the stop's name or the lines that call. | 2.3 | 0.5 |
 
 `height`: How high its lower edge is above the ground. `size`: How wide it is.
 
-Colours: `color` #b3261e, `borderColor` #f2f0ea, `poleColor` #8a8f94. `stop` comes with `color` #b3261e and `borderColor` #f2f0ea. `yield` comes with `color` #f2f0ea and `borderColor` #b3261e. `round` comes with `color` #f2f0ea and `borderColor` #b3261e. `panel` comes with `color` #f2f0ea and `borderColor` #2c6e3f. `name` comes with `color` #2c6e3f and `borderColor` #f2f0ea.
+`text`, `cross` are what is written on it, in capital letters, figures and hyphens; a `/` starts a new line. As they come: `stop` `STOP`; `round` `30`; `panel` `2 HOUR/PARKING/9AM-6PM`; `name` text `MAIN ST`, cross `OAK AVE`; `speed` `SPEED/LIMIT/25`; `oneway` `ONE WAY`; `warning` `SLOW`; `bus` `BUS/STOP`.
+
+Colours: `color` #b3261e, `borderColor` #f2f0ea, `poleColor` #8a8f94, `textColor` #17181a. `stop` comes with `color` #b3261e and `borderColor` #f2f0ea and `textColor` #f2f0ea. `yield` comes with `color` #f2f0ea and `borderColor` #b3261e and `textColor` #b3261e. `round` comes with `color` #f2f0ea and `borderColor` #b3261e. `panel` comes with `color` #f2f0ea and `borderColor` #2c6e3f and `textColor` #2c6e3f. `name` comes with `color` #2c6e3f and `borderColor` #f2f0ea and `textColor` #f2f0ea. `speed` comes with `color` #f2f0ea and `borderColor` #17181a. `oneway` comes with `color` #17181a and `borderColor` #f2f0ea. `warning` comes with `color` #f0c419 and `borderColor` #17181a. `bus` comes with `color` #1f5aa8 and `borderColor` #f2f0ea and `textColor` #f2f0ea.
 
 ### `geo:mailbox`
 
@@ -823,6 +835,93 @@ A grate that lies round the foot of a street tree.
 `size`: How large it is, each way. `hole`: The width of the hole for the trunk. `bars`: How many bars it has.
 
 Colours: `color` #35373a.
+
+### `geo:shelter`
+
+![glass, canopy, classic](images/shelter.jpg)
+
+A bus shelter. Its back wall is along x at z = 0 and it is open toward +z.
+
+| Kind | What it is | `length` | `depth` | `height` | `bench` | `panel` | `back` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `glass` | A bus shelter of glass on a steel frame: a back wall, one end closed by a lit panel, a bench inside. | 3.8 | 1.5 | 2.5 | 1 | 1 | 1 |
+| `canopy` | A roof on two posts with a bench under it, and no walls. | 3.4 | 1.6 | 2.6 | 1 | 0 | 0 |
+| `classic` | An older shelter: a solid back, a roof that slopes to the back, a bench along the wall. | 3.2 | 1.4 | 2.4 | 1 | 0 | 2 |
+
+`length`: How long it is, along x. `depth`: From its back wall to the front of its roof. `height`: To the underside of its roof. `bench`: From 0.5, a bench inside. `panel`: From 0.5, one end is closed by a lit panel for a poster. `back`: Its back and ends: 0 open, 1 glass, 2 solid.
+
+Colours: `color` #3a3f44, `roofColor` #c9ced2, `glassColor` #8fa6b0, `seatColor` #7b5433, `panelColor` #f1ead2. `classic` comes with `color` #2f4a3a and `roofColor` #3a3f44.
+
+### `geo:pole`
+
+![wood, double, service](images/pole.jpg)
+
+A utility pole. Its wires run along x, half a `span` each way, so that poles a `span` apart are joined by them.
+
+| Kind | What it is | `height` | `arms` | `arm` | `wires` | `lines` | `transformer` | `span` | `ahead` | `back` | `sag` | `light` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `wood` | A timber pole with a cross arm of three wires, a transformer, and lower cables for telephones. | 10.5 | 1 | 2.4 | 3 | 2 | 1 | 30 | -1 | -1 | 0.7 | 0 |
+| `double` | A taller pole with two cross arms, as on a street that carries a feeder. | 12.5 | 2 | 2.6 | 3 | 3 | 0 | 30 | -1 | -1 | 0.8 | 0 |
+| `service` | A short pole with no cross arm: cables for telephones only, and a street light on an arm. | 8 | 0 | 0 | 0 | 3 | 0 | 30 | -1 | -1 | 0.6 | 1 |
+
+`height`: How tall it is. `arms`: How many cross arms it has, one under another. `arm`: The length of a cross arm. `wires`: How many wires each arm carries. `lines`: How many thicker cables hang lower down. `transformer`: From 0.5, a transformer hangs under its arms. `span`: How far it is to the next pole: its wires reach half that far each way. 0: no wires. `ahead`: The span toward +x, where it is not `span`. -1: as `span`. `back`: The span toward -x. -1: as `span`. `sag`: How far a wire hangs at the middle between two poles. `light`: From 0.5, a street light on an arm toward +z.
+
+Colours: `color` #5b4635, `armColor` #6a5440, `wireColor` #141414, `ironColor` #70757a, `insulatorColor` #b9c0c4.
+
+Besides `geometry` it gives `lantern`: The lit part of its street light, where it has one. `points`: Where its light is: a place for a light of the scene.
+
+### `geo:cone`
+
+![cone, tall, drum, post](images/cone.jpg)
+
+A cone, a barrel or a post stood in a road to keep traffic off part of it.
+
+| Kind | What it is | `height` | `radius` | `bands` |
+| --- | --- | ---: | ---: | ---: |
+| `cone` | A traffic cone on a square foot, with a white band. | 0.7 | 0.14 | 1 |
+| `tall` | A tall thin cone with two bands, for a lane closed a long way. | 1.05 | 0.1 | 2 |
+| `drum` | A traffic barrel: a broad drum with stripes round it. | 1 | 0.28 | 2 |
+| `post` | A thin post that bends when it is hit, on a round foot: the edge of a lane. | 0.9 | 0.04 | 2 |
+
+`height`: How tall it is. `radius`: Its radius at its foot. `bands`: How many bands go round it.
+
+Colours: `color` #e8641b, `bandColor` #f2f0ea, `footColor` #1d1e20. `post` comes with `color` #f0efe9 and `bandColor` #d7dbe0.
+
+### `geo:barrier`
+
+![sawhorse, jersey, water, rail, fence](images/barrier.jpg)
+
+A barrier, its length along x.
+
+| Kind | What it is | `length` | `height` | `depth` |
+| --- | --- | ---: | ---: | ---: |
+| `sawhorse` | A striped board on two A-frames: a street closed for a day. | 2.4 | 1.05 | 0.55 |
+| `jersey` | A concrete barrier, broad at its foot: the edge of road works, or a median. | 3 | 0.81 | 0.6 |
+| `water` | A plastic barrier filled with water, in the shape of a concrete one. | 2 | 0.9 | 0.5 |
+| `rail` | A steel crowd barrier: a frame of upright bars on two flat feet. | 2.3 | 1.1 | 0.5 |
+| `fence` | A panel of temporary fence round a building site, standing in two blocks. | 3.4 | 2 | 0.5 |
+
+`length`: How long it is. `height`: How tall it is. `depth`: How far its feet reach, front to back.
+
+Colours: `color` #f2f0ea, `stripeColor` #e8641b, `footColor` #4a4d50. `jersey` comes with `color` #a9a69d. `water` comes with `color` #e8641b and `stripeColor` #f2f0ea. `rail` comes with `color` #9aa0a5. `fence` comes with `color` #9aa0a5.
+
+### `geo:newsbox`
+
+![box, rack, cabinet](images/newsbox.jpg)
+
+Newspaper boxes, their doors toward +z.
+
+| Kind | What it is | `height` | `width` | `depth` | `count` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `box` | A newspaper box on a post: a window in its door, and the paper's name over it. | 1.2 | 0.5 | 0.42 | 1 |
+| `rack` | Three boxes side by side on one base, each a paper of its own. | 1.25 | 0.46 | 0.42 | 3 |
+| `cabinet` | A low cabinet for a free paper, its door a slope of clear plastic. | 0.95 | 0.55 | 0.45 | 1 |
+
+`height`: How tall it is. `width`: How wide one box is. `depth`: From front to back. `count`: How many boxes stand side by side.
+
+`text` is what is written on it, in capital letters, figures and hyphens; a `/` starts a new line. As it comes: `NEWS`.
+
+Colours: `color` #2a5d9f, `color2` #c63a2e, `color3` #e0a62b, `glassColor` #b8c4c9, `paperColor` #e9e6dc, `textColor` #f2f0ea, `footColor` #2a2d30. `cabinet` comes with `color` #c63a2e.
 
 ### `geo:car`
 

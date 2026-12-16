@@ -8,6 +8,10 @@ import type { Props } from './kit.js';
 import { lampColors, lampKinds, lampParts, signalColors, signalKinds, signalParts } from './lights.js';
 import { lineColors, lineKinds, lineMesh, markingColors, markingKinds, markingMesh, paints } from './paint.js';
 import { laneTypes, roadChoices, roadColors, roadDefaults, roadKinds, roadMesh } from './road.js';
+import {
+  barrierColors, barrierKinds, barrierMesh, coneColors, coneKinds, coneMesh, newsboxColors, newsboxKinds, newsboxMesh, poleColors, poleKinds, poleParts,
+  shelterColors, shelterKinds, shelterMesh,
+} from './roadside.js';
 import { carColors, carKinds, carMesh } from './vehicles.js';
 import { coverColors, coverKinds, coverMesh, patchColors, patchKinds, patchMesh } from './wear.js';
 
@@ -32,6 +36,11 @@ export interface StreetPart {
   readonly group: 'ground' | 'paint' | 'stands';
   /** What it gives besides `geometry`, and what each is. */
   readonly gives?: Readonly<Record<string, string>>;
+  /**
+   * It is joined to the next of its kind (a pole, by its wires): a street stands them evenly along its length and
+   * tells each how far the next is with `span`, and `ahead` or `back` where one way is another length.
+   */
+  readonly strung?: boolean;
   readonly make: (props: Props, node: string) => Record<string, unknown>;
 }
 
@@ -69,6 +78,18 @@ export const partNotes: Readonly<Record<string, Readonly<Record<string, string>>
   'geo:sign': { height: 'How high its lower edge is above the ground.', size: 'How wide it is.' },
   'geo:mailbox': { height: 'How tall it is.', width: 'How wide it is.', depth: 'From front to back.' },
   'geo:tree-grate': { size: 'How large it is, each way.', hole: 'The width of the hole for the trunk.', bars: 'How many bars it has.' },
+  'geo:shelter': {
+    length: 'How long it is, along x.', depth: 'From its back wall to the front of its roof.', height: 'To the underside of its roof.', bench: 'From 0.5, a bench inside.',
+    panel: 'From 0.5, one end is closed by a lit panel for a poster.', back: 'Its back and ends: 0 open, 1 glass, 2 solid.',
+  },
+  'geo:pole': {
+    height: 'How tall it is.', arms: 'How many cross arms it has, one under another.', arm: 'The length of a cross arm.', wires: 'How many wires each arm carries.',
+    lines: 'How many thicker cables hang lower down.', transformer: 'From 0.5, a transformer hangs under its arms.', span: 'How far it is to the next pole: its wires reach half that far each way. 0: no wires.', ahead: 'The span toward +x, where it is not `span`. -1: as `span`.', back: 'The span toward -x. -1: as `span`.',
+    sag: 'How far a wire hangs at the middle between two poles.', light: 'From 0.5, a street light on an arm toward +z.',
+  },
+  'geo:cone': { height: 'How tall it is.', radius: 'Its radius at its foot.', bands: 'How many bands go round it.' },
+  'geo:barrier': { length: 'How long it is.', height: 'How tall it is.', depth: 'How far its feet reach, front to back.' },
+  'geo:newsbox': { height: 'How tall it is.', width: 'How wide one box is.', depth: 'From front to back.', count: 'How many boxes stand side by side.' },
   'geo:car': {
     length: 'From nose to tail.', width: 'Across, without its mirrors.', height: 'To its roof.', clearance: 'How far its floor is above the road.', wheel: 'The radius of a wheel.',
     axleFront: 'How far behind the nose the front wheels are.', axleBack: 'How far ahead of the tail the back wheels are.', hood: 'The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front.',
@@ -132,9 +153,20 @@ export const streetParts: readonly StreetPart[] = [
     gives: { points: 'Places on its soil for plants.' }, make: planterParts,
   },
   { type: 'geo:meter', group: 'stands', about: 'A parking meter. Its face is toward +z.', kinds: meterKinds, colors: meterColors, make: solid(meterMesh) },
-  { type: 'geo:sign', group: 'stands', about: 'A sign on a post, facing +z. It has no lettering.', kinds: signKinds, colors: signColors, make: solid(signMesh) },
+  {
+    type: 'geo:sign', group: 'stands', about: 'A sign on a post, facing +z, with what it says written on it.', kinds: signKinds, colors: signColors,
+    words: { text: '', cross: '' }, make: solid(signMesh),
+  },
   { type: 'geo:mailbox', group: 'stands', about: 'A post box. Its flap is toward +z.', kinds: mailboxKinds, colors: mailboxColors, make: solid(mailboxMesh) },
   { type: 'geo:tree-grate', group: 'stands', about: 'A grate that lies round the foot of a street tree.', kinds: treeGrateKinds, colors: treeGrateColors, make: solid(treeGrateMesh) },
+  { type: 'geo:shelter', group: 'stands', about: 'A bus shelter. Its back wall is along x at z = 0 and it is open toward +z.', kinds: shelterKinds, colors: shelterColors, make: solid(shelterMesh) },
+  {
+    type: 'geo:pole', group: 'stands', about: 'A utility pole. Its wires run along x, half a `span` each way, so that poles a `span` apart are joined by them.', kinds: poleKinds, colors: poleColors,
+    gives: { lantern: 'The lit part of its street light, where it has one.', points: 'Where its light is: a place for a light of the scene.' }, strung: true, make: poleParts,
+  },
+  { type: 'geo:cone', group: 'stands', about: 'A cone, a barrel or a post stood in a road to keep traffic off part of it.', kinds: coneKinds, colors: coneColors, make: solid(coneMesh) },
+  { type: 'geo:barrier', group: 'stands', about: 'A barrier, its length along x.', kinds: barrierKinds, colors: barrierColors, make: solid(barrierMesh) },
+  { type: 'geo:newsbox', group: 'stands', about: 'Newspaper boxes, their doors toward +z.', kinds: newsboxKinds, colors: newsboxColors, words: { text: 'NEWS' }, make: solid(newsboxMesh) },
   { type: 'geo:car', group: 'stands', about: 'A vehicle, standing on the road with its front toward +x. A street parks them along its curbs and drives them in its lanes.', kinds: carKinds, colors: carColors, make: solid(carMesh) },
 ];
 

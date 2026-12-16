@@ -28,6 +28,8 @@ interface Shape {
   wx: number; wz: number;
   radius: number; curb: number; curbWidth: number; gutter: number; crosswalk: number; crossing: string;
   asphalt: Rgb; paving: Rgb; curbColor: Rgb; gutterColor: Rgb; paint: Rgb; pad: Rgb; iron: Rgb;
+  /** The joints of the paving: their colour and width, and how long and how deep one piece is. A width of 0: none. */
+  jointColor: Rgb; joint: number; unit: readonly [number, number];
 }
 
 /** Where a crossing lies on a way in: how far from the crossing road's curb it starts, and how long it is. None where there is no room. */
@@ -68,6 +70,22 @@ function junctionMesh(shape: Shape, has: (arm: Arm) => boolean): Made {
       const paved: Flat[][] = lay === 'corner' ? [[[X, Z], ...back]] : lay === 'along' ? [[[X, Z], ...back, [0, Z]]] : lay === 'over' ? [[...back, [X, Z], [X, 0]]]
         : [[[hx + cw, 0], [X, 0], [X, Z], [hx + cw, Z]], [[0, hz + cw], [hx + cw, hz + cw], [hx + cw, Z], [0, Z]]];
       for (const area of paved) mesh.face(up(area, curb), shape.paving, [0, 1, 0]);
+      // Its joints. The rows of each sidewalk that comes to this corner run on across it, so that where two meet
+      // they make squares; beside a road that passes, the joints across the walk are counted from the middle.
+      if (shape.joint > 0) {
+        const [long, deep] = shape.unit, r2 = Math.max(0, radius - cw), cx = hx + radius, cz = hz + radius;
+        // Round the turn of the curb, the paving begins at the back of the curb's arc.
+        const round = (t: number, c: number, other: number, o: number): number => (t >= c ? o : other - Math.sqrt(Math.max(0, r2 * r2 - (c - t) ** 2)));
+        // Where the paving begins on a line across the corner, counted from the middle of the junction. None: no paving on that line.
+        const vFrom = (u: number): number | undefined => (lay === 'corner' ? (u < hx + cw ? undefined : round(u, cx, cz, hz + cw)) : lay === 'along' ? hz + cw : lay === 'over' ? (u < hx + cw ? undefined : 0) : u >= hx + cw ? 0 : hz + cw);
+        const uFrom = (v: number): number | undefined => (lay === 'corner' ? (v < hz + cw ? undefined : round(v, cz, cx, hx + cw)) : lay === 'over' ? hx + cw : lay === 'along' ? (v < hz + cw ? undefined : 0) : v >= hz + cw ? 0 : hx + cw);
+        const rows = (from: number, wide: number): number[] => { const count = Math.max(1, Math.round((wide - cw) / deep)); return Array.from({ length: count - 1 }, (_, i) => from + cw + (wide - cw) * (i + 1) / count); };
+        const steps = (most: number): number[] => Array.from({ length: Math.max(0, Math.ceil((most - 0.2) / long) - 1) }, (_, i) => (i + 1) * long);
+        const us = [...(lay === 'along' ? steps(X) : lay === 'outside' ? steps(hx + cw) : []), ...(lay !== 'along' && wx ? rows(hx, wx) : [])];
+        const vs = [...(lay === 'over' ? steps(Z) : lay === 'outside' ? steps(hz + cw) : []), ...(lay !== 'over' && wz ? rows(hz, wz) : [])];
+        for (const u of us) { const v = vFrom(u); if (v !== undefined && Z - v > 0.05) stroke(mesh, [world([u, v]), world([u, Z])], 0, shape.joint, shape.jointColor, curb + 0.002); }
+        for (const v of vs) { const u = uFrom(v); if (u !== undefined && X - u > 0.05) stroke(mesh, [world([u, v]), world([X, v])], 0, shape.joint, shape.jointColor, curb + 0.002); }
+      }
       const z0 = lay === 'corner' || lay === 'along' ? hz : 0, x0 = lay === 'corner' || lay === 'over' ? hx : 0;
       mesh.face(up([[X, z0], [X, Z]], 0).concat(up([[X, Z], [X, z0]], curb)), shade(shape.paving, 0.8), [sx, 0, 0]);
       mesh.face(up([[x0, Z], [X, Z]], 0).concat(up([[X, Z], [x0, Z]], curb)), shade(shape.paving, 0.8), [0, 0, sz]);
@@ -160,6 +178,9 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
     asphalt: tone(along.road, 'color', roadColors.color), paving: tone(walk, 'color', paving.colors?.color ?? sidewalkColors.color),
     curbColor: tone(walk, 'curbColor', sidewalkColors.curbColor), gutterColor: tone(walk, 'gutterColor', sidewalkColors.gutterColor),
     paint: tone(along.road, 'crossingColor', roadColors.crossingColor), pad: tone({}, 'pad', '#c9a227'), iron: tone(along.road, 'coverColor', roadColors.coverColor),
+    jointColor: tone(walk, 'jointColor', paving.colors?.jointColor ?? sidewalkColors.jointColor), joint: size(walk, 'joint', -1) < 0 ? paving.joint : size(walk, 'joint', 0),
+    // Pieces as the walk has them, but none smaller than a hand's breadth of lines would show: small bricks are drawn in threes.
+    unit: paving.unit.map(one => Math.max(0.3, one * (size(walk, 'slab', 0) > 0 ? size(walk, 'slab', 0) / paving.unit[0] : 1))) as [number, number],
   };
   const X = shape.hx + wx, Z = shape.hz + wz;
   const part = (type: string): StreetPart => parts.find(one => one.type === type) ?? invalid(`there is no part ${type}`);
@@ -175,11 +196,14 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
       middles.get(key)!.matrices.push(...frame([1, 0], [0, 1], [at[0], 0, at[1]]));
     }
     grounds.push(...middles.values());
-    const fleet = new Map<string, Drawn & { tall: boolean }>();
+    const fleet = new Map<string, Drawn & { tall: boolean }>(), strings = new Map<string, Drawn & { lantern?: Made }>();
     // The streets: one along x and one along z, each standing on every way in of its own.
     for (const [lies, long, sample] of [[true, length, along], [false, crossLength, over]] as const) {
+      // A way in toward the west or the north is the same street turned half way round.
+      const turned: boolean[] = [];
       const places = nodes.flatMap(({ at, arms }) => arms.filter(arm => (ways[arm][1] === 0) === lies).map(arm => {
         const [dx, dz] = ways[arm], out = (lies ? X : Z) + long / 2;
+        turned.push(dx + dz < 0);
         return frame([dx, dz], [-dz, dx], [at[0] + dx * out, 0, at[1] + dz * out]);
       }));
       if (long < 2 || !places.length) continue;
@@ -187,6 +211,15 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
       grounds.push({ geometry: one.ground, matrices: places.flat() });
       for (const thing of one.standing) standing.push({ geometry: thing.geometry, tall: thing.tall, matrices: everywhere(places, thing.matrices) });
       for (const light of one.lanterns) lanterns.push({ geometry: light.geometry, matrices: everywhere(places, light.matrices) });
+      // What is strung along a street keeps to one side of it all the way, across every junction.
+      places.forEach((place, index) => {
+        for (const each of one.strings(turned[index], lies ? X : Z)) {
+          const key = `${lies} ${turned[index]} ${each.key}`;
+          if (!strings.has(key)) strings.set(key, { geometry: each.geometry, lantern: each.lantern, matrices: [] });
+          for (let i = 0; i < each.matrices.length; i += 16) strings.get(key)!.matrices.push(...after(place, each.matrices, i));
+          for (const light of each.lights) lamps.points.push({ ...light, position: moved(place, light.position) });
+        }
+      });
       // Each stretch of street has cars of its own: the same few cars, standing at other places.
       places.forEach((place, index) => {
         for (const [key, matrices] of one.fleet(index * 2 + (lies ? 1 : 2))) {
@@ -198,6 +231,10 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
         for (const tree of one.trees.points) trees2.points.push({ position: moved(place, tree.position) });
         for (const light of one.lamps.points) lamps.points.push({ ...light, position: moved(place, light.position) });
       }
+    }
+    for (const each of strings.values()) {
+      standing.push({ geometry: each.geometry, matrices: each.matrices, tall: true });
+      if (each.lantern) lanterns.push({ geometry: each.lantern, matrices: each.matrices });
     }
     standing.push(...fleet.values());
     // What tells traffic to stop: at the corner on the right of each way in, facing those who arrive by it.
