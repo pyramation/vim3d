@@ -1,9 +1,10 @@
 import { fail } from '@vim3d/core';
 
 import { arc, colorOf, type Invalid, type Made, made, Mesh, type Places, plate, type Props, reader, type Rgb, shade, tube, type Vec3 } from './kit.js';
+import { written } from './paint.js';
 
 /** A kind of a part: what it is, and the numbers it comes with. A scene changes any of them by name. */
-export interface PartKind { readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors?: Readonly<Record<string, string>> }
+export interface PartKind { readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors?: Readonly<Record<string, string>>; readonly words?: Readonly<Record<string, string>> }
 export type PartKinds = Readonly<Record<string, PartKind>>;
 
 /** The kind a part is asked to be, a reader of its numbers (the kind's own unless set) and of its colours. */
@@ -13,7 +14,12 @@ export function setUp(props: Props, node: string, kinds: PartKinds, colors: Read
   if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind)) return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
   const read = reader(props, kinds[kind].numbers, invalid);
   const tone = (name: string): Rgb => colorOf(props, name, kinds[kind].colors?.[name] ?? colors[name], invalid);
-  return { kind, read, tone, invalid, mesh: new Mesh() };
+  /** What is written on it: as set, or as the kind has it. */
+  const word = (name: string, otherwise = ''): string => {
+    const value = props[name] ?? kinds[kind].words?.[name] ?? otherwise;
+    return typeof value === 'string' && value.length <= 60 ? value : invalid(`${name} must be text, no more than 60 letters`);
+  };
+  return { kind, read, tone, word, invalid, mesh: new Mesh() };
 }
 export const sphere = (y: number, radius: number, from = -90, to = 90, steps = 6): [number, number][] =>
   Array.from({ length: steps + 1 }, (_, i): [number, number] => {
@@ -227,30 +233,64 @@ export function meterMesh(props: Props, node: string): Made {
 }
 
 export const signKinds: PartKinds = {
-  stop: { about: 'A stop sign: a red octagon with a white edge.', numbers: { height: 2.1, size: 0.75 }, colors: { color: '#b3261e', borderColor: '#f2f0ea' } },
-  yield: { about: 'A give-way sign: a white triangle, point down, with a red edge.', numbers: { height: 2.1, size: 0.9 }, colors: { color: '#f2f0ea', borderColor: '#b3261e' } },
-  round: { about: 'A round sign with a red ring: a limit or a ban.', numbers: { height: 2.1, size: 0.6 }, colors: { color: '#f2f0ea', borderColor: '#b3261e' } },
-  panel: { about: 'An upright panel: parking rules, a notice.', numbers: { height: 2.1, size: 0.45 }, colors: { color: '#f2f0ea', borderColor: '#2c6e3f' } },
-  name: { about: 'Street names: two green blades crossed at the top of a post, one for each street.', numbers: { height: 2.7, size: 0.9 }, colors: { color: '#2c6e3f', borderColor: '#f2f0ea' } },
+  stop: { about: 'A stop sign: a red octagon with a white edge.', numbers: { height: 2.1, size: 0.75 }, colors: { color: '#b3261e', borderColor: '#f2f0ea', textColor: '#f2f0ea' }, words: { text: 'STOP' } },
+  yield: { about: 'A give-way sign: a white triangle, point down, with a red edge.', numbers: { height: 2.1, size: 0.9 }, colors: { color: '#f2f0ea', borderColor: '#b3261e', textColor: '#b3261e' } },
+  round: { about: 'A round sign with a red ring: a limit or a ban.', numbers: { height: 2.1, size: 0.6 }, colors: { color: '#f2f0ea', borderColor: '#b3261e' }, words: { text: '30' } },
+  panel: { about: 'An upright panel: parking rules, a notice.', numbers: { height: 2.1, size: 0.45 }, colors: { color: '#f2f0ea', borderColor: '#2c6e3f', textColor: '#2c6e3f' }, words: { text: '2 HOUR/PARKING/9AM-6PM' } },
+  name: { about: 'Street names: two green blades crossed at the top of a post, one for each street.', numbers: { height: 2.7, size: 0.9 }, colors: { color: '#2c6e3f', borderColor: '#f2f0ea', textColor: '#f2f0ea' }, words: { text: 'MAIN ST', cross: 'OAK AVE' } },
+  speed: { about: 'A speed limit: a white panel with a black edge, the number large under the words.', numbers: { height: 2.1, size: 0.6 }, colors: { color: '#f2f0ea', borderColor: '#17181a' }, words: { text: 'SPEED/LIMIT/25' } },
+  oneway: { about: 'One way: a white arrow on a black board, pointing toward +x.', numbers: { height: 2.3, size: 0.9 }, colors: { color: '#17181a', borderColor: '#f2f0ea' }, words: { text: 'ONE WAY' } },
+  warning: { about: 'A warning: a yellow diamond with a black edge.', numbers: { height: 2.1, size: 0.85 }, colors: { color: '#f0c419', borderColor: '#17181a' }, words: { text: 'SLOW' } },
+  bus: { about: 'A bus stop: a blue flag with the stop\'s name or the lines that call.', numbers: { height: 2.3, size: 0.5 }, colors: { color: '#1f5aa8', borderColor: '#f2f0ea', textColor: '#f2f0ea' }, words: { text: 'BUS/STOP' } },
 };
-export const signColors = { color: '#b3261e', borderColor: '#f2f0ea', poleColor: '#8a8f94' };
+export const signColors = { color: '#b3261e', borderColor: '#f2f0ea', poleColor: '#8a8f94', textColor: '#17181a' };
+/** The plate of each kind of sign: its corners, how it is turned, its height for its width, how far its corners reach, and how large its letters are for its width. */
+const signPlates: Readonly<Record<string, readonly [number, number, number, number, number, number]>> = {
+  stop: [8, 22.5, 1, 1 / Math.cos(Math.PI / 8), 0.27, 0.72], yield: [3, 30, 1, 1.15, 0.09, 0.3], round: [24, 0, 1, 1, 0.3, 0.5], panel: [4, 45, 1.35, Math.SQRT2, 0.17, 0.78],
+  speed: [4, 45, 1.25, Math.SQRT2, 0.15, 0.74], oneway: [4, 45, 0.34, Math.SQRT2, 0.085, 0.42], warning: [4, 0, 1, 1, 0.17, 0.5], bus: [4, 45, 1.3, Math.SQRT2, 0.2, 0.74],
+};
 
-/** A sign on a post at the origin, facing +z. `height` is how high its lower edge is; `size` is how wide it is. */
+/**
+ * A sign on a post at the origin, facing +z. `height` is how high its lower edge is; `size` is how wide it is.
+ * `text` is what is written on it, a `/` starting a new line; a `name` has `cross` as well, for its second blade.
+ */
 export function signMesh(props: Props, node: string): Made {
-  const { kind, read, tone, mesh } = setUp(props, node, signKinds, signColors);
-  const height = read('height', 0.3, 10), size = read('size', 0.1, 4), color = tone('color'), border = tone('borderColor'), pole = tone('poleColor'), r = size / 2;
+  const { kind, read, tone, word, mesh } = setUp(props, node, signKinds, signColors);
+  const height = read('height', 0.3, 10), size = read('size', 0.1, 4), color = tone('color'), border = tone('borderColor'), pole = tone('poleColor'), ink = tone('textColor'), r = size / 2;
+  const text = word('text');
   if (kind === 'name') {
-    mesh.lathe(0, 0, [[0, 0.03], [height + 0.36, 0.03], [height + 0.36, 0]], 8, pole);
+    // The blades sit on top of the post, one over the other.
+    mesh.lathe(0, 0, [[0, 0.03], [height, 0.03], [height, 0]], 8, pole);
+    mesh.box([-0.02, height + 0.16, -0.02], [0.02, height + 0.18, 0.02], pole);
     mesh.box([-r, height, -0.012], [r, height + 0.16, 0.012], color);
     mesh.box([-0.012, height + 0.18, -r], [0.012, height + 0.34, r], color);
+    // Each blade is read from both its sides.
+    for (const way of [1, -1]) {
+      written(mesh, text, [0, height + 0.08, way * 0.016], [way, 0, 0], [0, 1, 0], 0.085, ink, size * 0.86);
+      written(mesh, word('cross'), [way * 0.016, height + 0.26, 0], [0, 0, -way], [0, 1, 0], 0.085, ink, size * 0.86);
+    }
     return made(mesh);
   }
-  const [sides, turn, squash, reach] = kind === 'stop' ? [8, 22.5, 1, 1 / Math.cos(Math.PI / 8)] : kind === 'yield' ? [3, 30, 1, 1.15] : kind === 'round' ? [24, 0, 1, 1] : [4, 45, 1.35, Math.SQRT2];
+  const [sides, turn, squash, reach, letters, room] = signPlates[kind];
   // The plate is as wide as `size`; its middle is where that puts its lower edge at `height`.
-  const radius = r * reach, low = kind === 'yield' ? radius : kind === 'panel' ? r * squash : kind === 'stop' ? r : radius, middle = height + low;
+  const radius = r * reach, low = kind === 'yield' || kind === 'round' || kind === 'warning' ? radius : r * squash, middle = height + low;
   mesh.lathe(0, -0.035, [[0, 0.03], [middle + low * 0.6, 0.03], [middle + low * 0.6, 0]], 8, pole);
   plate(mesh, [0, middle, 0], radius, sides, turn, border, squash);
-  plate(mesh, [0, middle, 0.003], radius * (kind === 'yield' ? 0.7 : 0.86), sides, turn, color, squash);
+  plate(mesh, [0, middle, 0.003], radius * (kind === 'yield' ? 0.7 : sides === 4 ? 0.9 : 0.86), sides, turn, color, squash);
+  const lines = text.split('/'), across: Vec3 = [1, 0, 0], up: Vec3 = [0, 1, 0];
+  if (kind === 'oneway') {
+    // The arrow: a white bar that ends in a point, and the words on it in the board's own colour.
+    const y = low * 0.56, tip = r * 0.9, neck = r * 0.42, z = 0.006;
+    mesh.face([[-r * 0.86, middle - y, z], [neck, middle - y, z], [neck, middle + y, z], [-r * 0.86, middle + y, z]], border, [0, 0, 1]);
+    mesh.face([[neck, middle - low * 0.82, z], [tip, middle, z], [neck, middle + low * 0.82, z]], border, [0, 0, 1]);
+    written(mesh, text, [(neck - r * 0.86) / 2, middle, 0.009], across, up, size * letters, color, size * room * 1.4);
+  } else if (kind === 'speed' && lines.length > 1) {
+    // The last line is the number, written large.
+    written(mesh, lines.slice(0, -1).join('/'), [0, middle + low * 0.44, 0.006], across, up, Math.min(size * letters, low * 0.9 / ((lines.length - 1) * 1.45)), ink, size * room);
+    written(mesh, lines[lines.length - 1], [0, middle - low * 0.4, 0.006], across, up, low * 0.62, ink, size * room, 0.2);
+  } else {
+    written(mesh, text, [0, middle + (kind === 'yield' ? low * 0.12 : 0), 0.006], across, up, Math.min(size * letters, low * 1.5 / (lines.length * 1.45)), ink, size * room, kind === 'stop' || kind === 'round' ? 0.2 : 0.16);
+  }
   return made(mesh);
 }
 

@@ -1400,7 +1400,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
-| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:car` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:car` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2392,6 +2392,28 @@ drawn at every place one of it stands, so a street full of cars costs
 little more than a street with one of each. In a junction or a grid
 every stretch of street has cars of its own.
 
+**Signs and lettering.** `geo:sign` writes `text` on its plate in
+strokes: capital letters, figures and hyphens, a `/` starting a new
+line, made narrower where a line is too long for the plate. Its kinds
+are `stop`, `yield`, `round`, `panel`, `name` (two blades, `text` and
+`cross`, each read from both sides), `speed` (the last line, the number,
+large), `oneway` (an arrow toward +x), `warning` and `bus`; each comes
+with words of its own, and `text ""` leaves it blank. `textColor` is the
+colour of the letters.
+
+**At the roadside.** `geo:shelter` is a bus shelter (`glass`, `canopy`,
+`classic`), its back wall on z = 0 and open toward +z. `geo:pole` is a
+utility pole (`wood`, `double`, `service`): cross arms with their wires,
+lower cables, a transformer or a street light as its numbers say. Its
+wires run along x and reach half a `span` each way (`ahead` and `back`
+where one way is another length), hanging lowest at the far end by
+`sag`, so that two poles a span apart are joined; with a light it gives
+`lantern` and `points` as a lamp does. `geo:cone` is a `cone`, a `tall`
+one, a `drum` or a `post`; `geo:barrier` a `sawhorse`, a `jersey`
+barrier of concrete, one of plastic filled with `water`, a crowd `rail`
+or a panel of site `fence`, its length along x; `geo:newsbox` a
+newspaper `box`, a `rack` of them or a `cabinet`, with `text` on each.
+
 Each thing in `furniture` is an object:
 
 | Member | Meaning |
@@ -2402,12 +2424,23 @@ Each thing in `furniture` is an object:
 | `start` (0) | How far along the first one is. |
 | `sides` (`both`) | `both`, `left` (z below 0), `right`, `alternate` (one side, then the other), or `middle` (on the line z = 0). |
 | `back` (0.6) | How far behind the face of the curb. |
-| `face` (`road`) | Which way its +z is turned: to the `road`, to the `walk`, or `along` the street. |
+| `face` (`road`) | Which way its +z is turned: to the `road`, to the `walk`, `along` the street, or to the `traffic` that drives on its side (so a sign is read by those it is for). |
+| `from` (`start`) | `end` measures `start` from the other end of its side: the end that traffic on that side leaves by, where a stop sign stands. |
 
 The first on the right stands at x = `start` − `length` / 2 and the rest
 follow toward +x; the left side is the right side turned half way round
 about the origin. One that would stand in a tree pit is moved along to
 clear it.
+
+A part that is joined to the next of its kind (`geo:pole`, by its wires)
+is stood another way: evenly from one end of the street to the other, as
+near `every` apart as divides its length, half a span in from each end,
+and each is told the span. Its wires so run the whole street and stop at
+its ends. On a way in to a junction the first stands at the corner
+instead, and its span toward the junction reaches the middle, to meet
+the one from the street opposite; `left` and `right` are then the same
+side of the road on both, so that one line of poles crosses every
+junction of a grid.
 
 The outputs:
 

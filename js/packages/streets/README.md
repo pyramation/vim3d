@@ -122,7 +122,12 @@ Each is a node of its own, standing at the origin on the ground:
 | `geo:bin` | `drum`, `slatted`, `box` |
 | `geo:bike-rack` | `hoop`, `wave`, `ring` |
 | `geo:planter` | `box`, `trough`, `round`, `timber` |
-| `geo:sign` | `stop`, `yield`, `round`, `panel`, `name` |
+| `geo:sign` | `stop`, `yield`, `round`, `panel`, `name`, `speed`, `oneway`, `warning`, `bus` |
+| `geo:shelter` | `glass`, `canopy`, `classic` |
+| `geo:pole` | `wood`, `double`, `service` |
+| `geo:cone` | `cone`, `tall`, `drum`, `post` |
+| `geo:barrier` | `sawhorse`, `jersey`, `water`, `rail`, `fence` |
+| `geo:newsbox` | `box`, `rack`, `cabinet` |
 | `geo:car` | `sedan`, `hatchback`, `suv`, `pickup`, `van`, `taxi`, `bus` |
 | `geo:meter`, `geo:hydrant`, `geo:mailbox`, `geo:tree-grate` | |
 
@@ -141,6 +146,25 @@ add geo
 name glow
 emission 4 3.5 2.2 1
 connect /geo/light/lantern /obj/glow/geometry
+```
+
+A sign says what you write on it (capital letters, figures and hyphens; a `/` starts a new line):
+
+```
+node /geo/limit geo:sign
+set kind speed
+set text "SPEED/LIMIT/15"
+node /geo/corner geo:sign
+set kind name
+set text "HAIGHT ST"
+set cross "ASHBURY ST"
+```
+
+Utility poles are joined by their wires. A street stands them evenly along its length, so the wires run the whole of it; in a `geo:junction` or a `geo:grid` they keep to one side of each street and cross every junction:
+
+```
+node /geo/street geo:street
+set furniture [{"type": "geo:pole", "props": {"kind": "wood"}, "every": 30, "sides": "left"}]
 ```
 
 ## Installing the nodes
