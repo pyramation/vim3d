@@ -9,6 +9,7 @@ import { fail } from '@vim3d/core';
  */
 import { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
 import { balusterKinds, balusterRun, capitals, consoleBracket, friezeBand, newelPost, roundColumn } from './ornament.js';
+import { surfaceImage } from './surface-image.js';
 
 export { glassOf, type PartMesh } from './mesh.js';
 
@@ -115,10 +116,10 @@ export function windowMesh(props: Props, node: string): PartMesh {
   mesh.face([[0, 0, -depth], [w, 0, -depth], ...[...top].reverse()], glass, [0, 0, 1], true);
   // The frame and its bars stand a little proud of the glass.
   const front = -depth + 0.035, bar = frame * 0.55;
-  mesh.box([0, 0, -depth], [frame, spring, front], frameColor);
-  mesh.box([w - frame, 0, -depth], [w, spring, front], frameColor);
-  mesh.box([frame, 0, -depth], [w - frame, frame, front], frameColor);
-  mesh.box([frame, spring - frame, -depth], [w - frame, spring, front], frameColor);
+  mesh.box([0, 0, -depth], [frame, spring, front], frameColor, false, 'bld');
+  mesh.box([w - frame, 0, -depth], [w, spring, front], frameColor, false, 'brd');
+  mesh.box([frame, 0, -depth], [w - frame, frame, front], frameColor, false, 'bdlr');
+  mesh.box([frame, spring - frame, -depth], [w - frame, spring, front], frameColor, false, 'blr');
   const sash = props.sashColor === undefined ? frameColor : colorOf(props, 'sashColor', '', invalid);
   if (props.sashColor !== undefined) {
     // The sash inside the frame, in its own colour.
@@ -130,13 +131,13 @@ export function windowMesh(props: Props, node: string): PartMesh {
   }
   for (let i = 1; i < columns; i++) {
     const x = frame + (w - 2 * frame) * i / columns;
-    mesh.box([x - bar / 2, frame, -depth], [x + bar / 2, spring - frame, front], sash);
+    mesh.box([x - bar / 2, frame, -depth], [x + bar / 2, spring - frame, front], sash, false, 'btd');
   }
   for (let i = 1; i < rows; i++) {
     const y = frame + (spring - 2 * frame) * i / rows;
     // The middle bar of a sash window is the meeting rail, heavier than the rest.
     const thick = rows === 2 ? frame * 0.8 : bar;
-    mesh.box([frame, y - thick / 2, -depth], [w - frame, y + thick / 2, front + (rows === 2 ? 0.015 : 0)], sash);
+    mesh.box([frame, y - thick / 2, -depth], [w - frame, y + thick / 2, front + (rows === 2 ? 0.015 : 0)], sash, false, 'blr');
   }
   const trim = read('trim', 0, 1), hood = read('hood', 0, 1), pediment = read('pediment', 0, 1);
   surround(mesh, w, h, {
@@ -290,22 +291,39 @@ export function roofMesh(props: Props, node: string): PartMesh {
   return mesh.mesh;
 }
 
-export const sidingDefaults = { width: 4, height: 3, board: 0.19, offset: 0 };
+export const sidingDefaults = { width: 4, height: 3, board: 0.19, offset: 0, bond: 0 };
+export const surfaces = ['mesh', 'image'] as const;
 
 /**
  * A wall of boards laid across it, each with a line of shadow under its lower edge. The lines fall at whole numbers
  * of `board` above the ground, where `offset` is the height of the wall's lower edge, so two pieces of wall side by
  * side have their boards in line whatever their sizes.
+ *
+ * `surface` says how the lines are made: `mesh`, a strip for each board and each line; or `image`, one flat piece
+ * with an image that repeats. With an image, `bond` (a brick's length) makes the wall brick: courses `board` high
+ * with upright joints, each course half a brick along from the one below.
  */
 export function sidingMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, sidingDefaults, invalid);
-  const w = read('width', 0.001), h = read('height', 0.001), offset = read('offset', -1e6);
-  // Never more than 400 boards: on a very tall wall they are made taller.
-  const board = Math.max(read('board', 0.02), h / 400);
+  const w = read('width', 0.001), h = read('height', 0.001), offset = read('offset', -1e6), bond = read('bond', 0);
   const color = colorOf(props, 'color', '#6f6a66', invalid);
   const line = props.lineColor === undefined ? shade(color, 0.5) : colorOf(props, 'lineColor', '', invalid);
   const mesh = new Mesh();
+  if (oneOf(props, 'surface', surfaces, 'mesh', invalid) === 'image') {
+    const board = read('board', 0.02), gap = Math.min(0.022, board * 0.14);
+    // The image is drawn in its own colours, so the piece itself is white.
+    mesh.face([[0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0]], [1, 1, 1], [0, 0, 1]);
+    const hex = (tone: Rgb) => '#' + tone.map(c => Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
+    // Along the wall the image is four bricks long, or a metre of board; up it, four courses or one board.
+    const across = bond > 0 ? bond * 4 : 1, up = bond > 0 ? board * 4 : board;
+    return {
+      ...mesh.mesh, image: surfaceImage(hex(color), hex(line), gap / board, bond > 0),
+      uvs: [0, offset / up, w / across, offset / up, w / across, (offset + h) / up, 0, (offset + h) / up],
+    };
+  }
+  // Never more than 400 boards: on a very tall wall they are made taller.
+  const board = Math.max(read('board', 0.02), h / 400);
   const gap = Math.min(0.022, board * 0.14);
   // The first line at or below the wall's lower edge.
   let from = Math.floor(offset / board + 1e-9) * board - offset;

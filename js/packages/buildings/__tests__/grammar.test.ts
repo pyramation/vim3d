@@ -508,8 +508,9 @@ test('a bracket hangs below its top and stands out, scrolled or plain', () => {
   const deepest = scrolled.positions.findIndex((z, i) => i % 3 === 2 && Math.abs(z - 0.3) < 1e-9);
   expect(round(scrolled.positions[deepest - 1])).toBe(0.5);
   const plain = part('geo:bracket', 'set width 0.1', 'set height 0.5', 'set out 0.3', 'set scroll 0');
-  expect(triangles(plain)).toBe(24);
-  expect(triangles(scrolled)).toBeGreaterThan(24);
+  // Two blocks, without the faces against the wall and under the shelf.
+  expect(triangles(plain)).toBe(16);
+  expect(triangles(scrolled)).toBeGreaterThan(16);
 });
 
 test('a cornice takes its brackets singly or in pairs, and a motif in its frieze', () => {
@@ -694,4 +695,57 @@ test('the San Francisco kinds take their ornament as options', () => {
   // An Edwardian with garlands in its cornice.
   expect(options('edwardian', '{"garlands": 1}').points.some(point => point.symbol === 'Garlands')).toBe(true);
   expect(options('edwardian', '{"garlands": 0}').points.some(point => point.symbol === 'Cornice')).toBe(true);
+});
+
+test('a wall can be one flat piece with an image that repeats, in place of a strip for every board', () => {
+  type Imaged = Mesh & { uvs: number[]; image: { width: number; height: number; pixels: number[]; repeat: boolean } };
+  const boards = part('geo:siding', 'set width 2', 'set height 1.9', 'set board 0.19', 'set surface "image"', 'set color "#ff0000"', 'set lineColor "#000000"') as Imaged;
+  expect(triangles(boards)).toBe(2);
+  expect(triangles(part('geo:siding', 'set width 2', 'set height 1.9', 'set board 0.19'))).toBe(40);
+  // The image repeats once for each board up the wall, and its first rows are the line under a board.
+  expect(boards.uvs.map(round)).toEqual([0, 0, 2, 0, 2, 10, 0, 10]);
+  expect(boards.image.repeat).toBe(true);
+  expect(boards.image.pixels).toHaveLength(boards.image.width * boards.image.height * 4);
+  expect(boards.image.pixels.slice(0, 4)).toEqual([0, 0, 0, 255]);
+  expect(boards.image.pixels.slice(-4)).toEqual([255, 0, 0, 255]);
+  // The piece is white: the image has the colours.
+  expect(boards.colors.every(c => c === 1)).toBe(true);
+  // A piece that starts higher up starts further up the image, so boards stay in line from piece to piece.
+  const raised = part('geo:siding', 'set width 2', 'set height 1.9', 'set board 0.19', 'set surface "image"', 'set offset 0.38') as Imaged;
+  expect(raised.uvs.map(round)).toEqual([0, 2, 2, 2, 2, 12, 0, 12]);
+  // Brick: four courses up the image and four bricks along it, with upright joints.
+  const brick = part('geo:siding', 'set width 0.88', 'set height 0.4', 'set board 0.1', 'set bond 0.22', 'set surface "image"', 'set color "#ff0000"', 'set lineColor "#ffffff"') as Imaged;
+  expect(brick.uvs.map(round)).toEqual([0, 0, 1, 0, 1, 1, 0, 1]);
+  expect([brick.image.width, brick.image.height]).toEqual([128, 64]);
+  const pixel = (x: number, y: number) => brick.image.pixels.slice((y * 128 + x) * 4, (y * 128 + x) * 4 + 3);
+  // A joint at the start of the first course, and half a brick along in the second.
+  expect(pixel(0, 8)).toEqual([255, 255, 255]);
+  expect(pixel(16, 8)[1]).toBe(0);
+  expect(pixel(16, 24)).toEqual([255, 255, 255]);
+  expect(partMessage('geo:siding', 'set surface "paint"')).toContain('surface must be one of mesh, image');
+});
+
+test('a building with image walls is the same building in far fewer triangles', () => {
+  type Merged = { kind: string; geometries: (Mesh & { image?: unknown; uvs?: number[] })[] };
+  const outputs = (...props: string[]) => value(evaluate(['node /geo/b geo:building', 'set kind georgian', 'set seed 1', ...props].join('\n'))).contexts.geo[0].outputs;
+  const plain = outputs(), imaged = outputs('set surfaces "image"');
+  const merged = imaged.geometry as unknown as Merged;
+  expect(merged.kind).toBe('merge');
+  // The first mesh has no image; each other is the walls of one image.
+  expect(merged.geometries[0].image).toBeUndefined();
+  expect(merged.geometries.slice(1).every(mesh => mesh.image !== undefined && mesh.uvs!.length === mesh.positions.length / 3 * 2)).toBe(true);
+  const all = merged.geometries.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0);
+  expect(all).toBeLessThan(triangles(plain.geometry as unknown as Mesh) / 2);
+  expect(imaged.points).toEqual(plain.points);
+  expect(imaged.glass).toEqual(plain.glass);
+  // Lighter levels have no parts, so no images either.
+  expect((outputs('set surfaces "image"', 'set detail panels').geometry as unknown as Merged).kind).toBeUndefined();
+  const bad = evaluate('node /geo/b geo:building\nset surfaces "paint"');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('surfaces must be mesh or image');
+});
+
+test('pieces pushed out of a wall leave out the face against it', () => {
+  // A box pushed out of a wall: five faces. Moved away from the wall it has all six.
+  expect(grow(['Box = comp { front: Face }', 'Face = extrude(0.5) Pier'], ...box).mesh.indices).toHaveLength(5 * 2 * 3);
+  expect(grow(['Box = comp { front: Face }', 'Face = extrude(0.5) move(0, 0, 1) Pier'], ...box).mesh.indices).toHaveLength(6 * 2 * 3);
 });

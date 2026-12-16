@@ -5,6 +5,7 @@ import {
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers } from './makers.js';
 import { glassOf, type PartMesh } from './mesh.js';
+import type { SurfaceImage } from './surface-image.js';
 
 /**
  * A shape grammar over boxes (after Wonka et al. 2003 and Müller et al. 2006).
@@ -25,6 +26,8 @@ export interface Scope {
   readonly size: Vec3;
   /** The corners of a flat piece that is not a rectangle, such as the top of an angled bay. */
   readonly shape?: readonly Vec3[];
+  /** A solid pushed out of a wall and still standing against it: its back is never seen. */
+  readonly backed?: boolean;
 }
 
 type Part = { flexible: boolean; size: Formula; then: Item[]; repeat: boolean };
@@ -268,13 +271,13 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       }
       case 'move': {
         const [dx, dy, dz] = item.by.map(by => number(by(input), 'a move'));
-        scope = { ...scope, origin: add(add(add(scope.origin, scope.x, dx), scope.y, dy), scope.z, dz) };
+        scope = { ...scope, origin: add(add(add(scope.origin, scope.x, dx), scope.y, dy), scope.z, dz), backed: false };
         break;
       }
       case 'size': {
         const size = item.by.map(by => number(by(input), 'a size')) as Vec3;
         // A size worked out from a shape too small for it comes out below zero: that is no shape at all.
-        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size };
+        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false };
         break;
       }
       case 'extrude': {
@@ -287,7 +290,7 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
           if (by < 0) scope = { ...scope, origin: add(scope.origin, scope.y, by) };
         } else {
           // A face pushed out of the wall, or into it when the length is below zero.
-          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)] };
+          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)], backed: by > 0 };
         }
         break;
       }
@@ -416,7 +419,8 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'] } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'], surfaces = 'mesh' } = props;
+  if (surfaces !== 'mesh' && surfaces !== 'image') return invalid('surfaces must be mesh or image');
   if (!Array.isArray(glazing) || !glazing.every(name => typeof name === 'string')) return invalid('glass must be a list of names');
   if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels, mass or auto');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
@@ -451,6 +455,8 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   const positions: number[] = [], normals: number[] = [], colours: number[] = [], indices: number[] = [], panes: number[] = [];
   const tones = new Map<string, Rgb>();
   const built = new Map<string, PartMesh>();
+  // Pieces drawn with an image, gathered by image: each image is a mesh of its own.
+  const imaged = new Map<SurfaceImage, { positions: number[]; normals: number[]; colors: number[]; uvs: number[]; indices: number[] }>();
   const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb, glass = false) => {
     const first = positions.length / 3;
     for (const corner of [origin, add(origin, u), add(add(origin, u), v), add(origin, v)]) {
@@ -495,7 +501,22 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       if (type === 'geo:siding') size.offset = at.origin[1];
       const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4)]);
       let mesh = built.get(made);
-      if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...own, ...size }, `${path}/parts/${name}`));
+      if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...(type === 'geo:siding' && { surface: surfaces }), ...own, ...size }, `${path}/parts/${name}`));
+      if (mesh.image && mesh.uvs) {
+        let group = imaged.get(mesh.image);
+        if (!group) imaged.set(mesh.image, group = { positions: [], normals: [], colors: [], uvs: [], indices: [] });
+        const first = group.positions.length / 3;
+        for (let i = 0; i < mesh.positions.length; i += 3) {
+          for (let c = 0; c < 3; c++) {
+            group.positions.push(at.origin[c] + at.x[c] * mesh.positions[i] + at.y[c] * mesh.positions[i + 1] + at.z[c] * mesh.positions[i + 2]);
+            group.normals.push(at.x[c] * mesh.normals[i] + at.y[c] * mesh.normals[i + 1] + at.z[c] * mesh.normals[i + 2]);
+          }
+        }
+        group.colors.push(...mesh.colors);
+        group.uvs.push(...mesh.uvs);
+        for (const index of mesh.indices) group.indices.push(first + index);
+        continue;
+      }
       const first = positions.length / 3;
       for (let i = 0; i < mesh.positions.length; i += 3) {
         const [px, py, pz] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
@@ -514,7 +535,10 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
     const glass = glazing.includes(name) || (part !== undefined && part.type === 'geo:window');
     if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone, glass);
-    else for (const face of Object.values(facesOf(at))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+    else {
+      // A shape pushed out of a wall has its back against the wall, where nothing sees it.
+      for (const [side, face] of Object.entries(facesOf(at))) if (!(at.backed && side === 'back')) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+    }
   }
   if (detail === 'mass') {
     // The whole building as one box: the space its pieces take up, in the colour most of its walls have.
@@ -529,6 +553,7 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       if (Math.abs(at.z[1]) < 0.5) areas.set(name, (areas.get(name) ?? 0) + sx * sy);
     }
     positions.length = normals.length = colours.length = indices.length = panes.length = 0;
+    imaged.clear();
     if (pieces.length) {
       const most = [...areas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pieces[0].name;
       const part = parts[most] as Record<string, ContextValue> | undefined;
@@ -539,7 +564,10 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     }
   }
   const result = freeze({
-    geometry: { primitive: 'mesh', positions, indices, normals, colors: colours } as unknown as ContextValue,
+    // One mesh, or with walls drawn as images that mesh and one more for each image.
+    geometry: (imaged.size
+      ? { kind: 'merge', geometries: [{ primitive: 'mesh', positions, indices, normals, colors: colours }, ...[...imaged].map(([image, group]) => ({ primitive: 'mesh', ...group, image }))] }
+      : { primitive: 'mesh', positions, indices, normals, colors: colours }) as unknown as ContextValue,
     // The glass of every window, as a mesh of its own, so a scene can give it a shine the walls do not have.
     glass: glassOf({ primitive: 'mesh', positions, indices, normals, colors: colours, glass: panes }) as unknown as ContextValue,
     // Each final piece, as somewhere to put a part: where it is, which way it faces, and how big it is.
@@ -622,6 +650,7 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
   return evaluateGrammar({
     path,
     props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31),
-      ...(distance !== undefined && { distance }), ...(near !== undefined && { near }), ...(far !== undefined && { far }) },
+      ...(distance !== undefined && { distance }), ...(near !== undefined && { near }), ...(far !== undefined && { far }),
+      ...(props.surfaces !== undefined && { surfaces: props.surfaces }) },
   });
 }

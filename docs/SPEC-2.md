@@ -1937,7 +1937,7 @@ at the origin and the wall face at z = 0. The opening is cut back
 | --- | --- |
 | `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. Also `scroll` (0): the hood's two brackets scrolled. `keystone` (0): the size of a keystone at the head, in `keyColor`. `colonnettes` (0): the thickness of a slim round column each side, with a head in `capitalColor`. `sashColor`: the sashes and glazing bars in a colour of their own. Over an arch the casing and the hood follow the arch. |
 | `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
-| `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `color`, `lineColor`. |
+| `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `surface` (`mesh`): `mesh` makes a strip for every board and every line; `image` makes one flat piece with `uvs` and an `image` that repeats. `bond` (0): with an image, a brick's length, which makes the wall brick: courses `board` high with upright joints, each course half a brick along from the one below, each brick a little lighter or darker than the next. `color`, `lineColor`. |
 | `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. |
 | `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a motif between each two, a row of small blocks, and mouldings stepping out to the crown. `brackets` (1), `dentils` (1): 0 leaves the brackets or the small blocks out. `pairs` (0): 1 sets the brackets in pairs. `scroll` (1): scrolled brackets, or with 0 plain blocks. `frieze` (`panels`): the motif between brackets, one of a frieze's. `color`, `accentColor` (the motif), `bracketColor`, `dentilColor`, `friezeColor`, `crownColor`. |
 | `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `motif` (`plain`): a figure on its field: `diamond`, `sunburst` (rays fanning up from the middle of the lower edge), `disc` or `cross`. `color`, `frameColor`, `motifColor`. |
@@ -1986,6 +1986,7 @@ on a lot. Its outputs are the grammar's.
 | `parts` | Changes to the kind's parts, a part at a time: `{"Cornice": {"pairs": 1, "frieze": "swags"}}`. The rest of each part stays. |
 | `definition` | A kind written in the scene, in place of `kind`. |
 | `detail` | `full`, `panels`, `mass` or `auto`. See "Detail" below. |
+| `surfaces` | `mesh` (the default) or `image`: how boarded and brick walls are made. See "Walls as images" below. |
 | `distance`, `near`, `far` | For `detail auto`: how far away the building is, and the two limits (80 and 400). |
 
 | Kind | What it is |
@@ -2079,6 +2080,20 @@ from where it is looked at: `full` nearer than `near` (80), `panels` up
 to `far` (400), `mass` beyond. Whatever places many buildings (a
 script, a city importer) sets each one's distance; a renderer does not
 yet change it as the camera moves.
+
+**Walls as images.** `geo:grammar` and `geo:building` take `surfaces`.
+With `mesh` a boarded or brick wall is a strip of mesh for every board
+or course. With `image` every `geo:siding` piece is one flat piece
+drawn with a small image that repeats, and brick has its upright
+joints. `geometry` is then a merge: the building's mesh, and one more
+mesh for each image, with `uvs` and an `image`
+(`{ width, height, pixels, repeat }`, as the plant nodes make). The
+pieces and `points` are the same. A brick house is a third of the
+triangles. `@vim3d/threejs` draws the images; a renderer that does not
+shows those walls white, which is why `mesh` is the default.
+
+A solid pushed out of a wall by `extrude` leaves out the face against
+the wall, and parts leave out the faces nothing can see.
 
 **A kind on a lot it was not written for** still builds. A shape
 squeezed to nothing, or given a size below zero by a rule's arithmetic,

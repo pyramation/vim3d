@@ -16,8 +16,8 @@ import { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, re
 export function consoleBracket(mesh: Mesh, x0: number, x1: number, top: number, height: number, out: number, scroll: boolean, color: Rgb): void {
   if (!(x1 - x0 > 1e-9 && height > 1e-9 && out > 1e-9)) return;
   if (!scroll) {
-    mesh.box([x0, top - height * 0.55, 0], [x1, top, out], color);
-    mesh.box([x0, top - height, 0], [x1, top - height * 0.55, out * 0.45], color);
+    mesh.box([x0, top - height * 0.55, 0], [x1, top, out], color, false, 'bt');
+    mesh.box([x0, top - height, 0], [x1, top - height * 0.55, out * 0.45], color, false, 'bt');
     return;
   }
   const steps = 6, profile: [number, number][] = [];
@@ -58,9 +58,9 @@ export function friezeBand(mesh: Mesh, x0: number, x1: number, y0: number, y1: n
     const a = x0 + i * cell, b = a + cell, mid = (a + b) / 2, half = (y0 + y1) / 2;
     if (motif === 'panels') {
       const gap = Math.min(cell * 0.12, 0.08);
-      mesh.box([a + gap, y0 + h * 0.12, z], [b - gap, y1 - h * 0.12, z + 0.025], tone);
+      mesh.box([a + gap, y0 + h * 0.12, z], [b - gap, y1 - h * 0.12, z + 0.025], tone, false, 'b');
     } else if (motif === 'dentils') {
-      mesh.box([a + cell * 0.25, y0, z], [b - cell * 0.25, y1, z + Math.min(0.06, h * 0.6)], tone);
+      mesh.box([a + cell * 0.25, y0, z], [b - cell * 0.25, y1, z + Math.min(0.06, h * 0.6)], tone, false, 'bt');
     } else if (motif === 'discs') {
       const radius = Math.min(cell, h) * 0.36;
       mesh.disc(mid, half, radius, z + 0.025, 10, tone);

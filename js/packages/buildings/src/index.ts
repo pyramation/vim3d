@@ -42,7 +42,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'width', type: 'number' }, { name: 'depth', type: 'number' }, { name: 'params', type: 'object' },
         { name: 'colors', type: 'object' }, { name: 'paint', type: 'string' }, { name: 'parts', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
         { name: 'detail', type: 'string', default: 'full' }, { name: 'distance', type: 'number' },
-        { name: 'near', type: 'number' }, { name: 'far', type: 'number' },
+        { name: 'near', type: 'number' }, { name: 'far', type: 'number' }, { name: 'surfaces', type: 'string', default: 'mesh' },
       ],
       evaluate: context => evaluateBuilding(context, kinds),
     },
@@ -53,7 +53,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'width', type: 'number', default: 10 }, { name: 'height', type: 'number', default: 0 },
         { name: 'depth', type: 'number', default: 10 }, { name: 'params', type: 'object' }, { name: 'colors', type: 'object' },
         { name: 'parts', type: 'object' }, { name: 'detail', type: 'string', default: 'full' }, { name: 'distance', type: 'number' },
-        { name: 'near', type: 'number' }, { name: 'far', type: 'number' }, { name: 'glass', type: 'object' },
+        { name: 'near', type: 'number' }, { name: 'far', type: 'number' }, { name: 'glass', type: 'object' }, { name: 'surfaces', type: 'string', default: 'mesh' },
         { name: 'seed', type: 'number', default: 1 },
       ],
       evaluate: evaluateGrammar,
@@ -99,7 +99,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
     },
     {
       type: 'geo:siding', inputs: [], outputs: geometry,
-      props: [...numeric(sidingDefaults), ...strings('color', 'lineColor')],
+      props: [...numeric(sidingDefaults), ...strings('color', 'lineColor', 'surface')],
       evaluate: ({ path, props }) => ({ geometry: split(sidingMesh(props, path)).geometry }),
     },
     {

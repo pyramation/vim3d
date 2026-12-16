@@ -1,9 +1,15 @@
+import type { SurfaceImage } from './surface-image.js';
+
 /** What every part is built with: a mesh that takes flat faces and boxes, and readers for a part's numbers and colours. */
 export type Vec3 = [number, number, number];
 export type Rgb = [number, number, number];
 export type Invalid = (message: string) => never;
 /** `glass` lists the triangles that are glass, as indices like `indices`; they are not in `indices`. */
-export type PartMesh = { primitive: 'mesh'; positions: number[]; indices: number[]; normals: number[]; colors: number[]; glass: number[] };
+export type PartMesh = {
+  primitive: 'mesh'; positions: number[]; indices: number[]; normals: number[]; colors: number[]; glass: number[];
+  /** With an image: where each corner is on it, two numbers a corner. */
+  uvs?: number[]; image?: SurfaceImage;
+};
 
 /** The glass triangles of a mesh as a mesh of their own, with only the corners they use. */
 export function glassOf(mesh: PartMesh): Omit<PartMesh, 'glass'> {
@@ -49,14 +55,18 @@ export class Mesh {
     for (let i = 1; i < corners.length - 1; i++) (glass ? this.glass : this.indices).push(first, first + (flip ? i + 1 : i), first + (flip ? i : i + 1));
   }
 
-  box([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, color: Rgb, glass = false): void {
+  /**
+   * A box. `skip` names faces to leave out because nothing can see them: `b` the back (against the wall), `f` the
+   * front, `t` the top, `d` the underside, `l` and `r` the two ends.
+   */
+  box([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, color: Rgb, glass = false, skip = ''): void {
     if (!(x1 - x0 > 1e-9 && y1 - y0 > 1e-9 && z1 - z0 > 1e-9)) return;
-    this.face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], color, [0, 0, 1], glass);
-    this.face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], color, [0, 0, -1]);
-    this.face([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], color, [1, 0, 0]);
-    this.face([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], color, [-1, 0, 0]);
-    this.face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color, [0, 1, 0]);
-    this.face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], color, [0, -1, 0]);
+    if (!skip.includes('f')) this.face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], color, [0, 0, 1], glass);
+    if (!skip.includes('b')) this.face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], color, [0, 0, -1]);
+    if (!skip.includes('r')) this.face([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], color, [1, 0, 0]);
+    if (!skip.includes('l')) this.face([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], color, [-1, 0, 0]);
+    if (!skip.includes('t')) this.face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color, [0, 1, 0]);
+    if (!skip.includes('d')) this.face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], color, [0, -1, 0]);
   }
 
   /** A bar of rectangular section from `a` to `b`, the middles of its lower edge at each end: `thick` across, `tall` up. */
