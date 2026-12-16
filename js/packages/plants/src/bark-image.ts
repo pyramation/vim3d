@@ -2,6 +2,10 @@ import { freeze } from '@vim3d/core';
 
 import { type LeafImage } from './leaf-image.js';
 
+// Held here because an image is drawn a pixel at a time, and looking `Math` up as a global each time is slow where
+// globals are wrapped, as they are under a test runner.
+const math = Math;
+
 /**
  * Bark drawn into a small image that repeats in both directions: across the image is once round the stem, up the
  * image is along it. It is a shade to multiply the stem's own colour by: white on the ridges, `furrow` in the cracks.
@@ -24,19 +28,19 @@ export interface BarkLook {
 
 /** A fixed number from 0 to 1 for whole numbers. */
 function hash(x: number, y: number, seed: number): number {
-  let bits = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1);
-  bits = Math.imul(bits ^ (bits >>> 15), 0x85ebca6b);
-  bits = Math.imul(bits ^ (bits >>> 13), 0xc2b2ae35);
+  let bits = math.imul(x | 0, 0x27d4eb2d) ^ math.imul(y | 0, 0x165667b1) ^ math.imul(seed | 0, 0x9e3779b1);
+  bits = math.imul(bits ^ (bits >>> 15), 0x85ebca6b);
+  bits = math.imul(bits ^ (bits >>> 13), 0xc2b2ae35);
   return ((bits ^ (bits >>> 16)) >>> 0) / 0x100000000;
 }
 
 const wrap = (n: number, period: number) => ((n % period) + period) % period;
 const smooth = (t: number) => t * t * (3 - 2 * t);
-const step = (low: number, high: number, value: number) => smooth(Math.max(0, Math.min(1, (value - low) / (high - low))));
+const step = (low: number, high: number, value: number) => smooth(math.max(0, math.min(1, (value - low) / (high - low))));
 
 /** Smooth noise from 0 to 1 that repeats every `px` by `py`. */
 function noise(x: number, y: number, px: number, py: number, seed: number): number {
-  const x0 = Math.floor(x), y0 = Math.floor(y), fx = smooth(x - x0), fy = smooth(y - y0);
+  const x0 = math.floor(x), y0 = math.floor(y), fx = smooth(x - x0), fy = smooth(y - y0);
   const at = (i: number, j: number) => hash(wrap(x0 + i, px), wrap(y0 + j, py), seed);
   return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
 }
@@ -56,11 +60,11 @@ function fractal(x: number, y: number, px: number, py: number, seed: number, oct
  * and to the next nearest. Their difference is 0 on the lines where two cells meet, which is where bark cracks.
  */
 function cells(x: number, y: number, px: number, py: number, seed: number): [number, number] {
-  const cx = Math.floor(x), cy = Math.floor(y);
+  const cx = math.floor(x), cy = math.floor(y);
   let nearest = Infinity, next = Infinity;
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const gx = cx + i, gy = cy + j, wx = wrap(gx, px), wy = wrap(gy, py);
-    const d = Math.hypot(gx + 0.15 + 0.7 * hash(wx, wy, seed) - x, gy + 0.15 + 0.7 * hash(wx, wy, seed + 1) - y);
+    const d = math.hypot(gx + 0.15 + 0.7 * hash(wx, wy, seed) - x, gy + 0.15 + 0.7 * hash(wx, wy, seed + 1) - y);
     if (d < nearest) { next = nearest; nearest = d; }
     else if (d < next) next = d;
   }
@@ -74,12 +78,12 @@ export function barkImage(look: BarkLook): LeafImage {
   const cached = images.get(key);
   if (cached) return cached;
   const width = look.resolution, height = width * 2;
-  const around = Math.max(1, Math.round(look.ridges));
+  const around = math.max(1, math.round(look.ridges));
   const { depth, seed } = look;
   const pixels = new Array<number>(width * height * 4);
   // How many cells the image holds along the stem. Furrowed bark has long cells; plates are nearer square.
   const stretch = look.pattern === 'furrowed' ? 3.5 : 1.6;
-  const along = Math.max(1, Math.round(around * 2 / stretch));
+  const along = math.max(1, math.round(around * 2 / stretch));
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
       const u = column / width, v = row / height;
@@ -96,31 +100,31 @@ export function barkImage(look: BarkLook): LeafImage {
       } else if (look.pattern === 'bands') {
         // Rings round the stem, as on a palm or bamboo: `ridges` of them in the image's height, each a little uneven.
         const y = v * around + 0.08 * (noise(u * 6, v * around, 6, around, seed) - 0.5);
-        const from = y - Math.floor(y);
-        ridge = step(0, 0.08 + 0.12 * depth, Math.min(from, 1 - from));
+        const from = y - math.floor(y);
+        ridge = step(0, 0.08 + 0.12 * depth, math.min(from, 1 - from));
       } else {
         // Smooth bark with short marks across it (lenticels), as on a birch or cherry.
         const columns = around, rows = around * 3;
-        const cx = Math.floor(u * columns), cy = Math.floor(v * rows);
+        const cx = math.floor(u * columns), cy = math.floor(v * rows);
         let mark = 0;
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
           const wx = wrap(cx + i, columns), wy = wrap(cy + j, rows);
           if (hash(wx, wy, seed + 3) > 0.45) continue;
           const dx = (u * columns - (cx + i + hash(wx, wy, seed))) / (0.25 + 0.35 * hash(wx, wy, seed + 2));
           const dy = (v * rows - (cy + j + hash(wx, wy, seed + 1))) / 0.07;
-          mark = Math.max(mark, 1 - step(0.6, 1, Math.hypot(dx, dy)));
+          mark = math.max(mark, 1 - step(0.6, 1, math.hypot(dx, dy)));
         }
         ridge = 1 - mark;
       }
       // Grain: fine streaks along the stem, and a slow mottling.
       const grain = 0.86 + 0.14 * fractal(u * around * 6, v * along * 3, around * 6, along * 3, seed + 40, 2);
       const mottle = 0.9 + 0.1 * fractal(u * 3, v * 4, 3, 4, seed + 50, 2);
-      const dark = (1 - ridge) * Math.min(1, 0.5 + depth);
+      const dark = (1 - ridge) * math.min(1, 0.5 + depth);
       const at = (row * width + column) * 4;
       for (let c = 0; c < 3; c++) {
         const shade = (1 + (look.furrow[c] - 1) * dark) * grain * mottle;
         // Stored as sRGB, as images are.
-        pixels[at + c] = Math.round(255 * Math.max(0, Math.min(1, shade)) ** (1 / 2.2));
+        pixels[at + c] = math.round(255 * math.max(0, math.min(1, shade)) ** (1 / 2.2));
       }
       pixels[at + 3] = 255;
     }

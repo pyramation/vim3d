@@ -1,6 +1,6 @@
 import type { CameraSnapshot, FrameSnapshot, GeometrySnapshot, LightSnapshot, MaterialSnapshot, ObjectSnapshot } from '@vim3d/core';
 import {
-  AgXToneMapping, AmbientLight, Box3, BufferGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, LineBasicMaterial,
+  AgXToneMapping, AmbientLight, Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, LineBasicMaterial,
   type Material, Mesh, MeshPhongMaterial, MeshPhysicalMaterial, NoToneMapping, Object3D, PerspectiveCamera, PointLight, PointsMaterial,
   Scene, Sphere, SpotLight, type ToneMapping, Vector3,
 } from 'three';
@@ -302,6 +302,8 @@ export class Vim3DThreeScene {
     this.transform = snapshot.displayTransform === 'agx' ? AgXToneMapping
       : snapshot.displayTransform === 'standard' ? NoToneMapping : undefined;
     this.world.sky.material.uniforms.transformSky.value = this.transform === AgXToneMapping;
+    // Whatever else is drawn in the sky (clouds) is lit and written as the sky is.
+    this.scene.userData.vim3dSky = { light: snapshot.world ? this.world.cloudLight : new Color(1, 1, 1), transform: this.transform === AgXToneMapping };
     this.haze.apply(this.scene, overrideHaze ? undefined : snapshot.world);
     const seen = new Set<string>();
     const lights: [AuthoredLight, LightSnapshot, boolean][] = [];

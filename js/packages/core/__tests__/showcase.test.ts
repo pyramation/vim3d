@@ -55,3 +55,23 @@ test('a showcase is a scene with its things in a row and a camera that just take
   expect(size[0]).toBe(1200);
   expect(size[1] % 2).toBe(0);
 });
+
+test('a showcase can turn its things, rest them on the ground, and be taken from another side', () => {
+  // A plank made along x, hanging below the ground: turned a quarter, it takes up its depth along the row.
+  const plank = { type: 'geo:box', props: { width: 4, height: 1, depth: 1 }, outputs: { geometry: mesh(0, -3, 0, 4, 1, 1) } as unknown as ContextValues };
+  const { scene } = showcase('planks', ['one', 'two'], [plank, plank], 0.5, { turn: -90, rest: true, from: [0, 1, 0.4] });
+  const frame = value(evaluateFrame(value(compileScene({ path: 'planks.vim3d', text: scene })), 0));
+  const [one, two] = frame.objects.filter(object => /\/a\d$/.test(object.path)).map(object => object.worldMatrix);
+  // Its length now runs toward the camera: the local x axis points along z.
+  expect([one[0], one[2]].map(v => +v.toFixed(6))).toEqual([0, 1]);
+  // One and a half apart (a width of 1 and the gap), and lifted so that the underside is just clear of the ground.
+  expect(+(two[12] - one[12]).toFixed(3)).toBe(1.5);
+  expect(one[13]).toBe(3.01);
+  // Taken from above.
+  const [camera] = frame.cameras.map(entry => entry.worldMatrix);
+  expect(-camera[9]).toBeLessThan(-0.9);
+  // The time of day is 10:30 unless another is given, and anything that is not a time is left out.
+  expect(scene).toContain('world datetime 2026-06-18T10:30:00-07:00');
+  expect(showcase('planks', ['one'], [plank], 0.5, { at: '13:00' }).scene).toContain('world datetime 2026-06-18T13:00:00-07:00');
+  expect(showcase('planks', ['one'], [plank], 0.5, { at: 'noon\nadd box' }).scene).toContain('world datetime 2026-06-18T10:30:00-07:00');
+});

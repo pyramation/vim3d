@@ -19,7 +19,8 @@ export { gableFields, gableMesh, turretMesh } from './crown.js';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
 export { type BuildingKind, buildingKinds } from './kinds.js';
 export { partMakers } from './makers.js';
-export type { PartMesh } from './mesh.js';
+// The kit every part is built with, for other packages that make parts.
+export { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
 export { balusterKinds, capitals, corniceMesh, fenceKinds, fenceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
 export { deckMesh, deckStairs, doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
 export { type RoofFace, type Skeleton, skeleton, type SkeletonOptions, tidy, triangulate } from './skeleton.js';

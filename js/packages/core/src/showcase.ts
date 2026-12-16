@@ -50,28 +50,47 @@ export interface Shown {
   /** Whether it has a `glass` output to draw as well. */
   readonly glass?: boolean;
 }
+/** How a showcase is taken. */
+export interface ShowcaseOptions {
+  /** The way from the row to the camera. As it comes: from in front, a little to the left and above. */
+  readonly from?: readonly [number, number, number];
+  /** Rest each thing on the ground, whatever its own height: for things made lying down or hanging. */
+  readonly rest?: boolean;
+  /** Turn each thing about the upright axis by so many degrees: for things made facing along the row. */
+  readonly turn?: number;
+  /** The time of day, as `HH:MM`: 10:30 as it comes. Near 13:00 the sun is overhead, for things that lie flat. */
+  readonly at?: string;
+}
 /** A scene, and the size to render it at. */
 export interface Showcase { readonly scene: string; readonly size: readonly [number, number] }
 
 const fovy = 30, lean = [-0.34, 0.2, 1] as const;
 /** A scene with things in a row from left to right, on the ground, and a camera that just takes them all in. */
-export function showcase(name: string, labels: readonly string[], things: readonly Shown[], gap: number): Showcase {
-  const boxes = things.map(thing => measureGeometry(thing.outputs.geometry, measureGeometry(thing.outputs.glass).box).box);
+export function showcase(name: string, labels: readonly string[], things: readonly Shown[], gap: number, options: ShowcaseOptions = {}): Showcase {
+  const from = options.from ?? lean;
+  const turn = options.turn ?? 0, cos = Math.cos(turn * Math.PI / 180), sin = Math.sin(turn * Math.PI / 180);
+  const boxes = things.map((thing): Bounds => {
+    const { box } = measureGeometry(thing.outputs.geometry, measureGeometry(thing.outputs.glass).box);
+    if (!turn) return box;
+    // The box round the turned box.
+    const xs = [0, 1, 2, 3].map(n => box[n & 1 ? 3 : 0] * cos + box[n & 2 ? 5 : 2] * sin), zs = [0, 1, 2, 3].map(n => box[n & 2 ? 5 : 2] * cos - box[n & 1 ? 3 : 0] * sin);
+    return [Math.min(...xs), box[1], Math.min(...zs), Math.max(...xs), box[4], Math.max(...zs)];
+  });
   let x = 0, body = '';
   const all: Bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   things.forEach((thing, i) => {
-    const box = boxes[i], move = x - box[0], place = `position ${+move.toFixed(3)} 0 0\n`;
+    const box = boxes[i], move = x - box[0], lift = options.rest ? 0.01 - box[1] : 0, place = `position ${+move.toFixed(3)} ${+lift.toFixed(3)} 0\n${turn ? `rotate ${turn} 0 1 0\n` : ''}`;
     body += `\nnode /geo/a${i} ${thing.type}\n${settings(thing.props)}add geo\nname a${i}\n${place}roughness 0.85\nconnect /geo/a${i}/geometry /obj/a${i}/geometry\n`;
     if (thing.glass) body += `add geo\nname g${i}\n${place}roughness 0.08\nmetalness 0.35\nconnect /geo/a${i}/glass /obj/g${i}/geometry\n`;
     for (let axis = 0; axis < 3; axis++) {
-      all[axis] = Math.min(all[axis], box[axis] + (axis ? 0 : move));
-      all[axis + 3] = Math.max(all[axis + 3], box[axis + 3] + (axis ? 0 : move));
+      all[axis] = Math.min(all[axis], box[axis] + [move, lift, 0][axis]);
+      all[axis + 3] = Math.max(all[axis + 3], box[axis + 3] + [move, lift, 0][axis]);
     }
     x += box[3] - box[0] + gap;
   });
   // The camera looks at the row from in front, a little to the left and above. It is aimed and set back so that the
   // row just fills the picture, and the picture is given the row's shape, within limits.
-  const length = Math.hypot(...lean), away = lean.map(v => v / length), forward = away.map(v => -v);
+  const length = Math.hypot(...from), away = from.map(v => v / length), forward = away.map(v => -v);
   const right = [-forward[2] / Math.hypot(forward[0], forward[2]), 0, forward[0] / Math.hypot(forward[0], forward[2])];
   const up = [right[1] * forward[2] - right[2] * forward[1], right[2] * forward[0] - right[0] * forward[2], right[0] * forward[1] - right[1] * forward[0]];
   const along = (corner: number[], axis: number[]) => corner[0] * axis[0] + corner[1] * axis[1] + corner[2] * axis[2];
@@ -92,7 +111,7 @@ export function showcase(name: string, labels: readonly string[], things: readon
   const scene = `vim3d 2
 world origin 37.7749 -122.4194 10
 world timezone America/Los_Angeles
-world datetime 2026-06-18T10:30:00-07:00
+world datetime 2026-06-18T${/^\d\d:\d\d$/.test(options.at ?? '') ? options.at : '10:30'}:00-07:00
 world sky on
 world sky lighting on
 world sky intensity 0.7

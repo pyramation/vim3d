@@ -47,6 +47,16 @@ zoom, or right-drag to pan.
   authoring, public data by reference, and city GIS.
 - [Build a live San Francisco scene](docs/sf-city.md) — view-scoped terrain
   and city data, interactive Three.js previews, and Blender Cycles renders.
+- [Buildings: the catalogue](docs/buildings/README.md): every kind of building, paint and part
+  that `@vim3d/buildings` makes, pictured, with its numbers and choices.
+- [Plants: the catalogue](docs/plants/README.md): every kind of plant and part that
+  `@vim3d/plants` grows, and its lawns, hedges and planted beds, pictured, with their numbers and choices.
+- [Patterns: the catalogue](docs/patterns/README.md): every texture `@vim3d/patterns` knows
+  by name, pictured, with its numbers, colours and the expressions it is written in.
+- [Streets: the catalogue](docs/streets/README.md): roads by the lane with their painted lines,
+  bike and bus lanes, manholes and wear; sidewalks in ten pavings; lamp posts, signals, benches and
+  whole streets by kind, junctions and grids of blocks from `@vim3d/streets`, pictured, with their
+  numbers.
 
 ## JavaScript data plugins
 

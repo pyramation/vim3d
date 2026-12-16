@@ -1,10 +1,12 @@
 /**
  * The plants `geo:plant` knows by name. Each is a definition a scene could have written itself: a skeleton
- * (an L-system), stems and leaves, over a few numbers. Lengths are in scene units.
+ * (an L-system), stems and leaves, over a few numbers. Lengths are in scene units. `about` says what the plant
+ * is; nothing reads it but the catalogue.
  */
 export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   // A branching tree: a leader that carries on up, throwing a pair of forking boughs at each step.
   tree: {
+    about: 'A branching tree: a leader that carries on up, throwing a pair of forking boughs at each step, in leaf to the tips.',
     params: {
       height: { default: 6, min: 0.5, max: 40 }, spread: { default: 4.5, min: 0.3, max: 30 },
       age: { default: 6, min: 2, max: 7 }, thickness: { default: 0.2, min: 0.01, max: 2 },
@@ -28,6 +30,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // An oak: a broad crown grown by competing for space, on a short thick trunk.
   oak: {
+    about: 'An oak: a broad crown on a short thick trunk. The crown is grown by its twigs competing for space, so no two are alike and none is even.',
     params: {
       height: { default: 8, min: 1, max: 40 }, spread: { default: 9, min: 1, max: 40 },
       age: { default: 6, min: 2, max: 8 }, thickness: { default: 0.38, min: 0.02, max: 3 },
@@ -41,6 +44,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A conifer: one straight leader with whorls of drooping boughs, shorter toward the top.
   conifer: {
+    about: 'A conifer: one straight leader with whorls of drooping boughs, shorter toward the top, in needles.',
     params: {
       height: { default: 8, min: 0.5, max: 50 }, spread: { default: 3, min: 0.2, max: 20 },
       age: { default: 9, min: 3, max: 10 }, thickness: { default: 0.16, min: 0.01, max: 2 },
@@ -65,6 +69,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A palm: a bare trunk with a crown of fronds, each a rib that arches over with leaflets down both sides.
   palm: {
+    about: 'A palm: a bare trunk with a crown of fronds, each a rib that arches over with leaflets down both sides.',
     params: {
       height: { default: 7, min: 0.4, max: 30 }, spread: { default: 4.5, min: 0.3, max: 16 },
       age: { default: 14, min: 4, max: 16 }, thickness: { default: 0.16, min: 0.01, max: 1 },
@@ -88,6 +93,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A shrub: several stems from the ground, forking low, leafy all the way up.
   shrub: {
+    about: 'A shrub: several stems from the ground, forking low, leafy all the way up.',
     params: {
       height: { default: 1.4, min: 0.1, max: 6 }, spread: { default: 1.6, min: 0.1, max: 8 },
       age: { default: 4, min: 1, max: 6 }, thickness: { default: 0.03, min: 0.003, max: 0.4 },
@@ -107,6 +113,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A weeping tree: boughs that reach out, then long thin withes that hang under their own weight.
   willow: {
+    about: 'A weeping tree: boughs that reach out, then long thin withes that hang under their own weight.',
     params: {
       height: { default: 8, min: 1, max: 30 }, spread: { default: 8, min: 0.5, max: 30 },
       age: { default: 5, min: 3, max: 6 }, thickness: { default: 0.3, min: 0.02, max: 2 },
@@ -131,6 +138,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A tree in flower: the branching tree, with blossom at every shoot and only a few young leaves.
   blossom: {
+    about: 'A tree in flower: the branching tree, with blossom at every shoot and only a few young leaves.',
     params: {
       height: { default: 5, min: 0.5, max: 20 }, spread: { default: 5, min: 0.3, max: 20 },
       age: { default: 6, min: 2, max: 7 }, thickness: { default: 0.16, min: 0.01, max: 1.5 },
@@ -158,6 +166,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A fruit tree: a short trunk, a round leafy head, and fruit hanging in it.
   citrus: {
+    about: 'A fruit tree: a short trunk, a round leafy head, and fruit hanging in it.',
     params: {
       height: { default: 3, min: 0.3, max: 10 }, spread: { default: 2.6, min: 0.2, max: 10 },
       age: { default: 5, min: 2, max: 6 }, thickness: { default: 0.09, min: 0.008, max: 0.8 },
@@ -182,6 +191,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A flowering herb: a few leafy stalks from the ground that reach for the light, each ending in a flower.
   flower: {
+    about: 'A flowering herb: a few leafy stalks from the ground that reach for the light, each ending in a flower.',
     params: {
       height: { default: 0.7, min: 0.05, max: 3 }, spread: { default: 0.5, min: 0.04, max: 2 },
       age: { default: 4, min: 1, max: 9 }, thickness: { default: 0.008, min: 0.001, max: 0.06 },
@@ -206,6 +216,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // Grass: a tuft of blades from one point, each arching over.
   grass: {
+    about: 'Grass: a tuft of blades from one point, each arching over.',
     params: {
       height: { default: 0.45, min: 0.03, max: 3 }, spread: { default: 0.5, min: 0.03, max: 3 },
       age: { default: 30, min: 6, max: 45 }, thickness: { default: 0.012, min: 0.002, max: 0.08 },
@@ -224,6 +235,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A tropical foliage plant: long stalks from the ground, each holding one big split leaf.
   tropical: {
+    about: 'A tropical foliage plant: long stalks from the ground, each holding one big split leaf.',
     params: {
       height: { default: 1.4, min: 0.1, max: 5 }, spread: { default: 1.6, min: 0.1, max: 6 },
       age: { default: 8, min: 3, max: 12 }, thickness: { default: 0.014, min: 0.002, max: 0.1 },
@@ -242,6 +254,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little under their own weight.
   bamboo: {
+    about: 'Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little under their own weight.',
     params: {
       height: { default: 5, min: 0.3, max: 20 }, spread: { default: 1.8, min: 0.1, max: 8 },
       age: { default: 5, min: 1, max: 6 }, thickness: { default: 0.035, min: 0.003, max: 0.15 },
@@ -262,5 +275,170 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
     stems: { radius: 1, sides: 8, color: '#8aa23a', thinColor: '#6f8a34', thin: 'thickness*0.3' },
     leaves: { L: { length: 'leaf', width: 'leaf*0.16', arch: 28, fold: 0.35, venation: 'parallel', veins: 3, shape: 'lance', segments: 3, color: '#4f8a30',
       tipColor: '#86a84a', vary: { length: 0.3, arch: 0.6, twist: 30, shade: 0.2 } } },
+  },
+  // Boxwood: a small-leaved evergreen clipped to a ball, dense to the ground.
+  boxwood: {
+    about: 'Boxwood: a small-leaved evergreen kept as a tight ball, dense to the ground. The bush of formal gardens and doorsteps.',
+    params: {
+      height: { default: 0.9, min: 0.1, max: 4 }, spread: { default: 1, min: 0.1, max: 5 },
+      age: { default: 4, min: 2, max: 5 }, thickness: { default: 0.02, min: 0.003, max: 0.2 },
+    },
+    derive: { leaf: 'clamp(height*0.14, 0.015, 0.25)' },
+    skeleton: {
+      axiom: '^(90)[S(${age})]/(137.5)[&(28)S(${age})]/(137.5)[&(50)S(${age})]/(137.5)[&(36)S(${age})]/(137.5)[&(60)S(${age})]/(137.5)[&(24)S(${age})]/(137.5)[&(54)S(${age})]/(137.5)[&(42)S(${age})]/(137.5)[&(62)S(${age})]',
+      rules: [
+        'S(n) ? n > 0 = !(n*${thickness/age})~(10)F(0.3)[+(50)L]/(137.5)[+(50)L]/(137.5)[+(50)L][&(30)S(n-1)]/(180)[&(30)S(n-1)]',
+        'S(n) ? n <= 0 = [+(40)L]/(120)[+(40)L]/(120)[+(40)L]L',
+      ],
+      generations: 7, angle: 25, step: 1, gravity: -3,
+    },
+    stems: { radius: 1, sides: 4, color: '#5a4a34', thinColor: '#4f6a2c', thin: 'thickness*0.5' },
+    leaves: { L: { length: 'leaf', width: 'leaf*0.7', arch: 12, fold: 0.12, shape: 'round', segments: 2, color: '#2c5f24',
+      tipColor: '#5c8f34', vary: { length: 0.25, arch: 0.6, twist: 40, shade: 0.25 } } },
+  },
+  // Lavender: a grey-green mound of narrow leaves, with a flower spike held above it on every stalk.
+  lavender: {
+    about: 'Lavender: a grey-green mound of narrow leaves, with a violet flower spike held above it on every stalk.',
+    params: {
+      height: { default: 0.6, min: 0.08, max: 1.5 }, spread: { default: 0.7, min: 0.08, max: 2 },
+      age: { default: 21, min: 6, max: 40 }, thickness: { default: 0.005, min: 0.001, max: 0.03 },
+    },
+    derive: { lean: 'clamp(spread/height*34, 8, 60)', leaf: 'height*0.3', floret: 'height*0.09' },
+    skeleton: {
+      axiom: '^(90)S(${age})',
+      rules: [
+        'S(n) ? n > 0 = [&(n*${lean/age})~(10)!(${thickness})G(4)][/(137.5)&((n-1)*${lean/age})~(10)!(${thickness})G(4)][/(275)&((n-2)*${lean/age})~(10)!(${thickness})G(4)]/(52.5)S(n-3)',
+        'G(n) ? n > 0 = F(0.1)[+(42)L]/(120)[+(42)L]/(120)[+(42)L]/(60)G(n-1)',
+        'G(n) ? n <= 0 = F(0.3)K(6)',
+        'K(n) ? n > 0 = F(0.045)[+(38)P]/(120)[+(38)P]/(120)[+(38)P]/(60)K(n-1)',
+        'K(n) ? n <= 0 = P',
+      ],
+      generations: 16, angle: 25, step: 1, gravity: -4,
+    },
+    stems: { radius: 1, sides: 4, color: '#7d8f6a' },
+    leaves: {
+      L: { length: 'leaf', width: 'leaf*0.2', arch: 24, fold: 0.3, shape: 'lance', segments: 2, color: '#6f8a6a', tipColor: '#a0b496',
+        vary: { length: 0.3, arch: 0.5, twist: 30, shade: 0.15 } },
+      P: { length: 'floret', width: 'floret*0.75', arch: 20, fold: 0.3, shape: 'ovate', segments: 2, color: '#5f3fb8', tipColor: '#9070e0',
+        vary: { length: 0.3, arch: 0.4, twist: 30, shade: 0.2 } },
+    },
+  },
+  // Hydrangea: a rounded shrub of big toothed leaves, with a ball of flowers at the end of every stem.
+  hydrangea: {
+    about: 'Hydrangea: a rounded shrub of big toothed leaves, with a ball of small flowers at the end of every stem.',
+    params: {
+      height: { default: 1.2, min: 0.15, max: 3 }, spread: { default: 1.5, min: 0.15, max: 4 },
+      age: { default: 3, min: 1, max: 4 }, thickness: { default: 0.016, min: 0.003, max: 0.1 },
+    },
+    derive: { leaf: 'clamp(height*0.17, 0.03, 0.4)', floret: 'clamp(height*0.1, 0.012, 0.24)' },
+    skeleton: {
+      axiom: '^(90)[&(12)S(${age})]/(60)[&(38)S(${age})]/(60)[&(20)S(${age})]/(60)[&(42)S(${age})]/(60)[&(16)S(${age})]/(60)[&(40)S(${age})]',
+      rules: [
+        'S(n) ? n > 0 = !(n*${thickness/age})~(12)F(0.18)[+(60)L]/(180)[+(60)L]/(90)F(0.16)[+(55)L]/(180)[+(55)L]/(90)[&(34)S(n-1)]/(137.5)^(6)S(n-1)',
+        'S(n) ? n <= 0 = F(0.12)[+(70)L]/(180)[+(70)L]^(12)F(0.22)H',
+        // A head: a dome of small round bracts, pointing out from its middle.
+        'H = P[&(36)P]/(72)[&(36)P]/(72)[&(36)P]/(72)[&(36)P]/(72)[&(36)P]/(36)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]/(45)[&(74)P]',
+      ],
+      generations: 6, angle: 25, step: 1,
+    },
+    stems: { radius: 1, sides: 5, color: '#6a5a3c', thinColor: '#5a7a34', thin: 'thickness*0.5' },
+    leaves: {
+      L: { length: 'leaf', width: 'leaf*0.68', arch: 26, fold: 0.22, shape: 'ovate', segments: 3, color: '#2f6b2c', tipColor: '#4f8f38',
+        ribColor: '#8fb060', vary: { length: 0.25, arch: 0.5, twist: 20, shade: 0.2 } },
+      P: { length: 'floret', width: 'floret*0.9', arch: 30, fold: 0.3, shape: 'round', segments: 2, color: '#4f6fd8', tipColor: '#9ab0f8',
+        vary: { length: 0.2, arch: 0.5, twist: 40, shade: 0.2 } },
+    },
+  },
+  // A fern: fronds from the ground that arch over, each a rib with leaflets down both sides that shorten to its tip.
+  fern: {
+    about: 'A fern: fronds from one crown that arch over, each a rib with leaflets down both sides, shortening to its tip.',
+    params: {
+      height: { default: 0.7, min: 0.08, max: 3 }, spread: { default: 1.3, min: 0.1, max: 5 },
+      age: { default: 11, min: 4, max: 16 }, thickness: { default: 0.006, min: 0.001, max: 0.04 },
+    },
+    derive: { pairs: 12, leaflet: 'spread*0.2' },
+    skeleton: {
+      axiom: '^(90)C(${age})',
+      rules: [
+        'C(n) ? n > 0 = [&(12)&(n*${40/age})~(8)!(${thickness})F(0.5)R(${pairs})]/(137.5)C(n-1)',
+        'R(n) ? n > 0 = F(0.3)&(${56/pairs})[+(72)P(0.25 + n*${0.75/pairs})][-(72)P(0.25 + n*${0.75/pairs})]R(n-1)',
+        'R(n) ? n <= 0 = P(0.3)',
+      ],
+      generations: 16, angle: 25, step: 1,
+    },
+    stems: { radius: 1, sides: 4, color: '#5a6a2c' },
+    leaves: { P: { length: 'leaflet', width: 'leaflet*0.26', arch: 22, fold: 0.3, shape: 'lance', segments: 2, color: '#3f7a2c', tipColor: '#6fa03c',
+      vary: { length: 0.15, arch: 0.4, twist: 10, shade: 0.18 } } },
+  },
+  // An agave: a rosette of thick, stiff, blue-grey blades from the ground, each ending in a point.
+  agave: {
+    about: 'An agave: a rosette of thick, stiff, blue-grey blades from the ground, the outer ones lying low and the inner ones upright.',
+    params: {
+      height: { default: 0.8, min: 0.08, max: 3 }, spread: { default: 1.3, min: 0.1, max: 5 },
+      age: { default: 26, min: 8, max: 40 }, thickness: { default: 0.14, min: 0.01, max: 0.6 },
+    },
+    derive: { lean: 'clamp(spread/height*44, 20, 80)' },
+    fit: false,
+    skeleton: {
+      axiom: '^(90)C(${age})',
+      // Three blades a generation, to stay inside the limit on generations.
+      rules: ['C(n) ? n > 0 = [&(4)&(n*${lean/age})~(5)B(0.55 + n*${0.45/age})][/(137.5)&(4)&((n-1)*${lean/age})~(5)B(0.55 + (n-1)*${0.45/age})][/(275)&(4)&((n-2)*${lean/age})~(5)B(0.55 + (n-2)*${0.45/age})]/(52.5)C(n-3)'],
+      generations: 16, angle: 25, step: 1,
+    },
+    leaves: { B: { length: 'height*1.1', width: 'thickness*1.4', arch: 12, fold: 0.3, shape: 'sword', segments: 4, color: '#5f8a80', tipColor: '#8fb0a0',
+      edgeColor: '#c8d0b0', vary: { length: 0.12, arch: 0.6, twist: 6, shade: 0.14 } } },
+  },
+  // A rose bush: arching canes in leaf, with a full flower at the end of each.
+  rose: {
+    about: 'A rose bush: arching canes in leaf from the ground, forking as they go, with a full flower at the end of each.',
+    params: {
+      height: { default: 1.1, min: 0.15, max: 3 }, spread: { default: 1.1, min: 0.15, max: 4 },
+      age: { default: 3, min: 1, max: 5 }, thickness: { default: 0.012, min: 0.002, max: 0.08 },
+    },
+    derive: { leaf: 'clamp(height*0.09, 0.015, 0.2)', head: 'clamp(height*0.07, 0.015, 0.16)' },
+    skeleton: {
+      axiom: '^(90)[&(10)S(${age})]/(72)[&(30)S(${age})]/(72)[&(18)S(${age})]/(72)[&(34)S(${age})]/(72)[&(24)S(${age})]',
+      rules: [
+        'S(n) ? n > 0 = !(n*${thickness/age})~(14)F(0.4)[+(55)L]/(137.5)F(0.2)[+(55)L]/(137.5)[&(36)T(n-1)]/(120)^(10)S(n-1)',
+        'S(n) ? n <= 0 = F(0.2)[+(60)L]/(137.5)F(0.1)&(20)X',
+        // A side cane flowers at its own end; its side shoots are leaf only.
+        'T(n) ? n > 0 = !(n*${thickness*0.7/age})~(14)F(0.34)[+(55)L]/(137.5)[&(40)U(n-1)]/(120)^(10)T(n-1)',
+        'T(n) ? n <= 0 = F(0.2)[+(60)L]/(137.5)F(0.1)&(20)X',
+        'U(n) ? n > 0 = !(${thickness*0.2})F(0.2)[+(55)L]/(137.5)[+(55)L]/(137.5)U(n-1)',
+        'U(n) ? n <= 0 = L',
+      ],
+      generations: 7, angle: 25, step: 1, gravity: 1.5,
+    },
+    stems: { radius: 1, sides: 5, color: '#4f6a30', thinColor: '#5a7a34', thin: 'thickness*0.5' },
+    leaves: {
+      L: { length: 'leaf', width: 'leaf*0.62', arch: 22, fold: 0.25, shape: 'ovate', segments: 3, color: '#2a5f28', tipColor: '#3f7a30',
+        vary: { length: 0.25, arch: 0.5, twist: 25, shade: 0.2 } },
+      X: { type: 'geo:flower', petals: 7, length: 'head', width: 'head*0.85', open: 52, curl: 30, layers: 2, center: 'head*0.12', shape: 'round',
+        color: '#c8243c', tipColor: '#e8506a', centerColor: '#e8c040' },
+    },
+  },
+  // Fountain grass: a tall tuft of fine blades that arch over like a fountain, with soft plumes on stalks above it.
+  fountain: {
+    about: 'Fountain grass: a tall tuft of fine blades that arch over like a fountain, with soft buff plumes held on stalks above it.',
+    params: {
+      height: { default: 1.1, min: 0.1, max: 3 }, spread: { default: 1.2, min: 0.1, max: 4 },
+      age: { default: 36, min: 9, max: 45 }, thickness: { default: 0.009, min: 0.002, max: 0.05 },
+    },
+    derive: { lean: 'clamp(spread/height*30, 6, 50)' },
+    fit: false,
+    skeleton: {
+      axiom: '^(90)C(${age})',
+      rules: [
+        'C(n) ? n > 0 = [&(4)&(n*${lean/age})~(20)B][/(137.5)&(n*${lean/age})~(20)B(0.85)][/(275)&(n*${lean*0.5/age})~(12)!(${thickness*0.25})F(${height*0.5})F(${height*0.5})Q]/(52.5)C(n-3)',
+      ],
+      generations: 16, angle: 25, step: 1, gravity: 1.5,
+    },
+    stems: { radius: 1, sides: 3, color: '#a89a5c' },
+    leaves: {
+      B: { length: 'height*1.05', width: 'thickness', arch: 70, fold: 0.55, venation: 'parallel', veins: 3, shape: 'needle', segments: 6, color: '#5f8a3a',
+        tipColor: '#b0b060', vary: { length: 0.25, arch: 0.4, twist: 35, shade: 0.2 } },
+      Q: { length: 'height*0.24', width: 'height*0.035', arch: 35, fold: 0.1, shape: 'lance', segments: 4, color: '#c8b488', tipColor: '#e8dcc0',
+        vary: { length: 0.25, arch: 0.6, twist: 20, shade: 0.12 } },
+    },
   },
 };
