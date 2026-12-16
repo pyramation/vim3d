@@ -18,7 +18,7 @@ set seed 7
 ```
 
 - `geo:building`: one building of a kind (`italianate`, `victorian`, `queenanne`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse`, `tower`), varied by `seed`. `paint` names one of the kind's colour schemes (`teal`, `terracotta`, `butter` and more for the San Francisco kinds), `params` holds a kind's options (`{"turret": 1}`), and `parts` changes any number or colour of any part. `detail` (`full`, `panels`, `mass`) makes it lighter for far away.
-- `geo:row`: a different building on every lot, a few made and each drawn at its lots, with levels of detail by distance. Its lots are `points` (a grid of streets gives them) or a row of its own.
+- `geo:row`: a different building on every lot, a few made and each drawn at its lots, with levels of detail by distance. Its lots are `points` (a grid of streets gives them) or a row of its own. What it passes on reaches every building: `set kinds ["edwardian"]` and `set params {"shop": 1, "awning": 1.1}` make a street of shops with flats over them.
 - `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`, `bay`, `slope`, `inset`, `place`.
 - Both take a `footprint`: a lot of any shape, written out or wired from `geo:footprint`. Each edge is a wall, and the roof follows the outline (hip, gable, mansard, shed or flat, from its straight skeleton). A list of outlines is a lot with courtyards.
 - Both have a `glass` output beside `geometry`: connect it to an object with low `roughness` for windows that reflect.

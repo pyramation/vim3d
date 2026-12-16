@@ -16,7 +16,8 @@ export { partColors, partNotes, partNumbers, type StreetPart, streetParts } from
 export { laneTypes, type RoadKind, roadKinds, type RoadLane, roadTraffic, roadWidth } from './road.js';
 export { barrierKinds, coneKinds, newsboxKinds, poleKinds, shelterKinds } from './roadside.js';
 export { type BuiltStreet, type Drawn, streetBuilt, type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
-export { carKinds, carPaints } from './vehicles.js';
+export { tramKinds } from './trams.js';
+export { carChoices, carKinds, carPaints, motorcycleChoices, motorcycleKinds } from './vehicles.js';
 export { coverKinds, patchKinds } from './wear.js';
 
 export interface StreetsOptions {
@@ -35,7 +36,7 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       // A part with kinds has no numbers of its own: each kind comes with its own, and a number set is used in their place.
       ...partNumbers(part).map(number => ({ name: number, type: 'number' as const, ...(part.numbers && !part.kinds && { default: part.numbers[number] }) })),
       // A choice of a part that has kinds and settings both is left for the kind to make.
-      ...Object.entries(part.choices ?? {}).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, ...(!(part.kinds && part.numbers) && { default: first }) })),
+      ...Object.entries(part.choices ?? {}).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, ...(!(part.kinds && (part.numbers || Object.values(part.kinds).some(kind => kind.choices))) && { default: first }) })),
       ...Object.keys(part.words ?? {}).map(word => ({ name: word, type: 'string' as const })),
       ...partColors(part).map(color => ({ name: color, type: 'string' as const })),
       ...Object.keys(part.lists ?? {}).map(list => ({ name: list, type: 'object' as const })),
