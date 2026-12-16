@@ -1,7 +1,7 @@
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/vehicles/convertible.mjs), under The San Francisco License:
-// the notice is in this package's README.
+// First written for vim3d-sf-starter (packages/sf-scenes/src/vehicles/convertible.mjs).
+import { box, chamferedRectRing, loftPoints, type P, quadSlab, strut } from '@vim3d/kit';
+
 import { type Add, type Frame, type Spec } from './build.js';
-import { box, chamferedRectRing, loftPoints, type P, quadSlab, strut } from './solid.js';
 
 /** An open cabin: a tub with two seats and a wheel in it, behind a windscreen in a chrome frame. */
 export function convertibleCabin(add: Add, { halfW, y0, belt, top, zr0, zf0, zf1, bx, tx }: Partial<Frame>, spec: Spec): void {

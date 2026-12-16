@@ -1,15 +1,6 @@
-/**
- * A wall's pattern as a small image that repeats: boards with a line of shadow under each, or bricks in courses
- * with mortar between. A wall drawn this way is one flat piece whatever its size, in place of a strip of mesh for
- * every board or course.
- */
-export interface SurfaceImage {
-  readonly width: number;
-  readonly height: number;
-  /** Red, green, blue and alpha bytes, row by row from the bottom. */
-  readonly pixels: readonly number[];
-  readonly repeat: true;
-}
+import type { SurfaceImage } from '@vim3d/kit';
+
+export type { SurfaceImage };
 
 const images = new Map<string, SurfaceImage>();
 const bytes = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));

@@ -1,5 +1,6 @@
+import { type Solid } from '@vim3d/kit';
+
 import { type Body, buildBike, buildCar, type Spec } from './cars/build.js';
-import { type Solid } from './cars/solid.js';
 import { type PartKinds, setUp } from './furniture.js';
 import { type Made, made, Mesh, type Props, type Rgb, shade, type Vec3 } from './kit.js';
 

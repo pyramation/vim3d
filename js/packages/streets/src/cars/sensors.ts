@@ -1,7 +1,7 @@
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/vehicles/sensors.mjs), under The San Francisco License:
-// the notice is in this package's README.
+// First written for vim3d-sf-starter (packages/sf-scenes/src/vehicles/sensors.mjs).
+import { facetedBox, facetedPrism, type Solid, transformMesh } from '@vim3d/kit';
+
 import { type Add, type Frame } from './build.js';
-import { facetedBox, facetedPrism, type Solid, transformMesh } from './solid.js';
 
 const box = (w: number, h: number, d: number, x: number, y: number, z: number): Solid =>
   transformMesh(facetedBox(w, h, d), { translate: [x, y, z] });

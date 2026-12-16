@@ -76,6 +76,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
     devDependencies:
       makage:
         specifier: ^0.8.0
@@ -205,6 +208,17 @@ importers:
         version: 0.8.2
     publishDirectory: dist
 
+  packages/kit:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
   packages/patterns:
     dependencies:
       '@vim3d/core':
@@ -270,6 +284,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
     devDependencies:
       '@vim3d/patterns':
         specifier: workspace:^

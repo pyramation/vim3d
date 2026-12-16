@@ -187,22 +187,8 @@ Its choices are `body`, `windows`, `wheels`, `livery`, `top`, `spoiler`, `sensor
 the seats are drawn and the windows come out of `glass` in `clearColor`: connect that to an object that is partly solid
 (`diffuse 1 1 1 0.25`) to see through them.
 
-The cars and the motorcycle are those of [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter)
-(`packages/sf-scenes/src/vehicles`), carried over here as nodes. That code is under The San Francisco License:
-
-> Copyright (c) San Francisco License Contributors 2026
->
-> Permission is granted, free of charge, to any person or organization obtaining a copy of this software and
-> associated documentation files (the "Software"), to use, copy, modify, merge, publish, distribute, sublicense, and/or
-> sell copies of the Software, and to permit others to whom the Software is furnished to do the same.
->
-> The only requirement is that this license notice and copyright notice shall be included in all copies or substantial
-> portions of the Software.
->
-> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
-> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
-> OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+The cars and the motorcycle were first written for [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter)
+and were carried over here as nodes by their author. Like the rest of Vim3D they are BSD-3-Clause.
 
 ## Installing the nodes
 
