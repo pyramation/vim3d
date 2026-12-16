@@ -10,6 +10,9 @@ at runtime; don't commit downloaded datasets, caches, derived tiles, or baked
 scenes containing those datasets. Public access is not a license to reuse:
 check the provider's terms and show the required attribution.
 
+Use the [Vim3D specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md)
+for the scene's coordinate conventions and geometry graph.
+
 ## Describe and verify sources
 
 For each layer, put these facts in a small source catalog maintained by the

@@ -6,7 +6,7 @@ can be previewed in Three.js and baked into a scene for Blender Cycles. The
 data comes from the public sources at runtime; no city dump is needed.
 
 For an agent, use the [`vim3d-city-gis` skill](../.agents/skills/vim3d-city-gis/SKILL.md).
-This workflow uses the JavaScript [Spec 2 toolchain](SPEC-2.md), not the native
+This workflow uses the JavaScript [Spec 2 toolchain](SPEC.md), not the native
 Vim3D executable.
 
 ## Start with one view
@@ -194,8 +194,8 @@ the rings to `geo:extrude` as independent solids.
   its declared bbox is loaded once; for moving terrain the host must request a
   new bounded grid and update or replace the rendered terrain.
 - **Wire a reusable graph, not a downloader in frame evaluation.**
-  [Spec 2 geometry nodes](SPEC-2.md#geometry-nodes) and the
-  [FBP storage graph](SPEC-2.md#2-storing-the-graph) preserve typed ports and
+  [Spec 2 geometry nodes](SPEC.md#geometry-nodes) and the
+  [FBP storage graph](SPEC.md#2-storing-the-graph) preserve typed ports and
   connections. Connect `geo:heightfield.heightfield` to `geo:height-sample`
   or `geo:drape`, and a height sample to `geo:extrude.base`. Keep data readers,
   schema mappings and view/cancellation policy in the host. Share the projected

@@ -5,7 +5,7 @@ from. Each is a node in a scene, and everything about it is an option.
 
 This page is written by the package from its own data (`buildingCatalog()`), so it lists what the code holds:
 `node js/packages/buildings/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. What each
-number means, and the rules themselves, are in the specification under [Buildings](../SPEC-2.md#buildings).
+number means, and the rules themselves, are in the specification under [Buildings](../SPEC.md#buildings).
 
 - [Kinds](#kinds): [`italianate`](#italianate), [`victorian`](#victorian), [`queenanne`](#queenanne), [`edwardian`](#edwardian), [`georgian`](#georgian), [`modern`](#modern), [`contemporary`](#contemporary), [`warehouse`](#warehouse), [`tower`](#tower)
 - [Paints](#paints)

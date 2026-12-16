@@ -47,7 +47,7 @@ A host can add plants of its own by name:
 plants([], { kinds: { reed: { params: { ... }, skeleton: { ... }, stems: { ... }, leaves: { ... } } } })
 ```
 
-A definition is described under "Plants" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).
+A definition is described under "Plants" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).
 
 ## What the nodes need from a renderer
 

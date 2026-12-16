@@ -47,7 +47,7 @@ An expression is Vim3D's own, with the functions for patterns (`noise2`, `fbm`, 
 (0 to 1 across a tile), `@x`, `@y` (the same in scene units), `@size`, `@seed`, `@t`, each of the pattern's
 `params` and each value named in `let`. A colour is `"#rrggbb"`, `"@name"` for one of the pattern's `colors`, a
 `ramp` over an expression, a `mix` of two colours by an expression, or `r`, `g` and `b`. A definition is described
-in full under "Patterns" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).
+in full under "Patterns" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).
 
 For the image to repeat with no seam, give each noise the number of units a tile holds as its period:
 `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`.

@@ -31,4 +31,4 @@ options in a form, or a paint's colours as swatches. `node scripts/catalog.mjs` 
 `--render` its pictures.
 
 The Vim3D command line installs them for every scene. The nodes and the rule language are described under
-"Buildings" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).
+"Buildings" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).

@@ -2,7 +2,7 @@
 
 Render Vim3D scenes headless with Blender Cycles. Vim3D compiles and evaluates the
 scene; this package tessellates it exactly as `@vim3d/threejs` does, resolves the
-SPEC-2 lighting fields (light kinds and units, shadows and softness, sky and sun,
+[specification lighting fields](../../../docs/SPEC.md#lighting) (light kinds and units, shadows and softness, sky and sun,
 environment fill, ambient occlusion) and hands Blender a small JSON scene that
 `python/vim3d_cycles.py` builds and renders.
 

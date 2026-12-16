@@ -2,8 +2,8 @@
 # The docs agree with the command table:
 #   - docs/commands.md ends with exactly what `vim3d --commands` prints;
 #   - js/packages/threejs/src/command-table.ts ends with exactly what `vim3d --commands-json` prints;
-#   - every core command, and every alias, is named in docs/SPEC.md;
-#   - every command docs/SPEC.md §11 lists as outside the format is one vim3d knows.
+#   - every core command, and every alias, is named in docs/LEGACY-SPEC.md;
+#   - every command docs/LEGACY-SPEC.md §11 lists as outside the format is one vim3d knows.
 set -u
 cd "$(dirname "$0")/.."
 failed=0
@@ -19,12 +19,12 @@ if [ "$(sed '1,/=$/d' js/packages/threejs/src/command-table.ts)" != "$(./src/vim
 fi
 core=$(printf '%s\n' "$table" | grep '^| `' | sed -E 's/^\| `([^`]+)` \| ([^|]*)\|.*/\1 \2/' | tr -d '`,')
 for name in $core; do
-    grep -q "\`$name[\` ]" docs/SPEC.md || { echo "docs/SPEC.md never names \`$name\`"; failed=1; }
+    grep -q "\`$name[\` ]" docs/LEGACY-SPEC.md || { echo "docs/LEGACY-SPEC.md never names \`$name\`"; failed=1; }
 done
-others=$(sed -n '/^## 11\./,/^## 12\./p' docs/SPEC.md | grep -o '`[A-Za-z0-9]*`' | tr -d '`' | sort -u)
+others=$(sed -n '/^## 11\./,/^## 12\./p' docs/LEGACY-SPEC.md | grep -o '`[A-Za-z0-9]*`' | tr -d '`' | sort -u)
 known=$(printf '%s\n' "$table" | tail -1)
 for name in $others; do
-    case "$known $core" in *"$name"*) ;; *) echo "docs/SPEC.md §11 names \`$name\`, which vim3d does not know"; failed=1 ;; esac
+    case "$known $core" in *"$name"*) ;; *) echo "docs/LEGACY-SPEC.md §11 names \`$name\`, which vim3d does not know"; failed=1 ;; esac
 done
 [ $failed = 0 ] && echo "the docs agree with the command table"
 exit $failed

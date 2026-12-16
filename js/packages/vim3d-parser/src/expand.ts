@@ -45,7 +45,7 @@ const openers = new Set(['repeat', 'define', 'begin']);
 const plainName = /^[a-zA-Z0-9_]+$/;
 const maxLong = (1n << 63n) - 1n;
 
-// Spec 2 (docs/SPEC-2.md) is read by @vim3d/core; a Spec 1 reader reports each of its lines and drops it.
+// Spec 2 (docs/SPEC.md) is read by @vim3d/core; a Spec 1 reader reports each of its lines and drops it.
 const spec2Tail = ' is Spec 2; this vim3d reads Spec 1: run Spec 2 scenes with @vim3d/core';
 const fileCommands = new Set(['file', 'load', 'texture', 'record', 'export', 'save', 'write', 'normalmap']);
 // Looked for in this order, as the native reader does.

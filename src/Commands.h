@@ -36,7 +36,7 @@ struct Command {
     int op;
     /* the line is kept in the current object's history (written out by save) */
     bool history;
-    /* part of the scene format (docs/SPEC.md); the others are known but not checked */
+    /* part of the scene format (docs/LEGACY-SPEC.md); the others are known but not checked */
     bool core;
     /* writes or quits: not run by vim3d --check */
     bool output;

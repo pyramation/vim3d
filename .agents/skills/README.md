@@ -7,7 +7,7 @@ datasets and can be used on their own or together.
 | --- | --- |
 | [`vim3d-scenes`](vim3d-scenes/SKILL.md) | Author, animate, check and export Vim3D scenes. |
 | [`vim3d-public-data`](vim3d-public-data/SKILL.md) | Catalog public endpoints and choose bounded readers for geometry, GeoJSON, elevation and other data. |
-| [`vim3d-city-gis`](vim3d-city-gis/SKILL.md) | Build a Spec 2 city view from those layers, preview it in Three.js, and bake a Cycles render. |
+| [`vim3d-city-gis`](vim3d-city-gis/SKILL.md) | Build a Vim3D city view from those layers, preview it in Three.js, and bake a Cycles render. |
 
 ## Install in another repository
 

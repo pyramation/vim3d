@@ -6,7 +6,7 @@ or write a pattern of its own in the same words.
 
 This page is written by the package from its own data (`patternsCatalog()`), so it lists what the code holds:
 `node js/packages/patterns/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. What a
-definition can hold is in the specification under [Patterns](../SPEC-2.md#patterns).
+definition can hold is in the specification under [Patterns](../SPEC.md#patterns).
 
 - [Kinds](#kinds): [`brick`](#brick), [`stone`](#stone), [`concrete`](#concrete), [`plaster`](#plaster), [`wood`](#wood), [`marble`](#marble), [`tiles`](#tiles), [`shingles`](#shingles), [`asphalt`](#asphalt), [`sand`](#sand), [`grass`](#grass), [`rust`](#rust), [`fabric`](#fabric), [`checker`](#checker)
 - [Changing a kind](#changing-a-kind)
@@ -1003,7 +1003,7 @@ An expression reads the place (`@u`, `@v` from 0 to 1 across a tile; `@x`, `@y` 
 
 Each noise also takes a seed and a period. For a tile that repeats with no seam, give the period: the number of
 units the tile holds, as in `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`. The whole list, with every argument, is in the
-specification under [Expressions](../SPEC-2.md#3-expressions).
+specification under [Expressions](../SPEC.md#3-expressions).
 
 ## Clouds
 

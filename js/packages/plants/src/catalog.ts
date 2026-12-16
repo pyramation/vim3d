@@ -307,7 +307,7 @@ scene.
 
 This page is written by the package from its own data (\`plantCatalog()\`), so it lists what the code holds:
 \`node js/packages/plants/scripts/catalog.mjs\` writes it again, and \`--render\` makes the pictures. How a plant
-is grown, and how to write one of your own, is in the specification under [Plants](../SPEC-2.md#plants).
+is grown, and how to write one of your own, is in the specification under [Plants](../SPEC.md#plants).
 
 - [Kinds](#kinds): ${catalog.kinds.map(kind => `[\`${kind.name}\`](#${kind.name})`).join(', ')}
 - [Parts](#parts): ${catalog.parts.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
