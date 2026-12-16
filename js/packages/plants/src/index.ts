@@ -1,8 +1,9 @@
 import {
-  BUILTIN_CONTEXTS, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze,
+  BUILTIN_CONTEXTS, type ExtensionContextDefinition, type ExtensionNodeEvalContext, type ExtensionNodeType, type ExtensionPropDefinition, freeze,
 } from '@vim3d/core';
 
 import { type BarkPattern } from './bark-image.js';
+import { type PlantCatalog, plantCatalog } from './catalog.js';
 import {
   evaluatePlant, evaluateStamp, flowerDefaults, flowerMesh, fruitDefaults, fruitMesh, leafDefaults, leafMesh, type PlantKinds,
   tubeColors, tubeMesh,
@@ -11,9 +12,10 @@ import { plantKinds } from './plant-kinds.js';
 
 export const name = '@vim3d/plants';
 export { barkImage, type BarkLook, type BarkPattern, barkPatterns } from './bark-image.js';
+export { type CatalogPlant, type CatalogPlantPart, type PlantCatalog, plantCatalogMarkdown, type PlantPicture, type PlantShown } from './catalog.js';
 export { type CrownOptions, type CrownShape, crownShapes, growCrown } from './crown.js';
 export { type LeafImage, leafImage, type LeafLook, type Venation, venations } from './leaf-image.js';
-export { flowerMesh, fruitMesh, leafMesh, type PlantKinds, type PlantMesh, tubeMesh,type TubeOptions } from './plant.js';
+export { flowerMesh, fruitMesh, leafMesh, leafShapes, type PlantKinds, type PlantMesh, tubeMesh,type TubeOptions } from './plant.js';
 export { plantKinds } from './plant-kinds.js';
 
 const ports = <T extends 'number' | 'object' | 'string'>(type: T, ...names: string[]) => names.map(name => ({ name, type }));
@@ -99,4 +101,20 @@ export function plants(
     ? { ...geo, nodeTypes: [...geo.nodeTypes, ...nodes] }
     : { name: 'geo', stage: 'geo', nodeTypes: nodes };
   return geo ? base.map(context => (context === geo ? extended : context)) : [...base, extended];
+}
+
+/**
+ * The catalogue of the plants and parts the package makes, as data: each kind with what it is, its numbers and
+ * its weight in triangles, each part with its numbers and choices, and a scene that shows each.
+ */
+export function plantsCatalog(options: PlantsOptions = {}): PlantCatalog {
+  const nodes = plantNodeTypes(options);
+  return plantCatalog((type, props) => {
+    const node = nodes.find(one => one.type === type);
+    if (!node) throw new Error('No such node type: ' + type);
+    const defaults = Object.fromEntries((node.props ?? []).filter(prop => prop.default !== undefined).map(prop => [prop.name, prop.default]));
+    const made = node.evaluate({ path: 'catalog', props: { ...defaults, ...props }, inputs: {} } as unknown as ExtensionNodeEvalContext);
+    if (!made) throw new Error(type + ' gave nothing');
+    return made;
+  }, options.kinds ? { ...plantKinds, ...options.kinds } : plantKinds);
 }

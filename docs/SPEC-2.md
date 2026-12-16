@@ -1607,6 +1607,23 @@ one where they are not installed is rejected as naming an unknown node
 type. `geo:lsystem`, with its marks, radii and `points` output, is built
 in.
 
+Every kind and part is shown, with its numbers and choices, in
+[the catalogue](plants/README.md). The package writes that page from its
+own data: `plantsCatalog()` gives each kind's numbers with their limits
+and what they change, each part's numbers and choices, how many
+triangles a kind makes with its leaves built and with them drawn, and
+scenes that show it. A host that adds kinds of its own gets them in its
+catalogue: `plantsCatalog({ kinds })`. A definition may say what the
+plant is in `about`, which nothing reads but the catalogue.
+
+The scenes of a catalogue are written by `showcase()` of `@vim3d/core`:
+given the things to show, it stands them in a row on the ground and
+sets a camera back so that the row just fills the picture, and gives the
+size to render the picture at (`vim3d render --size`). It can turn the
+things, rest them on the ground, and be taken from another side.
+`measureGeometry()` gives the box round any geometry value and its
+triangles, as drawn and as stored.
+
 A plant is three things: a skeleton (an L-system), stems (tubes round
 the skeleton's lines), and leaves (a shape made at each of the
 skeleton's marks). Each is a node, and `geo:plant` is the three of them

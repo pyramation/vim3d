@@ -1,10 +1,12 @@
 /**
  * The plants `geo:plant` knows by name. Each is a definition a scene could have written itself: a skeleton
- * (an L-system), stems and leaves, over a few numbers. Lengths are in scene units.
+ * (an L-system), stems and leaves, over a few numbers. Lengths are in scene units. `about` says what the plant
+ * is; nothing reads it but the catalogue.
  */
 export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   // A branching tree: a leader that carries on up, throwing a pair of forking boughs at each step.
   tree: {
+    about: 'A branching tree: a leader that carries on up, throwing a pair of forking boughs at each step, in leaf to the tips.',
     params: {
       height: { default: 6, min: 0.5, max: 40 }, spread: { default: 4.5, min: 0.3, max: 30 },
       age: { default: 6, min: 2, max: 7 }, thickness: { default: 0.2, min: 0.01, max: 2 },
@@ -28,6 +30,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // An oak: a broad crown grown by competing for space, on a short thick trunk.
   oak: {
+    about: 'An oak: a broad crown on a short thick trunk. The crown is grown by its twigs competing for space, so no two are alike and none is even.',
     params: {
       height: { default: 8, min: 1, max: 40 }, spread: { default: 9, min: 1, max: 40 },
       age: { default: 6, min: 2, max: 8 }, thickness: { default: 0.38, min: 0.02, max: 3 },
@@ -41,6 +44,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A conifer: one straight leader with whorls of drooping boughs, shorter toward the top.
   conifer: {
+    about: 'A conifer: one straight leader with whorls of drooping boughs, shorter toward the top, in needles.',
     params: {
       height: { default: 8, min: 0.5, max: 50 }, spread: { default: 3, min: 0.2, max: 20 },
       age: { default: 9, min: 3, max: 10 }, thickness: { default: 0.16, min: 0.01, max: 2 },
@@ -65,6 +69,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A palm: a bare trunk with a crown of fronds, each a rib that arches over with leaflets down both sides.
   palm: {
+    about: 'A palm: a bare trunk with a crown of fronds, each a rib that arches over with leaflets down both sides.',
     params: {
       height: { default: 7, min: 0.4, max: 30 }, spread: { default: 4.5, min: 0.3, max: 16 },
       age: { default: 14, min: 4, max: 16 }, thickness: { default: 0.16, min: 0.01, max: 1 },
@@ -88,6 +93,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A shrub: several stems from the ground, forking low, leafy all the way up.
   shrub: {
+    about: 'A shrub: several stems from the ground, forking low, leafy all the way up.',
     params: {
       height: { default: 1.4, min: 0.1, max: 6 }, spread: { default: 1.6, min: 0.1, max: 8 },
       age: { default: 4, min: 1, max: 6 }, thickness: { default: 0.03, min: 0.003, max: 0.4 },
@@ -107,6 +113,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A weeping tree: boughs that reach out, then long thin withes that hang under their own weight.
   willow: {
+    about: 'A weeping tree: boughs that reach out, then long thin withes that hang under their own weight.',
     params: {
       height: { default: 8, min: 1, max: 30 }, spread: { default: 8, min: 0.5, max: 30 },
       age: { default: 5, min: 3, max: 6 }, thickness: { default: 0.3, min: 0.02, max: 2 },
@@ -131,6 +138,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A tree in flower: the branching tree, with blossom at every shoot and only a few young leaves.
   blossom: {
+    about: 'A tree in flower: the branching tree, with blossom at every shoot and only a few young leaves.',
     params: {
       height: { default: 5, min: 0.5, max: 20 }, spread: { default: 5, min: 0.3, max: 20 },
       age: { default: 6, min: 2, max: 7 }, thickness: { default: 0.16, min: 0.01, max: 1.5 },
@@ -158,6 +166,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A fruit tree: a short trunk, a round leafy head, and fruit hanging in it.
   citrus: {
+    about: 'A fruit tree: a short trunk, a round leafy head, and fruit hanging in it.',
     params: {
       height: { default: 3, min: 0.3, max: 10 }, spread: { default: 2.6, min: 0.2, max: 10 },
       age: { default: 5, min: 2, max: 6 }, thickness: { default: 0.09, min: 0.008, max: 0.8 },
@@ -182,6 +191,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A flowering herb: a few leafy stalks from the ground that reach for the light, each ending in a flower.
   flower: {
+    about: 'A flowering herb: a few leafy stalks from the ground that reach for the light, each ending in a flower.',
     params: {
       height: { default: 0.7, min: 0.05, max: 3 }, spread: { default: 0.5, min: 0.04, max: 2 },
       age: { default: 4, min: 1, max: 9 }, thickness: { default: 0.008, min: 0.001, max: 0.06 },
@@ -206,6 +216,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // Grass: a tuft of blades from one point, each arching over.
   grass: {
+    about: 'Grass: a tuft of blades from one point, each arching over.',
     params: {
       height: { default: 0.45, min: 0.03, max: 3 }, spread: { default: 0.5, min: 0.03, max: 3 },
       age: { default: 30, min: 6, max: 45 }, thickness: { default: 0.012, min: 0.002, max: 0.08 },
@@ -224,6 +235,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // A tropical foliage plant: long stalks from the ground, each holding one big split leaf.
   tropical: {
+    about: 'A tropical foliage plant: long stalks from the ground, each holding one big split leaf.',
     params: {
       height: { default: 1.4, min: 0.1, max: 5 }, spread: { default: 1.6, min: 0.1, max: 6 },
       age: { default: 8, min: 3, max: 12 }, thickness: { default: 0.014, min: 0.002, max: 0.1 },
@@ -242,6 +254,7 @@ export const plantKinds: Readonly<Record<string, Readonly<Record<string, unknown
   },
   // Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little under their own weight.
   bamboo: {
+    about: 'Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little under their own weight.',
     params: {
       height: { default: 5, min: 0.3, max: 20 }, spread: { default: 1.8, min: 0.1, max: 8 },
       age: { default: 5, min: 1, max: 6 }, thickness: { default: 0.035, min: 0.003, max: 0.15 },

@@ -11,6 +11,9 @@ The package installs six geometry nodes:
 | `geo:leaf`, `geo:flower`, `geo:fruit` | One leaf, flower or fruit. |
 | `geo:stamp` | A copy of a node type at every point, each copy taking its numbers from its point. |
 
+Every kind and part is pictured, with its numbers and choices, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/plants/README.md).
+`plantsCatalog()` gives the same as data, for a host that lists them.
+
 ```
 node /geo/tree geo:plant
 set kind oak
