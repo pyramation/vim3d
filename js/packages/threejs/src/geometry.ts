@@ -319,11 +319,9 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       // One mesh drawn at many places: `matrices` holds sixteen numbers for each place, a column at a time.
       if (!Array.isArray(matrices) || !matrices.length || matrices.length % 16 || !matrices.every(Number.isFinite)) return;
       if (previous instanceof InstancedMesh && previous.userData.instancesOf === geometry && sameNumbers(previous.userData.key, matrices)) {
-        const again = update(undefined, geometry, closeStack);
-        if (again instanceof Mesh) {
-          previous.material = again.material;
-          again.geometry.dispose();
-        }
+        // The same part at the same places: only its material is brought up to date, as a mesh's is.
+        const part = geometry as { primitive?: unknown; colors?: unknown; image?: unknown } | null;
+        previous.material = part?.primitive === 'mesh' && Array.isArray(part.colors) ? withImage(materials.color(), part.image) : material;
         return previous;
       }
       ancestors.add(value);
