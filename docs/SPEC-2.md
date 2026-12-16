@@ -1251,7 +1251,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors` (objects), `seed` (1), `detail` (`full`). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
-| `geo:window`, `geo:door`, `geo:roof`, `geo:siding` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object) |
+| `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object); a window and a door also `glass` |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1834,8 +1834,8 @@ wired by hand, and a row with bark, hanging withes, blossom and fruit.
 
 #### Buildings
 
-`geo:building`, `geo:grammar` and the parts `geo:window`, `geo:door` and
-`geo:roof` are not built into `@vim3d/core`. They come from the package
+`geo:building`, `geo:grammar` and the part nodes (`geo:window`,
+`geo:door`, `geo:roof` and the rest) are not built into `@vim3d/core`. They come from the package
 `@vim3d/buildings`, installed through the context registry (§7):
 `compileScene(source, { contexts: buildings() })`. The Vim3D command
 line and the Blender exporter install them for every scene.
@@ -1856,6 +1856,7 @@ and the same rules on another lot give another building.
 | `params` | Numbers the rules can name: `{"floors": 3}`. |
 | `colors` | The colour of final pieces by name: `{"Wall": "#c9b79a"}`. A name without one gets a grey fixed by the name. |
 | `parts` | A part to build at final pieces, by name: `{"Window": {"type": "geo:window", "arch": 1}}`. See "Parts" below. |
+| `glass` | Names of final pieces that are glass (`["Glass"]`). |
 | `seed` | Chooses between rules with weights (1). |
 
 A rule is `Name = successor`, `Name ? condition = successor`, and either
@@ -1866,6 +1867,7 @@ with `: weight` at the end. The successor is a list of the following.
 | `Name` | Makes a shape of that name with the current box. |
 | `split(x) { size: successor \| ... }` | Cuts the box along `x`, `y` or `z` into parts, in order. |
 | `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. |
+| `bay(out, cut) { face: successor \| ... }` | Makes an angled bay on a face: a `front` standing `out` from the wall and narrower by `cut` at each end, a slanted `left` and `right` face joining it to the wall (`side` is both), and a `top` and `bottom` cap. With a `cut` of 0 the bay is square. The front and sides are faces like any other. A cap is a four-cornered piece: give it a name, not a rule that cuts it. |
 | `extrude(length)` | Gives a flat shape depth. A lot becomes a mass standing on it, with `y` up. Any other face is pushed out along the way it faces, or into the wall when the length is below 0. |
 | `move(x, y, z)`, `size(x, y, z)` | Moves the box along its own axes, or sets its three sizes. |
 | `[`, `]` | Remembers the box, and puts it back. |
@@ -1903,7 +1905,10 @@ picks among them by weight (1 unless given). If no rule's condition
 holds the shape is dropped.
 
 The outputs are `geometry`, one mesh with a colour at every corner (a
-box for a solid piece, a rectangle for a flat one), and `points`, one
+box for a solid piece, a rectangle for a flat one); `glass`, a second
+mesh holding the glass of every window and every piece named in `glass`,
+so a scene can connect it to an object with a shine the walls do not
+have (`roughness 0.08`, `metalness 0.35`); and `points`, one
 for each final piece: `{ position, tangent, up, normal, size, symbol,
 value, index, count }`: the box's origin, its `x`, `y` and `z` axes, its
 three sizes, its name, and its `x` size as `value`. These are what
@@ -1918,7 +1923,8 @@ set depth 12
 set params {"floors": 3}
 ```
 
-**Parts.** A window, a door, a roof and a wall of boards are nodes of their own, each a
+**Parts.** A window, a door, a roof, a wall of boards, a cornice, a panel, steps,
+a porch and a chimney are nodes of their own, each a
 function of a few numbers, with a `geometry` output. Lengths are in
 scene units and colours are `"#rrggbb"`.
 
@@ -1929,10 +1935,15 @@ at the origin and the wall face at z = 0. The opening is cut back
 
 | Node | Props |
 | --- | --- |
-| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. |
+| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. |
 | `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
 | `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board. `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `color`, `lineColor`. |
-| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. |
+| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. |
+| `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a panel between each pair, a row of small blocks, and mouldings stepping out to the crown. `color`, `accentColor` (the panels). |
+| `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `color`, `frameColor`. |
+| `geo:stairs` | `width` (1.6), `height` (2.6): steps down from a door, out from the wall, a riser about every 0.18. `tread` (0.28), `landing` (1): the depth of a step and of the top. `wall` (0.16): the thickness of the wall each side, which slopes with the steps and ends in a post. `color`, `wallColor`, `trimColor`. |
+| `geo:portico` | `width` (1.7), `height` (3), `out` (0.9): a porch over a door: two columns with bases and heads, two flat ones against the wall, a beam, and with `pediment` (1) a small gable. `column` (0.17). `color`. |
+| `geo:chimney` | `width` (0.7), `depth` (0.7), `height` (2.4): a shaft, a band and two pots, standing up from a rectangle. `color`, `potColor`. |
 
 Roof kinds: `flat`; `hip`, four slopes, as high as half the shorter side
 times tan(`pitch`); `gable`, two slopes and a triangle of wall at each
@@ -1969,11 +1980,11 @@ on a lot. Its outputs are the grammar's.
 
 | Kind | What it is |
 | --- | --- |
-| `victorian` | A narrow row house of the 1880s: a bay window the full height on one side, hooded windows, a bracketed cornice, a flat or a gabled roof, strong colours. |
+| `victorian` | A narrow row house of the 1880s over a garage: an angled bay window with panels under its windows, steps up to a door under a porch, windows with pediments, a cornice on brackets that follows the bay, a flat or a gabled roof, a chimney, strong colours. |
 | `edwardian` | The plainer house that followed: a flat front, a square bay over the garage, a heavy cornice, quiet colours. |
 | `georgian` | A brick town house: even bays of many-paned windows, the door under an arch in the middle, a stone band, a hipped roof. |
 | `modern` | Plain walls, long bands of glass, a panel of cladding, a flat roof. |
-| `contemporary` | A block of flats built since 2000: boarded walls, glazed bays in dark frames standing out with a pale band at every floor, a pale fin beside each, a concrete ground floor with the garage. |
+| `contemporary` | A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence. |
 | `warehouse` | Brick, tall storeys, piers between the bays, wide windows of small panes, one loading door. |
 | `tower` | An office tower: a base, a shaft and a top, each set back from the one below. Its windows are flat panels. |
 
@@ -2005,7 +2016,7 @@ building seen from far away:
 | `detail` | What is made |
 | --- | --- |
 | `full` | Everything (the default). |
-| `panels` | No parts. A piece with a part is a flat panel in the part's main colour: a window its glass, a door its leaf, siding its boards' colour, a roof a flat top. Usually a tenth of the triangles. |
+| `panels` | No parts. A piece with a part is a flat panel in the part's main colour: a window its glass (still in the `glass` output), a door its leaf, siding its boards' colour, a roof a flat top. Usually a tenth of the triangles. |
 | `mass` | One box round the whole building, in the colour that covers most of its walls: 12 triangles. |
 
 The rules run the same at every level, so the building is the same

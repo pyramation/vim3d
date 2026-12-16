@@ -18,8 +18,9 @@ set seed 7
 ```
 
 - `geo:building`: one building of a kind (`victorian`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse`, `tower`), varied by `seed`. `detail` (`full`, `panels`, `mass`) makes it lighter for far away.
-- `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`.
-- `geo:window`, `geo:door`, `geo:roof`, `geo:siding`: the parts, each a node of its own.
+- `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`, `bay`.
+- Both have a `glass` output beside `geometry`: connect it to an object with low `roughness` for windows that reflect.
+- `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`: the parts, each a node of its own.
 
 Pass kinds of your own with `buildings([], { kinds })`.
 

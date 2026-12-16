@@ -245,7 +245,7 @@ test('a grammar puts parts at its final pieces, made to each piece\'s size', () 
   const glass = fitted.mesh.positions.map((_, i) => i).filter(i => i % 3 === 2 && Math.abs(fitted.mesh.positions[i] - 1.75) < 1e-9);
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 2])), Math.max(...glass.map(i => fitted.mesh.positions[i - 2]))].map(round)).toEqual([-0.6, 0.6]);
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 1])), Math.max(...glass.map(i => fitted.mesh.positions[i - 1]))].map(round)).toEqual([1, 2.5]);
-  expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:chimney"}}')).toContain('parts.Window needs a type');
+  expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:turret"}}')).toContain('parts.Window needs a type');
 });
 
 const build = (...props: string[]) => {
@@ -330,4 +330,72 @@ test('detail: panels drops the parts and mass is one box of the same size', () =
   expect(glass.some((c, i) => i % 3 === 2 && c === 1 && glass[i - 1] === 0 && glass[i - 2] === 0)).toBe(true);
   const bad = evaluate('node /geo/b geo:building\nset detail tiny');
   expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels or mass');
+});
+
+test('bay makes an angled bay on a face: a front standing out, a slanted face each side, and caps', () => {
+  const rules = ['Box = comp { front: Face }', 'Face = bay(1, 1) { front: F | left: L | right: R | top: T | bottom: U }'];
+  const { points, mesh } = grow(rules, ...box);
+  const face = (symbol: string) => points.find(point => point.symbol === symbol)!;
+  // The front is narrower by the two cut corners and stands 1 out from the wall (z 2).
+  expect(face('F')).toMatchObject({ position: [-4, 0, 3], size: [8, 6, 0], normal: [0, 0, 1] });
+  // The sides run from the wall to the front at 45 degrees and face half out, half sideways.
+  const half = Math.SQRT1_2;
+  expect(face('L').position).toEqual([-5, 0, 2]);
+  expect(face('L').size.map(round)).toEqual([round(Math.SQRT2), 6, 0]);
+  expect(face('L').normal.map(round)).toEqual([-half, 0, half].map(round));
+  expect(face('R').normal.map(round)).toEqual([half, 0, half].map(round));
+  expect(face('R').position).toEqual([4, 0, 3]);
+  // Each cap is one four-cornered face: 2 triangles. With three flat faces that is 10 triangles in all.
+  expect(mesh.indices).toHaveLength(10 * 3);
+  expect(face('T').normal).toEqual([0, 1, 0]);
+  expect(face('U').normal.map(round)).toEqual([0, -1, 0]);
+  // Faces of a bay are cut like any other, so one rule can serve the front and the sides.
+  const cut = grow(['Box = comp { front: Face }', 'Face = bay(1, 1) { front: Side | side: Side }', 'Side = split(y) { ~1: A | 1: B }'], ...box).points;
+  expect(cut.map(point => point.symbol).join('')).toBe('ABABAB');
+  // With no cut the bay is square.
+  expect(grow(['Box = comp { front: Face }', 'Face = bay(1, 0) { left: L }'], ...box).points[0].normal.map(round)).toEqual([-1, 0, 0]);
+  expect(message(['Box = bay(1, 1) { front: F }'], ...box)).toContain('bay needs a flat face');
+});
+
+test('glass comes out as a mesh of its own', () => {
+  const outputs = value(evaluate('node /geo/p geo:window\nset glassColor "#0000ff"')).contexts.geo[0].outputs;
+  const glass = outputs.glass as unknown as Mesh, rest = outputs.geometry as unknown as Mesh;
+  // One pane: four corners, all blue. None of the blue is left in the frame's mesh's triangles.
+  expect(glass.positions).toHaveLength(12);
+  expect(glass.indices).toHaveLength(6);
+  expect(glass.colors.slice(0, 3)).toEqual([0, 0, 1]);
+  expect(rest.indices.some(index => rest.colors[index * 3 + 2] === 1 && rest.colors[index * 3] === 0)).toBe(false);
+  // A building gathers the glass of all its windows, and pieces named in `glass`.
+  const house = value(evaluate('node /geo/b geo:building\nset kind georgian\nset seed 2')).contexts.geo[0].outputs;
+  const windows = (house.points as unknown as Point[]).filter(point => point.symbol === 'Window').length;
+  expect((house.glass as unknown as Mesh).indices.length).toBeGreaterThanOrEqual(windows * 6);
+  const named = value(evaluate(scene(['Box = comp { front: Pane | back: Wall }'], ...box, 'set glass ["Pane"]'))).contexts.geo[0].outputs;
+  expect((named.glass as unknown as Mesh).indices).toHaveLength(6);
+  expect((named.geometry as unknown as Mesh).indices).toHaveLength(6);
+});
+
+test.each([
+  ['geo:cornice', ['set width 4', 'set height 1', 'set out 0.4'], [0, 4], [0, 1], [0, 0.448]],
+  ['geo:panel', ['set width 1', 'set height 0.7'], [0, 1], [0, 0.7], [0, 0.035]],
+  // A post stands at the foot of each side wall, a little wider than the wall.
+  ['geo:stairs', ['set width 1.6', 'set height 1.8', 'set tread 0.3', 'set landing 1'], [-0.08, 1.68], [0, 2.6], [0, 4.28]],
+  ['geo:portico', ['set width 2', 'set height 3', 'set out 1', 'set pediment 0'], [-0.14, 2.14], [0, 3], [0, 1.14]],
+])('%s fills the space it is given', (type, props, x, y, z) => {
+  const mesh = part(type, ...props);
+  expect(extent(mesh, 0)).toEqual(x);
+  expect(extent(mesh, 1)).toEqual(y);
+  expect(extent(mesh, 2).map(v => Number(v.toFixed(3)))).toEqual(z);
+  expect(mesh.normals.every(Number.isFinite)).toBe(true);
+  expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3);
+});
+
+test('stairs have a step for about every 18 cm, a chimney stands up from its rectangle, a pediment tops a hood', () => {
+  // Ten risers of 0.18: a landing and nine more treads.
+  expect(extent(part('geo:stairs', 'set height 1.8', 'set tread 0.3', 'set landing 1', 'set wall 0'), 2)).toEqual([0, 4]);
+  const chimney = part('geo:chimney', 'set width 0.7', 'set depth 0.6', 'set height 2');
+  expect(extent(chimney, 2)).toEqual([0, 2.3]);
+  expect(extent(chimney, 0)).toEqual([-0.05, 0.75]);
+  const plain = part('geo:window', 'set width 1', 'set height 2', 'set hood 0.2');
+  const topped = part('geo:window', 'set width 1', 'set height 2', 'set hood 0.2', 'set pediment 1');
+  expect(extent(topped, 1)[1]).toBeGreaterThan(extent(plain, 1)[1] + 0.3);
 });

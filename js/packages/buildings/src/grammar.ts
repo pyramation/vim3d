@@ -3,7 +3,7 @@ import {
 } from '@vim3d/core';
 
 import { type BuildingKind, buildingKinds } from './kinds.js';
-import { partMakers, type PartMesh } from './parts.js';
+import { glassOf, partMakers, type PartMesh } from './parts.js';
 
 /**
  * A shape grammar over boxes (after Wonka et al. 2003 and Müller et al. 2006).
@@ -22,6 +22,8 @@ export interface Scope {
   readonly y: Vec3;
   readonly z: Vec3;
   readonly size: Vec3;
+  /** The corners of a flat piece that is not a rectangle, such as the top of an angled bay. */
+  readonly shape?: readonly Vec3[];
 }
 
 type Part = { flexible: boolean; size: Formula; then: Item[]; repeat: boolean };
@@ -30,6 +32,7 @@ type Item =
   | { op: 'push' } | { op: 'pop' }
   | { op: 'split'; axis: 0 | 1 | 2; parts: Part[] }
   | { op: 'comp'; faces: Map<string, Item[]> }
+  | { op: 'bay'; out: Formula; cant: Formula; faces: Map<string, Item[]> }
   | { op: 'extrude'; by: Formula }
   | { op: 'move' | 'size'; by: [Formula, Formula, Formula] };
 type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number };
@@ -145,6 +148,21 @@ function readRules(raw: readonly string[], names: Readonly<Record<string, number
           } while (take('|'));
           expect('}');
           items.push({ op: 'comp', faces });
+        } else if (word === 'bay' && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 2) return wrong('bay takes how far it stands out and how far its sides are cut back');
+          expect('{');
+          const faces = new Map<string, Item[]>();
+          do {
+            space();
+            const face = /^[a-z]+/.exec(body.slice(at))?.[0];
+            if (!face || !['front', 'side', 'left', 'right', 'top', 'bottom'].includes(face)) return wrong('a bay has front, side, left, right, top and bottom');
+            at += face.length;
+            expect(':');
+            faces.set(face, sequence('|}'));
+          } while (take('|'));
+          expect('}');
+          items.push({ op: 'bay', out: read(inputs[0].trim()), cant: read(inputs[1].trim()), faces });
         } else if (word === 'extrude' && body[at] === '(') {
           const inputs = inBrackets();
           if (inputs.length !== 1) return wrong('extrude takes one length');
@@ -271,6 +289,34 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         }
         break;
       }
+      case 'bay': {
+        // An angled bay on a face: a narrower front standing out, a slanted face each side, and caps above and below.
+        const out = number(item.out(input), 'a bay'), [w, h] = scope.size;
+        const cant = Math.min(Math.max(0, number(item.cant(input), 'a bay')), w / 2 - 0.01);
+        if (scope.size[2] > 1e-9 || !(out > 0)) return invalid('bay needs a flat face and a length above 0 to stand out');
+        const { origin: o, x, y, z } = scope, slant = Math.hypot(cant, out), solo = { index: 0, count: 1 };
+        const mix = (a: number, b: number): Vec3 => [x[0] * a + z[0] * b, x[1] * a + z[1] * b, x[2] * a + z[2] * b];
+        const flats: Record<string, Scope> = { front: { origin: add(o, mix(cant, out)), x, y, z, size: [w - 2 * cant, h, 0] } };
+        if (cant > 1e-9) {
+          flats.left = { origin: o, x: mix(cant / slant, out / slant), y, z: mix(-out / slant, cant / slant), size: [slant, h, 0] };
+          flats.right = { origin: add(o, mix(w - cant, out)), x: mix(cant / slant, -out / slant), y, z: mix(out / slant, cant / slant), size: [slant, h, 0] };
+        } else {
+          flats.left = { origin: o, x: z, y, z: negate(x), size: [out, h, 0] };
+          flats.right = { origin: add(o, mix(w, out)), x: negate(z), y, z: x, size: [out, h, 0] };
+        }
+        for (const [face, flat] of Object.entries(flats)) {
+          const then = item.faces.get(face) ?? (face !== 'front' ? item.faces.get('side') : undefined);
+          if (then) run(then, flat, solo, depth);
+        }
+        for (const [face, lift] of [['bottom', 0], ['top', h]] as const) {
+          const then = item.faces.get(face);
+          if (!then) continue;
+          const at = add(o, y, lift);
+          const shape = [at, add(at, x, w), add(at, mix(w - cant, out)), add(at, mix(cant, out))];
+          run(then, { origin: at, x, y: z, z: lift ? y : negate(y), size: [w, out, 0], shape }, solo, depth);
+        }
+        break;
+      }
       case 'comp': {
         if (!(scope.size[2] > 1e-9)) return invalid('comp needs a solid shape');
         for (const [face, flat] of Object.entries(facesOf(scope))) {
@@ -318,7 +364,7 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         kept.forEach(({ part, size }, index) => {
           const sizes = [...scope.size] as Vec3;
           sizes[item.axis] = size;
-          run(part.then, { ...scope, origin: add(scope.origin, axis, along), size: sizes }, { index, count: kept.length }, depth);
+          run(part.then, { ...scope, shape: undefined, origin: add(scope.origin, axis, along), size: sizes } as Scope, { index, count: kept.length }, depth);
           along += size;
         });
         break;
@@ -356,7 +402,8 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full' } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'] } = props;
+  if (!Array.isArray(glazing) || !glazing.every(name => typeof name === 'string')) return invalid('glass must be a list of names');
   if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels or mass');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
@@ -387,22 +434,33 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
     params: { width: w, height: h, depth: d, ...params as Record<string, number> }, seed,
   }, invalid);
 
-  const positions: number[] = [], normals: number[] = [], colours: number[] = [], indices: number[] = [];
+  const positions: number[] = [], normals: number[] = [], colours: number[] = [], indices: number[] = [], panes: number[] = [];
   const tones = new Map<string, Rgb>();
   const built = new Map<string, PartMesh>();
-  const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb) => {
+  const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb, glass = false) => {
     const first = positions.length / 3;
     for (const corner of [origin, add(origin, u), add(add(origin, u), v), add(origin, v)]) {
       positions.push(...corner);
       normals.push(...normal);
       colours.push(...tone);
     }
-    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    (glass ? panes : indices).push(first, first + 1, first + 2, first, first + 2, first + 3);
   };
   const scaled = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
   for (const { name, scope: at } of pieces) {
     const [sx, sy, sz] = at.size;
     if (sx <= 1e-9 || sy <= 1e-9) continue;
+    if (at.shape) {
+      let tone = tones.get(name);
+      if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
+      const first = positions.length / 3;
+      for (const corner of at.shape) { positions.push(...corner); normals.push(...at.z); colours.push(...tone); }
+      // Wound so the face looks the way the piece faces.
+      const [a, b, c] = at.shape, n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
+      const flip = n[0] * at.z[0] + n[1] * at.z[1] + n[2] * at.z[2] < 0;
+      for (let i = 1; i < at.shape.length - 1; i++) indices.push(first, first + (flip ? i + 1 : i), first + (flip ? i : i + 1));
+      continue;
+    }
     const part = parts[name] as Record<string, ContextValue> | undefined;
     if (part && detail !== 'full') {
       // Without its part a piece is a flat panel in the part's main colour: glass for a window, the leaf for a door.
@@ -411,7 +469,7 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
     } else if (part) {
       // A part is made to the piece's size, once for each size, and set in the piece's own frame.
       const { type, ...own } = part;
-      const size: Record<string, number> = type === 'geo:roof' ? { width: sx, depth: sy } : { width: sx, height: sy };
+      const size: Record<string, number> = type === 'geo:roof' || type === 'geo:chimney' ? { width: sx, depth: sy } : { width: sx, height: sy };
       // Siding keeps its boards in line from piece to piece by knowing how high the piece stands.
       if (type === 'geo:siding') size.offset = at.origin[1];
       const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4)]);
@@ -428,11 +486,13 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
       }
       for (const c of mesh.colors) colours.push(c);
       for (const index of mesh.indices) indices.push(first + index);
+      for (const index of mesh.glass) panes.push(first + index);
       continue;
     }
     let tone = tones.get(name);
     if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
-    if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone);
+    const glass = glazing.includes(name) || (part !== undefined && part.type === 'geo:window');
+    if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone, glass);
     else for (const face of Object.values(facesOf(at))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
   }
   if (detail === 'mass') {
@@ -447,7 +507,7 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
       }
       if (Math.abs(at.z[1]) < 0.5) areas.set(name, (areas.get(name) ?? 0) + sx * sy);
     }
-    positions.length = normals.length = colours.length = indices.length = 0;
+    positions.length = normals.length = colours.length = indices.length = panes.length = 0;
     if (pieces.length) {
       const most = [...areas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pieces[0].name;
       const part = parts[most] as Record<string, ContextValue> | undefined;
@@ -459,6 +519,8 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
   }
   const result = freeze({
     geometry: { primitive: 'mesh', positions, indices, normals, colors: colours } as unknown as ContextValue,
+    // The glass of every window, as a mesh of its own, so a scene can give it a shine the walls do not have.
+    glass: glassOf({ primitive: 'mesh', positions, indices, normals, colors: colours, glass: panes }) as unknown as ContextValue,
     // Each final piece, as somewhere to put a part: where it is, which way it faces, and how big it is.
     points: pieces.map(({ name, scope: at, index, count }) => ({
       position: at.origin, tangent: at.x, up: at.y, normal: at.z, size: at.size, symbol: name, value: at.size[0], index, count,
