@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, DataTexture, DoubleSide, Group, Line, LineBasicMaterial, LinearFilter,
-  LinearMipmapLinearFilter, LineSegments, type Material, Mesh,
+  BoxGeometry, BufferGeometry, CircleGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Line, LineBasicMaterial, LinearFilter,
+  LinearMipmapLinearFilter, LineSegments, LOD, type Material, Matrix4, Mesh,
   type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
   PlaneGeometry, Points, PointsMaterial,
   Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3,
@@ -314,7 +314,55 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
 
   function update(previous: Object3D | undefined, value: unknown, closeStack = false): Object3D | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value) || ancestors.has(value)) return;
-    const { kind, primitive, args, geometry, geometries, translate, rotate, scale, base, cutters } = value as Record<string, unknown>;
+    const { kind, primitive, args, geometry, geometries, translate, rotate, scale, base, cutters, matrices, levels } = value as Record<string, unknown>;
+    if (kind === 'instances') {
+      // One mesh drawn at many places: `matrices` holds sixteen numbers for each place, a column at a time.
+      if (!Array.isArray(matrices) || !matrices.length || matrices.length % 16 || !matrices.every(Number.isFinite)) return;
+      if (previous instanceof InstancedMesh && previous.userData.instancesOf === geometry && sameNumbers(previous.userData.key, matrices)) {
+        const again = update(undefined, geometry, closeStack);
+        if (again instanceof Mesh) {
+          previous.material = again.material;
+          again.geometry.dispose();
+        }
+        return previous;
+      }
+      ancestors.add(value);
+      const one = update(undefined, geometry, closeStack);
+      ancestors.delete(value);
+      if (!(one instanceof Mesh) || one instanceof InstancedMesh) {
+        if (one) disposeProceduralGeometry(one);
+        return;
+      }
+      const mesh = shadowed(new InstancedMesh(one.geometry as BufferGeometry, one.material as Material, matrices.length / 16));
+      const matrix = new Matrix4();
+      for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, matrix.fromArray(matrices as number[], i * 16));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.userData = { primitive: 'instances', instancesOf: geometry, key: matrices };
+      return mesh;
+    }
+    if (kind === 'lod') {
+      // The same thing at several levels of detail: each is shown from its `distance` from the camera outward.
+      if (!Array.isArray(levels) || !levels.length) return;
+      const steps = (levels as unknown[]).filter((level): level is { distance: number; geometry?: unknown } =>
+        level !== null && typeof level === 'object' && Number.isFinite((level as { distance?: unknown }).distance));
+      if (!steps.length) return;
+      const lod = previous instanceof LOD ? previous : new LOD();
+      const before = lod.levels.map(level => level.object);
+      ancestors.add(value);
+      // A level with nothing in it is an empty group, so the thing is not drawn from that distance.
+      const next = steps.map((step, i) => update(before[i], step.geometry, closeStack) ?? (before[i] instanceof Group && !before[i].children.length ? before[i] : new Group()));
+      ancestors.delete(value);
+      if (before.length !== next.length || next.some((object, i) => object !== before[i] || lod.levels[i].distance !== steps[i].distance)) {
+        for (const object of before) {
+          lod.remove(object);
+          if (!next.includes(object)) disposeProceduralGeometry(object);
+        }
+        lod.levels.length = 0;
+        next.forEach((object, i) => lod.addLevel(object, steps[i].distance));
+      }
+      return lod;
+    }
     if (primitive === 'box' && numbers(args, 3)) {
       const [width, height, depth] = args;
       if (previous instanceof Mesh && previous.geometry instanceof BoxGeometry) {

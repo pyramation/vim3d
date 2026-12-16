@@ -359,3 +359,49 @@ test('renders a noise-displaced mesh with normals recomputed from the displaced 
   }
   adapter.dispose();
 });
+
+test('draws one mesh at many places, and changes level of detail with distance', () => {
+  const { InstancedMesh, LOD, Matrix4, PerspectiveCamera } = jest.requireActual('three') as typeof import('three');
+  const adapter = new Vim3DThreeScene();
+  const regular = value(evaluateFrame(compiled('add cube'), 0));
+  const apply = (proceduralGeometry: ContextValue) => adapter.applyFrameSnapshot({
+    ...regular, objects: regular.objects.map(object => object.path === path ? { ...object, proceduralGeometry } : object),
+  });
+  const triangle = { primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], colors: [1, 0, 0, 1, 0, 0, 1, 0, 0] };
+  const at = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
+  const instances = { kind: 'instances', geometry: triangle, matrices: [...at(0), ...at(5), ...at(10)] } as unknown as ContextValue;
+  apply(instances);
+  const placed = adapter.getObject(path).children[0] as InstanceType<typeof InstancedMesh>;
+  expect(placed).toBeInstanceOf(InstancedMesh);
+  expect(placed.count).toBe(3);
+  const matrix = new Matrix4();
+  placed.getMatrixAt(2, matrix);
+  expect(matrix.elements[12]).toBe(10);
+  expect(placed.geometry.getAttribute('position').count).toBe(3);
+  // The same value again keeps the same object.
+  apply(instances);
+  expect(adapter.getObject(path).children[0]).toBe(placed);
+  // A list of places that is not whole sixteens is ignored.
+  apply({ kind: 'merge', geometries: [{ kind: 'instances', geometry: triangle, matrices: [1, 2, 3] }, { primitive: 'box', args: [1, 1, 1] }] } as unknown as ContextValue);
+  expect(adapter.getObject(path).children[0].children).toHaveLength(1);
+
+  apply({ kind: 'lod', levels: [
+    { distance: 0, geometry: { primitive: 'box', args: [1, 1, 1] } }, { distance: 50, geometry: { primitive: 'sphere', args: [1, 1, 8] } }, { distance: 200, geometry: null },
+  ] } as unknown as ContextValue);
+  const lod = adapter.getObject(path).children[0] as InstanceType<typeof LOD>;
+  expect(lod).toBeInstanceOf(LOD);
+  expect(lod.levels.map(level => level.distance)).toEqual([0, 50, 200]);
+  expect(lod.levels[0].object).toBeInstanceOf(Mesh);
+  // Past the last distance there is nothing to draw.
+  expect(lod.levels[2].object.children).toHaveLength(0);
+  const camera = new PerspectiveCamera();
+  const shown = (distance: number) => {
+    camera.position.set(0, 0, distance);
+    camera.updateMatrixWorld();
+    lod.updateMatrixWorld();
+    lod.update(camera);
+    return lod.levels.findIndex(level => level.object.visible);
+  };
+  expect([10, 100, 500].map(shown)).toEqual([0, 1, 2]);
+  adapter.dispose();
+});

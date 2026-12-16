@@ -341,7 +341,7 @@ test('detail: panels drops the parts and mass is one box of the same size', () =
   const glass = build('set kind georgian', 'set seed 2', 'set detail panels', 'set definition {"kind": "georgian", "parts": {"Window": {"type": "geo:window", "glassColor": "#0000ff"}}}').mesh.colors;
   expect(glass.some((c, i) => i % 3 === 2 && c === 1 && glass[i - 1] === 0 && glass[i - 2] === 0)).toBe(true);
   const bad = evaluate('node /geo/b geo:building\nset detail tiny');
-  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels, mass or auto');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels, mass, auto or lod');
 });
 
 test('bay makes an angled bay on a face: a front standing out, a slanted face each side, and caps', () => {
@@ -748,4 +748,63 @@ test('pieces pushed out of a wall leave out the face against it', () => {
   // A box pushed out of a wall: five faces. Moved away from the wall it has all six.
   expect(grow(['Box = comp { front: Face }', 'Face = extrude(0.5) Pier'], ...box).mesh.indices).toHaveLength(5 * 2 * 3);
   expect(grow(['Box = comp { front: Face }', 'Face = extrude(0.5) move(0, 0, 1) Pier'], ...box).mesh.indices).toHaveLength(6 * 2 * 3);
+});
+
+test('with instances on, a part put in many places is made once and placed', () => {
+  type Placed = { kind: string; matrices: number[]; geometry: Mesh };
+  type Merged = { kind: string; geometries: (Mesh | Placed)[] };
+  const outputs = (...props: string[]) => value(evaluate(['node /geo/b geo:building', 'set kind edwardian', 'set seed 2', ...props].join('\n'))).contexts.geo[0].outputs;
+  const plain = outputs(), light = outputs('set instances "on"');
+  const merged = light.geometry as unknown as Merged;
+  expect(merged.kind).toBe('merge');
+  const placed = merged.geometries.filter((entry): entry is Placed => 'kind' in entry && entry.kind === 'instances');
+  expect(placed.length).toBeGreaterThan(0);
+  // Each is in three places or more, sixteen numbers a place, ending in a 1.
+  for (const entry of placed) {
+    expect(entry.matrices.length % 16).toBe(0);
+    expect(entry.matrices.length / 16).toBeGreaterThanOrEqual(3);
+    expect(entry.matrices[15]).toBe(1);
+  }
+  // Drawn out, it is the same triangles as the one mesh; stored, it is fewer.
+  const stored = merged.geometries.reduce((sum, entry) => sum + ('kind' in entry ? entry.geometry.indices.length : entry.indices.length), 0);
+  const drawn = merged.geometries.reduce((sum, entry) => sum + ('kind' in entry ? entry.geometry.indices.length * entry.matrices.length / 16 : entry.indices.length), 0);
+  expect(drawn).toBe((plain.geometry as unknown as Mesh).indices.length);
+  expect(stored).toBeLessThan(drawn * 0.9);
+  // A placed part lands where the one mesh has it: the highest point is the same.
+  const top = Math.max(...placed.flatMap(entry => {
+    const ys: number[] = [];
+    for (let place = 0; place < entry.matrices.length; place += 16) {
+      const m = entry.matrices.slice(place, place + 16);
+      for (let i = 0; i < entry.geometry.positions.length; i += 3) {
+        const [x, y, z] = entry.geometry.positions.slice(i, i + 3);
+        ys.push(m[1] * x + m[5] * y + m[9] * z + m[13]);
+      }
+    }
+    return ys;
+  }));
+  expect(top).toBeLessThanOrEqual(extent(plain.geometry as unknown as Mesh, 1)[1] + 1e-9);
+  expect(top).toBeGreaterThan(extent(plain.geometry as unknown as Mesh, 1)[1] - 2);
+  // The glass and the points are the same.
+  expect((light.glass as unknown as Mesh).indices).toHaveLength((plain.glass as unknown as Mesh).indices.length);
+  expect(light.points).toEqual(plain.points);
+  const bad = evaluate('node /geo/b geo:building\nset instances "many"');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('instances must be on or off');
+});
+
+test('detail lod gives every level, each from its distance', () => {
+  type Levels = { kind: string; levels: { distance: number; geometry: Mesh | null }[] };
+  const outputs = (...props: string[]) => value(evaluate(['node /geo/b geo:building', 'set kind victorian', 'set seed 2', ...props].join('\n'))).contexts.geo[0].outputs;
+  const lod = outputs('set detail lod'), geometry = lod.geometry as unknown as Levels, glass = lod.glass as unknown as Levels;
+  expect(geometry.kind).toBe('lod');
+  expect(geometry.levels.map(level => level.distance)).toEqual([0, 80, 400]);
+  // The levels are the ones the node makes when asked for each by name.
+  for (const [i, detail] of ['full', 'panels', 'mass'].entries()) expect(geometry.levels[i].geometry).toEqual(outputs(`set detail ${detail}`).geometry);
+  expect(triangles(geometry.levels[2].geometry!)).toBe(12);
+  // Glass has no third level: past the far distance none is drawn.
+  expect(glass.levels[0].geometry).toEqual(outputs().glass);
+  expect(glass.levels[2].geometry).toBeNull();
+  expect(lod.points).toEqual(outputs().points);
+  expect((outputs('set detail lod', 'set near 30', 'set far 90').geometry as unknown as Levels).levels.map(level => level.distance)).toEqual([0, 30, 90]);
+  const bad = evaluate('node /geo/b geo:building\nset detail lod\nset near 100\nset far 50');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('near must be more than 0 and far more than near');
 });

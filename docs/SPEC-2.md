@@ -1287,6 +1287,21 @@ descriptor as `proceduralGeometry` and its own object transforms.
 It flattens the arrays in list order after any connected `a` and `b`
 inputs. Empty arrays contribute no geometry.
 
+Two more geometry values are made by nodes and drawn by a renderer:
+
+- `{ "kind": "instances", "geometry": <one mesh>, "matrices": [...] }`:
+  the mesh drawn at many places. `matrices` holds sixteen numbers for
+  each place, a column at a time (the x, y and z directions it is
+  turned to, each followed by 0, then its position followed by 1).
+- `{ "kind": "lod", "levels": [{ "distance": 0, "geometry": ... }, ...] }`:
+  the same thing at several levels of detail. Each level is drawn from
+  its `distance` from the camera, in scene metres, out to the next
+  level's; a level whose `geometry` is `null` draws nothing.
+
+`@vim3d/threejs` draws both, changing the level as the camera moves.
+Other renderers and exporters do not, so a node gives them only when
+asked.
+
 `geo:difference` removes one or more closed, consistently outward-wound
 solids from one base solid. For multiple cutters, wire a `geo:merge` (which
 can contain nested merges) to `cutters`. Each solid uses the geometry
@@ -1985,7 +2000,8 @@ on a lot. Its outputs are the grammar's.
 | `colors` | Colours by name, in place of the palette's: `{"Wall": "#ffffff"}`. |
 | `parts` | Changes to the kind's parts, a part at a time: `{"Cornice": {"pairs": 1, "frieze": "swags"}}`. The rest of each part stays. |
 | `definition` | A kind written in the scene, in place of `kind`. |
-| `detail` | `full`, `panels`, `mass` or `auto`. See "Detail" below. |
+| `detail` | `full`, `panels`, `mass`, `auto` or `lod`. See "Detail" below. |
+| `instances` | `off` (the default) or `on`: each part made once and placed. See "One part, many places" below. |
 | `surfaces` | `mesh` (the default) or `image`: how boarded and brick walls are made. See "Walls as images" below. |
 | `distance`, `near`, `far` | For `detail auto`: how far away the building is, and the two limits (80 and 400). |
 
@@ -2078,8 +2094,22 @@ behind them.
 `detail auto` picks the level from `distance`, how far the building is
 from where it is looked at: `full` nearer than `near` (80), `panels` up
 to `far` (400), `mass` beyond. Whatever places many buildings (a
-script, a city importer) sets each one's distance; a renderer does not
-yet change it as the camera moves.
+script, a city importer) sets each one's distance.
+
+`detail lod` gives every level at once, for the renderer to change
+between as the camera moves: `geometry` is a `lod` value with `full`
+from 0, `panels` from `near` and `mass` from `far`, and `glass` is one
+with nothing beyond `far`. It is three times the work to make and is
+only drawn by `@vim3d/threejs`.
+
+**One part, many places.** `instances "on"` (on `geo:grammar` and
+`geo:building`) makes each part once and lists where it goes: a part of
+one size put in three places or more is an `instances` value inside the
+merged `geometry`. What is drawn is the same; what is stored and sent
+to the graphics card is less, by a tenth for a house whose parts are
+all different sizes and by three quarters for a warehouse of one window
+repeated. Each such part is a draw of its own, so it suits a few large
+buildings better than a street of small ones.
 
 **Walls as images.** `geo:grammar` and `geo:building` take `surfaces`.
 With `mesh` a boarded or brick wall is a strip of mesh for every board

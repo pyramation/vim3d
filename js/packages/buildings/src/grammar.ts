@@ -415,14 +415,27 @@ function levelOf(props: ContextValues, invalid: Invalid): ContextValues {
 
 export function evaluateGrammar({ path, props: given }: { path: string; props: ContextValues }): ContextValues {
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
+  if (given.detail === 'lod') {
+    // Every level at once, for a renderer to change between as the camera moves: full up to `near`, panels up to
+    // `far`, and the one box beyond.
+    const { near = 80, far = 400, ...rest } = given;
+    if (typeof near !== 'number' || typeof far !== 'number' || !(near > 0) || !(far > near)) return invalid('near must be more than 0 and far more than near');
+    const [full, panels, mass] = ['full', 'panels', 'mass'].map(detail => evaluateGrammar({ path, props: { ...rest, detail } }));
+    const levels = (pick: (level: ContextValues) => ContextValue | undefined) => ({
+      kind: 'lod', levels: [{ distance: 0, geometry: pick(full) }, { distance: near, geometry: pick(panels) }, { distance: far, geometry: pick(mass) }],
+    }) as unknown as ContextValue;
+    // The one box has no glass: beyond `far` nothing is drawn for it.
+    return freeze({ geometry: levels(level => level.geometry), glass: levels(level => (level === mass ? null : level.glass) as ContextValue), points: full.points });
+  }
   const props = levelOf(given, invalid);
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'], surfaces = 'mesh' } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'], surfaces = 'mesh', instances = 'off' } = props;
   if (surfaces !== 'mesh' && surfaces !== 'image') return invalid('surfaces must be mesh or image');
+  if (instances !== 'on' && instances !== 'off') return invalid('instances must be on or off');
   if (!Array.isArray(glazing) || !glazing.every(name => typeof name === 'string')) return invalid('glass must be a list of names');
-  if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels, mass or auto');
+  if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels, mass, auto or lod');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
   for (const [name, value] of Object.entries({ width, height, depth })) {
@@ -457,6 +470,8 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   const built = new Map<string, PartMesh>();
   // Pieces drawn with an image, gathered by image: each image is a mesh of its own.
   const imaged = new Map<SurfaceImage, { positions: number[]; normals: number[]; colors: number[]; uvs: number[]; indices: number[] }>();
+  // With instances on: where each part's mesh is put, sixteen numbers a place.
+  const placed = new Map<PartMesh, { matrices: number[]; scopes: Scope[] }>();
   const quad = (origin: Vec3, u: Vec3, v: Vec3, normal: Vec3, tone: Rgb, glass = false) => {
     const first = positions.length / 3;
     for (const corner of [origin, add(origin, u), add(add(origin, u), v), add(origin, v)]) {
@@ -517,6 +532,27 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
         for (const index of mesh.indices) group.indices.push(first + index);
         continue;
       }
+      if (instances === 'on') {
+        let places = placed.get(mesh);
+        if (!places) placed.set(mesh, places = { matrices: [], scopes: [] });
+        places.matrices.push(...at.x, 0, ...at.y, 0, ...at.z, 0, ...at.origin, 1);
+        places.scopes.push(at);
+        // Its glass still goes into the one mesh, for the glass output.
+        const base = positions.length / 3, used = new Map<number, number>();
+        for (const index of mesh.glass) {
+          let to = used.get(index);
+          if (to === undefined) {
+            used.set(index, to = base + used.size);
+            for (let c = 0; c < 3; c++) {
+              positions.push(at.origin[c] + at.x[c] * mesh.positions[index * 3] + at.y[c] * mesh.positions[index * 3 + 1] + at.z[c] * mesh.positions[index * 3 + 2]);
+              normals.push(at.x[c] * mesh.normals[index * 3] + at.y[c] * mesh.normals[index * 3 + 1] + at.z[c] * mesh.normals[index * 3 + 2]);
+              colours.push(mesh.colors[index * 3 + c]);
+            }
+          }
+          panes.push(to);
+        }
+        continue;
+      }
       const first = positions.length / 3;
       for (let i = 0; i < mesh.positions.length; i += 3) {
         const [px, py, pz] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
@@ -540,6 +576,22 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       for (const [side, face] of Object.entries(facesOf(at))) if (!(at.backed && side === 'back')) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
     }
   }
+  // A part put in only one or two places is not worth a draw of its own: it goes into the one mesh.
+  for (const [mesh, { scopes }] of placed) {
+    if (scopes.length >= 3) continue;
+    placed.delete(mesh);
+    for (const at of scopes) {
+      const first = positions.length / 3;
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        for (let c = 0; c < 3; c++) {
+          positions.push(at.origin[c] + at.x[c] * mesh.positions[i] + at.y[c] * mesh.positions[i + 1] + at.z[c] * mesh.positions[i + 2]);
+          normals.push(at.x[c] * mesh.normals[i] + at.y[c] * mesh.normals[i + 1] + at.z[c] * mesh.normals[i + 2]);
+        }
+      }
+      for (const c of mesh.colors) colours.push(c);
+      for (const index of mesh.indices) indices.push(first + index);
+    }
+  }
   if (detail === 'mass') {
     // The whole building as one box: the space its pieces take up, in the colour most of its walls have.
     const low: Vec3 = [Infinity, Infinity, Infinity], high: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -554,6 +606,7 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     }
     positions.length = normals.length = colours.length = indices.length = panes.length = 0;
     imaged.clear();
+    placed.clear();
     if (pieces.length) {
       const most = [...areas].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pieces[0].name;
       const part = parts[most] as Record<string, ContextValue> | undefined;
@@ -564,9 +617,16 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     }
   }
   const result = freeze({
-    // One mesh, or with walls drawn as images that mesh and one more for each image.
-    geometry: (imaged.size
-      ? { kind: 'merge', geometries: [{ primitive: 'mesh', positions, indices, normals, colors: colours }, ...[...imaged].map(([image, group]) => ({ primitive: 'mesh', ...group, image }))] }
+    // One mesh; or that mesh, one more for each image a wall is drawn with, and each part once with its places.
+    geometry: (imaged.size || placed.size
+      ? { kind: 'merge', geometries: [
+        { primitive: 'mesh', positions, indices, normals, colors: colours },
+        ...[...imaged].map(([image, group]) => ({ primitive: 'mesh', ...group, image })),
+        ...[...placed].map(([mesh, { matrices }]) => ({
+          kind: 'instances', matrices,
+          geometry: { primitive: 'mesh', positions: mesh.positions, indices: mesh.indices, normals: mesh.normals, colors: mesh.colors },
+        })),
+      ] }
       : { primitive: 'mesh', positions, indices, normals, colors: colours }) as unknown as ContextValue,
     // The glass of every window, as a mesh of its own, so a scene can give it a shine the walls do not have.
     glass: glassOf({ primitive: 'mesh', positions, indices, normals, colors: colours, glass: panes }) as unknown as ContextValue,
@@ -651,6 +711,6 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
     path,
     props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31),
       ...(distance !== undefined && { distance }), ...(near !== undefined && { near }), ...(far !== undefined && { far }),
-      ...(props.surfaces !== undefined && { surfaces: props.surfaces }) },
+      ...(props.surfaces !== undefined && { surfaces: props.surfaces }), ...(props.instances !== undefined && { instances: props.instances }) },
   });
 }
