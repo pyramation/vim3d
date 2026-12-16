@@ -1,0 +1,73 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T18:40:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# A waterfront: a harbour, a walk with lamps and benches, palms, and a sky by name.
+# Try: set kind sea (or lake, river), include skies/storm.vim3d, another hour in `world datetime`.
+
+s Cam0
+position -30 4.2 13
+camera lookat 4 2.6 -2
+fovy 42
+zfar 6000
+
+node /geo/water geo:water
+set kind harbour
+set width 400
+set depth 400
+set cuts 160
+add geo
+name water
+position 0 -0.6 -204
+connect /geo/water/geometry /obj/water/geometry
+
+node /geo/quay geo:pattern
+set kind stone
+set width 400
+set depth 60
+add geo
+name quay
+position 0 -0.03 26
+connect /geo/quay/geometry /obj/quay/geometry
+
+node /geo/walk geo:street
+set kind path
+set length 120
+add geo
+name walk
+position 0 0 3
+connect /geo/walk/geometry /obj/walk/geometry
+add geo
+name lanterns
+position 0 0 3
+emission 3 2.6 1.8 1
+connect /geo/walk/lanterns /obj/lanterns/geometry
+
+# One palm is made; it stands in four places.
+node /geo/palm geo:plant
+set kind palm
+set height 9
+add geo
+name palm-1
+position -19 0 6.5
+rotate 0 0 1 0
+connect /geo/palm/geometry /obj/palm-1/geometry
+add geo
+name palm-2
+position -6 0 6.5
+rotate 70 0 1 0
+connect /geo/palm/geometry /obj/palm-2/geometry
+add geo
+name palm-3
+position 8 0 6.5
+rotate 150 0 1 0
+connect /geo/palm/geometry /obj/palm-3/geometry
+add geo
+name palm-4
+position 23 0 6.5
+rotate 220 0 1 0
+connect /geo/palm/geometry /obj/palm-4/geometry

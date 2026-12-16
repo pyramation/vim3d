@@ -1,0 +1,50 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T15:30:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# A main street: lanes, parking, sidewalks, lamps, signs, trees and cars, from one node.
+# Try: set kind residential (or avenue, transit, bikeway, alley), set length 120, set seed 3.
+
+s Cam0
+position -34 9 22
+camera lookat 2 1.5 0
+fovy 40
+zfar 4000
+
+node /geo/ground geo:pattern
+set kind concrete
+set width 600
+set depth 600
+add geo
+name ground
+position 0 -0.03 0
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/street geo:street
+set kind main
+set length 90
+add geo
+name street
+connect /geo/street/geometry /obj/street/geometry
+add geo
+name lanterns
+emission 1.6 1.5 1.2 1
+connect /geo/street/lanterns /obj/lanterns/geometry
+
+# A street says where its trees stand; one tree is made and drawn at each place.
+node /geo/tree geo:plant
+set kind tree
+set height 6
+set spread 3.6
+node /geo/trees geo:copy
+set orient none
+set instances on
+connect /geo/street/trees /geo/trees/points
+connect /geo/tree/geometry /geo/trees/geometry
+add geo
+name trees
+connect /geo/trees/geometry /obj/trees/geometry

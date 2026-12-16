@@ -1,0 +1,64 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T11:00:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# A garden: a lawn, a hedge round three sides, two beds and a tree in blossom.
+# Try: other kinds of each (lawn meadow, hedge privet, bed lavender, plant oak), or set seed.
+
+s Cam0
+position -7.5 4.6 11
+camera lookat 0.5 0.4 -1
+fovy 36
+
+node /geo/ground geo:pattern
+set kind sand
+set width 600
+set depth 600
+add geo
+name ground
+position 0 -0.03 0
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/lawn geo:lawn
+set kind lawn
+set width 12
+set depth 8
+add geo
+name lawn
+connect /geo/lawn/geometry /obj/lawn/geometry
+
+node /geo/hedge geo:hedge
+set kind box
+set path [[-6.4, 4.2], [-6.4, -4.4], [6.4, -4.4], [6.4, 4.2]]
+add geo
+name hedge
+connect /geo/hedge/geometry /obj/hedge/geometry
+
+node /geo/border geo:bed
+set kind border
+set width 10
+set depth 1.4
+add geo
+name border
+position 0 0 -3.2
+connect /geo/border/geometry /obj/border/geometry
+
+node /geo/roses geo:bed
+set kind roses
+set outline [[3.2, 0.2], [5.6, 0.2], [5.6, 3.4], [4.4, 3.8], [3.2, 3]]
+add geo
+name roses
+connect /geo/roses/geometry /obj/roses/geometry
+
+node /geo/tree geo:plant
+set kind blossom
+set height 4.5
+set detail image
+add geo
+name tree
+position -3.6 0 0.6
+connect /geo/tree/geometry /obj/tree/geometry

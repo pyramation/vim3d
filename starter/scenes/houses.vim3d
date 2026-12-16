@@ -1,0 +1,38 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T10:30:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# A row of painted houses: one node stands a different house on every lot.
+# Try: set kinds ["edwardian"], set count 9, set seed 2, set params {"shop": 1}.
+
+s Cam0
+position -16 8 44
+camera lookat 0 5.5 0
+fovy 38
+zfar 4000
+
+node /geo/ground geo:pattern
+set kind concrete
+set width 600
+set depth 600
+add geo
+name ground
+position 0 -0.03 0
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/houses geo:row
+set count 7
+set seed 4
+add geo
+name houses
+roughness 0.85
+connect /geo/houses/geometry /obj/houses/geometry
+add geo
+name glass
+roughness 0.08
+metalness 0.35
+connect /geo/houses/glass /obj/glass/geometry
