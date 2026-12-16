@@ -68,6 +68,16 @@ test('bricks are laid in courses, half a brick along from the course below', () 
   expect(brickid(0.2, 0.2, 2, 1)).toBe(brickid(1.8, 0.9, 2, 1));
   expect(brickid(0.2, 0.2, 2, 1)).not.toBe(brickid(2.2, 0.2, 2, 1));
   expect(brickid(0.2, 0.2, 2, 1)).not.toBe(brickid(0.2, 0.2, 2, 1, 5));
+  // Told how many bricks and courses an image holds, the numbers repeat, so the brick cut by its edge is one colour.
+  expect(brickid(0.2, 1.5, 2, 1, 0, 5, 4)).toBe(brickid(10.2, 1.5, 2, 1, 0, 5, 4));
+  expect(brickid(0.2, 1.5, 2, 1, 0, 5, 4)).toBe(brickid(0.2, 5.5, 2, 1, 0, 5, 4));
+  expect(brickid(0.2, 1.5, 2, 1)).not.toBe(brickid(10.2, 1.5, 2, 1));
+  // A noise stretched one way takes a period each way.
+  for (const [x, y] of places.slice(0, 60)) {
+    expect(noise2(x + 3, y - 40, 0, 3, 40)).toBeCloseTo(noise2(x, y, 0, 3, 40), 9);
+    expect(fbm(x - 3, y + 40, 4, 0.5, 1, 3, 40)).toBeCloseTo(fbm(x, y, 4, 0.5, 1, 3, 40), 9);
+    expect(worley(x + 3, y + 40, 0, 3, 40)).toBeCloseTo(worley(x, y, 0, 3, 40), 9);
+  }
   expect(brick(1, 1, 0, 1)).toBeNaN();
   // Bias and gain bend a value and keep its ends.
   expect([bias(0, 0.3), bias(1, 0.3), bias(0.5, 0.5), gain(0.5, 0.2), gain(0, 0.2), gain(1, 0.2)].map(v => +v.toFixed(9))).toEqual([0, 1, 0.5, 0.5, 0, 1]);

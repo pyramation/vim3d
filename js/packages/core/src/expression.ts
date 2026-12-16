@@ -66,9 +66,9 @@ const functions = {
   // For patterns: values over a plane.
   fract: [1, 1, x => x - Math.floor(x)], step: [2, 2, (edge, x) => (x < edge ? 0 : 1)], mix: [3, 3, lerp], hypot: [2, 2, Math.hypot],
   bias: [2, 2, bias], gain: [2, 2, gain],
-  noise2: [2, 4, noise2], fbm: [2, 6, fbm], ridged: [2, 6, ridged], billow: [2, 6, billow],
-  worley: [2, 4, worley], worley2: [2, 4, worley2], cell: [2, 4, cell],
-  checker: [2, 2, checker], brick: [4, 5, brick], brickid: [4, 5, brickid],
+  noise2: [2, 5, noise2], fbm: [2, 7, fbm], ridged: [2, 7, ridged], billow: [2, 7, billow],
+  worley: [2, 5, worley], worley2: [2, 5, worley2], cell: [2, 5, cell],
+  checker: [2, 2, checker], brick: [4, 5, brick], brickid: [4, 7, brickid],
 } satisfies Record<string, [number, number, (...args: number[]) => number]>;
 export type MathFunction = keyof typeof functions;
 

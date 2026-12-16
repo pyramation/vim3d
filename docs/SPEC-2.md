@@ -580,19 +580,20 @@ the JavaScript implementation and are defined by its
 is a pure function of its numbers on an integer hash, so a pattern is the
 same on every machine. A `seed` is a whole number (0 where left out). A
 `period` above 0 makes the noise repeat every that many units both ways,
-so that an image of it can be laid edge to edge.
+so that an image of it can be laid edge to edge; a second period after
+it, where given, is the one along y.
 
 | Names | Result |
 | --- | --- |
-| `noise2(x,y[,seed[,period]])` | Gradient noise over a plane, from −1 to 1, 0 at every whole-numbered point. |
-| `fbm(x,y[,octaves[,gain[,seed[,period]]]])` | `noise2` summed over `octaves` scales (4; 1 to 12), each twice as fine and `gain` (0.5) as strong as the last, divided by the sum of the strengths: from −1 to 1. |
+| `noise2(x,y[,seed[,period[,periody]]])` | Gradient noise over a plane, from −1 to 1, 0 at every whole-numbered point. |
+| `fbm(x,y[,octaves[,gain[,seed[,period[,periody]]]]])` | `noise2` summed over `octaves` scales (4; 1 to 12), each twice as fine and `gain` (0.5) as strong as the last, divided by the sum of the strengths: from −1 to 1. |
 | `ridged(...)`, `billow(...)` | The same sum, of `1 − |noise2|` (sharp ridges) or of `|noise2|` (rounded billows): from 0 to 1. Arguments as `fbm`. |
 | `worley(x,y[,seed[,period]])` | Cell noise: one point is scattered in each unit square, and this is the distance to the nearest. |
 | `worley2(x,y[,seed[,period]])` | The distance to the second nearest point less the distance to the nearest: 0 along the lines where two cells meet. |
 | `cell(x,y[,seed[,period]])` | A fixed number in [0, 1) for the cell a place is in, the same all over the cell. |
 | `checker(x,y)` | 0 or 1, in squares one unit across. |
 | `brick(x,y,length,height[,mortar])` | Bricks in courses, each half a brick along from the one below: how far a place is into its brick from the joint round it, 0 anywhere in a joint `mortar` wide. |
-| `brickid(x,y,length,height[,seed])` | A fixed number in [0, 1) for the brick a place is in. |
+| `brickid(x,y,length,height[,seed[,columns[,rows]]])` | A fixed number in [0, 1) for the brick a place is in. With `columns` and `rows` the numbers repeat every that many bricks along and courses up. |
 | `fract(x)`, `step(edge,x)`, `mix(a,b,u)`, `hypot(x,y)` | `x − floor(x)`; 0 below the edge and 1 from it; the same as `lerp`; `sqrt(x² + y²)`. |
 | `bias(x,b)`, `gain(x,g)` | `x` in [0, 1] bent toward 0 or 1 (`b` below or above 0.5), or toward the ends or the middle (`g` below or above 0.5), keeping 0 and 1 (and for `gain` 0.5) where they are. `b` and `g` lie strictly between 0 and 1. |
 
