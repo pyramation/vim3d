@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const registry = 'https://registry.npmjs.org';
-const repository = 'https://github.com/pyramation/vim3d';
+const repository = 'https://github.com/vim3d/vim3d';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const packagesDir = join(root, 'packages');
 

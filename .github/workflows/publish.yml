@@ -28,9 +28,6 @@ jobs:
   publish:
     if: github.event_name == 'push' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: js
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,13 +41,10 @@ jobs:
             exit 1
           fi
       - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: js/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: js/pnpm-lock.yaml
       - name: Install npm with trusted publishing support
         run: npm install --global npm@11.21.3
       - run: pnpm install --frozen-lockfile

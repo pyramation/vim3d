@@ -5,7 +5,7 @@ trusted publisher with these values:
 
 | Setting | Value |
 | --- | --- |
-| Organization or user | `pyramation` |
+| Organization or user | `vim3d` |
 | Repository | `vim3d` |
 | Workflow filename | `publish.yml` |
 | Environment name | Leave blank |
