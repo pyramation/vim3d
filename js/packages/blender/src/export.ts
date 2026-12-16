@@ -4,7 +4,7 @@ import { type AmbientOcclusionSettings, type CompiledScene, type DisplayTransfor
   frameProjectors,   type FrameSnapshot, type HazeSettings, type LightSnapshot, type ObjectSnapshot, type PathTracingSettings,
   type ProjectorSnapshot, type TextureSnapshot, type Vec3, type WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
-import { Box3, type BufferGeometry, Color, type InstancedMesh, type Line, type LineLoop, type LineSegments, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Color, type InstancedMesh, type Line, type LineLoop, type LineSegments, type LOD, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three';
 
 /** Renderer-neutral frame description a path tracer reads; Y-up scene axes, metres, linear RGB. */
 export interface RenderScene {
@@ -370,9 +370,19 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     const meshes: RenderMesh[] = [];
     const images: Images = { list: [], known: new Map() };
     const curves: RenderCurve[] = [];
+    const eye = cameraOf(scene, snapshot)?.position;
     for (const object of snapshot.objects) {
       if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
       const root = three.getObject(object.path);
+      // Of a thing with levels of detail, the one level the camera is at the distance for; the nearest with no camera.
+      root?.traverse(node => {
+        const { isLOD, levels } = node as LOD;
+        if (!isLOD || !levels.length) return;
+        node.updateWorldMatrix(true, false);
+        const away = eye ? new Vector3().setFromMatrixPosition(node.matrixWorld).distanceTo(new Vector3(...eye)) : 0;
+        const shown = levels.reduce((best, level, index) => (level.distance <= away && level.distance >= levels[best].distance ? index : best), 0);
+        levels.forEach((level, index) => { level.object.visible = index === shown; });
+      });
       root?.traverse(node => {
         if (seen.has(node) || !visible(node)) return;
         seen.add(node);

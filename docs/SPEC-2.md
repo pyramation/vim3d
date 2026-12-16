@@ -1280,6 +1280,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:lawn`, `geo:hedge`, `geo:bed` | `kind` (string), numbers that are the kind's when -1, colours (strings), `seed` (0), `far`; `outline` (object) on a lawn and a bed, `path` (object) on a hedge, `plants` (object) and `detail` (string) on a bed. From `@vim3d/plants`: see "Planting that covers ground" under Plants. | | `geometry` (object); `geo:bed` also `points` |
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
@@ -1804,7 +1805,8 @@ set seed 11
 ```
 
 `kind` names a built-in definition: `tree`, `oak`, `conifer`, `palm`, `shrub`,
-`willow`, `blossom`, `citrus`, `flower`, `grass`, `tropical` or `bamboo`. `definition` gives one in the scene instead. `height`, `spread`,
+`willow`, `blossom`, `citrus`, `flower`, `grass`, `tropical`, `bamboo`,
+`boxwood`, `lavender`, `hydrangea`, `fern`, `agave`, `rose` or `fountain`. `definition` gives one in the scene instead. `height`, `spread`,
 `age` and `thickness` set the parameters of those names; `params` sets
 any others the definition has. A parameter the definition lacks reports
 `invalid-plant`, and a value outside a parameter's limits is held to
@@ -1911,6 +1913,60 @@ See [the leaves example](examples/leaves.vim3d) for seven leaves drawn
 from images, and [the plants example](examples/plants.vim3d): the built-in kinds, a
 fern defined in the scene whose fronds are plants, the same pieces
 wired by hand, and a row with bark, hanging withes, blossom and fruit.
+
+**Planting that covers ground.** `geo:lawn`, `geo:hedge` and `geo:bed`,
+also from `@vim3d/plants`, are each one node. What repeats in them is
+made a few times and is an `instances` value, drawn at every place it
+stands. Each kind is pictured, with what it sets, in
+[the catalogue](plants/README.md#planting-that-covers-ground).
+
+    node /geo/lawn geo:lawn
+    set kind meadow
+    set width 12
+    set depth 8
+    add geo
+    name lawn
+    connect /geo/lawn/geometry /obj/lawn/geometry
+
+All three take `kind`; numbers that are -1 as they come and are then
+the kind's; colours; `seed`; and `far`. Above 0, `far` makes the
+geometry levels of detail: everything, and from that distance only the
+ground or body. A lawn and a bed cover a rectangle `width` by `depth`
+about the origin, or the ground inside `outline`, a list of 3 to 256
+corners `[x, z]` given either way round, which must not cross itself.
+
+| Node | Its kinds | Its settings |
+| --- | --- | --- |
+| `geo:lawn` | `lawn`, `rough`, `meadow`, `dry`, `clover` | `height` of the grass, `density` (tufts to a square unit), `blades` in a tuft, `stripes` (the width of a mown stripe, on a rectangle), `flowers` to a square unit, `far` (60). Colours `color`, `tipColor`, `ground`, `flowerColor`. |
+| `geo:hedge` | `box`, `low`, `round`, `tall`, `loose` | `length` (6) along x, or `path`, a list of 2 to 512 places `[x, z]`; `height`, `width`, `round` (0 to 1: how far its top is rounded), `bumps` (how far it swells and dips, as a share of its width), `leaf` (the length of a leaf), `leaves` (sprays to a square unit of its surface), `far` (40). Colours `color`, `tipColor`. |
+| `geo:bed` | `border`, `roses`, `shade`, `dry`, `flowers` | `spacing` of its plants, `edge` (the height of its edging; 0: none), `sorts` (2: how many different plants of each kind are grown), `plants`, `detail` (`mesh` or `image`, for every plant), `far` (0). Colours `soil`, `edgeColor`. |
+
+A lawn's geometry is its ground, a sheet at y = 0.012 so that it can lie
+on other ground, and up to four tufts and two flowers, each an
+`instances` value. The places are one to each square of a grid of side
+1 / √`density`, moved about inside its square by the seed, kept where
+they fall inside the outline. A lawn that would be more than 60,000
+tufts is thinned to that many.
+
+A hedge's `path` is followed at its middle; at a corner the hedge keeps
+its width, and a path whose last place is its first is a ring with no
+ends. Its geometry is its body, one mesh standing on y = 0, and three
+sprays of leaves, each an `instances` value set on the body's surface.
+
+A bed's `plants` is a list, each a kind of plant by name or
+`{ "kind", "share", "props" }`: `share` (1) is how much of the bed is
+that plant's, and `props` are settings of its `geo:plant`. Each plant
+is grown `sorts` times, with seeds that follow from `seed`, and each
+mesh of each is an `instances` value. A bed of more than 5,000 plants
+is an error. It also gives `points`, a `{ "points": [...] }` of
+`{ "position", "kind" }`, one for each plant.
+
+A blade of grass and a leaf of a hedge are sent without normals, as the
+leaves of a plant are: each face is lit as the side it is.
+
+A setting out of its range, a kind there is none of, or an outline or
+path that is not a list of places, is an `invalid-planting` error that
+names the node and the setting.
 
 #### Patterns
 

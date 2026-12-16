@@ -417,7 +417,7 @@ test('the nodes are installed beside a host\'s own, and a host can add kinds', (
     evaluate: () => ({ geometry: { primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } }) };
   const withHost = plants([{ name: 'geo', stage: 'geo', nodeTypes: [dot] }]);
   expect(withHost).toHaveLength(1);
-  expect(withHost[0].nodeTypes.map(node => node.type)).toEqual(['host:dot', 'geo:tube', 'geo:leaf', 'geo:flower', 'geo:fruit', 'geo:stamp', 'geo:plant']);
+  expect(withHost[0].nodeTypes.map(node => node.type)).toEqual(['host:dot', 'geo:tube', 'geo:leaf', 'geo:flower', 'geo:fruit', 'geo:stamp', 'geo:plant', 'geo:lawn', 'geo:hedge', 'geo:bed']);
   const stamped = value(evaluateFrame(value(compileScene({ path: 'p.vim3d', text:
     'node /geo/s geo:stamp\nset type host:dot\nset points [{"position": [0, 0, 0]}, {"position": [5, 0, 0]}]' }, { contexts: withHost })), 0));
   expect((stamped.contexts.geo[0].outputs.geometry as unknown as Mesh).positions).toHaveLength(18);
