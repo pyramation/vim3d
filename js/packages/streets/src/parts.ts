@@ -1,7 +1,9 @@
+import { type Part, partColors, partNumbers } from '@vim3d/kit';
+import { vehicleParts } from '@vim3d/vehicles';
+
 import {
   benchColors, benchKinds, benchMesh, bikeRackColors, bikeRackKinds, bikeRackMesh, binColors, binKinds, binMesh, bollardColors, bollardKinds, bollardMesh,
-  hydrantColors, hydrantKinds, hydrantMesh, mailboxColors, mailboxKinds, mailboxMesh, meterColors, meterKinds, meterMesh,
-  type PartKinds, planterColors, planterKinds, planterParts, signColors, signKinds, signMesh, treeGrateColors, treeGrateKinds, treeGrateMesh,
+  hydrantColors, hydrantKinds, hydrantMesh, mailboxColors, mailboxKinds, mailboxMesh, meterColors, meterKinds, meterMesh, planterColors, planterKinds, planterParts, signColors, signKinds, signMesh, treeGrateColors, treeGrateKinds, treeGrateMesh,
 } from './furniture.js';
 import { curbColors, curbDefaults, curbMesh, curbPaints, pavingKinds, sidewalkColors, sidewalkDefaults, sidewalkParts } from './ground.js';
 import type { Props } from './kit.js';
@@ -12,38 +14,10 @@ import {
   barrierColors, barrierKinds, barrierMesh, coneColors, coneKinds, coneMesh, newsboxColors, newsboxKinds, newsboxMesh, poleColors, poleKinds, poleParts,
   shelterColors, shelterKinds, shelterMesh,
 } from './roadside.js';
-import { tramColors, tramKinds, tramMesh } from './trams.js';
-import { carChoices, carColors, carKinds, carParts, motorcycleChoices, motorcycleColors, motorcycleKinds, motorcycleMesh } from './vehicles.js';
 import { coverColors, coverKinds, coverMesh, patchColors, patchKinds, patchMesh } from './wear.js';
 
-/** A part of a street, as a node: what it is, what it takes and what it gives. The nodes and the catalogue are both made from these. */
-export interface StreetPart {
-  readonly type: string;
-  readonly about: string;
-  /** Its kinds, each with its own numbers: the first is the one it is unless told. */
-  readonly kinds?: PartKinds;
-  /** Or, with no kinds, its numbers as they come. */
-  readonly numbers?: Readonly<Record<string, number>>;
-  /** Words it takes from a few: the first of each is the one it has unless told. */
-  readonly choices?: Readonly<Record<string, readonly string[]>>;
-  readonly colors: Readonly<Record<string, string>>;
-  /** Lists it takes. */
-  readonly lists?: Readonly<Record<string, string>>;
-  /** Words it takes as they are written, each with what it is unless told. */
-  readonly words?: Readonly<Record<string, string>>;
-  /** Tables of things it knows by name, for the catalogue: a title, a line about them, and each with what it is. */
-  readonly tables?: readonly { readonly title: string; readonly about: string; readonly rows: Readonly<Record<string, string>> }[];
-  /** Where it belongs in the catalogue. */
-  readonly group: 'ground' | 'paint' | 'stands';
-  /** What it gives besides `geometry`, and what each is. */
-  readonly gives?: Readonly<Record<string, string>>;
-  /**
-   * It is joined to the next of its kind (a pole, by its wires): a street stands them evenly along its length and
-   * tells each how far the next is with `span`, and `ahead` or `back` where one way is another length.
-   */
-  readonly strung?: boolean;
-  readonly make: (props: Props, node: string) => Record<string, unknown>;
-}
+/** A part of a street, as a node. Where it belongs in the catalogue is its `group`: `ground`, `paint` or `stands`. */
+export type StreetPart = Part;
 
 /** What each number of a part is, by the part's type and the number's name. Lengths are in scene units. */
 export const partNotes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -91,26 +65,6 @@ export const partNotes: Readonly<Record<string, Readonly<Record<string, string>>
   'geo:cone': { height: 'How tall it is.', radius: 'Its radius at its foot.', bands: 'How many bands go round it.' },
   'geo:barrier': { length: 'How long it is.', height: 'How tall it is.', depth: 'How far its feet reach, front to back.' },
   'geo:newsbox': { height: 'How tall it is.', width: 'How wide one box is.', depth: 'From front to back.', count: 'How many boxes stand side by side.' },
-  'geo:tram': {
-    length: 'From end to end.', width: 'Across.', height: 'To the top of its roof.', floor: 'How high its floor is above the rails.',
-    open: 'The share of its length, at the front, that has no walls: posts, benches that face the street, and a board to stand on.', windows: 'How many windows each side of its closed part has.',
-    clerestory: 'From 0.5, a raised strip with small windows along its roof.', pole: 'What reaches the wire: 0 nothing, 1 a pole that trails behind, 2 an arm that folds.', taper: 'How far from each end it begins to narrow: a rounded end. 0: square.',
-  },
-  'geo:car': {
-    length: 'From bumper to bumper.', width: 'Across, without its mirrors.', height: 'To its roof.', wheelbase: 'From the front axle to the back one.', wheel: 'The radius of a wheel.',
-    tyre: 'The width of a wheel.', clearance: 'How far its floor is above the road.', hood: 'The height of the bonnet.', belt: 'The height of the line where the body ends and the glass begins.',
-    deck: 'The height of the boot, or of the floor of a pickup\'s bed.', cabinBack: 'Where the cabin begins, as a share of the length from the back bumper.',
-    roofBack: 'Where the roof begins, likewise: the back window leans from `cabinBack` to here.', roofFront: 'Where the roof ends: the windscreen leans from here to `cabinFront`.',
-    cabinFront: 'Where the cabin ends, at the foot of the windscreen.', nose: 'How wide the front is, as a share of the width: less than 1 and the body narrows to its nose.',
-    tail: 'How wide the back is, likewise.', roof: 'How wide the roof is, as a share of the width at the belt.', ride: 'Raises the body on its wheels, or with less than 0 lowers it.',
-    steer: 'How far the front wheels are turned, in degrees: to the left with more than 0.', scoop: 'From 0.5, a scoop on the bonnet.', rearWheel: 'How much larger the back wheels are than the front.',
-    rim: 'The radius of the rim of a wheel. 0: as its `wheels` have it.', noseLength: 'How long the nose is ahead of the bonnet. 0: 6% of the length; a bus has a short one for a flat front.',
-    bed: 'From 0.5, the deck behind the cabin is an open bed.', board: 'From 0.5, an open car carries a surfboard in its other seat.',
-  },
-  'geo:motorcycle': {
-    wheelbase: 'From the front axle to the back one.', wheel: 'The radius of a wheel.', tyre: 'The width of a wheel.', rake: 'How far its fork leans back, in degrees.', seat: 'The height of its seat.',
-    bars: 'How far its handlebars rise above the head of the fork.', steer: 'How far the front wheel is turned, in degrees: to the left with more than 0.',
-  },
 };
 
 const solid = (mesh: (props: Props, node: string) => unknown) => (props: Props, node: string) => ({ geometry: mesh(props, node) });
@@ -180,23 +134,9 @@ export const streetParts: readonly StreetPart[] = [
   { type: 'geo:cone', group: 'stands', about: 'A cone, a barrel or a post stood in a road to keep traffic off part of it.', kinds: coneKinds, colors: coneColors, make: solid(coneMesh) },
   { type: 'geo:barrier', group: 'stands', about: 'A barrier, its length along x.', kinds: barrierKinds, colors: barrierColors, make: solid(barrierMesh) },
   { type: 'geo:newsbox', group: 'stands', about: 'Newspaper boxes, their doors toward +z.', kinds: newsboxKinds, colors: newsboxColors, words: { text: 'NEWS' }, make: solid(newsboxMesh) },
-  {
-    type: 'geo:car', group: 'stands', about: 'A vehicle, standing on the road with its front toward +x: a car, a van or a bus. A street parks them along its curbs and drives them in its lanes.', kinds: carKinds, choices: carChoices, colors: carColors,
-    gives: { glass: 'With `glass clear`: its windows, as a mesh of their own, for a scene to draw so that the seats show through.' }, make: carParts,
-  },
-  {
-    type: 'geo:motorcycle', group: 'stands', about: 'A motorcycle, standing on its wheels with its front toward +x. A street parks one in a space now and then.',
-    kinds: motorcycleKinds, choices: motorcycleChoices, colors: motorcycleColors, make: solid(motorcycleMesh),
-  },
-  {
-    type: 'geo:tram', group: 'stands', about: 'A car that runs on rails in the street, its front toward +x. A street runs them in its lanes that have `tracks` or a `cable`.', kinds: tramKinds, colors: tramColors,
-    words: { text: '' }, make: solid(tramMesh),
-  },
 ];
 
-/** Every colour a part takes by name: its own and any a kind of it has of its own. */
-export const partColors = (part: StreetPart): string[] =>
-  [...new Set([...Object.keys(part.colors), ...Object.values(part.kinds ?? {}).flatMap(kind => Object.keys(kind.colors ?? {}))])];
-/** Every number a part takes by name. */
-export const partNumbers = (part: StreetPart): string[] =>
-  [...new Set([...Object.keys(part.numbers ?? {}), ...Object.values(part.kinds ?? {}).flatMap(kind => Object.keys(kind.numbers))])];
+/** Everything a street can stand along itself: its own parts, and the vehicles it parks and drives. */
+export const standingParts: readonly StreetPart[] = [...streetParts, ...vehicleParts];
+
+export { partColors, partNumbers };

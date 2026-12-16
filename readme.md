@@ -74,6 +74,10 @@ See the [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
   bike and bus lanes, manholes and wear; sidewalks in ten pavings; lamp posts, signals, benches and
   whole streets by kind, junctions and grids of blocks from `@vim3d/streets`, pictured, with their
   numbers.
+- [Vehicles: the catalogue](docs/vehicles/README.md): fourteen kinds of car, van and bus, motorcycles
+  and trams from `@vim3d/vehicles`, pictured, with their numbers, choices and colours.
+- [`@vim3d/assets`](js/packages/assets): all of the above installed with one call, and
+  [`@vim3d/kit`](js/packages/kit), what a package of assets of your own is made with.
 
 ## JavaScript data plugins
 

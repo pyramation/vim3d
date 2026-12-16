@@ -128,9 +128,6 @@ Each is a node of its own, standing at the origin on the ground:
 | `geo:cone` | `cone`, `tall`, `drum`, `post` |
 | `geo:barrier` | `sawhorse`, `jersey`, `water`, `rail`, `fence` |
 | `geo:newsbox` | `box`, `rack`, `cabinet` |
-| `geo:car` | `sedan`, `taxi`, `hatchback`, `suv`, `crossover`, `robotaxi`, `shuttle`, `convertible`, `lowrider`, `muscle`, `pickup`, `van`, `cargo-van`, `bus` |
-| `geo:motorcycle` | `cruiser`, `chopper`, `standard` |
-| `geo:tram` | `cablecar`, `streetcar`, `tram` |
 | `geo:meter`, `geo:hydrant`, `geo:mailbox`, `geo:tree-grate` | |
 
 A kind is the numbers it comes with. Set any of them, or a colour, and yours is used:
@@ -169,26 +166,12 @@ node /geo/street geo:street
 set furniture [{"type": "geo:pole", "props": {"kind": "wood"}, "every": 30, "sides": "left"}]
 ```
 
-## Cars
+## Cars, motorcycles and trams
 
-A car is a kind, and any number, choice or colour of it set:
-
-```
-node /geo/cab geo:car
-set kind sedan
-set livery checker
-set top sign
-set wheels whitewall
-set color "#e3ad1f"
-set bandColor "#1f1f22"
-```
-
-Its choices are `body`, `windows`, `wheels`, `livery`, `top`, `spoiler`, `sensors` and `glass`. With `set glass clear`
-the seats are drawn and the windows come out of `glass` in `clearColor`: connect that to an object that is partly solid
-(`diffuse 1 1 1 0.25`) to see through them.
-
-The cars and the motorcycle were first written for [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter)
-and were carried over here as nodes by their author. Like the rest of Vim3D they are BSD-3-Clause.
+A street parks cars along its curbs and drives them in its lanes (`cars` and `traffic`, each from 0 to 1), and runs
+trams in the lanes that have `tracks` or a `cable`. The vehicles themselves are
+[`@vim3d/vehicles`](../vehicles/README.md): `geo:car`, `geo:motorcycle` and `geo:tram`, each a node to stand where
+you like. A street makes each kind once and draws it at every place one stands.
 
 ## Installing the nodes
 
@@ -197,5 +180,8 @@ import { streets } from '@vim3d/streets';
 
 compileScene(source, { contexts: streets() });
 ```
+
+`streets()` adds the street's own nodes. For `geo:car`, `geo:motorcycle` and `geo:tram` as nodes of a scene, add
+`vehicles()` from `@vim3d/vehicles` too: `streets(vehicles())`. A street parks and drives them either way.
 
 `streets(base, { kinds })` adds to contexts a host already has, and takes streets of its own by name. The `vim3d` and `vim3d-blender` commands have them installed. `streetParts` is the table the nodes are made from, and `streetCatalog()` describes everything as data.

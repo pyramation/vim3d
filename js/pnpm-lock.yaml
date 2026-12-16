@@ -39,7 +39,7 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  packages/blender:
+  packages/assets:
     dependencies:
       '@vim3d/buildings':
         specifier: workspace:^
@@ -56,6 +56,23 @@ importers:
       '@vim3d/streets':
         specifier: workspace:^
         version: link:../streets/dist
+      '@vim3d/vehicles':
+        specifier: workspace:^
+        version: link:../vehicles/dist
+    devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
+  packages/blender:
+    dependencies:
+      '@vim3d/assets':
+        specifier: workspace:^
+        version: link:../assets/dist
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
       '@vim3d/threejs':
         specifier: workspace:^
         version: link:../threejs/dist
@@ -66,6 +83,12 @@ importers:
       '@types/three':
         specifier: ^0.185.4
         version: 0.185.4
+      '@vim3d/patterns':
+        specifier: workspace:^
+        version: link:../patterns/dist
+      '@vim3d/streets':
+        specifier: workspace:^
+        version: link:../streets/dist
       makage:
         specifier: ^0.8.0
         version: 0.8.2
@@ -87,24 +110,15 @@ importers:
 
   packages/cli:
     dependencies:
-      '@vim3d/buildings':
+      '@vim3d/assets':
         specifier: workspace:^
-        version: link:../buildings/dist
+        version: link:../assets/dist
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist
-      '@vim3d/patterns':
-        specifier: workspace:^
-        version: link:../patterns/dist
-      '@vim3d/plants':
-        specifier: workspace:^
-        version: link:../plants/dist
-      '@vim3d/streets':
-        specifier: workspace:^
-        version: link:../streets/dist
       '@vim3d/tiles':
         specifier: workspace:^
         version: link:../tiles/dist
@@ -287,6 +301,9 @@ importers:
       '@vim3d/kit':
         specifier: workspace:^
         version: link:../kit/dist
+      '@vim3d/vehicles':
+        specifier: workspace:^
+        version: link:../vehicles/dist
     devDependencies:
       '@vim3d/patterns':
         specifier: workspace:^
@@ -373,6 +390,23 @@ importers:
       three:
         specifier: ^0.185.1
         version: 0.185.1
+    publishDirectory: dist
+
+  packages/vehicles:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
+    devDependencies:
+      '@vim3d/patterns':
+        specifier: workspace:^
+        version: link:../patterns/dist
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
     publishDirectory: dist
 
   packages/vim3d:

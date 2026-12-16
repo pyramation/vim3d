@@ -4,11 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
-import { buildings } from '@vim3d/buildings';
+import { assets } from '@vim3d/assets';
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
-import { patterns } from '@vim3d/patterns';
-import { streets } from '@vim3d/streets';
-import { plants } from '@vim3d/plants';
 import { ElevationSources } from '@vim3d/tiles';
 
 import { runPhoto } from './photo-command.js';
@@ -206,7 +203,7 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   const text = new TextDecoder().decode(readFileSync(path));
   const elevation = new ElevationSources();
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(buildings(plants(streets(patterns())))) });
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(assets()) });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });
