@@ -2210,7 +2210,13 @@ gable slopes down to eaves round the court as well, a mansard is steep
 to both, a flat roof has its low wall round the court, and a shed's one
 plane is cut through.
 
-Dormers are for the rectangle only. The package exports the skeleton
+Over an outline, `dormers` is how many stand on each slope that looks
+out of the building, where the slope has the room for them at the depth
+they reach: a short slope gets fewer or none, a hip's ends get them when
+they are wide enough, a gable end that stands gets none, and no dormer
+looks into a courtyard.
+
+The package exports the skeleton
 as `skeleton(loops, { weights, from, until })`, with `tidy` and
 `triangulate(outline, holes)`. A hole is a loop that runs clockwise.
 Two courtyards whose roofs meet each other and the outer roof at the

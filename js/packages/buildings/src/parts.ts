@@ -222,7 +222,8 @@ export const roofDefaults = { width: 8, depth: 10, pitch: 30, overhang: 0.3, par
  * - `mansard`: steep slopes `rise` high, then a flat top.
  *
  * `dormers` puts that many windows in small gabled boxes along each of the two slopes beside the ridge of a hip or
- * a gable, or along the front and back of a mansard.
+ * a gable, or along the front and back of a mansard. Over an outline they go on every slope that looks out of the
+ * building and has the room.
  */
 /** The edges of an outline that stand as gable ends: the short ends of its wings, or those across the ridge. */
 function gableEnds(points: readonly Pt[], ridge: unknown): boolean[] {
@@ -244,7 +245,7 @@ function gableEnds(points: readonly Pt[], ridge: unknown): boolean[] {
 
 /** A roof over any outline, with any courtyards left open, from its straight skeleton. */
 function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read: (name: string, min?: number, max?: number) => number,
-  ridge: unknown, color: Rgb, wall: Rgb, gableColor: Rgb): void {
+  ridge: unknown, color: Rgb, wall: Rgb, gableColor: Rgb, rakeColor: Rgb | undefined, paneOf: (width: number, height: number) => PartMesh): void {
   const loops = [points, ...holes], tan = Math.tan(read('pitch', 0, 85) * Math.PI / 180);
   // The way an edge faces, out of the building: for a courtyard's edge, into the courtyard.
   const out = (i: number, loop = 0): [number, number] => {
@@ -262,6 +263,53 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read
     const b = ring[(i + 1) % ring.length], above = [[b[0], b[1], top(b)] as Vec3, [a[0], a[1], top(a)] as Vec3].filter(corner => corner[2] > 1e-9);
     if (above.length) mesh.face([[a[0], a[1], 0], [b[0], b[1], 0], ...above], wall, [...out(i, loop), 0]);
   }));
+  // Dormers on the slopes that look out of the building: on each slope with the room, as many as fit, up to the
+  // number asked for. A slope is one face of the skeleton, measured along its wall (`s`) and in from it (`t`).
+  const dormers = (faces: readonly { corners: readonly (readonly number[])[]; edge: number; loop: number }[], steep: number, top?: number) => {
+    const count = Math.round(read('dormers', 0, 40));
+    if (!(count > 0) || !(steep > 0.05)) return;
+    const wd = read('dormerWidth', 0.3), hd = read('dormerHeight', 0.3), paneWide = wd * 0.62;
+    let pane: PartMesh | undefined;
+    for (const face of faces) {
+      if (face.loop !== 0) continue;
+      const a = points[face.edge], b = points[(face.edge + 1) % points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const u: Pt = [(b[0] - a[0]) / length, (b[1] - a[1]) / length], o = out(face.edge), flat = face.corners.map(([x, y, time]): Pt => [(x - a[0]) * u[0] + (y - a[1]) * u[1], time]);
+      const limit = top ?? Math.max(...flat.map(corner => corner[1])) * steep;
+      const foot = top === undefined ? Math.max(0.35, limit * 0.14) : limit * 0.12, eave = foot + hd, peak = Math.min(eave + wd * 0.32, limit * 0.98);
+      if (!(eave < limit * 0.92)) continue;
+      const tf = foot / steep, te = eave / steep, tr = peak / steep;
+      // Where the slope is, along the wall, at every depth the dormer reaches: the widest stretch they share.
+      let free: [number, number][] = [[-Infinity, Infinity]];
+      for (let k = 0; k <= 4; k++) {
+        const level = tf + (tr - tf) * k / 4 + (k === 4 ? -1e-6 : 1e-6), cuts: number[] = [];
+        flat.forEach((p, i) => { const q = flat[(i + 1) % flat.length]; if ((p[1] > level) !== (q[1] > level)) cuts.push(p[0] + (level - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); });
+        cuts.sort((x, y) => x - y);
+        const next: [number, number][] = [];
+        for (let i = 0; i + 1 < cuts.length; i += 2) for (const [lo, hi] of free) if (Math.min(hi, cuts[i + 1]) > Math.max(lo, cuts[i])) next.push([Math.max(lo, cuts[i]), Math.min(hi, cuts[i + 1])]);
+        free = next;
+      }
+      const [lo, hi] = free.reduce((best, span) => (span[1] - span[0] > best[1] - best[0] ? span : best), [0, 0] as [number, number]), room = hi - lo - wd - 0.4;
+      if (!(room >= 0)) continue;
+      const fit = Math.min(count, Math.floor(room / (wd * 1.6)) + 1);
+      const at = (s: number, time: number, z: number): Vec3 => [a[0] + u[0] * s - o[0] * time, a[1] + u[1] * s - o[1] * time, z];
+      const outward: Vec3 = [o[0], o[1], 0];
+      pane ??= paneOf(paneWide, hd);
+      for (let i = 0; i < fit; i++) {
+        const xc = (lo + hi) / 2 + (fit > 1 ? (i / (fit - 1) - 0.5) * room : 0), xa = xc - wd / 2, xb = xc + wd / 2;
+        // A wall with a window standing on the slope, a triangle of wall each side back to the slope, and a small
+        // roof of two slopes running back into it.
+        mesh.face([at(xa, tf, foot), at(xb, tf, foot), at(xb, tf, eave), at(xa, tf, eave)], wall, outward);
+        mesh.face([at(xa, tf, eave), at(xb, tf, eave), at(xc, tf, peak)], gableColor, outward);
+        for (const [x, way] of [[xa, -1], [xb, 1]] as const) {
+          const side: Vec3 = [u[0] * way, u[1] * way, 0], edge = x + way * 0.06;
+          mesh.face([at(x, tf, foot), at(x, tf, eave), at(x, te, eave)], wall, side);
+          mesh.face([at(edge, tf - 0.1, eave - 0.03), at(xc, tf - 0.1, peak), at(xc, tr, peak), at(edge, te, eave - 0.03)], color, [side[0], side[1], 1]);
+          if (rakeColor) mesh.face([at(edge, tf - 0.1, eave - 0.03), at(xc, tf - 0.1, peak), at(xc, tf - 0.1, peak - 0.1), at(edge, tf - 0.1, eave - 0.13)], rakeColor, outward);
+        }
+        mesh.place(pane, at(xc - paneWide / 2, tf - 0.02, foot + hd * 0.13), [u[0], u[1], 0], [0, 0, 1], outward);
+      }
+    }
+  };
   if (kind === 'flat') {
     const p = read('parapet', 0, 5);
     cap(points, holes, () => 0, color);
@@ -283,6 +331,7 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read
     const made = skeleton(loops, { until: rise / steep });
     for (const face of made.faces) mesh.face(face.corners.map(([x, y, t]) => [x, y, t * steep] as Vec3), color, [...out(face.edge, face.loop), 0.3]);
     for (const { ring, open } of left(made.loops)) cap(ring, open, () => made.end * steep, shade(color, 0.85));
+    dormers(made.faces, steep, made.end * steep);
     return;
   }
   if (kind === 'shed') {
@@ -308,6 +357,7 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read
     const still = face.loop === 0 && stands[face.edge];
     mesh.face(face.corners.map(([x, y, t]) => [x, y, t * tan] as Vec3), still ? gableColor : color, [...out(face.edge, face.loop), still ? 0 : 1]);
   }
+  dormers(made.faces.filter(face => !(face.loop === 0 && stands[face.edge])), tan);
 }
 
 export function roofMesh(props: Props, node: string): PartMesh {
@@ -319,6 +369,12 @@ export function roofMesh(props: Props, node: string): PartMesh {
   const over = kind === 'flat' || kind === 'mansard' ? 0 : read('overhang', 0, 5);
   const color = colorOf(props, 'color', '#5c5148', invalid), wall = colorOf(props, 'wallColor', '#c9b79a', invalid);
   const gableColor = props.gableColor === undefined ? wall : colorOf(props, 'gableColor', '', invalid);
+  const rakeColor = props.trimColor === undefined ? undefined : colorOf(props, 'trimColor', '', invalid);
+  /** The window of a dormer. */
+  const paneOf = (width: number, height: number) => windowMesh({
+    width, height: height * 0.74, depth: 0, trim: 0.07, sill: 0.05, rows: 2, columns: 1, wallColor: props.wallColor ?? '#c9b79a',
+    ...(props.glassColor !== undefined && { glassColor: props.glassColor }), ...(props.trimColor !== undefined && { frameColor: props.trimColor, trimColor: props.trimColor }),
+  }, node);
   if (props.footprint !== undefined) {
     // Over an outline: its corners in order, `[x, y]` each, or the outline and then its courtyards.
     const loops = loopsOf(props.footprint, 400);
@@ -327,10 +383,9 @@ export function roofMesh(props: Props, node: string): PartMesh {
     if (typeof made === 'string') return invalid(made);
     if (props.ridge !== undefined && props.ridge !== 'x' && props.ridge !== 'y') return invalid('ridge must be x or y');
     const mesh = new Mesh();
-    outlineRoof(mesh, kind, made.outline, made.holes, read, props.ridge, color, wall, gableColor);
+    outlineRoof(mesh, kind, made.outline, made.holes, read, props.ridge, color, wall, gableColor, rakeColor, paneOf);
     return mesh.mesh;
   }
-  const rakeColor = props.trimColor === undefined ? undefined : colorOf(props, 'trimColor', '', invalid);
   const mesh = new Mesh();
   const ridge = props.ridge ?? (w >= d ? 'x' : 'y');
   if (ridge !== 'x' && ridge !== 'y') return invalid('ridge must be x or y');
@@ -402,10 +457,7 @@ export function roofMesh(props: Props, node: string): PartMesh {
     if (steep > 0.05 && eave < limit * 0.92 && room >= 0) {
       const fit = Math.min(count, Math.max(1, Math.floor(room / (wd * 1.6)) + 1));
       const paneWide = wd * 0.62, yf = foot / steep, ye = eave / steep, yr = peak / steep;
-      const pane = windowMesh({
-        width: paneWide, height: hd * 0.74, depth: 0, trim: 0.07, sill: 0.05, rows: 2, columns: 1, wallColor: props.wallColor ?? '#c9b79a',
-        ...(props.glassColor !== undefined && { glassColor: props.glassColor }), ...(props.trimColor !== undefined && { frameColor: props.trimColor, trimColor: props.trimColor }),
-      }, node);
+      const pane = paneOf(paneWide, hd);
       for (const side of [0, 1]) {
         // Along the slope that faces y = 0, and the same mirrored for the one that faces the other way.
         const to = (x: number, y: number, z: number): [number, number, number] => [x, side ? short - y : y, z];

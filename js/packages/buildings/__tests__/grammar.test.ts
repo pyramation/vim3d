@@ -1311,6 +1311,45 @@ test('a shed roof over an outline hangs past the walls, and into a courtyard, by
   }
 });
 
+test('a roof over an outline has dormers on the slopes that look out, where there is room', () => {
+  const roof = (shape: string, ...props: string[]) => value(evaluate(['node /geo/p geo:roof', shape, 'set overhang 0', 'set pitch 40', ...props].join('\n')))
+    .contexts.geo[0].outputs.geometry as unknown as Mesh;
+  const outline = (loops: Pt[] | Pt[][]) => 'set footprint ' + JSON.stringify(loops);
+  const added = (shape: string, kind: string, count: number, ...props: string[]) =>
+    (roof(shape, 'set kind ' + kind, 'set dormers ' + count, ...props).indices.length - roof(shape, 'set kind ' + kind, ...props).indices.length) / 3;
+  // A gable over a rectangle given as an outline: the two slopes get them and the ends that stand do not, as on
+  // the rectangle itself.
+  const one = added('set width 20\nset depth 8', 'gable', 1) / 2;
+  expect(one).toBeGreaterThan(20);
+  expect(added(outline([[0, 0], [20, 0], [20, 8], [0, 8]]), 'gable', 2, 'set ridge "x"')).toBe(4 * one);
+  // A hip has them on its ends too where its ends are wide enough, and asking for more than fit gives what fits.
+  expect(added(outline([[0, 0], [20, 0], [20, 12], [0, 12]]), 'hip', 2)).toBe(8 * one);
+  expect(added(outline([[0, 0], [20, 0], [20, 6.5], [0, 6.5]]), 'hip', 2)).toBe(4 * one);
+  expect(added(outline([[0, 0], [5, 0], [5, 4], [0, 4]]), 'hip', 40)).toBe(0);
+  const most = added(outline([[0, 0], [20, 0], [20, 12], [0, 12]]), 'hip', 40) / one;
+  expect(most).toBeGreaterThan(8);
+  expect(most).toBeLessThan(40);
+  const ell: Pt[] = [[0, 0], [12, 0], [12, 7], [7, 7], [7, 13], [0, 13]], yard: Pt[][] = [[[0, 0], [16, 0], [16, 14], [0, 14]], [[5, 5], [5, 9], [11, 9], [11, 5]]];
+  for (const kind of ['hip', 'gable', 'mansard']) {
+    for (const loops of [[ell], yard]) {
+      const mesh = roof(outline(loops), 'set kind ' + kind, 'set dormers 3');
+      expect(added(outline(loops), kind, 3) / one).toBeGreaterThanOrEqual(4);
+      expect(facesOut(mesh)).toBe(true);
+      // Every dormer stands on the roof: nothing of it is over the lot's edge by more than its own eaves, over
+      // a notch, or over a courtyard.
+      const grown = loops[0].map(([x, y]): Pt => [x + Math.sign(x - 6) * 0.2, y + Math.sign(y - 6) * 0.2]);
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const at: Pt = [mesh.positions[i], mesh.positions[i + 1]];
+        if (loops.length === 1 && at[0] > 7.2 && at[1] > 7.2) throw new Error(`${kind}: a corner over the notch at ${at}`);
+        expect(loops.slice(1).some(hole => flatInside(at, hole.map(([x, y]): Pt => [x + Math.sign(8 - x) * 0.01, y + Math.sign(7 - y) * 0.01])))).toBe(false);
+        expect(Math.min(at[0], at[1])).toBeGreaterThan(-0.2);
+        expect(at[0]).toBeLessThan(Math.max(...grown.map(corner => corner[0])));
+        expect(at[1]).toBeLessThan(Math.max(...grown.map(corner => corner[1])));
+      }
+    }
+  }
+});
+
 test('a roof leaves a courtyard open, and a building of any kind stands round one', () => {
   const roof = (loops: Pt[][], ...props: string[]) => value(evaluate(['node /geo/p geo:roof', 'set footprint ' + JSON.stringify(loops), 'set overhang 0', ...props].join('\n')))
     .contexts.geo[0].outputs.geometry as unknown as Mesh;
