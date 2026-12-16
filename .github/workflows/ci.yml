@@ -72,6 +72,20 @@ jobs:
           cache: pnpm
           cache-dependency-path: js/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Docker Hub now and then refuses a runner's pull of a public image ("authentication required").
+      # Try a few times, then take the same image from Google's mirror of Docker Hub under the name the build asks for.
+      - name: Fetch the Emscripten image
+        run: |
+          image="$(sed -n 's/^EMSDK_IMAGE="${EMSDK_IMAGE:-\(.*\)}"$/\1/p' packages/vim3d.js/scripts/build-wasm.sh)"
+          test -n "$image"
+          for from in "$image" "$image" "mirror.gcr.io/$image" "mirror.gcr.io/$image"; do
+            if docker pull "$from"; then
+              test "$from" = "$image" || docker tag "$from" "$image"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
       - name: Build with Emscripten (emscripten/emsdk in Docker)
         run: pnpm build
       - run: pnpm test
