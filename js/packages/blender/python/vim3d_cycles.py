@@ -34,6 +34,16 @@ def axis(v):
     return Vector((v[0], -v[2], v[1]))
 
 
+AXES = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def places(data):
+    """Where a mesh drawn at many places stands: a Blender-space matrix for each."""
+    m = data.get("instances") or []
+    turn = AXES.inverted()
+    return [AXES @ Matrix([m[i + r:i + 16:4] for r in range(4)]) @ turn for i in range(0, len(m) - 15, 16)]
+
+
 def basis(direction, up=(0.0, 1.0, 0.0)):
     """Rotation whose local -Z is `direction` and local +Y leans to `up` (Vim3D axes)."""
     z = -axis(direction).normalized()
@@ -613,6 +623,12 @@ def mesh(data, fill, ao, physical_sky):
     bpy.context.scene.collection.objects.link(obj)
     if physical_sky and ao and ao["strength"] > 0 and all(mat.get("opacity", 1.0) <= 0 for mat in materials):
         obj.visible_shadow = False
+    # Drawn at many places: the one mesh, an object at each.
+    for i, place in enumerate(places(data)):
+        if i:
+            obj = obj.copy()
+            bpy.context.scene.collection.objects.link(obj)
+        obj.matrix_world = place
 
 
 def line_material(data):
@@ -923,7 +939,13 @@ def bounds(data, reach):
     points = [eye]
     for m in data["meshes"]:
         p = m["positions"]
-        points += [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+        own = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+        if m.get("instances"):
+            # The corners of its box, at each place it stands.
+            lo, hi = [min(v[i] for v in own) for i in range(3)], [max(v[i] for v in own) for i in range(3)]
+            corners = [Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+            own = [place @ corner for place in places(m) for corner in corners]
+        points += own
     for c in data.get("curves", []):
         for spline in c["splines"]:
             points += [axis(p) for p in spline["points"]]

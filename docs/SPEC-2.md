@@ -1267,7 +1267,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects), `items` (array of geometries) | `geometry` (object) |
-| `geo:copy` | `points` (object), `orient` (`full`) | `points` (object, overrides prop), `geometry` (object, required) | `geometry` (object) |
+| `geo:copy` | `points` (object), `orient` (`full`), `instances` (`off`) | `points` (object, overrides prop), `geometry` (object, required) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
@@ -1283,6 +1283,9 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
+| `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
+| `geo:road`, `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:road` has `centre` and `crosswalks` (strings), `geo:sidewalk` has `drives` (object). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -1510,6 +1513,17 @@ default) and the per-item `seed` graph input, then end the subnet in
 
 The result is `{kind: "merge", geometries: [...]}`, with one transform per
 point in input order. Empty points produce an empty `geometries` array.
+
+`instances "on"` gives the same picture as one mesh drawn at every
+point, in place of a copy for each: a tree in every pit of a street, a
+post all along a fence. The geometry must then be a mesh or a merge of
+meshes (merges inside merges are taken apart), and the result is a merge
+with one `instances` value for each of those meshes, in order, each with
+a matrix for each point in input order. A point's matrix scales, then
+turns about x, y and z by the rotation its frame comes to, then moves to
+its position. Any other geometry is an `invalid-copy` error, as is an
+`instances` that is neither `off` nor `on`. Empty points give an empty
+`geometries` array.
 
 ```text
 add geo
@@ -2138,6 +2152,89 @@ of the object's own when it draws the mesh's image; the Blender exporter
 sends it the same way. The viewer mirrors the sky in the water; Cycles
 mirrors the scene. The water is opaque, and does not know the ground
 under it.
+
+#### Streets
+
+`@vim3d/streets` makes the ground between buildings: a whole street as
+one node, and each thing that stands in one as a node of its own. None
+is a stored model; each is built from its numbers. `vim3d` commands
+install the package. Every part and every kind is pictured, with its
+numbers, in [the catalogue](streets/README.md).
+
+    node /geo/street geo:street
+    set kind main
+    set length 90
+    add geo
+    name street
+    connect /geo/street/geometry /obj/street/geometry
+
+A street runs along x, `length` long about the origin, with the middle
+of its road at z = 0 and the road's surface at y = 0.
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`residential`) | `residential`, `main`, `avenue`, `alley`, `path`, or one a host has added. |
+| `definition` | A street written in the scene, as below, used instead of `kind`. |
+| `length` (60) | From 2 to 5000. |
+| `trees` (−1) | How far apart its tree pits are. 0: none. −1: as the kind has them. |
+| `road`, `walk` | Settings of `geo:road` and `geo:sidewalk`, laid over the kind's own. |
+| `furniture` | A list, used in place of the kind's. |
+| `far` (0) | Above 0, the geometry is levels of detail: everything, and from this distance only the ground and its lamps, signals and signs. |
+| `seed` (0) | Another shading of the paving. |
+
+A definition is an object: `road`, settings for a `geo:road`; `walk`,
+settings for the `geo:sidewalk` on each side (left out: none, and what
+stands along the street stands on the ground); `median`, the width of an
+island down the middle of a road longer than 20; `grates`, `true` for a
+`geo:tree-grate` in every pit; `furniture`; and `about`.
+
+Each thing in `furniture` is an object:
+
+| Member | Meaning |
+| --- | --- |
+| `type` | A part's node type, such as `"geo:bench"`. Required. |
+| `props` | The part's settings, as the node takes them. |
+| `every` | How far apart they stand, from 0.5. Required. |
+| `start` (0) | How far along the first one is. |
+| `sides` (`both`) | `both`, `left` (z below 0), `right`, `alternate` (one side, then the other), or `middle` (on the line z = 0). |
+| `back` (0.6) | How far behind the face of the curb. |
+| `face` (`road`) | Which way its +z is turned: to the `road`, to the `walk`, or `along` the street. |
+
+The first on the right stands at x = `start` − `length` / 2 and the rest
+follow toward +x; the left side is the right side turned half way round
+about the origin. One that would stand in a tree pit is moved along to
+clear it.
+
+The outputs:
+
+| Output | What it is |
+| --- | --- |
+| `geometry` | A merge of the ground (one mesh: road, sidewalks, island) and, for each thing in `furniture` and for the grates, an `instances` geometry: the part's mesh once, and a matrix for each place. |
+| `lanterns` | The same for the `lantern` of every part that gives one, at the same places. An object given it with an `emission` is the street's lights lit. |
+| `trees` | Points: one for each tree pit, on the soil. |
+| `lamps` | Points: where each light of each lamp and signal is. |
+
+The parts are the nodes in the table above. Each stands at the origin
+with y = 0 as the ground it stands on. One with kinds takes `kind` and
+the numbers its kinds are written in; a number left unset is the
+kind's. The kinds and numbers of all of them are data, `streetParts`,
+which the catalogue lists.
+
+`geo:lamp` gives its post as `geometry`, the part that is lit as
+`lantern`, and `points`, one where each light is. Its numbers are
+`height`, `arm`, `arms` (1 to 4 lanterns or arms round the post) and
+`base`. `geo:signal` does the same; `lit` chooses which light is on
+(`red`, `amber`, `green`, `none`), and only that one is in `lantern`.
+
+`geo:sidewalk` has its curb's face at z = 0 and its paving toward +z.
+`strip` is the width of a planted strip behind the curb, `pits` how far
+apart tree pits are, and `drives` a list of places along x where a
+driveway crosses: there the curb drops and the paving ramps. It gives
+`trees`, a point for each pit or, with a strip, along the strip.
+
+A setting that is not a number in its range, a colour that is not a
+colour, a kind there is none of, or a part there is none of, is an
+`invalid-street` error that names the node and the setting.
 
 #### Buildings
 
