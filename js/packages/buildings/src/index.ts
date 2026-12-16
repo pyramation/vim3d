@@ -21,6 +21,7 @@ export { partMakers } from './makers.js';
 export type { PartMesh } from './mesh.js';
 export { balusterKinds, capitals, corniceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
 export { doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
+export { type RoofFace, type Skeleton, skeleton, type SkeletonOptions, tidy, triangulate } from './skeleton.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
   .map(([name, value]) => ({ name, type: 'number', default: value }));
@@ -32,31 +33,37 @@ const split = ({ glass, ...mesh }: PartMesh) => ({
   glass: freeze({ ...glassOf({ ...mesh, glass }) }) as unknown as ContextValue,
 });
 
+/** A footprint can be written on the node or wired in from another node's output, such as `geo:footprint`'s. */
+const wired = [{ name: 'footprint', type: 'object' as const }];
+const withFootprint = (props: Record<string, ContextValue>, inputs: Record<string, ContextValue>): Record<string, ContextValue> => (inputs.footprint === undefined ? props : { ...props, footprint: inputs.footprint });
+
 /** The building nodes: `geo:building`, `geo:grammar`, and the parts `geo:window`, `geo:door` and `geo:roof`. */
 export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ExtensionNodeType[] {
   return [
     {
-      type: 'geo:building', inputs: [], outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }, { name: 'points', type: 'object' }],
+      type: 'geo:building', inputs: wired, outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }, { name: 'points', type: 'object' }],
       props: [
         { name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'floors', type: 'number' },
         { name: 'width', type: 'number' }, { name: 'depth', type: 'number' }, { name: 'params', type: 'object' },
         { name: 'colors', type: 'object' }, { name: 'paint', type: 'string' }, { name: 'parts', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
         { name: 'detail', type: 'string', default: 'full' }, { name: 'distance', type: 'number' },
         { name: 'near', type: 'number' }, { name: 'far', type: 'number' }, { name: 'surfaces', type: 'string', default: 'mesh' }, { name: 'instances', type: 'string', default: 'off' },
+        { name: 'footprint', type: 'object' }, { name: 'fronts', type: 'string', default: 'facing' },
       ],
-      evaluate: context => evaluateBuilding(context, kinds),
+      evaluate: ({ path, props, inputs }) => evaluateBuilding({ path, props: withFootprint(props, inputs) }, kinds),
     },
     {
-      type: 'geo:grammar', inputs: [], outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }, { name: 'points', type: 'object' }],
+      type: 'geo:grammar', inputs: wired, outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }, { name: 'points', type: 'object' }],
       props: [
         { name: 'rules', type: 'object', required: true }, { name: 'start', type: 'string' },
         { name: 'width', type: 'number', default: 10 }, { name: 'height', type: 'number', default: 0 },
         { name: 'depth', type: 'number', default: 10 }, { name: 'params', type: 'object' }, { name: 'colors', type: 'object' },
         { name: 'parts', type: 'object' }, { name: 'detail', type: 'string', default: 'full' }, { name: 'distance', type: 'number' },
         { name: 'near', type: 'number' }, { name: 'far', type: 'number' }, { name: 'glass', type: 'object' }, { name: 'surfaces', type: 'string', default: 'mesh' }, { name: 'instances', type: 'string', default: 'off' },
+        { name: 'footprint', type: 'object' }, { name: 'fronts', type: 'string', default: 'facing' },
         { name: 'seed', type: 'number', default: 1 },
       ],
-      evaluate: evaluateGrammar,
+      evaluate: ({ path, props, inputs }) => evaluateGrammar({ path, props: withFootprint(props, inputs) }),
     },
     {
       type: 'geo:window', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
@@ -103,9 +110,9 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       evaluate: ({ path, props }) => ({ geometry: split(sidingMesh(props, path)).geometry }),
     },
     {
-      type: 'geo:roof', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
-      props: [...numeric(roofDefaults), { name: 'kind', type: 'string', default: 'hip' }, ...strings('ridge', 'color', 'wallColor', 'gableColor', 'trimColor', 'glassColor')],
-      evaluate: ({ path, props }) => split(roofMesh(props, path)),
+      type: 'geo:roof', inputs: wired, outputs: [...geometry, { name: 'glass', type: 'object' as const }],
+      props: [...numeric(roofDefaults), { name: 'kind', type: 'string', default: 'hip' }, { name: 'footprint', type: 'object' }, ...strings('ridge', 'color', 'wallColor', 'gableColor', 'trimColor', 'glassColor')],
+      evaluate: ({ path, props, inputs }) => split(roofMesh(withFootprint(props, inputs), path)),
     },
     {
       type: 'geo:storefront', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],

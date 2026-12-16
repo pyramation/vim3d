@@ -5,6 +5,7 @@ import {
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers } from './makers.js';
 import { glassOf, type PartMesh } from './mesh.js';
+import { area2, crossesItself, type Pt, skeleton, tidy, triangulate } from './skeleton.js';
 import type { SurfaceImage } from './surface-image.js';
 
 /**
@@ -16,6 +17,8 @@ import type { SurfaceImage } from './surface-image.js';
  */
 type Vec3 = [number, number, number];
 type Invalid = (message: string) => never;
+/** Which walls of an outline are fronts: those that face forward, every one, or only the one that faces forward most. */
+export const frontChoices = ['facing', 'all', 'one'] as const;
 
 /** A box: `x`, `y` and `z` are unit axes, `size` its lengths along them. A flat scope has a `z` size of 0 and faces `z`. */
 export interface Scope {
@@ -26,6 +29,12 @@ export interface Scope {
   readonly size: Vec3;
   /** The corners of a flat piece that is not a rectangle, such as the top of an angled bay. */
   readonly shape?: readonly Vec3[];
+  /**
+   * The outline of a shape that is not a rectangle, anticlockwise seen from the way it faces. For a flat shape, its
+   * corners along `x` and `y`. For a solid, the outline it stands on, seen from above: along `x`, and back from its
+   * front (its far side in `z`).
+   */
+  readonly outline?: readonly Pt[];
   /** A solid whose top is tilted: how much higher it is at its far side across x, and along z. */
   readonly slope?: readonly [number, number];
   /** A solid pushed out of a wall and still standing against it: its back is never seen. */
@@ -41,6 +50,7 @@ type Item =
   | { op: 'bay'; out: Formula; cant: Formula; faces: Map<string, Item[]> }
   | { op: 'extrude'; by: Formula }
   | { op: 'slope'; by: [Formula, Formula] }
+  | { op: 'inset'; by: Formula }
   | { op: 'move' | 'size'; by: [Formula, Formula, Formula] };
 type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number };
 
@@ -174,6 +184,10 @@ function readRules(raw: readonly string[], names: Readonly<Record<string, number
           const inputs = inBrackets();
           if (inputs.length !== 1) return wrong('extrude takes one length');
           items.push({ op: 'extrude', by: read(inputs[0].trim()) });
+        } else if (word === 'inset' && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 1) return wrong('inset takes one length');
+          items.push({ op: 'inset', by: read(inputs[0].trim()) });
         } else if (word === 'slope' && body[at] === '(') {
           const inputs = inBrackets();
           if (inputs.length !== 1 && inputs.length !== 2) return wrong('slope takes one or two lengths');
@@ -221,6 +235,8 @@ export interface GrammarOptions {
   readonly scope: Scope;
   readonly params: Readonly<Record<string, number>>;
   readonly seed: number;
+  /** Which walls of an outline `comp` calls `front`. Default: `facing`. */
+  readonly fronts?: typeof frontChoices[number];
 }
 
 /** Rewrites the start shape until only final pieces are left. */
@@ -284,14 +300,36 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       case 'size': {
         const size = item.by.map(by => number(by(input), 'a size')) as Vec3;
         // A size worked out from a shape too small for it comes out below zero: that is no shape at all.
-        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false };
+        // An outline is stretched with its shape.
+        const flat = !(scope.size[2] > 1e-9), [ox, oy] = [scope.size[0], scope.size[flat ? 1 : 2]], [nx, ny] = [size[0], size[flat ? 1 : 2]];
+        const outline = scope.outline && ox > 0 && oy > 0 ? scope.outline.map(([u, v]): Pt => [u * nx / ox, v * ny / oy]) : undefined;
+        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false, outline };
         break;
       }
       case 'slope': {
         // The top of a solid tilted: so much higher at its far side across x, and so much at its far side along z.
         if (!(scope.size[2] > 1e-9)) return invalid('slope needs a solid shape');
+        if (scope.outline) return invalid('slope needs a box: a shape with an outline has none');
         const by: [number, number] = [number(item.by[0](input), 'a slope'), number(item.by[1](input), 'a slope')];
         scope = { ...scope, slope: by[0] || by[1] ? by : undefined };
+        break;
+      }
+      case 'inset': {
+        // The shape drawn in from its edges all round, by following its outline as it shrinks.
+        const by = number(item.by(input), 'an inset'), flat = !(scope.size[2] > 1e-9), [sx, , sz] = scope.size, deep = flat ? scope.size[1] : sz;
+        if (by < 0) return invalid('an inset cannot be below 0');
+        let ring: readonly Pt[] | undefined = scope.outline ?? [[0, 0], [sx, 0], [sx, deep], [0, deep]];
+        if (by > 0) {
+          const left = skeleton([ring], { until: by }).loops.map(loop => tidy(loop)).filter((loop): loop is Pt[] => loop !== undefined);
+          ring = left.sort((a, b) => area2(b) - area2(a))[0];
+        }
+        if (!ring) { scope = { ...scope, size: [0, 0, 0], outline: undefined }; break; }
+        const us = ring.map(p => p[0]), vs = ring.map(p => p[1]), u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+        // The box is drawn in round what is left. A rectangle that is still one needs no outline.
+        const outline = scope.outline ? ring.map(([u, v]): Pt => [u - u0, v - v0]) : undefined;
+        scope = flat
+          ? { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.y, v0), size: [u1 - u0, v1 - v0, 0], outline, shape: undefined }
+          : { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.z, sz - v1), size: [u1 - u0, scope.size[1], v1 - v0], outline, backed: false };
         break;
       }
       case 'extrude': {
@@ -300,11 +338,11 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         const [sx, sy] = scope.size;
         if (scope.z[1] > 0.999) {
           // A lot lying on the ground becomes a mass standing on it, with y up.
-          scope = { origin: add(scope.origin, scope.y, sy), x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, Math.abs(by), sy] };
+          scope = { origin: add(scope.origin, scope.y, sy), x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, Math.abs(by), sy], outline: scope.outline };
           if (by < 0) scope = { ...scope, origin: add(scope.origin, scope.y, by) };
         } else {
           // A face pushed out of the wall, or into it when the length is below zero.
-          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)], backed: by > 0 };
+          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)], backed: by > 0, outline: undefined };
         }
         break;
       }
@@ -339,6 +377,32 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       case 'comp': {
         if (!(scope.size[2] > 1e-9)) return invalid('comp needs a solid shape');
         if (scope.slope) return invalid('a shape with a slope cannot be taken apart: slope it last');
+        if (scope.outline) {
+          // A wall for each edge of the outline, facing out, then the top and the underside with the outline's shape.
+          const points = scope.outline, [sx, sy, sz] = scope.size, n = points.length;
+          const walls = points.map((p, i) => {
+            const q = points[(i + 1) % n], length = Math.hypot(q[0] - p[0], q[1] - p[1]), du = (q[0] - p[0]) / length, dv = (q[1] - p[1]) / length;
+            return { p, length, du, dv };
+          });
+          // Which way a wall faces: `dv` across and `du` forward. The one that faces forward most, the longest of those.
+          const best = walls.reduce((b, wall) => (wall.du > b.du + 1e-9 || (Math.abs(wall.du - b.du) <= 1e-9 && wall.length > b.length) ? wall : b));
+          const fronts = options.fronts ?? 'facing';
+          for (const wall of walls) {
+            const { p, length, du, dv } = wall;
+            const facing = Math.abs(du) >= Math.abs(dv) ? (du > 0 ? 'front' : 'back') : dv > 0 ? 'right' : 'left';
+            const face = fronts === 'all' || wall === best ? 'front' : fronts === 'one' && facing === 'front' ? 'side' : facing;
+            const then = item.faces.get(face) ?? item.faces.get('side') ?? item.faces.get('all');
+            if (!then) continue;
+            const along: Vec3 = [0, 1, 2].map(c => scope.x[c] * du - scope.z[c] * dv) as Vec3, out: Vec3 = [0, 1, 2].map(c => scope.x[c] * dv + scope.z[c] * du) as Vec3;
+            run(then, { origin: add(add(scope.origin, scope.x, p[0]), scope.z, sz - p[1]), x: along, y: scope.y, z: out, size: [length, sy, 0] }, { index: 0, count: 1 }, depth);
+          }
+          const top = item.faces.get('top') ?? item.faces.get('all'), bottom = item.faces.get('bottom') ?? item.faces.get('all');
+          if (top) run(top, { origin: add(add(scope.origin, scope.y, sy), scope.z, sz), x: scope.x, y: negate(scope.z), z: scope.y, size: [sx, sz, 0], outline: points }, { index: 0, count: 1 }, depth);
+          if (bottom) {
+            run(bottom, { origin: scope.origin, x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, sz, 0], outline: points.map(([u, v]): Pt => [u, sz - v]).reverse() }, { index: 0, count: 1 }, depth);
+          }
+          break;
+        }
         for (const [face, flat] of Object.entries(facesOf(scope))) {
           const then = item.faces.get(face) ?? (face !== 'top' && face !== 'bottom' ? item.faces.get('side') : undefined) ?? item.faces.get('all');
           if (then) run(then, flat, { index: 0, count: 1 }, depth);
@@ -347,6 +411,7 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       }
       case 'split': {
         if (scope.slope) return invalid('a shape with a slope cannot be split: slope it last');
+        if (scope.outline && !(item.axis === 1 && scope.size[2] > 1e-9)) return invalid('a shape with an outline is split along y only: take it apart with comp first');
         const length = scope.size[item.axis];
         const wanted = item.parts.map(part => {
           const size = number(part.size(input), 'a part size');
@@ -402,6 +467,23 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
 type Rgb = [number, number, number];
 
 /** `#rrggbb` as linear red, green and blue, which is what a mesh's colours are. */
+/**
+ * A footprint read: corners `[x, z]` on the ground in either order round. Gives the box round it (its left edge, its
+ * front edge at the greatest z, its width and depth) and its outline in that box, anticlockwise seen from above.
+ */
+function readFootprint(given: unknown, invalid: Invalid): { left: number; front: number; width: number; depth: number; outline: Pt[] } {
+  if (!Array.isArray(given) || given.length < 3 || given.length > 200
+    || !given.every(p => Array.isArray(p) && p.length === 2 && p.every(c => typeof c === 'number' && Number.isFinite(c)))) {
+    return invalid('footprint must be a list of 3 to 200 [x, z] corners');
+  }
+  const corners = given as unknown as Pt[];
+  const xs = corners.map(p => p[0]), zs = corners.map(p => p[1]), left = Math.min(...xs), front = Math.max(...zs);
+  const outline = tidy(corners.map(([x, z]): Pt => [x - left, front - z]));
+  if (!outline) return invalid('footprint encloses no area');
+  if (crossesItself(outline)) return invalid('footprint crosses itself');
+  return { left, front, width: Math.max(...xs) - left, depth: front - Math.min(...zs), outline };
+}
+
 function linear(value: unknown, what: string, invalid: Invalid): Rgb {
   if (typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value)) return invalid(what + ' must be a colour such as "#a0522d"');
   return [1, 3, 5].map(at => {
@@ -447,17 +529,21 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
-  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'], surfaces = 'mesh', instances = 'off' } = props;
+  const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'], surfaces = 'mesh', instances = 'off', fronts = 'facing' } = props;
   if (surfaces !== 'mesh' && surfaces !== 'image') return invalid('surfaces must be mesh or image');
+  if (!(frontChoices as readonly unknown[]).includes(fronts)) return invalid('fronts must be one of ' + frontChoices.join(', '));
+  const lot = props.footprint === undefined ? undefined : readFootprint(props.footprint, invalid);
   if (instances !== 'on' && instances !== 'off') return invalid('instances must be on or off');
   if (!Array.isArray(glazing) || !glazing.every(name => typeof name === 'string')) return invalid('glass must be a list of names');
   if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels, mass, auto or lod');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
-  for (const [name, value] of Object.entries({ width, height, depth })) {
+  // A footprint gives the lot its shape and its size: the width and the depth are then the box round it.
+  const sizes = lot ? { width: lot.width, height, depth: lot.depth } : { width, height, depth };
+  for (const [name, value] of Object.entries(sizes)) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return invalid(name + ' must be a number, 0 or more');
   }
-  if (!(width as number > 0) || !(depth as number > 0)) return invalid('width and depth must be more than 0');
+  if (!(sizes.width as number > 0) || !(sizes.depth as number > 0)) return invalid('width and depth must be more than 0');
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   if (!isRecord(params) || !Object.values(params).every(value => typeof value === 'number' && Number.isFinite(value))) {
     return invalid('params must be an object of numbers');
@@ -471,13 +557,15 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   }
   const clash = Object.keys(params).find(name => (scopeNames as readonly string[]).includes(name));
   if (clash) return invalid(`a parameter cannot be named ${clash}`);
-  const w = width as number, h = height as number, d = depth as number;
+  const w = sizes.width as number, h = height as number, d = sizes.depth as number;
   // With a height the start shape is a box standing on the ground; without, a lot lying on it, to be extruded.
+  // A box is centred on the node. A footprint stays where its corners are.
+  const [left, front] = lot ? [lot.left, lot.front] : [-w / 2, d / 2];
   const scope: Scope = h > 0
-    ? { origin: [-w / 2, 0, -d / 2], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [w, h, d] }
-    : { origin: [-w / 2, 0, d / 2], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0], size: [w, d, 0] };
+    ? { origin: [left, 0, front - d], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [w, h, d], ...(lot && { outline: lot.outline }) }
+    : { origin: [left, 0, front], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0], size: [w, d, 0], ...(lot && { outline: lot.outline }) };
   const pieces = derive({
-    rules: rules as string[], ...(start !== undefined && { start: start as string }), scope,
+    rules: rules as string[], ...(start !== undefined && { start: start as string }), scope, fronts: fronts as typeof frontChoices[number],
     params: { width: w, height: h, depth: d, ...params as Record<string, number> }, seed,
   }, invalid);
 
@@ -513,6 +601,28 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       continue;
     }
     const part = parts[name] as Record<string, ContextValue> | undefined;
+    if (at.outline && !(part?.type === 'geo:roof' && detail === 'full' && sz <= 1e-9)) {
+      // A shape with an outline and no roof to put on it: the outline itself, flat, or standing as a solid.
+      const given = part?.color ?? colors[name];
+      let tone = tones.get(name);
+      if (!tone) tones.set(name, tone = given === undefined ? shadeOf(name) : linear(given, 'colors.' + name, invalid));
+      const points = at.outline, cut = triangulate(points), solid = sz > 1e-9;
+      // Flat, its corners lie along x and y. Standing, along x and back from its far side in z, at the top.
+      const corner = ([u, v]: Pt, up: number): Vec3 => (solid ? add(add(add(at.origin, at.x, u), at.z, sz - v), at.y, up) : add(add(at.origin, at.x, u), at.y, v));
+      const cap = (up: number, toward: Vec3, turned: boolean) => {
+        const first = positions.length / 3;
+        for (const point of points) { positions.push(...corner(point, up)); normals.push(...toward); colours.push(...tone!); }
+        for (let i = 0; i < cut.length; i += 3) indices.push(first + cut[i], first + cut[i + (turned ? 2 : 1)], first + cut[i + (turned ? 1 : 2)]);
+      };
+      if (!solid) { cap(0, at.z, false); continue; }
+      cap(sy, at.y, false);
+      cap(0, negate(at.y), true);
+      points.forEach((p, i) => {
+        const q = points[(i + 1) % points.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]), du = (q[0] - p[0]) / length, dv = (q[1] - p[1]) / length;
+        quad(corner(p, 0), [0, 1, 2].map(c => (at.x[c] * du - at.z[c] * dv) * length) as Vec3, scaled(at.y, sy), [0, 1, 2].map(c => at.x[c] * dv + at.z[c] * du) as Vec3, tone!);
+      });
+      continue;
+    }
     // Things that stand in front of a wall have no flat stand-in: without their part they are left out.
     if (part && detail !== 'full' && standing.includes(part.type as string)) continue;
     if (part && detail !== 'full') {
@@ -530,9 +640,11 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       const size: Record<string, number> = type === 'geo:roof' || type === 'geo:chimney' ? { width: sx, depth: sy } : { width: sx, height: sy };
       // Siding keeps its boards in line from piece to piece by knowing how high the piece stands.
       if (type === 'geo:siding') size.offset = at.origin[1];
-      const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4)]);
+      // A roof over a shape with an outline is made to the outline.
+      const over = type === 'geo:roof' && at.outline ? { footprint: at.outline as unknown as ContextValue } : undefined;
+      const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4), over?.footprint]);
       let mesh = built.get(made);
-      if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...(type === 'geo:siding' && { surface: surfaces }), ...own, ...size }, `${path}/parts/${name}`));
+      if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...(type === 'geo:siding' && { surface: surfaces }), ...own, ...size, ...over }, `${path}/parts/${name}`));
       if (mesh.image && mesh.uvs) {
         let group = imaged.get(mesh.image);
         if (!group) imaged.set(mesh.image, group = { positions: [], normals: [], colors: [], uvs: [], indices: [] });
@@ -650,8 +762,23 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       const part = parts[most] as Record<string, ContextValue> | undefined;
       const given = colors[most] ?? part?.color;
       const tone = given === undefined ? shadeOf(most) : linear(given, 'colors.' + most, invalid);
-      const box: Scope = { origin: low, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [high[0] - low[0], high[1] - low[1], high[2] - low[2]] };
-      for (const face of Object.values(facesOf(box))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+      if (lot) {
+        // On a footprint, the one shape is the footprint standing as high as the pieces reach.
+        const points = lot.outline, cut = triangulate(points), tall = high[1] - low[1];
+        const corner = ([u, v]: Pt, up: number): Vec3 => [lot.left + u, low[1] + up, lot.front - v];
+        for (const [up, toward, turned] of [[tall, [0, 1, 0], false], [0, [0, -1, 0], true]] as const) {
+          const first = positions.length / 3;
+          for (const point of points) { positions.push(...corner(point, up)); normals.push(...toward); colours.push(...tone); }
+          for (let i = 0; i < cut.length; i += 3) indices.push(first + cut[i], first + cut[i + (turned ? 2 : 1)], first + cut[i + (turned ? 1 : 2)]);
+        }
+        points.forEach((p, i) => {
+          const q = points[(i + 1) % points.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          quad(corner(p, 0), [q[0] - p[0], 0, -(q[1] - p[1])], [0, tall, 0], [(q[1] - p[1]) / length, 0, (q[0] - p[0]) / length], tone);
+        });
+      } else {
+        const box: Scope = { origin: low, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [high[0] - low[0], high[1] - low[1], high[2] - low[2]] };
+        for (const face of Object.values(facesOf(box))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
+      }
     }
   }
   const result = freeze({
@@ -718,7 +845,9 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
     if (given !== undefined) return typeof given === 'number' && Number.isFinite(given) ? given : invalid(name + ' must be a number');
     return whole ? Math.min(high, Math.floor(low + draw * (high - low + 1))) : low + draw * (high - low);
   };
-  const width = pick('width', chosen.width, props.width), depth = pick('depth', chosen.depth, props.depth);
+  // On a footprint the lot is as wide and as deep as the footprint is. The draws are made either way.
+  const lot = props.footprint === undefined ? undefined : readFootprint(props.footprint, invalid);
+  const width = pick('width', chosen.width, lot?.width ?? props.width), depth = pick('depth', chosen.depth, lot?.depth ?? props.depth);
   const floors = pick('floors', chosen.floors, props.floors, true);
   if (!(floors >= 1 && floors <= 200 && Number.isInteger(floors))) return invalid('floors must be a whole number from 1 to 200');
   const numbers: Record<string, number> = { floors };
@@ -749,6 +878,7 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
     path,
     props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31),
       ...(distance !== undefined && { distance }), ...(near !== undefined && { near }), ...(far !== undefined && { far }),
-      ...(props.surfaces !== undefined && { surfaces: props.surfaces }), ...(props.instances !== undefined && { instances: props.instances }) },
+      ...(props.surfaces !== undefined && { surfaces: props.surfaces }), ...(props.instances !== undefined && { instances: props.instances }),
+      ...(props.footprint !== undefined && { footprint: props.footprint }), ...(props.fronts !== undefined && { fronts: props.fronts }) },
   });
 }

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
-import { buildingKinds, buildings } from '../dist/index.js';
+import { buildingKinds, buildings, skeleton, tidy, triangulate } from '../dist/index.js';
 
 const contexts = buildings();
 function value<T>(result: Result<T>): T {
@@ -299,6 +299,16 @@ test('the painted houses example evaluates', () => {
   // Every house has glass, and the row is not more than a browser draws without thought.
   expect(houses.every(house => (house.outputs.glass as unknown as Mesh).indices.length > 0)).toBe(true);
   expect(houses.reduce((sum, house) => sum + (house.outputs.geometry as unknown as Mesh).indices.length / 3, 0)).toBeLessThan(250_000);
+});
+
+test('the lots example evaluates', () => {
+  const text = readFileSync(resolve(__dirname, '../../../../docs/examples/lots.vim3d'), 'utf8');
+  const geo = value(evaluateFrame(value(compileScene({ path: 'lots.vim3d', text }, { contexts })), 0)).contexts.geo;
+  // Four kinds on lots that are not rectangles, and the five roofs over two outlines.
+  expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(4);
+  const roofed = geo.filter(entry => entry.type === 'geo:grammar');
+  expect(roofed).toHaveLength(10);
+  expect(roofed.every(entry => (entry.outputs.geometry as unknown as Mesh).indices.length > 0)).toBe(true);
 });
 
 test('the street example evaluates', () => {
@@ -923,4 +933,257 @@ test('kinds take the new parts as options: a shop, dormers, raked fins', () => {
   expect(triangles(raked.mesh)).toBe(triangles(level.mesh));
   expect(raked.mesh.positions).not.toEqual(level.mesh.positions);
   expect(extent(raked.mesh, 1)).toEqual(extent(level.mesh, 1));
+});
+
+type Pt = readonly [number, number];
+const flatArea = (points: readonly (readonly number[])[]) => points.reduce((sum, a, i) => sum + a[0] * points[(i + 1) % points.length][1] - points[(i + 1) % points.length][0] * a[1], 0) / 2;
+const outlines: Record<string, Pt[]> = {
+  rect: [[0, 0], [10, 0], [10, 6], [0, 6]],
+  square: [[0, 0], [6, 0], [6, 6], [0, 6]],
+  L: [[0, 0], [10, 0], [10, 4], [4, 4], [4, 9], [0, 9]],
+  T: [[0, 0], [12, 0], [12, 4], [8, 4], [8, 10], [4, 10], [4, 4], [0, 4]],
+  U: [[0, 0], [12, 0], [12, 10], [8, 10], [8, 4], [4, 4], [4, 10], [0, 10]],
+  plus: [[2, 0], [4, 0], [4, 2], [6, 2], [6, 4], [4, 4], [4, 6], [2, 6], [2, 4], [0, 4], [0, 2], [2, 2]],
+  H: [[0, 0], [3, 0], [3, 4], [7, 4], [7, 0], [10, 0], [10, 11], [7, 11], [7, 7], [3, 7], [3, 11], [0, 11]],
+  comb: [[0, 0], [14, 0], [14, 8], [12, 8], [12, 3], [9, 3], [9, 8], [7, 8], [7, 3], [5, 3], [5, 8], [2, 8], [2, 3], [0, 3]],
+  bump: [[0, 0], [3, 0], [3, -1], [5, -1], [5, 0], [8, 0], [8, 5], [0, 5]],
+  neck: [[4, 0], [4, 1], [6, 1], [6, 2], [5, 2], [5, 3], [4, 3], [4, 5], [6, 5], [6, 6], [1, 6], [1, 5], [3, 5], [3, 4], [2, 4], [2, 3], [1, 3], [1, 2], [0, 2], [0, 0]],
+  skew: [[0, 0], [11, 1], [13, 6], [7, 9], [6, 5], [1, 7]],
+  arrow: [[0, 0], [6, 2], [12, 0], [10, 7], [6, 4], [2, 7]],
+};
+
+test('the straight skeleton sweeps every outline exactly once, each point at its distance from its edge', () => {
+  for (const [name, points] of Object.entries(outlines)) {
+    const made = skeleton([points]);
+    // The faces tile the outline: their areas add up to its own, and nothing is left.
+    expect([name, round(made.faces.reduce((sum, face) => sum + flatArea(face.corners), 0))]).toEqual([name, round(flatArea(points))]);
+    expect(made.loops).toHaveLength(0);
+    // A corner's time is how far it is from the line of the edge that swept it: that is what makes each face flat.
+    for (const face of made.faces) {
+      const a = points[face.edge], b = points[(face.edge + 1) % points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (const [x, y, time] of face.corners) expect(Math.abs((-(b[1] - a[1]) * (x - a[0]) + (b[0] - a[0]) * (y - a[1])) / length - time)).toBeLessThan(1e-9);
+    }
+  }
+  // A rectangle: two triangles and two four-sided faces, gone at half its shorter side. A square: four triangles.
+  expect(skeleton([outlines.rect]).faces.map(face => face.corners.length).sort()).toEqual([3, 3, 4, 4]);
+  expect(skeleton([outlines.rect]).end).toBeCloseTo(3);
+  expect(skeleton([outlines.square]).faces.map(face => face.corners.length)).toEqual([3, 3, 3, 3]);
+  // An L's two arms close at the same moment, each two wide a side.
+  expect(skeleton([outlines.L]).end).toBeCloseTo(2);
+});
+
+test('the skeleton stops part way, takes holes, and lets edges stand still', () => {
+  // Stopped early: what was swept and what is left make the whole. A U drawn in by one is still one piece.
+  for (const name of ['L', 'U', 'H', 'skew']) {
+    const made = skeleton([outlines[name]], { until: 0.8 });
+    const swept = made.faces.reduce((sum, face) => sum + flatArea(face.corners), 0), left = made.loops.reduce((sum, loop) => sum + flatArea(loop), 0);
+    expect(round(swept + left)).toBe(round(flatArea(outlines[name])));
+    expect(made.loops).toHaveLength(1);
+  }
+  // An H whose bar is thinner than its legs, drawn in until the bar closes, is its two legs.
+  const thin: Pt[] = [[0, 0], [4, 0], [4, 4], [8, 4], [8, 0], [12, 0], [12, 10], [8, 10], [8, 6], [4, 6], [4, 10], [0, 10]];
+  expect(skeleton([thin], { until: 1.5 }).loops).toHaveLength(2);
+  // A courtyard: the second loop runs clockwise. The ring round it closes at half its width.
+  const court = skeleton([[[0, 0], [12, 0], [12, 12], [0, 12]], [[4, 4], [4, 8], [8, 8], [8, 4]]]);
+  expect(round(court.faces.reduce((sum, face) => sum + flatArea(face.corners), 0))).toBe(144 - 16);
+  expect(court.end).toBeCloseTo(2);
+  // Two edges standing still are gable ends: the other two sweep the whole rectangle, and the ends sweep no ground.
+  const gabled = skeleton([outlines.rect], { weights: [[1, 0, 1, 0]] });
+  expect(round(gabled.faces.filter(face => face.edge % 2 === 0).reduce((sum, face) => sum + flatArea(face.corners), 0))).toBe(60);
+  expect(gabled.faces.filter(face => face.edge % 2 === 1).every(face => Math.abs(flatArea(face.corners)) < 1e-9)).toBe(true);
+  // Started outside, for eaves: the same faces, larger.
+  expect(round(skeleton([outlines.rect], { from: -0.5 }).faces.reduce((sum, face) => sum + flatArea(face.corners), 0))).toBe(11 * 7);
+  // Many outlines made by chance, some on a grid where everything happens at once.
+  let seed = 7;
+  const chance = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let k = 0; k < 400; k++) {
+    let points: Pt[];
+    if (k % 2) {
+      const count = 3 + Math.floor(chance() * 20);
+      points = Array.from({ length: count }, (_, i): Pt => { const r = 2 + chance() * 10; return [r * Math.cos(i * 2 * Math.PI / count), r * Math.sin(i * 2 * Math.PI / count)]; });
+    } else {
+      // Rows of squares, each row one run that overlaps the one below.
+      const left: Pt[] = [], right: Pt[] = [];
+      let low = Math.floor(chance() * 4), high = low + 1 + Math.floor(chance() * 5);
+      for (let row = 0; row < 1 + Math.floor(chance() * 6); row++) {
+        left.push([low, row], [low, row + 1]);
+        right.push([high, row], [high, row + 1]);
+        const next = Math.max(0, Math.min(high - 1, low + Math.floor(chance() * 5) - 2));
+        high = Math.max(next + 1, low + 1, high + Math.floor(chance() * 5) - 2);
+        low = next;
+      }
+      points = [...right, ...left.reverse()];
+    }
+    const clean = tidy(points)!;
+    const made = skeleton([clean]);
+    expect([k, round(made.faces.reduce((sum, face) => sum + flatArea(face.corners), 0) / flatArea(clean)), made.loops.length]).toEqual([k, 1, 0]);
+  }
+  // Tidying drops repeated corners and corners on a straight run, and turns a clockwise outline round.
+  expect(tidy([[0, 0], [0, 4], [0, 4], [3, 4], [6, 4], [6, 0], [3, 0]])).toEqual([[6, 0], [6, 4], [0, 4], [0, 0]]);
+  expect(tidy([[0, 0], [1, 1], [2, 2]])).toBeUndefined();
+  // Cut into triangles, an outline keeps its area.
+  for (const points of Object.values(outlines)) {
+    const cut = triangulate(points);
+    expect(cut).toHaveLength((points.length - 2) * 3);
+    let sum = 0;
+    for (let i = 0; i < cut.length; i += 3) sum += flatArea([points[cut[i]], points[cut[i + 1]], points[cut[i + 2]]]);
+    expect(round(sum)).toBe(round(flatArea(points)));
+  }
+});
+
+test('a roof covers any outline: hip, gable, mansard, shed and flat', () => {
+  const roof = (points: Pt[], ...props: string[]) => {
+    const outputs = value(evaluate(['node /geo/p geo:roof', 'set footprint ' + JSON.stringify(points), 'set overhang 0', ...props].join('\n'))).contexts.geo[0].outputs;
+    return outputs.geometry as unknown as Mesh;
+  };
+  /** The ground a mesh covers, from above: of its faces that look up. */
+  const covered = (mesh: Mesh, tone?: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+      const same = !tone || tone.every((part, k) => Math.abs(mesh.colors[mesh.indices[i] * 3 + k] - part) < 1e-6);
+      if (same) sum += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    return round(sum);
+  };
+  const tan = Math.tan(30 * Math.PI / 180);
+  for (const [name, points] of Object.entries(outlines)) {
+    const hip = roof(points, 'set kind hip');
+    // Every part of the outline is under the roof once, the roof stays over it, and every face looks out.
+    expect([name, covered(hip)]).toEqual([name, round(flatArea(points))]);
+    expect(extent(hip, 0)).toEqual([Math.min(...points.map(p => p[0])), Math.max(...points.map(p => p[0]))]);
+    expect(facesOut(hip)).toBe(true);
+    expect(extent(hip, 2)[0]).toBe(0);
+    // A shed is one plane, as high at the back as the outline is deep.
+    const shed = roof(points, 'set kind shed', 'set color "#ff0000"', 'set wallColor "#00ff00"');
+    expect([name, covered(shed, [1, 0, 0])]).toEqual([name, round(flatArea(points))]);
+    expect(facesOut(shed)).toBe(true);
+    for (const kind of ['gable', 'mansard', 'flat']) expect([name, kind, facesOut(roof(points, 'set kind ' + kind))]).toEqual([name, kind, true]);
+  }
+  // Over a rectangle it is the roof the plain node makes: as high, and as wide.
+  expect(extent(roof(outlines.rect, 'set kind hip'), 2)[1]).toBeCloseTo(3 * tan, 5);
+  expect(extent(roof(outlines.L, 'set kind hip'), 2)[1]).toBeCloseTo(2 * tan, 5);
+  expect(extent(roof(outlines.rect, 'set kind shed'), 2)[1]).toBeCloseTo(6 * tan, 5);
+  // Eaves hang past the walls and below their tops.
+  const eaves = roof(outlines.L, 'set kind hip', 'set overhang 0.4');
+  expect(extent(eaves, 0)).toEqual([-0.4, 10.4]);
+  expect(extent(eaves, 2)[0]).toBeCloseTo(-0.4 * tan, 5);
+  // A gable's ends are the short ends of its wings, upright and in their own colour: an L has two.
+  const gable = roof(outlines.L, 'set kind gable', 'set color "#ff0000"', 'set gableColor "#0000ff"');
+  expect(covered(gable, [1, 0, 0])).toBe(60);
+  expect(covered(gable, [0, 0, 1])).toBe(0);
+  expect(painted(gable, [0, 0, 1])).toBe(6);
+  // A square has no shorter side: its ridge runs along x, or the way it is told.
+  expect(painted(roof(outlines.square, 'set kind gable', 'set gableColor "#0000ff"'), [0, 0, 1])).toBe(6);
+  const along = (ridge: string) => extent(roof(outlines.square, 'set kind gable', 'set ridge ' + ridge, 'set color "#ff0000"', 'set gableColor "#0000ff"'), 2)[1];
+  expect(along('x')).toBeCloseTo(along('y'), 5);
+  // A mansard stops at its rise under a flat top; a flat roof has a low wall round it that follows the outline.
+  expect(extent(roof(outlines.U, 'set kind mansard', 'set rise 1.2'), 2)).toEqual([0, 1.2]);
+  expect(extent(roof(outlines.U, 'set kind flat', 'set parapet 0.6'), 2)).toEqual([0, 0.6]);
+  expect(triangles(roof(outlines.U, 'set kind flat', 'set parapet 0'))).toBe(6);
+  for (const [points, wrong] of [[[[0, 0], [4, 0]], 'three or more'], [[[0, 0], [4, 0], [1, 3], [3, 3]], 'crosses itself'], [[[0, 0], [1, 1], [2, 2]], 'encloses no area']] as const) {
+    const bad = evaluate('node /geo/p geo:roof\nset footprint ' + JSON.stringify(points));
+    expect('diagnostics' in bad && bad.diagnostics[0].message).toContain(wrong);
+  }
+});
+
+test('a lot can be any outline: a wall for each edge, and a top with its shape', () => {
+  const lot = ['set footprint ' + JSON.stringify(outlines.L)];
+  const rules = ['Lot = extrude(6) Mass', 'Mass = comp { front: Front | back: Back | left: Left | right: Right | top: Top }'];
+  const { points, mesh } = grow(rules, ...lot);
+  // Six walls, named by the way each faces, each as long as its edge and as high as the mass. The wall in the
+  // L's corner faces forward as the front one does.
+  expect(points.map(point => point.symbol).sort()).toEqual(['Back', 'Front', 'Front', 'Left', 'Right', 'Right', 'Top']);
+  expect(points.filter(point => point.symbol !== 'Top').map(point => round(point.size[0])).sort((a, b) => a - b)).toEqual([4, 4, 5, 6, 9, 10]);
+  expect(points.filter(point => point.symbol !== 'Top').every(point => point.size[1] === 6 && point.normal[1] === 0)).toBe(true);
+  // It stands where its corners are, not centred: z runs from 0 to 9, and the front is the edge at the greatest z.
+  expect(extent(mesh, 0)).toEqual([0, 10]);
+  expect(extent(mesh, 2)).toEqual([0, 9]);
+  expect(points.filter(point => point.symbol === 'Front').map(point => point.position.map(round)).sort()).toEqual([[0, 0, 9], [4, 0, 4]]);
+  // Six walls of two triangles, and a top of four.
+  expect(triangles(mesh)).toBe(6 * 2 + 4);
+  expect(facesOut(mesh)).toBe(true);
+  // Which walls are fronts: those that face forward, every one, or only the one that faces forward most.
+  const fronts = (choice: string) => grow(['Lot = extrude(6) Mass', 'Mass = comp { front: Front | side: Side }'], 'set footprint ' + JSON.stringify(outlines.T), 'set fronts ' + choice)
+    .points.filter(point => point.symbol === 'Front').length;
+  expect([fronts('facing'), fronts('all'), fronts('one')]).toEqual([3, 8, 1]);
+  // A roof on the top is made to the outline; the walls can be split as any wall is.
+  const house = grow(['Lot = extrude(6) Mass', 'Mass = comp { side: Wall | top: Roof }', 'Wall = split(y) { ~3: Floor * }', 'Floor = split(x) { ~2: Bay * }'], ...lot,
+    'set parts {"Roof": {"type": "geo:roof", "kind": "hip", "pitch": 30, "overhang": 0}}');
+  // Bays about two wide: as many as fit each wall, to the nearest whole one, on each of two floors.
+  expect(house.points.filter(point => point.symbol === 'Bay')).toHaveLength(2 * [10, 4, 6, 5, 4, 9].reduce((sum, wall) => sum + Math.round(wall / 2), 0));
+  expect(extent(house.mesh, 1)[1]).toBeCloseTo(6 + 2 * Math.tan(30 * Math.PI / 180), 5);
+  // A solid with an outline is cut into floors, and left whole it is drawn with its shape: walls, top and underside.
+  const floors = grow(['Lot = extrude(6) Mass', 'Mass = split(y) { ~3: Storey * }'], ...lot);
+  expect(floors.points.map(point => point.symbol)).toEqual(['Storey', 'Storey']);
+  expect(triangles(floors.mesh)).toBe(2 * (6 * 2 + 4 + 4));
+  expect(facesOut(floors.mesh)).toBe(true);
+  expect(message(['Lot = extrude(6) Mass', 'Mass = split(x) { ~1: A | ~1: B }'], ...lot)).toContain('a shape with an outline is split along y only');
+  expect(message(['Lot = extrude(6) slope(1) Mass'], ...lot)).toContain('slope needs a box');
+  // With a height the start is the solid itself.
+  expect(grow(['Mass = comp { side: Wall }'], ...lot, 'set height 5').points).toHaveLength(6);
+  // One shape for the whole of it is the outline standing: not the box round it.
+  const mass = grow(rules, ...lot, 'set detail mass').mesh;
+  expect(triangles(mass)).toBe(6 * 2 + 4 + 4);
+  expect(extent(mass, 1)).toEqual([0, 6]);
+  // Either way round, the same.
+  expect(grow(rules, 'set footprint ' + JSON.stringify([...outlines.L].reverse())).points.map(point => point.symbol).sort()).toEqual(points.map(point => point.symbol).sort());
+  for (const [given, wrong] of [['[[0,0],[4,0]]', '3 to 200'], ['[[0,0],[4,0],[1,3],[3,3]]', 'crosses itself'], ['[[0,0],[4,0],["a",1]]', '3 to 200']] as const) {
+    expect(message(rules, 'set footprint ' + given)).toContain(wrong);
+  }
+  expect(message(rules, ...lot, 'set fronts some')).toContain('fronts must be one of facing, all, one');
+});
+
+test('inset draws a shape in from its edges', () => {
+  const lot = ['set footprint ' + JSON.stringify(outlines.L)];
+  // A rectangle stays one, smaller all round.
+  const plain = grow(['Lot = inset(1) Yard'], 'set width 10', 'set depth 6').points[0];
+  expect(plain.size.map(round)).toEqual([8, 4, 0]);
+  expect(plain.position.map(round)).toEqual([-4, 0, 2]);
+  // An L drawn in by one: its arms two narrower, the box round it two smaller each way.
+  const drawn = grow(['Lot = inset(1) extrude(3) Mass', 'Mass = comp { side: Wall | top: Top }'], ...lot);
+  expect(drawn.points.filter(point => point.symbol === 'Wall').map(point => round(point.size[0])).sort((a, b) => a - b)).toEqual([2, 2, 5, 6, 7, 8]);
+  expect(extent(drawn.mesh, 0)).toEqual([1, 9]);
+  expect(extent(drawn.mesh, 2)).toEqual([1, 8]);
+  // A tower in tiers: each standing on the one below, drawn in.
+  const tiers = grow(['Lot = extrude(4) Tier', 'Tier = comp { side: Wall | top: Up }', 'Up ? w > 9 = inset(1) extrude(4) Tier', 'Up = Cap'], ...lot);
+  expect(extent(tiers.mesh, 1)[1]).toBe(8);
+  expect(tiers.points.filter(point => point.symbol === 'Cap')).toHaveLength(1);
+  // Drawn in past its middle nothing is left, and no inset is the shape as it was.
+  expect(grow(['Lot = inset(3) extrude(3) Mass'], ...lot).points).toHaveLength(0);
+  expect(grow(['Lot = inset(0) extrude(3) Mass'], ...lot).mesh).toEqual(grow(['Lot = extrude(3) Mass'], ...lot).mesh);
+  expect(message(['Lot = inset(0 - 1) Yard'], ...lot)).toContain('an inset cannot be below 0');
+  expect(message(['Lot = inset(1, 2) Yard'], ...lot)).toContain('inset takes one length');
+});
+
+test('a building of a kind stands on a footprint, wired in or written out', () => {
+  const corners = [[0, 0], [30, 0], [30, 12], [18, 12], [18, 24], [0, 24]];
+  const made = (...props: string[]) => {
+    const outputs = value(evaluate(['node /geo/b geo:building', 'set kind warehouse', 'set seed 2', ...props].join('\n'))).contexts.geo[0].outputs;
+    return { mesh: outputs.geometry as unknown as Mesh, points: outputs.points as unknown as Point[] };
+  };
+  const plain = made(), shaped = made('set footprint ' + JSON.stringify(corners), 'set fronts all');
+  // It is as wide and as deep as the footprint, and stands on it.
+  // It stands on the footprint, where its corners are: nothing but what stands out from a wall is past them.
+  for (const [axis, far] of [[0, 30], [2, 24]] as const) {
+    const [low, high] = extent(shaped.mesh, axis);
+    expect(low <= 0 && low > -3 && high >= far && high < far + 3).toBe(true);
+  }
+  // The seed still picks the same colours and the same number of floors.
+  expect(extent(shaped.mesh, 1)[1]).toBeCloseTo(extent(plain.mesh, 1)[1], 5);
+  expect(shaped.mesh.colors.slice(0, 3)).toEqual(plain.mesh.colors.slice(0, 3));
+  // With every wall a front there are more pieces than on the plain lot, whose sides are plainer.
+  expect(shaped.points.length).toBeGreaterThan(plain.points.length);
+  // Wired from a footprint node it is the same as written out.
+  const wired = value(evaluate(['node /geo/lot geo:footprint', 'set plan L', 'set width 30', 'set depth 24', 'set wingWidth 18', 'set wingDepth 12',
+    'node /geo/b geo:building', 'set kind warehouse', 'set seed 2', 'set fronts all', 'connect /geo/lot/footprint /geo/b/footprint'].join('\n'))).contexts.geo;
+  const building = wired.find(node => node.path === '/geo/b')!.outputs.geometry as unknown as Mesh;
+  expect(triangles(building)).toBe(triangles(shaped.mesh));
+  // Every kind stands on an outline without complaint, at every level of detail.
+  for (const kind of Object.keys(buildingKinds)) {
+    for (const detail of ['full', 'panels', 'mass']) {
+      const result = evaluate(['node /geo/b geo:building', 'set kind ' + kind, 'set footprint ' + JSON.stringify(corners), 'set detail ' + detail].join('\n'));
+      expect([kind, detail, 'diagnostics' in result ? result.diagnostics[0].message : '']).toEqual([kind, detail, '']);
+    }
+  }
 });
