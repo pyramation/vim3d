@@ -23,8 +23,9 @@ export function mat4Multiply(a: M4, b: M4): M4 {
   return out;
 }
 export const mat4Translate = (x: number, y: number, z: number): M4 => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1];
-const mat4Scale = (sx: number, sy: number, sz: number): M4 => [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1];
-function mat4RotateX(deg: number): M4 {
+export const mat4Identity = (): M4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+export const mat4Scale = (sx: number, sy: number, sz: number): M4 => [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1];
+export function mat4RotateX(deg: number): M4 {
   const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG);
   return [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1];
 }
@@ -32,7 +33,7 @@ export function mat4RotateY(deg: number): M4 {
   const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG);
   return [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1];
 }
-function mat4RotateZ(deg: number): M4 {
+export function mat4RotateZ(deg: number): M4 {
   const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG);
   return [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 }
@@ -63,19 +64,19 @@ export function applyMat4(mesh: Solid, m: M4): Solid {
 export const transformMesh = (mesh: Solid, trs: Trs): Solid => applyMat4(mesh, mat4FromTRS(trs));
 
 /** A ring of so many sides in the ground plane, by rising angle from +x toward +z. */
-export function regularRing(rx: number, rz: number, sides = 6, phaseDeg = 0): P[] {
+export function regularRing(rx: number, rz: number, sides = 6, phaseDeg = 0, offsetX = 0, offsetZ = 0): P[] {
   return Array.from({ length: sides }, (_, i) => {
     const angle = phaseDeg * DEG + (2 * Math.PI * i) / sides;
-    return [rx * Math.cos(angle), rz * Math.sin(angle)];
+    return [offsetX + rx * Math.cos(angle), offsetZ + rz * Math.sin(angle)];
   });
 }
 /** A rectangle with its corners cut off: eight points, in the order of `regularRing`. */
-export function chamferedRectRing(rx: number, rz: number, chamfer = 0.25): P[] {
+export function chamferedRectRing(rx: number, rz: number, chamfer = 0.25, offsetX = 0, offsetZ = 0): P[] {
   const cx = rx * (1 - chamfer), cz = rz * (1 - chamfer);
-  return [[rx, cz], [cx, rz], [-cx, rz], [-rx, cz], [-rx, -cz], [-cx, -rz], [cx, -rz], [rx, -cz]];
+  return [[rx, cz], [cx, rz], [-cx, rz], [-rx, cz], [-rx, -cz], [-cx, -rz], [cx, -rz], [rx, -cz]].map(([x, z]) => [offsetX + x, offsetZ + z]);
 }
-/** Rings in the ground plane at rising heights, joined and closed at both ends. Every face has corners of its own. */
-export function loftRings(sections: { y: number; ring: P[] }[]): Solid {
+/** Rings in the ground plane at rising heights, joined, and closed at both ends unless told not to be. Every face has corners of its own. */
+export function loftRings(sections: { y: number; ring: P[] }[], { capBottom = true, capTop = true }: { capBottom?: boolean; capTop?: boolean } = {}): Solid {
   const sides = sections[0].ring.length, positions: number[] = [], indices: number[] = [];
   for (let s = 0; s < sections.length - 1; s++) {
     const a = sections[s], b = sections[s + 1];
@@ -86,6 +87,7 @@ export function loftRings(sections: { y: number; ring: P[] }[]): Solid {
     }
   }
   for (const [section, top] of [[sections[0], false], [sections[sections.length - 1], true]] as const) {
+    if (!(top ? capTop : capBottom)) continue;
     const { y, ring } = section, center = positions.length / 3;
     positions.push(ring.reduce((sum, [x]) => sum + x, 0) / sides, y, ring.reduce((sum, [, z]) => sum + z, 0) / sides);
     for (const [x, z] of ring) positions.push(x, y, z);
@@ -104,10 +106,17 @@ export function facetedBox(width: number, height: number, depth: number, { origi
   const ring = chamfer > 0 ? chamferedRectRing(rx, rz, chamfer) : [[rx, rz], [-rx, rz], [-rx, -rz], [rx, -rz]];
   return loftRings([{ y: y0, ring }, { y: y0 + height, ring }]);
 }
-/** A prism of so many sides along the upright, one size at the bottom and another at the top. */
-export function facetedPrism(rxBottom: number, rzBottom: number, rxTop: number, rzTop: number, height: number, { sides = 6, origin = 'bottom' }: { sides?: number; origin?: 'center' | 'bottom' | 'top' } = {}): Solid {
-  const y0 = low(origin, height);
-  return loftRings([{ y: y0, ring: regularRing(rxBottom, rzBottom, sides) }, { y: y0 + height, ring: regularRing(rxTop, rzTop, sides) }]);
+/** A prism of so many sides along the upright, one size at the bottom and another at the top; with `chamfer`, a rectangle with its corners cut off. */
+export function facetedPrism(rxBottom: number, rzBottom: number, rxTop: number, rzTop: number, height: number, { sides = 6, origin = 'bottom', phaseDeg = 0, chamfer = 0 }: { sides?: number; origin?: 'center' | 'bottom' | 'top'; phaseDeg?: number; chamfer?: number } = {}): Solid {
+  const y0 = low(origin, height), ring = (rx: number, rz: number): P[] => chamfer > 0 ? chamferedRectRing(rx, rz, chamfer) : regularRing(rx, rz, sides, phaseDeg);
+  return loftRings([{ y: y0, ring: ring(rxBottom, rzBottom) }, { y: y0 + height, ring: ring(rxTop, rzTop) }]);
+}
+/** A dome in flat bands, from its top down to `endPitch` (a quarter turn: half a ball; a half turn: a whole one). */
+export function facetedDome(rx: number, ry: number, rz: number, { sides = 8, bands = 3, endPitch = Math.PI / 2, capBottom = true, phaseDeg = 0 }: { sides?: number; bands?: number; endPitch?: number; capBottom?: boolean; phaseDeg?: number } = {}): Solid {
+  return loftRings(Array.from({ length: bands + 1 }, (_, b) => {
+    const pitch = endPitch * (1 - b / bands), scale = Math.max(0.02, Math.sin(pitch));
+    return { y: ry * Math.cos(pitch), ring: regularRing(rx * scale, rz * scale, sides, phaseDeg) };
+  }), { capBottom });
 }
 /** The volume of a closed mesh: more than nothing when its triangles face out. */
 export function signedMeshVolume({ positions, indices }: Solid): number {

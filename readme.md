@@ -11,8 +11,8 @@ put the same commands in a text file and run them without keyboard input.
 ## Start here
 
 There are two Vim3Ds in this repository. The newer one is in [`js/`](js): scenes written as text and built from
-packages of digital assets (streets, buildings, plants, cars, skies), drawn in a browser or rendered in Blender.
-**[The starter](starter/README.md) is the quickest way in**: eight scenes of a few lines each, and commands to
+packages of digital assets (streets, buildings, plants, cars, people, skies), drawn in a browser or rendered in Blender.
+**[The starter](starter/README.md) is the quickest way in**: nine scenes of a few lines each, and commands to
 look at and render them.
 
 <a href="starter/README.md"><img width="420" alt="A neighbourhood from the starter" src="starter/images/neighbourhood.jpg"></a>
@@ -76,6 +76,8 @@ See the [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
   numbers.
 - [Vehicles: the catalogue](docs/vehicles/README.md): fourteen kinds of car, van and bus, motorcycles
   and trams from `@vim3d/vehicles`, pictured, with their numbers, choices and colours.
+- [People: the catalogue](docs/people/README.md): eight kinds of person from `@vim3d/people`, with
+  their builds, poses, clothes, hair, hats and bags, pictured.
 - [`@vim3d/assets`](js/packages/assets): all of the above installed with one call, and
   [`@vim3d/kit`](js/packages/kit), what a package of assets of your own is made with.
 

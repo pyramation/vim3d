@@ -50,6 +50,9 @@ importers:
       '@vim3d/patterns':
         specifier: workspace:^
         version: link:../patterns/dist
+      '@vim3d/people':
+        specifier: workspace:^
+        version: link:../people/dist
       '@vim3d/plants':
         specifier: workspace:^
         version: link:../plants/dist
@@ -239,6 +242,23 @@ importers:
         specifier: workspace:^
         version: link:../core/dist
     devDependencies:
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
+  packages/people:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
+    devDependencies:
+      '@vim3d/patterns':
+        specifier: workspace:^
+        version: link:../patterns/dist
       makage:
         specifier: ^0.8.0
         version: 0.8.2

@@ -1,7 +1,7 @@
 # Vim3D starter
 
-A place to start with Vim3D: eight scenes of a few lines each, and four commands to check, look at and render
-them. Nothing here is a model file. Every street, house, car, tree and sky is made by a node from one of Vim3D's
+A place to start with Vim3D: nine scenes of a few lines each, and four commands to check, look at and render
+them. Nothing here is a model file. Every street, house, car, person, tree and sky is made by a node from one of Vim3D's
 packages of digital assets, from a kind, a few numbers and a seed.
 
 | | |
@@ -10,6 +10,7 @@ packages of digital assets, from a kind, a few numbers and a seed.
 | ![A neighbourhood](images/neighbourhood.jpg) `neighbourhood` | ![A garden](images/garden.jpg) `garden` |
 | ![Cars](images/cars.jpg) `cars` | ![The street after dark](images/night.jpg) `night` |
 | ![A street with a cable car](images/cable-car.jpg) `cable-car` | ![A waterfront](images/waterfront.jpg) `waterfront` |
+| ![People on a sidewalk](images/people.jpg) `people` | |
 
 ## The first five minutes
 
@@ -65,11 +66,12 @@ Each package has a page that shows every kind it has, with pictures and every se
 |---|---|---|
 | `@vim3d/streets` | `geo:street`, `geo:junction`, `geo:grid`; roads by the lane, sidewalks, lamps, signals, signs, benches, shelters | [streets](../docs/streets/README.md) |
 | `@vim3d/vehicles` | `geo:car`, `geo:motorcycle`, `geo:tram`; fourteen kinds of car, van and bus, three motorcycles, three trams | [vehicles](../docs/vehicles/README.md) |
+| `@vim3d/people` | `geo:person`; eight kinds of person, eleven poses, and their clothes, hair, hats, bags and what they carry | [people](../docs/people/README.md) |
 | `@vim3d/buildings` | `geo:building`, `geo:row`; nine kinds of building, and their windows, doors, roofs and ornament as nodes of their own | [buildings](../docs/buildings/README.md) |
 | `@vim3d/plants` | `geo:plant`, `geo:lawn`, `geo:hedge`, `geo:bed`; trees, palms, shrubs, flowers, grass | [plants](../docs/plants/README.md) |
 | `@vim3d/patterns` | `geo:pattern`, `geo:water`, `geo:clouds`, and skies by name (`include skies/fair.vim3d`) | [patterns](../docs/patterns/README.md) |
 
-The command-line tool has all five built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
+The command-line tool has all six built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
 to import. The whole
 language is in [the specification](../docs/SPEC.md).
 
@@ -79,7 +81,8 @@ Copy a scene to a new name in `scenes/` and it is in the list. Things to try are
 each scene. Three that go a long way:
 
 - **`set seed N`** on a street, a row, a house or a plant gives another one of the same kind.
-- **`set kind NAME`** swaps the whole thing: a main street for an alley, an oak for a palm, a sedan for a bus.
+- **`set kind NAME`** swaps the whole thing: a main street for an alley, an oak for a palm, a sedan for a bus, a
+  commuter for a jogger.
 - **`world datetime`** moves the sun, and `include skies/NAME.vim3d` changes the weather: `clear`, `fair`, `hazy`,
   `mackerel`, `broken`, `overcast`, `mist`, `storm`.
 

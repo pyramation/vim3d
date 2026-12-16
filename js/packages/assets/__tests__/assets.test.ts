@@ -8,7 +8,7 @@ import { assetPackages, assets, withSkies } from '../dist/index.js';
 test('one call installs every package, each of its nodes once', () => {
   const geo = assets().find(context => context.name === 'geo')!, types = geo.nodeTypes.map(node => node.type);
   expect(new Set(types).size).toBe(types.length);
-  for (const type of ['geo:pattern', 'geo:water', 'geo:car', 'geo:tram', 'geo:street', 'geo:grid', 'geo:lamp', 'geo:plant', 'geo:hedge', 'geo:building', 'geo:row']) expect(types).toContain(type);
+  for (const type of ['geo:pattern', 'geo:water', 'geo:car', 'geo:tram', 'geo:person', 'geo:street', 'geo:grid', 'geo:lamp', 'geo:plant', 'geo:hedge', 'geo:building', 'geo:row']) expect(types).toContain(type);
   // Each package adds to what is there: the count is the sum of them one at a time.
   let count = 0;
   for (const one of assetPackages) count += one.install([]).find(context => context.name === 'geo')!.nodeTypes.length;
@@ -50,7 +50,7 @@ connect /geo/house/geometry /obj/house/geometry
 
 test('every package has a name, a line about it and a page that is there, and the README lists them all', () => {
   const root = resolve(__dirname, '../../../..'), readme = readFileSync(resolve(__dirname, '../README.md'), 'utf8');
-  expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/streets', '@vim3d/plants', '@vim3d/buildings']);
+  expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/people', '@vim3d/streets', '@vim3d/plants', '@vim3d/buildings']);
   for (const one of assetPackages) {
     expect(one.about.length).toBeGreaterThan(20);
     expect(readFileSync(resolve(root, one.page), 'utf8').length).toBeGreaterThan(500);
