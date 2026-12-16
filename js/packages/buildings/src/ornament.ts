@@ -206,6 +206,88 @@ export function balustradeMesh(props: Props, node: string): PartMesh {
   return mesh.mesh;
 }
 
+export const fenceDefaults = { width: 6, height: 1.1, posts: 0.1, bay: 2.4, picket: 0.09, spacing: 0.07, gate: 0 };
+export const fenceKinds = ['picket', 'board', 'rail', 'iron'] as const;
+
+/**
+ * A fence along its piece, standing on the ground: posts no more than `bay` apart, and between them pickets with
+ * pointed tops, boards edge to edge under a cap, three rails, or iron bars with spear points. `gate` is the width
+ * of a gate in the middle, between two taller posts: a framed leaf of the same kind with a brace across it.
+ */
+export function fenceMesh(props: Props, node: string): PartMesh {
+  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
+  const read = reader(props, fenceDefaults, invalid);
+  const w = read('width', 0.3), h = read('height', 0.2, 6), kind = oneOf(props, 'kind', fenceKinds, 'picket', invalid), iron = kind === 'iron';
+  const post = Math.min(read('posts', 0.02, 0.6), w / 4) * (iron ? 0.6 : 1), bay = read('bay', 0.5, 20);
+  const wide = read('picket', 0.01, 0.6), space = read('spacing', 0, 1);
+  const color = colorOf(props, 'color', iron ? '#1e2022' : '#f2efe6', invalid);
+  const tone = (name: string, otherwise: Rgb) => (props[name] === undefined ? otherwise : colorOf(props, name, '', invalid));
+  const postColor = tone('postColor', color), gateColor = tone('gateColor', color);
+  const mesh = new Mesh();
+  const half = post / 2, gate = Math.min(read('gate', 0, 10), w - 4 * post - 0.2);
+  /** The infill between two posts, from `a` to `b` along the fence, its top at `top`. */
+  const fill = (a: number, b: number, top: number, paint: Rgb) => {
+    const run = b - a;
+    if (run < 0.05) return;
+    if (kind === 'rail') {
+      for (const share of [0.3, 0.6, 0.9]) mesh.box([a, top * share - 0.05, -0.02], [b, top * share + 0.05, 0.02], paint);
+      return;
+    }
+    // Two rails behind the uprights, and the uprights across them.
+    const thin = iron ? 0.012 : 0.018, bar = iron ? 0.02 : wide, gap = kind === 'board' ? 0.004 : iron ? Math.max(space, 0.09) : space;
+    for (const y of iron ? [0.12, top - 0.16] : [top * 0.22, top * 0.72]) mesh.box([a, y - 0.035, iron ? -0.012 : -thin - 0.04], [b, y + 0.035, iron ? 0.012 : -thin], kind === 'board' ? shade(paint, 0.85) : paint);
+    const count = Math.max(1, Math.floor((run + gap) / (bar + gap))), step = run / count;
+    for (let k = 0; k < count; k++) {
+      const x0 = a + k * step + (step - bar) / 2, x1 = x0 + bar, mid = (x0 + x1) / 2, shadeOf = kind === 'board' && k % 2 ? shade(paint, 0.94) : paint;
+      if (iron) {
+        mesh.box([x0, 0.04, -bar / 2], [x1, top - 0.02, bar / 2], paint);
+        mesh.lathe(mid, 0, [[top - 0.02, bar * 0.6], [top + 0.03, bar * 1.3], [top + 0.13, 0]], 4, paint);
+      } else if (kind === 'board') {
+        mesh.box([x0, 0.03, -thin], [x1, top - 0.04, thin], shadeOf);
+      } else {
+        // A picket: square to its shoulders, then a point.
+        const shoulder = top - Math.min(bar * 0.9, top * 0.2);
+        mesh.box([x0, 0.05, -thin], [x1, shoulder, thin], paint, false, 't');
+        mesh.face([[x0, shoulder, thin], [x1, shoulder, thin], [mid, top, thin]], paint, [0, 0, 1]);
+        mesh.face([[x0, shoulder, -thin], [x1, shoulder, -thin], [mid, top, -thin]], paint, [0, 0, -1]);
+        mesh.face([[x0, shoulder, -thin], [x0, shoulder, thin], [mid, top, thin], [mid, top, -thin]], paint, [-1, 1, 0]);
+        mesh.face([[x1, shoulder, -thin], [x1, shoulder, thin], [mid, top, thin], [mid, top, -thin]], paint, [1, 1, 0]);
+      }
+    }
+    if (kind === 'board') mesh.box([a, top - 0.04, -0.045], [b, top, 0.045], shade(paint, 0.9));
+  };
+  const stand = (x: number, top: number) => {
+    mesh.box([x - half, 0, -half], [x + half, top, half], postColor);
+    if (iron) mesh.lathe(x, 0, [[top, half * 0.6], [top + 0.05, half], [top + 0.12, half], [top + 0.2, 0]], 6, postColor);
+    else mesh.box([Math.max(0, x - half - 0.015), top, -half - 0.015], [Math.min(w, x + half + 0.015), top + 0.03, half + 0.015], shade(postColor, 0.9));
+  };
+  // The stretches of fence: one, or one each side of the gate.
+  const open: [number, number] | undefined = gate >= 0.4 ? [(w - gate) / 2, (w + gate) / 2] : undefined;
+  const stretch = (from: number, to: number) => {
+    const bays = Math.max(1, Math.ceil((to - from - post) / bay));
+    for (let k = 0; k <= bays; k++) {
+      const x = from + half + (to - from - post) * k / bays;
+      if (!(open && (Math.abs(x - half - open[1]) < 1e-9 || Math.abs(x + half - open[0]) < 1e-9))) stand(x, h + 0.06);
+      if (k < bays) fill(x + half, from + half + (to - from - post) * (k + 1) / bays - half, h, color);
+    }
+  };
+  if (!open) { stretch(0, w); return mesh.mesh; }
+  stretch(0, open[0]);
+  stretch(open[1], w);
+  // The gate: two taller posts, and a leaf hung between them clear of the ground, framed and braced.
+  for (const x of [open[0] - half, open[1] + half]) stand(x, h + 0.22);
+  const a = open[0] + 0.02, b = open[1] - 0.02;
+  fill(a, b, h, gateColor);
+  if (!iron) {
+    const low = h * 0.22, high = h * 0.72, length = Math.hypot(b - a, high - low), along: Vec3 = [(b - a) / length, (high - low) / length, 0];
+    const brace: Vec3[] = [[a, low - 0.035, -0.06], [a + along[1] * 0.07, low + 0.035, -0.06], [b, high + 0.035, -0.06], [b - along[1] * 0.07, high - 0.035, -0.06]];
+    for (const way of [-1, 1]) mesh.face(brace, shade(gateColor, 0.85), [0, 0, way]);
+  } else mesh.box([a, h * 0.5 - 0.02, -0.012], [b, h * 0.5 + 0.02, 0.012], gateColor);
+  // A latch on the side that opens.
+  mesh.box([b - 0.1, h * 0.72 - 0.03, 0.02], [b - 0.02, h * 0.72 + 0.03, 0.05], shade(postColor, 0.35));
+  return mesh.mesh;
+}
+
 export const capitals = ['plain', 'doric', 'ionic', 'corinthian'] as const;
 export type Capital = typeof capitals[number];
 

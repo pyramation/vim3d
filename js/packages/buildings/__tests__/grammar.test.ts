@@ -1356,6 +1356,42 @@ test('a deck stands against a wall: a floor on posts, a railing with a gap for i
   expect(message(['Lot = Part'], 'set parts {"Part": {"type": "geo:deck", "stairs": "back"}}')).toContain('stairs must be one of none, front, left, right');
 });
 
+test('a fence runs along its piece on posts, of four kinds, with a gate', () => {
+  const fence = (...props: string[]) => part('geo:fence', ...props);
+  const plain = fence();
+  // As it comes: pickets 6 long and 1.1 high, the posts a little higher, thin, and standing on the ground.
+  expect(extent(plain, 0).map(round)).toEqual([0, 6]);
+  expect(extent(plain, 1)[0]).toBe(0);
+  expect(extent(plain, 1)[1]).toBeGreaterThan(1.1);
+  expect(extent(plain, 1)[1]).toBeLessThan(1.3);
+  expect(extent(plain, 2)[1] - extent(plain, 2)[0]).toBeLessThan(0.2);
+  expect(facesOut(plain)).toBe(true);
+  // Each kind is its own shape, and the same length whatever it is made of.
+  const sizes = ['picket', 'board', 'rail', 'iron'].map(kind => {
+    const mesh = fence(`set kind "${kind}"`);
+    expect([kind, ...extent(mesh, 0).map(round)]).toEqual([kind, 0, 6]);
+    expect([kind, facesOut(mesh)]).toEqual([kind, true]);
+    return triangles(mesh);
+  });
+  expect(new Set(sizes).size).toBe(4);
+  expect(sizes[2]).toBeLessThan(300);
+  // Pickets closer together are more pickets; posts closer together are more posts.
+  expect(triangles(fence('set spacing 0.02'))).toBeGreaterThan(triangles(plain));
+  expect(triangles(fence('set kind "rail"', 'set bay 1'))).toBeGreaterThan(sizes[2]);
+  // A gate hangs in the middle between two taller posts, clear of the fence each side, in its own colour.
+  const gated = fence('set gate 1', 'set gateColor "#ff0000"', 'set postColor "#00ff00"');
+  expect(extent(gated, 1)[1]).toBeGreaterThan(extent(plain, 1)[1] + 0.1);
+  const red: number[] = [];
+  for (let i = 0; i < gated.colors.length; i += 3) if (gated.colors[i] > 0.99 && gated.colors[i + 1] < 0.01) red.push(gated.positions[i]);
+  expect(red.length).toBeGreaterThan(0);
+  expect(Math.min(...red)).toBeGreaterThanOrEqual(2.5);
+  expect(Math.max(...red)).toBeLessThanOrEqual(3.5);
+  expect(painted(gated, [0, 1, 0])).toBeGreaterThan(0);
+  // A gate wider than the fence has room for is fitted to it, and a wrong kind is refused by name.
+  expect(extent(fence('set width 2', 'set gate 5'), 0).map(round)).toEqual([0, 2]);
+  expect(message(['Lot = extrude(1) Mass', 'Mass = comp { front: Part }'], 'set parts {"Part": {"type": "geo:fence", "kind": "hedge"}}')).toContain('kind must be one of picket, board, rail, iron');
+});
+
 test('the flats can have a deck at the back, as an option', () => {
   const flats = (params: string) => value(evaluate(['node /geo/b geo:building', 'set kind "contemporary"', 'set seed 2', 'set params ' + params].join('\n')))
     .contexts.geo[0].outputs.geometry as unknown as Mesh;

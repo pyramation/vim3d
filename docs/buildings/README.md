@@ -1,6 +1,6 @@
 # Buildings: the catalogue
 
-Everything `@vim3d/buildings` makes: 9 kinds of building, their paints, and the 18 parts they are built
+Everything `@vim3d/buildings` makes: 9 kinds of building, their paints, and the 19 parts they are built
 from. Each is a node in a scene, and everything about it is an option.
 
 This page is written by the package from its own data (`buildingCatalog()`), so it lists what the code holds:
@@ -9,7 +9,7 @@ number means, and the rules themselves, are in the specification under [Building
 
 - [Kinds](#kinds): [`italianate`](#italianate), [`victorian`](#victorian), [`queenanne`](#queenanne), [`edwardian`](#edwardian), [`georgian`](#georgian), [`modern`](#modern), [`contemporary`](#contemporary), [`warehouse`](#warehouse), [`tower`](#tower)
 - [Paints](#paints)
-- [Parts](#parts): [`geo:window`](#geowindow), [`geo:door`](#geodoor), [`geo:roof`](#georoof), [`geo:siding`](#geosiding), [`geo:cornice`](#geocornice), [`geo:frieze`](#geofrieze), [`geo:bracket`](#geobracket), [`geo:panel`](#geopanel), [`geo:deck`](#geodeck), [`geo:stairs`](#geostairs), [`geo:balustrade`](#geobalustrade), [`geo:portico`](#geoportico), [`geo:column`](#geocolumn), [`geo:shingles`](#geoshingles), [`geo:pediment`](#geopediment), [`geo:turret`](#geoturret), [`geo:chimney`](#geochimney), [`geo:storefront`](#geostorefront)
+- [Parts](#parts): [`geo:window`](#geowindow), [`geo:door`](#geodoor), [`geo:roof`](#georoof), [`geo:siding`](#geosiding), [`geo:cornice`](#geocornice), [`geo:frieze`](#geofrieze), [`geo:bracket`](#geobracket), [`geo:panel`](#geopanel), [`geo:fence`](#geofence), [`geo:deck`](#geodeck), [`geo:stairs`](#geostairs), [`geo:balustrade`](#geobalustrade), [`geo:portico`](#geoportico), [`geo:column`](#geocolumn), [`geo:shingles`](#geoshingles), [`geo:pediment`](#geopediment), [`geo:turret`](#geoturret), [`geo:chimney`](#geochimney), [`geo:storefront`](#geostorefront)
 - [What every building takes](#what-every-building-takes)
 - [How heavy each kind is](#how-heavy-each-kind-is)
 
@@ -587,6 +587,33 @@ A raised panel in a moulded frame, as under a window, with a figure on its field
 | As it comes | `width` 1, `height` 0.7, `border` 0.08 |
 | `motif` | `plain`, `diamond`, `sunburst`, `disc`, `cross` |
 | Colours | `color`, `frameColor`, `motifColor` |
+| Outputs | `geometry` |
+
+### `geo:fence`
+
+![pickets, with a gate, boards, taller, rails](images/part-fence-1.jpg)
+
+Left to right:
+
+1. pickets, with a gate: `gate 1`
+2. boards, taller: `kind "board"`, `height 1.8`, `color "#9a7a58"`
+3. rails: `kind "rail"`, `height 1.2`, `bay 2`, `color "#8a6f52"`
+
+![iron, with a gate, pickets far apart, on dark posts, boards with a gate in another colour](images/part-fence-2.jpg)
+
+Left to right:
+
+1. iron, with a gate: `kind "iron"`, `height 1.4`, `gate 1.2`, `gateColor "#2f3a3a"`
+2. pickets far apart, on dark posts: `spacing 0.16`, `picket 0.07`, `height 0.9`, `width 4`, `postColor "#5a2a2a"`
+3. boards with a gate in another colour: `kind "board"`, `height 1.6`, `width 5`, `gate 1`, `color "#7b8a7a"`, `gateColor "#b5462f"`
+
+A fence along its piece: posts, and between them pickets with pointed tops, boards edge to edge under a cap, three rails, or iron bars with spear points. A gate can hang in the middle between two taller posts.
+
+| Numbers | |
+| --- | --- |
+| As it comes | `width` 6, `height` 1.1, `posts` 0.1, `bay` 2.4, `picket` 0.09, `spacing` 0.07, `gate` 0 |
+| `kind` | `picket`, `board`, `rail`, `iron` |
+| Colours | `color`, `postColor`, `gateColor` |
 | Outputs | `geometry` |
 
 ### `geo:deck`

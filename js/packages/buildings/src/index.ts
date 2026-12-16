@@ -5,7 +5,7 @@ import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { glassOf, type PartMesh } from './mesh.js';
 import {
-  balustradeDefaults, balustradeMesh, bracketDefaults, bracketMesh, columnDefaults, columnMesh, corniceDefaults, corniceMesh, friezeDefaults, friezeMesh,
+  balustradeDefaults, balustradeMesh, bracketDefaults, bracketMesh, columnDefaults, columnMesh, corniceDefaults, corniceMesh, fenceDefaults, fenceMesh, friezeDefaults, friezeMesh,
   shinglesDefaults, shinglesMesh,
 } from './ornament.js';
 import {
@@ -20,7 +20,7 @@ export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.j
 export { type BuildingKind, buildingKinds } from './kinds.js';
 export { partMakers } from './makers.js';
 export type { PartMesh } from './mesh.js';
-export { balusterKinds, capitals, corniceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
+export { balusterKinds, capitals, corniceMesh, fenceKinds, fenceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
 export { deckMesh, deckStairs, doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
 export { type RoofFace, type Skeleton, skeleton, type SkeletonOptions, tidy, triangulate } from './skeleton.js';
 
@@ -81,6 +81,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       ['geo:panel', panelDefaults, panelMesh, ['motif', 'color', 'frameColor', 'motifColor']],
       ['geo:stairs', stairsDefaults, stairsMesh, ['kind', 'color', 'wallColor', 'trimColor', 'balusterColor', 'postColor', 'accentColor']],
       ['geo:deck', deckDefaults, deckMesh, ['kind', 'stairs', 'color', 'frameColor', 'postColor', 'railColor', 'balusterColor', 'skirtColor']],
+      ['geo:fence', fenceDefaults, fenceMesh, ['kind', 'color', 'postColor', 'gateColor']],
       ['geo:portico', porticoDefaults, porticoMesh, ['capital', 'color', 'accentColor', 'capitalColor', 'balusterColor']],
       ['geo:chimney', chimneyDefaults, chimneyMesh, ['color', 'potColor']],
       ['geo:bracket', bracketDefaults, bracketMesh, ['color']],

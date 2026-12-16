@@ -5,7 +5,8 @@ import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers } from './makers.js';
 import {
-  balusterKinds, balustradeDefaults, bracketDefaults, capitals, columnDefaults, corniceDefaults, friezeDefaults, friezeMotifs, shinglePatterns, shinglesDefaults,
+  balusterKinds, balustradeDefaults, bracketDefaults, capitals, columnDefaults, corniceDefaults, fenceDefaults, fenceKinds,
+  friezeDefaults, friezeMotifs, shinglePatterns, shinglesDefaults,
 } from './ornament.js';
 import {
   chimneyDefaults, deckDefaults, deckStairs, doorDefaults, panelDefaults, panelMotifs, porticoDefaults, roofDefaults, roofKinds, sidingDefaults, stairsDefaults, storefrontDefaults,
@@ -149,6 +150,18 @@ const partSpecs: Readonly<Record<string, PartSpec>> = {
     defaults: panelDefaults, colors: ['color', 'frameColor', 'motifColor'], choices: { motif: panelMotifs },
     on: 'opening', low: 0.4,
     shown: panelMotifs.map(motif => [motif, { motif, color: accent, frameColor: trim, motifColor: '#d9a441' }]),
+  },
+  'geo:fence': {
+    about: 'A fence along its piece: posts, and between them pickets with pointed tops, boards edge to edge under a cap, three rails, or iron bars with spear points. A gate can hang in the middle between two taller posts.',
+    defaults: fenceDefaults, colors: ['color', 'postColor', 'gateColor'], choices: { kind: fenceKinds }, each: 3,
+    shown: [
+      ['pickets, with a gate', { gate: 1 }],
+      ['boards, taller', { kind: 'board', height: 1.8, color: '#9a7a58' }],
+      ['rails', { kind: 'rail', height: 1.2, bay: 2, color: '#8a6f52' }],
+      ['iron, with a gate', { kind: 'iron', height: 1.4, gate: 1.2, gateColor: '#2f3a3a' }],
+      ['pickets far apart, on dark posts', { spacing: 0.16, picket: 0.07, height: 0.9, width: 4, postColor: '#5a2a2a' }],
+      ['boards with a gate in another colour', { kind: 'board', height: 1.6, width: 5, gate: 1, color: '#7b8a7a', gateColor: '#b5462f' }],
+    ],
   },
   'geo:deck': {
     about: 'A deck against a wall: a floor of boards on a frame and posts, a railing round its three open sides, and a flight of steps down from the front or from one side. A skirt of upright boards can close it in underneath.',
