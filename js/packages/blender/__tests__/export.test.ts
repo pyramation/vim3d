@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
 import { patterns } from '@vim3d/patterns';
+import { streets } from '@vim3d/streets';
 
 import { toRenderScene } from '../src/export';
 
@@ -162,6 +163,15 @@ describe('toRenderScene', () => {
     let nearest = Infinity;
     for (let i = 0; i < cloud.positions.length; i += 3) nearest = Math.min(nearest, Math.hypot(cloud.positions[i] - want[0], cloud.positions[i + 1] - 2 - want[1], cloud.positions[i + 2] - 8 - want[2]));
     expect(nearest).toBeLessThan(1e-3);
+    // A sheet of cloud says what it is at the horizon, and that is sent with it; scattered cloud says nothing.
+    const grey = compileScene({ path: 'scene.vim3d', text: text.replace('set kind cumulus', 'set kind overcast') }, { contexts: patterns() });
+    if ('diagnostics' in grey) throw new Error(JSON.stringify(grey.diagnostics));
+    const greyFrame = evaluateFrame(grey.value, 0);
+    if ('diagnostics' in greyFrame) throw new Error(JSON.stringify(greyFrame.diagnostics));
+    const sheet = toRenderScene(grey.value, greyFrame.value).meshes.find(one => one.name === '/obj/clouds')!;
+    expect(sheet.sky!.horizon).toHaveLength(4);
+    expect(sheet.sky!.horizon![3]).toBeGreaterThan(0.6);
+    expect(cloud.sky!.horizon).toBeUndefined();
     // What is not sky is where it was.
     expect(scene.meshes.find(one => one.name === '/obj/box')!.sky).toBeUndefined();
   });
@@ -304,4 +314,48 @@ end
     expect(scene.beams[0]!.direction[1]).toBeCloseTo(1);
     expect(render(camera).haze).toBeUndefined();
   });
+});
+
+test('a mesh drawn at many places is sent once, with where each stands', () => {
+  const text = camera + ['node /geo/s geo:street', 'set length 24', 'set trees 0', 'set road {"width": 6, "parking": 0}',
+    'set furniture [{"type": "geo:lamp", "props": {"kind": "globe"}, "every": 10, "start": 2, "sides": "right", "back": 1}]',
+    'add geo', 'name street', 'position 100 0 0', 'connect /geo/s/geometry /obj/street/geometry',
+    'add geo', 'name lit', 'position 100 0 0', 'emission 4 3 2 1', 'connect /geo/s/lanterns /obj/lit/geometry'].join('\n');
+  const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: streets() });
+  if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+  const snapshot = evaluateFrame(compiled.value, 0);
+  if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+  const scene = toRenderScene(compiled.value, snapshot.value);
+  // The ground, the post and the lantern: three meshes, though there are three lamps.
+  expect(scene.meshes).toHaveLength(3);
+  const [post] = scene.meshes.filter(mesh => mesh.name.startsWith('/obj/street') && mesh.instances), [lantern] = scene.meshes.filter(mesh => mesh.name.startsWith('/obj/lit'));
+  expect(scene.meshes.filter(mesh => !mesh.instances)).toHaveLength(1);
+  expect([post.instances!.length, lantern.instances!.length]).toEqual([48, 48]);
+  expect(lantern.instances).toEqual(post.instances);
+  // A place takes the mesh as it was sent (in the world, at the object, which is at x = 100) to where one stands:
+  // on the curb, 1 behind its face, at x = -10, 0 and 10 along the street.
+  const stands = [0, 16, 32].map(at => {
+    const m = post.instances!.slice(at, at + 16), foot = [100, 0, 0];
+    return [0, 1, 2].map(row => +(m[row] * foot[0] + m[4 + row] * foot[1] + m[8 + row] * foot[2] + m[12 + row]).toFixed(6));
+  });
+  expect(stands).toEqual([[90, 0.15, 4], [100, 0.15, 4], [110, 0.15, 4]]);
+  expect(Math.min(...post.positions.filter((_, i) => i % 3 === 1))).toBeCloseTo(0, 6);
+  expect(lantern.emission?.slice(0, 3)).toEqual([4, 3, 2]);
+});
+
+test('of a thing with levels of detail, the level for the camera\'s distance is sent, and only that one', () => {
+  const sent = (eye: string) => {
+    const text = ['vim3d 2', 'add camera', 'name eye', `position ${eye}`, 'camera lookat 0 0 0', 'view camera eye',
+      'node /geo/s geo:street', 'set length 24', 'set trees 0', 'set far 50',
+      'set furniture [{"type": "geo:bench", "every": 10, "start": 2, "sides": "right", "back": 1}, {"type": "geo:lamp", "every": 10, "start": 4, "sides": "right"}]',
+      'add geo', 'name street', 'connect /geo/s/geometry /obj/street/geometry'].join('\n');
+    const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: streets() });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    return toRenderScene(compiled.value, snapshot.value).meshes;
+  };
+  // Near: the ground, three benches and two lamps. Far: the ground and the lamps. Never both levels at once.
+  expect(sent('0 2 8').map(mesh => mesh.instances?.length ?? 0)).toEqual([0, 48, 32]);
+  expect(sent('0 2 80').map(mesh => mesh.instances?.length ?? 0)).toEqual([0, 32]);
 });

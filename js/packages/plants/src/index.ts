@@ -5,6 +5,10 @@ import {
 import { type BarkPattern } from './bark-image.js';
 import { type PlantCatalog, plantCatalog } from './catalog.js';
 import {
+  bedColors, bedDefaults, type BedKind, bedKinds, bedOf, hedgeColors, hedgeDefaults, type HedgeKind, hedgeKinds, hedgeOf, lawnColors, lawnDefaults,
+  type LawnKind, lawnKinds, lawnOf,
+} from './grounds.js';
+import {
   evaluatePlant, evaluateStamp, flowerDefaults, flowerMesh, fruitDefaults, fruitMesh, leafDefaults, leafMesh, type PlantKinds,
   tubeColors, tubeMesh,
 } from './plant.js';
@@ -12,8 +16,12 @@ import { plantKinds } from './plant-kinds.js';
 
 export const name = '@vim3d/plants';
 export { barkImage, type BarkLook, type BarkPattern, barkPatterns } from './bark-image.js';
-export { type CatalogPlant, type CatalogPlantPart, type PlantCatalog, plantCatalogMarkdown, type PlantPicture, type PlantShown } from './catalog.js';
+export { type CatalogPlant, type CatalogPlanting, type CatalogPlantPart, type PlantCatalog, plantCatalogMarkdown, type PlantPicture, type PlantShown } from './catalog.js';
 export { type CrownOptions, type CrownShape, crownShapes, growCrown } from './crown.js';
+export {
+  bedColors, bedDefaults, type BedKind, bedKinds, bedMost, type BedPlant, type GroundMesh, hedgeColors, hedgeDefaults, type HedgeKind, hedgeKinds,
+  lawnColors, lawnDefaults, type LawnKind, lawnKinds, lawnMost,
+} from './grounds.js';
 export { type LeafImage, leafImage, type LeafLook, type Venation, venations } from './leaf-image.js';
 export { flowerMesh, fruitMesh, leafMesh, leafShapes, type PlantKinds, type PlantMesh, tubeMesh,type TubeOptions } from './plant.js';
 export { plantKinds } from './plant-kinds.js';
@@ -25,14 +33,20 @@ const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] =>
 export interface PlantsOptions {
   /** Plant definitions to add to the built-in kinds, by name. One with a built-in's name takes its place. */
   readonly kinds?: PlantKinds;
+  /** Kinds of lawn, hedge and bed to add to the built-in ones, by name. */
+  readonly lawns?: Readonly<Record<string, LawnKind>>;
+  readonly hedges?: Readonly<Record<string, HedgeKind>>;
+  readonly beds?: Readonly<Record<string, BedKind>>;
 }
 
 /**
- * The plant nodes: `geo:tube`, `geo:leaf`, `geo:flower`, `geo:fruit`, `geo:stamp` and `geo:plant`.
+ * The plant nodes: `geo:tube`, `geo:leaf`, `geo:flower`, `geo:fruit`, `geo:stamp` and `geo:plant`, and the planting
+ * that covers ground: `geo:lawn`, `geo:hedge` and `geo:bed`.
  * `others` are the node types a stamp or a plant may also make copies of, besides these and Vim3D's own.
  */
 export function plantNodeTypes(options: PlantsOptions = {}, others: readonly ExtensionNodeType[] = []): ExtensionNodeType[] {
   const kinds: PlantKinds = options.kinds ? { ...plantKinds, ...options.kinds } : plantKinds;
+  const lawns = { ...lawnKinds, ...options.lawns }, hedges = { ...hedgeKinds, ...options.hedges }, beds = { ...bedKinds, ...options.beds };
   const builtin = BUILTIN_CONTEXTS.find(context => context.name === 'geo')!.nodeTypes;
   const lookup = (type: string) => nodes.find(node => node.type === type) ?? others.find(node => node.type === type)
     ?? builtin.find(node => node.type === type);
@@ -80,6 +94,22 @@ export function plantNodeTypes(options: PlantsOptions = {}, others: readonly Ext
         { name: 'thickness', type: 'number' }, { name: 'seed', type: 'number', default: 1 }, { name: 'detail', type: 'string' }],
       evaluate: context => evaluatePlant(context, lookup, kinds),
     },
+    {
+      type: 'geo:lawn', inputs: [], outputs: ports('object', 'geometry'),
+      props: [{ name: 'kind', type: 'string', default: 'lawn' }, ...numeric(lawnDefaults), { name: 'outline', type: 'object' }, ...ports('string', ...lawnColors)],
+      evaluate: ({ path, props }) => freeze(lawnOf(props, path, lawns)),
+    },
+    {
+      type: 'geo:hedge', inputs: [], outputs: ports('object', 'geometry'),
+      props: [{ name: 'kind', type: 'string', default: 'box' }, ...numeric(hedgeDefaults), { name: 'path', type: 'object' }, ...ports('string', ...hedgeColors)],
+      evaluate: ({ path, props }) => freeze(hedgeOf(props, path, hedges)),
+    },
+    {
+      type: 'geo:bed', inputs: [], outputs: ports('object', 'geometry', 'points'),
+      props: [{ name: 'kind', type: 'string', default: 'border' }, ...numeric(bedDefaults), { name: 'outline', type: 'object' }, { name: 'plants', type: 'object' },
+        { name: 'detail', type: 'string' }, ...ports('string', ...bedColors)],
+      evaluate: context => freeze(bedOf(context.props, context.path, own => evaluatePlant({ ...context, props: { seed: 1, ...own }, inputs: {} }, lookup, kinds).geometry, beds)),
+    },
   ];
   return nodes;
 }
@@ -116,5 +146,6 @@ export function plantsCatalog(options: PlantsOptions = {}): PlantCatalog {
     const made = node.evaluate({ path: 'catalog', props: { ...defaults, ...props }, inputs: {} } as unknown as ExtensionNodeEvalContext);
     if (!made) throw new Error(type + ' gave nothing');
     return made;
-  }, options.kinds ? { ...plantKinds, ...options.kinds } : plantKinds);
+  }, options.kinds ? { ...plantKinds, ...options.kinds } : plantKinds,
+  { lawns: { ...lawnKinds, ...options.lawns }, hedges: { ...hedgeKinds, ...options.hedges }, beds: { ...bedKinds, ...options.beds } });
 }

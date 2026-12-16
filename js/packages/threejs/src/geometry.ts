@@ -3,7 +3,7 @@ import {
   LinearMipmapLinearFilter, LineSegments, LOD, type Material, Matrix4, Mesh,
   type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
   PlaneGeometry, Points, PointsMaterial, ShaderMaterial,
-  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3,
+  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
@@ -161,6 +161,7 @@ const skyFragment = /* glsl */`
 uniform sampler2D map;
 uniform vec3 light;
 uniform float opacity;
+uniform vec4 horizon;
 uniform bool transformSky;
 varying vec2 vUv;
 varying vec3 vDirection;
@@ -168,7 +169,9 @@ void main() {
   vec4 cloud = texture2D(map, vUv);
   // It thins away toward the horizon, as cloud seen through more and more air does.
   float fade = smoothstep(0.015, 0.16, abs(normalize(vDirection).y));
-  gl_FragColor = vec4(cloud.rgb * light, cloud.a * fade * opacity);
+  // To nothing, or to what the mesh says it is at the horizon: one colour, as solid as its fourth number.
+  float near = cloud.a * fade, far = horizon.a * (1.0 - fade), solid = near + far;
+  gl_FragColor = vec4((cloud.rgb * near + horizon.rgb * far) / max(solid, 1e-5) * light, solid * opacity);
   if (transformSky) {
     gl_FragColor.rgb = pow(gl_FragColor.rgb, vec3(2.2));
     #include <tonemapping_fragment>
@@ -176,12 +179,19 @@ void main() {
   }
 }`;
 const skyMaterials = new WeakMap<object, ShaderMaterial>();
+/** What a mesh in the sky is at the horizon: a colour and how solid, each from 0 to 1. Nothing where it does not say. */
+const skyHorizon = (value: Record<string, unknown>): [number, number, number, number] => {
+  const { horizon } = value;
+  return Array.isArray(horizon) && horizon.length === 4 && horizon.every(part => typeof part === 'number' && part >= 0 && part <= 1)
+    ? horizon as [number, number, number, number] : [0, 0, 0, 0];
+};
 /** What the sky is lit by, which the scene keeps up to date for whatever is drawn in it. */
 export interface SkyLight { readonly light: Color; transform: boolean }
 
 /**
  * A mesh marked `sky` is drawn in the sky: where it is from the camera but behind everything else, by its image
- * alone (its colours, and its alpha as how much of it is there), lit by the time of day, casting no shadow.
+ * alone (its colours, and its alpha as how much of it is there), lit by the time of day, casting no shadow. Toward
+ * the horizon its image thins away: to nothing, or to its `horizon`, a colour and how solid.
  */
 function skyMesh(value: Record<string, unknown>, geometry: BufferGeometry): Mesh {
   const image = value.image as { width: number; height: number; pixels: number[]; repeat?: unknown };
@@ -197,19 +207,20 @@ function skyMesh(value: Record<string, unknown>, geometry: BufferGeometry): Mesh
     map.needsUpdate = true;
     material = new ShaderMaterial({
       vertexShader: skyVertex, fragmentShader: skyFragment, transparent: true, depthWrite: false, side: DoubleSide, fog: false,
-      uniforms: { map: { value: map }, light: { value: new Color(1, 1, 1) }, opacity: { value: 1 }, transformSky: { value: false } },
+      uniforms: { map: { value: map }, light: { value: new Color(1, 1, 1) }, opacity: { value: 1 }, horizon: { value: new Vector4() }, transformSky: { value: false } },
     });
     (material as ShaderMaterial & { map: DataTexture }).map = map;
     material.userData.vim3dSky = true;
     skyMaterials.set(image, material);
   }
   const mesh = new Mesh(geometry, material);
-  const opacity = typeof value.opacity === 'number' ? value.opacity : 1;
+  const opacity = typeof value.opacity === 'number' ? value.opacity : 1, horizon = skyHorizon(value);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1e9;
   mesh.onBeforeRender = (_renderer, scene) => {
     const sky = scene.userData.vim3dSky as SkyLight | undefined, uniforms = (mesh.material as ShaderMaterial).uniforms;
     uniforms.opacity.value = opacity;
+    uniforms.horizon.value.set(...horizon);
     uniforms.transformSky.value = sky?.transform === true;
     if (sky) uniforms.light.value.copy(sky.light);
     else uniforms.light.value.setRGB(1, 1, 1);
@@ -530,7 +541,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       const { footprint, height, positions, indices, uvs, normals, smooth, roof, colors, image } = value as Record<string, unknown>;
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors, image];
       const inSky = primitive === 'mesh' && (value as Record<string, unknown>).sky === true && isImage(image);
-      const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : inSky ? 'sky ' + (value as Record<string, unknown>).opacity : smooth === true;
+      const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : inSky ? 'sky ' + (value as Record<string, unknown>).opacity + ' ' + skyHorizon(value as Record<string, unknown>) : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
           && sameNumbers(previous.userData.key, key)) {
         if (inSky) return previous;
@@ -547,7 +558,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       }
       if (inSky && Array.isArray(positions)) {
         const mesh = skyMesh(value as Record<string, unknown>, createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined, Array.isArray(uvs) ? uvs : undefined));
-        mesh.userData = { primitive, key, flags, skyOpacity: typeof (value as Record<string, unknown>).opacity === 'number' ? (value as Record<string, unknown>).opacity : 1 };
+        mesh.userData = { primitive, key, flags, skyOpacity: typeof (value as Record<string, unknown>).opacity === 'number' ? (value as Record<string, unknown>).opacity : 1, skyHorizon: skyHorizon(value as Record<string, unknown>) };
         return mesh;
       }
       if (primitive === 'mesh' && Array.isArray(positions)) {

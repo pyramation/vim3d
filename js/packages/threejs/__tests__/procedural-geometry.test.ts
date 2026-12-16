@@ -425,12 +425,28 @@ test('a mesh marked for the sky is drawn there: by its image, behind everything,
   expect([(material.uniforms.light.value as InstanceType<typeof Color>).toArray(), material.uniforms.transformSky.value]).toEqual([[1, 0.5, 0.25], true]);
   // The scene itself keeps that light: white by day here, since the scene has no world.
   expect((adapter.scene.userData.vim3dSky as { light: InstanceType<typeof Color> }).light.getHex()).toBe(0xffffff);
-  // The same sheet again is the same object, with its own material still; slid along, it is made again with the same image.
+  // Toward the horizon it thins to nothing, unless it says what it is there.
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0, 0, 0, 0]);
+  apply({ ...sheet, horizon: [0.6, 0.62, 0.65, 0.9] });
+  const held = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>;
+  expect(held).not.toBe(cloud);
+  (held.onBeforeRender as unknown as typeof draw)(null, scene, camera);
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0.6, 0.62, 0.65, 0.9]);
+  expect(held.userData.skyHorizon).toEqual([0.6, 0.62, 0.65, 0.9]);
+  // One that is not four numbers from 0 to 1 is none.
+  apply({ ...sheet, horizon: [0.6, 0.62, 2] });
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).userData.skyHorizon).toEqual([0, 0, 0, 0]);
   apply(sheet);
-  expect(adapter.getObject(path).children[0]).toBe(cloud);
+  const again = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>;
+  (again.onBeforeRender as unknown as typeof draw)(null, scene, camera);
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0, 0, 0, 0]);
+  // The same sheet again is the same object, with its own material still; slid along, it is made again with the same image.
+  const cloud2 = again;
+  apply(sheet);
+  expect(adapter.getObject(path).children[0]).toBe(cloud2);
   expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
   apply({ ...sheet, uvs: [0.5, 0, 1.5, 0, 1.5, 1] });
-  expect(adapter.getObject(path).children[0]).not.toBe(cloud);
+  expect(adapter.getObject(path).children[0]).not.toBe(cloud2);
   expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
   // Not marked, it is an ordinary mesh with an image.
   apply({ ...sheet, sky: false });

@@ -20,9 +20,12 @@ const args = process.argv.slice(2), flag = name => (args.includes(name) ? args[a
 const catalog = patternsCatalog();
 mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), patternCatalogMarkdown(catalog));
+// Each sky as the file a scene includes it by, to read or to copy.
+mkdirSync(join(docs, 'skies'), { recursive: true });
+for (const sky of catalog.skies) writeFileSync(join(docs, sky.file), sky.text);
 
-const pictures = [...catalog.pictures, catalog.changed, ...catalog.clouds.map(cloud => cloud.picture), ...catalog.cloudsByDay, ...catalog.waters.map(water => water.picture)];
-console.log(`docs/patterns/README.md: ${catalog.kinds.length} kinds, ${catalog.clouds.length} kinds of cloud, ${catalog.waters.length} kinds of water, ${pictures.length} pictures`);
+const pictures = [...catalog.pictures, catalog.changed, ...catalog.clouds.map(cloud => cloud.picture), ...catalog.cloudsByDay, ...catalog.waters.map(water => water.picture), ...catalog.skies.map(sky => sky.picture), ...catalog.skiesByDay];
+console.log(`docs/patterns/README.md: ${catalog.kinds.length} kinds, ${catalog.clouds.length} kinds of cloud, ${catalog.waters.length} kinds of water, ${catalog.skies.length} skies, ${pictures.length} pictures`);
 
 if (args.includes('--render')) {
   const only = flag('--render'), wanted = pictures.filter(picture => !only || only.startsWith('--') || picture.name.startsWith(only));
