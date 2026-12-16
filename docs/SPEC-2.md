@@ -1284,6 +1284,8 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
+| `geo:junction` | `kind` (`cross`; `tee`, `bend`) or `arms` (a list of `east`, `west`, `south`, `north`), `street` (`residential`), `cross` (as `street`), `length` (0), `crossLength` (−1: as `length`), `corner` (1.5), `crosswalk` (3), `crossing` (`zebra`), `control` (`none`; `stop`, `signals`), `trees` (−1), `far` (0), `seed` (0). See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
+| `geo:grid` | `columns` (2), `rows` (2), `width` (100), `depth` (60), `street`, `cross`, `lot` (8), `lotDepth` (16), `edges` (`open`; `closed`), `ground` (`paved`; `none`), and `corner`, `crosswalk`, `crossing`, `control`, `trees`, `far`, `seed` as a junction has them. See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps`, `lots`, `blocks` (objects) |
 | `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
@@ -2383,6 +2385,72 @@ it.
 Paint lies above the road in layers, so that no two surfaces share a
 height: wear at 0.004, a lane painted all over at 0.008, lines and
 markings at 0.012, covers at 0.016.
+
+**Where streets meet.** `geo:junction` is the ground where streets meet,
+about the origin. Its ways in are `east` (toward +x), `west`, `south`
+(toward +z) and `north`: all four for the kind `cross`, east, west and
+south for `tee`, east and south for `bend`, or the ones listed in
+`arms`. `street` is the kind of street that runs along x and `cross` the
+kind along z (the same, left out). The junction is the rectangle where
+the two streets would overlap, sidewalks included: asphalt in the middle,
+and in each of its four corners what the ways in on either side call
+for. Between two ways in there is a sidewalk corner whose curb turns with
+the radius `corner`, never more than the sidewalks leave room for; beside
+one way in only, the sidewalk is carried straight across; beside none, it
+goes round the outside of the bend. A street with no sidewalk leaves its
+side of a corner bare, so an alley opens onto a street as a mouth of
+asphalt. A crossing of the kind `crossing` (`zebra`, `ladder`, `lines`,
+`none`) lies over each way in, `crosswalk` long where the sidewalk beside
+it leaves room, with a pad of studs on the sidewalk at each end.
+
+With `length` above 0 a street of that length stands on each way in
+along x, and one `crossLength` long on each along z (−1: the same
+length). Each starts at the edge of the junction and runs outward. A
+street that comes to a junction paints no crossing of its own, and with
+`control` set it has a stop bar at the junction and none at its far end.
+`control stop` stands a stop sign on each way in; `control signals` a
+signal on a mast, green for the street along x and red for the one along
+z. Each stands on the corner to the right of those who arrive, facing
+them. With `length` 0 the junction is the middle alone, for streets of
+the scene to be brought to.
+
+`geo:grid` is blocks of streets about the origin: `columns` blocks along
+x and `rows` along z, the middles of its junctions `width` apart along x
+and `depth` apart along z, with a street of the kind `street` along x and
+`cross` along z between them. `edges open` runs the streets on half a
+block past the outermost junctions; `closed` stops them there, with bends
+at the corners of the grid and tees along its sides. `ground paved` draws
+the ground of each block, level with the sidewalks. A grid may have 400
+junctions.
+
+Both give `lanterns`, `trees` and `lamps` as a street does, for all their
+streets together. A grid also gives `blocks`, the middle of each block,
+and `lots`: places to build along the streets that run along x. The lots
+of a block are all one width, about `lot`, and fill its length; each
+point is the middle of a lot `lotDepth` deep (never more than half the
+block) whose front is at the back of the sidewalk, and carries `side`,
+the way its front looks. `geo:copy` with `orient horizontal` stands a
+building on each, its front to its street.
+
+    node /geo/town geo:grid
+    set columns 3
+    set rows 2
+    set control stop
+    node /geo/house geo:building
+    set kind italianate
+    set width 7.6
+    set depth 14
+    node /geo/houses geo:copy
+    set orient horizontal
+    connect /geo/town/lots /geo/houses/points
+    connect /geo/house/geometry /geo/houses/geometry
+
+Nothing is made twice. A junction is one mesh for each set of ways in,
+the street along x is one street and the street along z another, and
+each thing that stands along them is one mesh; all are drawn as
+instances at every place they stand. A grid of thirty-six blocks is made
+of exactly as many triangles as a grid of four. With `far`, both are
+levels of detail as a street is.
 
 A setting that is not a number in its range, a colour that is not a
 colour, a kind there is none of, or a part there is none of, is an

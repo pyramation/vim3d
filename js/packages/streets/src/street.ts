@@ -134,11 +134,25 @@ export const streetKinds: StreetKinds = {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const sidesOf = ['both', 'left', 'right', 'alternate', 'middle'], faces = ['road', 'walk', 'along'];
 
-/**
- * A whole street of a kind, along x and `length` long, with the middle of its road at z = 0: the road, a sidewalk
- * each side, and what stands along it. `trees` are places for trees and `lamps` where its lights are.
- */
-export function streetOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): { geometry: unknown; lanterns: unknown; trees: Places; lamps: Places } {
+/** One mesh, and where it is drawn: a matrix for each place. */
+export interface Drawn { geometry: Made; matrices: number[] }
+/** A street as it is built: its ground, what stands on it, and how it is laid out. */
+export interface BuiltStreet {
+  ground: Made;
+  /** What stands along it, each made once. What stands `tall` is seen from far off. */
+  standing: (Drawn & { tall: boolean })[];
+  lanterns: Drawn[];
+  trees: Places;
+  lamps: Places;
+  /** The settings of its road and its sidewalks as they came to be, and the width of its road. */
+  road: Props;
+  walk?: Props;
+  width: number;
+  far: number;
+}
+
+/** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. */
+export function streetBuilt(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts, once = true): BuiltStreet {
   const invalid: Invalid = message => fail('invalid-street', `${node}: ${message}`);
   const { kind = 'residential', definition } = props;
   if (definition === undefined && (typeof kind !== 'string' || !Object.hasOwn(kinds, kind))) return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
@@ -195,13 +209,15 @@ export function streetOf(props: Props, node: string, kinds: StreetKinds = street
   // What stands along it. Each thing is made once and drawn at every place it stands.
   const furniture = props.furniture ?? chosen.furniture ?? [];
   if (!Array.isArray(furniture)) return invalid('furniture must be a list');
-  const standing: { geometry: Made; matrices: number[]; tall: boolean }[] = [], lanterns: { geometry: Made; matrices: number[] }[] = [];
+  const standing: BuiltStreet['standing'] = [], lanterns: Drawn[] = [];
   if (grates.length) standing.push({ geometry: part('geo:tree-grate').make({ size: Math.max(0.5, (typeof walk.pit === 'number' ? walk.pit : 1.2) - 0.16) }, node).geometry as Made, matrices: grates, tall: false });
   for (const [index, item] of (furniture as StreetFurniture[]).entries()) {
     const wrong = (message: string): never => invalid(`furniture ${index + 1}: ${message}`);
     if (!isRecord(item) || typeof item.type !== 'string') return wrong('must be an object with a type, such as "geo:bench"');
     const { every, start = 0, sides = 'both', back = 0.6, face = 'road' } = item;
     if (typeof every !== 'number' || !(every >= 0.5)) return wrong('every must be a number from 0.5 up: how far apart they stand');
+    // What stands once only, at an end of the street, belongs to the junction there where there is one.
+    if (!once && every >= 10000) continue;
     if (typeof start !== 'number' || !(start >= 0) || typeof back !== 'number' || !Number.isFinite(back)) return wrong('start and back must be numbers');
     if (!sidesOf.includes(sides) || !faces.includes(face)) return wrong(`sides must be one of ${sidesOf.join(', ')} and face one of ${faces.join(', ')}`);
     if (item.type === 'geo:street' || (item.props !== undefined && !isRecord(item.props))) return wrong('props must be an object of settings for a part');
@@ -229,12 +245,21 @@ export function streetOf(props: Props, node: string, kinds: StreetKinds = street
     standing.push({ geometry: built.geometry, matrices, tall: ['geo:lamp', 'geo:signal', 'geo:sign'].includes(item.type) });
     if (built.lantern?.indices.length) lanterns.push({ geometry: built.lantern, matrices });
   }
-  const ground = made(all), drawn = (which: typeof lanterns): unknown[] => which.map(({ geometry, matrices }) => ({ kind: 'instances', matrices, geometry }));
+  return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far };
+}
+
+/**
+ * A whole street of a kind, along x and `length` long, with the middle of its road at z = 0: the road, a sidewalk
+ * each side, and what stands along it. `trees` are places for trees and `lamps` where its lights are.
+ */
+export function streetOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): { geometry: unknown; lanterns: unknown; trees: Places; lamps: Places } {
+  const { ground, standing, lanterns, trees, lamps, far } = streetBuilt(props, node, kinds, parts);
+  const drawn = (which: readonly Drawn[]): unknown[] => which.map(({ geometry, matrices }) => ({ kind: 'instances', matrices, geometry }));
   const full = { kind: 'merge', geometries: [ground, ...drawn(standing)] };
   return {
     // From beyond `far` only the ground and what stands tall is drawn.
     geometry: far > 0 ? { kind: 'lod', levels: [{ distance: 0, geometry: full }, { distance: far, geometry: { kind: 'merge', geometries: [ground, ...drawn(standing.filter(one => one.tall))] } }] } : full,
     lanterns: { kind: 'merge', geometries: drawn(lanterns) },
-    trees: places, lamps,
+    trees, lamps,
   };
 }
