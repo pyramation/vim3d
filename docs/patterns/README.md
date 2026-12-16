@@ -25,7 +25,8 @@ long on a short wall as on a long one.
     set kind brick
     connect /geo/wall/geometry /geo/brick/geometry
     add geo
-    connect /geo/brick/geometry /obj/geo/geometry
+    name wall
+    connect /geo/brick/geometry /obj/wall/geometry
 
 With nothing connected, the node gives a piece of surface `width` by `depth`, lying `flat` or standing
 `upright` (`lie`): a floor, a path, a panel. `resolution` is the size of the image (128; up to 1024), and

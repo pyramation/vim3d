@@ -15,7 +15,8 @@ node /geo/brick geo:pattern
 set kind brick
 connect /geo/wall/geometry /geo/brick/geometry
 add geo
-connect /geo/brick/geometry /obj/geo/geometry
+name wall
+connect /geo/brick/geometry /obj/wall/geometry
 ```
 
 The kinds are `brick`, `stone`, `concrete`, `plaster`, `wood`, `marble`, `tiles`, `shingles`, `asphalt`, `sand`,
