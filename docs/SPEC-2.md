@@ -1891,6 +1891,7 @@ with `: weight` at the end. The successor is a list of the following.
 | `split(x) { size: successor \| ... }` | Cuts the box along `x`, `y` or `z` into parts, in order. |
 | `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. A solid with an outline gives a wall for each of its edges, named by the way it faces, and for each edge of a courtyard a `court`. |
 | `inset(length)` | Draws a lot, a top or a solid in from its edges all round by that much, as its outline shrinks. If the outline comes apart the largest piece is kept, and if nothing is left the shape is gone. For a yard round a building, or a tower in tiers. |
+| `place(x, y, width, depth)` | On a flat shape, a rectangle `width` by `depth` with its corner `x` along and `y` up the shape: what `move(x, y, 0) size(width, depth, 0)` makes. On a shape with an outline it is moved to the nearest place where all of it is on the shape and clear of any courtyard, and made smaller, by three tenths up to four times, while there is no such place; then it is left out. The rectangle has no outline. It is how a chimney or a room on a roof stays on the roof, whatever the lot: `Top = Roof [ place(w * 0.6, h * 0.3, 0.75, 0.6) Chimney ]`. `extrude` then stands a mass on it. |
 | `bay(out, cut) { face: successor \| ... }` | Makes an angled bay on a face: a `front` standing `out` from the wall and narrower by `cut` at each end, a slanted `left` and `right` face joining it to the wall (`side` is both), and a `top` and `bottom` cap. With a `cut` of 0 the bay is square. The front and sides are faces like any other. A cap is a four-cornered piece: give it a name, not a rule that cuts it. |
 | `extrude(length)` | Gives a flat shape depth. A lot becomes a mass standing on it, with `y` up. Any other face is pushed out along the way it faces, or into the wall when the length is below 0. |
 | `slope(across, along)` | Tilts the top of a solid: `across` higher at its far side in `x` than at its near side, and `along` higher at its far side in `z` (0 when left out). Below 0 is lower. Its sides stay upright and its footprint the same; a slope steeper than the solid is tall stops at its base. For a fin or a wall cut on a rake. It comes last: a shape with a slope cannot be split or taken apart into faces. |
@@ -2224,7 +2225,11 @@ is dropped with everything it would have made. A piece too small for
 its part (under 0.3 either way) is a plain panel. Fixed parts of a
 split that do not fit shrink alike. So a tower on a 4 m lot loses its
 setbacks, and a row house too narrow for its steps has a blank wall
-there, and neither fails.
+there, and neither fails. What a kind stands on its roof (a chimney, a
+glass room, a smaller box, a tower's crown and mast) is put there with
+`place`, so on a lot with a notch or a courtyard it is still on the
+roof. A tower's setbacks are the lot drawn in with `inset`, so they
+follow its shape, and stop where the lot is too narrow to draw in.
 
 #### Heightfields and draping
 

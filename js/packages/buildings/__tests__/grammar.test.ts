@@ -1334,3 +1334,59 @@ test('the courtyards example evaluates', () => {
     expect((entry.outputs.glass as unknown as Mesh).indices.length).toBeGreaterThan(0);
   }
 });
+
+test('place puts a rectangle on a flat shape, and keeps it on a shape with an outline', () => {
+  const top = (place: string, ...props: string[]) => grow(['Lot = extrude(4) Mass', 'Mass = comp { top: Top }', `Top = Roof [ ${place} Thing ]`], ...props)
+    .points.filter(point => point.symbol === 'Thing').map(point => [...point.position, ...point.size].map(round));
+  // On a rectangle it is what move and size make: its corner so far along, and so far back from the front.
+  expect(top('place(2, 3, 1.5, 1)', 'set width 10', 'set depth 8')).toEqual(top('move(2, 3, 0) size(1.5, 1, 0)', 'set width 10', 'set depth 8'));
+  expect(top('place(2, 3, 1.5, 1)', 'set width 10', 'set depth 8')).toEqual([[-3, 4, 1, 1.5, 1, 0]]);
+  // On an L: where it is wholly on the shape it stays; in the notch it moves to the nearest place on the shape.
+  const lot = 'set footprint ' + JSON.stringify(outlines.L), on = (x: number, z: number) => flatInside([x, z], outlines.L);
+  expect(top('place(1, 1, 2, 2)', lot)).toEqual([[1, 4, 8, 2, 2, 0]]);
+  const [moved] = top('place(6, 1, 2, 2)', lot);
+  expect([moved[3], moved[4]]).toEqual([2, 2]);
+  // Its four corners are on the L (the piece runs back from its corner, toward lesser z), and it went no further than it had to.
+  expect([[0.01, -0.01], [1.99, -0.01], [1.99, -1.99], [0.01, -1.99]].every(([dx, dz]) => on(moved[0] + dx, moved[2] + dz))).toBe(true);
+  expect(Math.hypot(moved[0] - 6, moved[2] - 8)).toBeLessThan(4.6);
+  // Too big for any place, it is made smaller until it fits; with nowhere at all it is left out.
+  const [shrunk] = top('place(0, 0, 9, 9)', lot);
+  expect(shrunk[3]).toBeLessThan(9);
+  expect(shrunk[3]).toBeGreaterThan(3);
+  expect(top('place(0, 0, 0 - 1, 2)', lot)).toEqual([]);
+  // It keeps clear of a courtyard.
+  const [court] = top('place(9, 9, 2, 2)', 'set footprint ' + JSON.stringify(courts.one));
+  expect(court[0] + 2 <= 6 + 1e-9 || court[0] >= 14 - 1e-9 || court[2] <= 6 + 1e-9 || court[2] - 2 >= 14 - 1e-9).toBe(true);
+  // Extruded, it is a mass standing on the top, to be taken apart like any other.
+  const stood = grow(['Lot = extrude(4) Mass', 'Mass = comp { top: Top }', 'Top = Roof [ place(1, 1, 2, 3) extrude(2.5) Box ]', 'Box = comp { front: BoxFront | side: BoxSide | top: BoxTop }'],
+    'set width 10', 'set depth 8').points.filter(point => point.symbol.startsWith('Box'));
+  expect(stood.map(point => [point.symbol, ...point.size.map(round)])).toEqual(expect.arrayContaining([['BoxFront', 2, 2.5, 0], ['BoxSide', 3, 2.5, 0], ['BoxTop', 2, 3, 0]]));
+  expect(stood.find(point => point.symbol === 'BoxFront')!.normal.map(round)).toEqual([0, 0, 1]);
+  expect(stood.find(point => point.symbol === 'BoxTop')!.position.map(round)).toEqual([-4, 6.5, 3]);
+  expect(message(['Box = place(1, 1, 1, 1) A'], ...box)).toContain('place needs a flat shape');
+  expect(message(['Box = place(1, 1) A'], ...box)).toContain('place takes a place and a size');
+});
+
+test('what a kind stands on its roof stays on the roof, whatever the lot', () => {
+  const lots: Record<string, Pt[][]> = {
+    L: [[[0, 0], [30, 0], [30, 9], [10, 9], [10, 26], [0, 26]]],
+    court: [[[0, 0], [34, 0], [34, 30], [0, 30]], [[9, 8], [25, 8], [25, 22], [9, 22]]],
+  };
+  const standing: Record<string, string[]> = {
+    italianate: ['Chimney'], victorian: ['Chimney'], queenanne: ['Chimney'], georgian: ['Chimney', 'Chimney'], modern: ['Slab'], contemporary: ['PaleBoards'], tower: ['Mast'],
+  };
+  for (const [name, plain] of Object.entries(lots)) {
+    for (const [kind, symbols] of Object.entries(standing)) {
+      // A tower needs a bigger lot to keep its crown: each setback draws it in from every edge.
+      const loops = plain.map(loop => loop.map(([x, z]): Pt => (kind === 'tower' ? [x * 3, z * 3] : [x, z])));
+      const points = (value(evaluate(['node /geo/b geo:building', 'set kind ' + kind, 'set seed 2', 'set footprint ' + JSON.stringify(loops)].join('\n'))).contexts.geo[0].outputs.points as unknown as Point[])
+        .filter(point => symbols.includes(point.symbol) && point.position[1] > 5);
+      // They are there, and the middle of each is over the lot and over no courtyard.
+      expect([name, kind, points.length >= symbols.length]).toEqual([name, kind, true]);
+      for (const point of points) {
+        const axes = [point.tangent, point.up, point.normal], middle = [0, 2].map(c => point.position[c] + axes.reduce((sum, axis, k) => sum + axis[c] * point.size[k] / 2, 0));
+        expect([name, kind, flatInside(middle, loops[0]) && !loops.slice(1).some(hole => flatInside(middle, hole))]).toEqual([name, kind, true]);
+      }
+    }
+  }
+});

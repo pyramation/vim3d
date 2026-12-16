@@ -128,7 +128,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       'BayFloor = split(y) { 0.18: Belt | 0.66: Apron | ~1: BayWin | 0.3: BayHead }',
       'Apron = split(x) { 0.08: Trim | ~1: Panel | 0.08: Trim }',
       'BayWin = split(x) { 0.14: Trim | ~1: BayWindow | 0.14: Trim }',
-      'Top = FlatRoof [ move(w * 0.6, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ]',
+      'Top = FlatRoof [ place(w * 0.6, h * 0.3, 0.75, 0.6) Chimney ]',
     ],
     palettes: paintedLadies,
     parts: {
@@ -173,7 +173,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       'BayWin = split(x) { 0.14: Stick | ~1: BayWindow | 0.12: Stick | ~1: BayWindow | 0.14: Stick }',
       'BayCheek = split(y) { ~storey: CheekFloor * | crown: Crown }',
       'CheekFloor = split(y) { 0.18: Belt | ~1: Wall | 0.36: BayHead }',
-      'Top = FlatRoof [ move(w * 0.62, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ]',
+      'Top = FlatRoof [ place(w * 0.62, h * 0.3, 0.75, 0.6) Chimney ]',
     ],
     palettes: paintedLadies,
     parts: {
@@ -219,7 +219,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       'BayFloor = split(y) { 0.8: Shingles | 0.1: Belt | ~1: BayWin | 0.32: BayHead }',
       'Apron = split(x) { 0.08: Trim | ~1: Panel | 0.08: Trim }',
       'BayWin = split(x) { 0.12: extrude(0.07) Trim | ~1: BayWindow | 0.12: extrude(0.07) Trim }',
-      'Top = Roof [ move(w * 0.14, h * 0.55, 0) size(0.75, 0.6, 0) Chimney ]',
+      'Top = Roof [ place(w * 0.14, h * 0.55, 0.75, 0.6) Chimney ]',
     ],
     palettes: paintedLadies,
     parts: {
@@ -314,7 +314,7 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
     rules: [
       'Lot = extrude(base + 0.22 + floors * storey + 0.6) Mass',
       'Mass = comp { front: Front | side: Flank | top: Top }',
-      'Top = Roof [ move(0.5, h * 0.4, 0) size(0.9, 0.7, 0) Chimney ] [ move(w - 1.4, h * 0.4, 0) size(0.9, 0.7, 0) Chimney ]',
+      'Top = Roof [ place(0.5, h * 0.4, 0.9, 0.7) Chimney ] [ place(w - 1.4, h * 0.4, 0.9, 0.7) Chimney ]',
       'Front = split(x) { 0.45: QuoinsLeft | ~1: Face | 0.45: QuoinsRight }',
       'QuoinsLeft = split(y) { ~0.32: QuoinLeft * | 0.6: Cornice }',
       'QuoinsRight = split(y) { ~0.32: QuoinRight * | 0.6: Cornice }',
@@ -365,7 +365,9 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
     params: { base: [2.9, 3.1], storey: [3.1, 3.3], pane: [1.2, 1.5], out: [0.9, 1.3] },
     rules: [
       'Lot = extrude(base + floors * storey + 0.35) Mass',
-      'Mass = comp { front: Front | side: Render | top: Roof } [ move(w * 0.42, h, d * 0.3) size(w * 0.5, 2.7, d * 0.45) Room ]',
+      'Mass = comp { front: Front | side: Render | top: Top }',
+      // The glass room stands on the roof, wherever the lot leaves room for it.
+      'Top = Roof [ place(w * 0.42, h * 0.25, w * 0.5, h * 0.45) extrude(2.7) Room ]',
       'Room = comp { front: RoomGlass | side: Clad | top: Roof } [ move(-0.5, h, -0.5) size(w + 1, 0.14, d + 1.2) Slab ]',
       'RoomGlass = split(x) { 0.15: Frame | ~pane: Pane * | 0.15: Frame }',
       'Front = split(y) { base: Ground | ~1: Above | 0.35: Render }',
@@ -414,7 +416,9 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
     rules: [
       'Lot = extrude(base + floors * storey + top) Mass',
       // A smaller box on the roof, set back, so the skyline is not one line.
-      'Mass = comp { front: Front | side: Boards | top: Roof } [ move(w * 0.3, h, d * 0.25) size(w * 0.45, storey * 0.9, d * 0.5) Upper ]',
+      'Mass = comp { front: Front | side: Boards | top: Top }',
+      // The smaller box stands on the roof, wherever the lot leaves room for it.
+      'Top = Roof [ place(w * 0.3, h * 0.25, w * 0.45, h * 0.5) extrude(storey * 0.9) Upper ]',
       'Upper = comp { side: PaleBoards | top: Roof }',
       'Front = split(y) { base: Ground | ~1: Wall }',
       'Wall = split(x) { ~0.5: Boards | low: LowBay | 0.1: Boards | fin: FinPlace | ~3.2: Flat | high: HighBay | ~0.6: Boards | tower: Tower } : 0.5',
@@ -520,11 +524,14 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
     params: { base: [6, 7], storey: [3.6, 3.9], bay: [1.8, 2.1], inset: [1.6, 2.4] },
     rules: [
       'Lot = extrude(base + floors * storey) Mass',
-      'Mass = split(y) { base + 3 * storey: Podium | ~5: [ move(inset, 0, inset) size(w - 2 * inset, h, d - 2 * inset) Tier ] | ~2: [ move(2 * inset, 0, 2 * inset) size(w - 4 * inset, h, d - 4 * inset) Tier ] | ~1: [ move(3 * inset, 0, 3 * inset) size(w - 6 * inset, h, d - 6 * inset) Crown ] }',
+      // Each setback is the lot drawn in from its edges, so it follows a lot of any shape.
+      'Mass = split(y) { base + 3 * storey: Podium | ~5: [ inset(inset) Tier ] | ~2: [ inset(2 * inset) Tier ] | ~1: [ inset(3 * inset) Crown ] }',
       'Podium = comp { side: Street | top: Deck }',
       'Tier = comp { side: Facade | top: Deck }',
-      'Crown = comp { side: CrownFace | top: Deck } [ move(w * 0.3, h, d * 0.3) size(w * 0.4, storey * 1.4, d * 0.4) Cap ] [ move(w * 0.47, h + storey * 1.4, d * 0.47) size(w * 0.06, storey * 4, d * 0.06) Mast ]',
-      'Cap = comp { side: CapFace | top: Deck }',
+      'Crown = comp { side: CrownFace | top: CrownTop }',
+      'CrownTop = Deck [ place(w * 0.3, h * 0.3, w * 0.4, h * 0.4) extrude(storey * 1.4) Cap ]',
+      'Cap = comp { side: CapFace | top: CapTop }',
+      'CapTop = Deck [ place(w * 0.425, h * 0.425, w * 0.15, h * 0.15) extrude(storey * 4) Mast ]',
       'CapFace = split(x) { ~0.9: CapFin * }',
       'CapFin ? index % 2 == 0 = extrude(0.15) Stone',
       'CapFin = Spandrel',

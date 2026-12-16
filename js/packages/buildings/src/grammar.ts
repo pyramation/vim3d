@@ -5,7 +5,7 @@ import {
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers } from './makers.js';
 import { glassOf, type PartMesh } from './mesh.js';
-import { area2, loopsOf, outlined, type Pt, skeleton, tidy, triangulate, within } from './skeleton.js';
+import { area2, loopsMeet, loopsOf, outlined, type Pt, skeleton, tidy, triangulate, within } from './skeleton.js';
 import type { SurfaceImage } from './surface-image.js';
 
 /**
@@ -53,6 +53,7 @@ type Item =
   | { op: 'extrude'; by: Formula }
   | { op: 'slope'; by: [Formula, Formula] }
   | { op: 'inset'; by: Formula }
+  | { op: 'place'; by: [Formula, Formula, Formula, Formula] }
   | { op: 'move' | 'size'; by: [Formula, Formula, Formula] };
 type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number };
 
@@ -190,6 +191,10 @@ function readRules(raw: readonly string[], names: Readonly<Record<string, number
           const inputs = inBrackets();
           if (inputs.length !== 1) return wrong('inset takes one length');
           items.push({ op: 'inset', by: read(inputs[0].trim()) });
+        } else if (word === 'place' && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 4) return wrong('place takes a place and a size: x, y, width, depth');
+          items.push({ op: 'place', by: inputs.map(input => read(input.trim())) as [Formula, Formula, Formula, Formula] });
         } else if (word === 'slope' && body[at] === '(') {
           const inputs = inBrackets();
           if (inputs.length !== 1 && inputs.length !== 2) return wrong('slope takes one or two lengths');
@@ -339,6 +344,39 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         scope = flat
           ? { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.y, v0), size: [u1 - u0, v1 - v0, 0], outline, holes: courts, shape: undefined }
           : { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.z, sz - v1), size: [u1 - u0, scope.size[1], v1 - v0], outline, holes: courts, backed: false };
+        break;
+      }
+      case 'place': {
+        // A rectangle on a flat shape, its corner so far along and so far up it: what `move` and `size` would make.
+        // On a shape with an outline it is moved to the nearest place where all of it is on the shape, and made
+        // smaller while there is none. What stands on a roof stays on the roof, whatever the lot.
+        if (scope.size[2] > 1e-9) return invalid('place needs a flat shape, such as a top');
+        const [x, y, wide, deep] = item.by.map(by => number(by(input), 'a place'));
+        if (wide < 0 || deep < 0) { scope = { ...scope, size: [0, 0, 0], outline: undefined, holes: undefined }; break; }
+        let at: [number, number, number, number] | undefined = [x, y, wide, deep];
+        if (scope.outline) {
+          const outline = scope.outline, holes = scope.holes ?? [], [sx, sy] = scope.size;
+          const fits = (u: number, v: number, w: number, d: number) => {
+            const ring: Pt[] = [[u, v], [u + w, v], [u + w, v + d], [u, v + d]];
+            return ring.every(p => within(p, outline)) && !loopsMeet(ring, outline) && holes.every(hole => !loopsMeet(ring, hole) && !within(hole[0], ring) && !within(ring[0], hole));
+          };
+          at = undefined;
+          for (let scale = 1, turn = 0; !at && turn < 5; turn++, scale *= 0.7) {
+            const w = wide * scale, d = deep * scale;
+            if (fits(x, y, w, d)) { at = [x, y, w, d]; break; }
+            // Tried on a grid over the shape's box, the nearest that fits wins.
+            let nearest = Infinity;
+            for (let i = 0; i <= 32; i++) {
+              for (let j = 0; j <= 32; j++) {
+                const u = (sx - w) * i / 32, v = (sy - d) * j / 32, far = Math.hypot(u - x, v - y);
+                if (far < nearest && sx >= w && sy >= d && fits(u, v, w, d)) { nearest = far; at = [u, v, w, d]; }
+              }
+            }
+          }
+        }
+        scope = at
+          ? { ...scope, origin: add(add(scope.origin, scope.x, at[0]), scope.y, at[1]), size: [at[2], at[3], 0], outline: undefined, holes: undefined, shape: undefined, backed: false }
+          : { ...scope, size: [0, 0, 0], outline: undefined, holes: undefined };
         break;
       }
       case 'extrude': {
