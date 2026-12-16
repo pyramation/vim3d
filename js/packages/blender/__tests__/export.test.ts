@@ -123,6 +123,14 @@ describe('toRenderScene', () => {
     // A roughness image is the roughness; without one the object's own number stands.
     expect([floor.roughness, leaf.roughness, leaf.roughnessMap]).toEqual([1, 0.3, undefined]);
     expect(wall.uvs).toHaveLength(8);
+    // Water says how sharply it mirrors, whatever the object says.
+    const wet = compileScene({ path: 'scene.vim3d', text: camera + 'node /geo/w geo:water\nset kind lake\nset resolution 8\nset cuts 4\nadd geo\nname lake\nroughness 0.9\nconnect /geo/w/geometry /obj/lake/geometry' }, { contexts: patterns() });
+    if ('diagnostics' in wet) throw new Error(JSON.stringify(wet.diagnostics));
+    const wetFrame = evaluateFrame(wet.value, 0);
+    if ('diagnostics' in wetFrame) throw new Error(JSON.stringify(wetFrame.diagnostics));
+    const lake = toRenderScene(wet.value, wetFrame.value).meshes.find(one => one.name === '/obj/lake')!;
+    expect(lake.roughness).toBeCloseTo(0.06, 2);
+    expect([lake.texture?.asset, lake.normalMap?.asset, lake.roughnessMap]).toEqual(['image:0', 'image:1', undefined]);
     // A texture by name is still sent by name.
     expect(mesh('plain').texture).toEqual({ asset: 'builtin:brick', repeat: [1, 1] });
     // A scene with no such mesh sends no images.

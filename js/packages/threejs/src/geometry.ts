@@ -113,10 +113,10 @@ function imageTexture(image: { width: number; height: number; pixels: number[]; 
 /**
  * A mesh can carry an image made by the scene itself (`{ width, height, pixels }`, RGBA bytes): its colours, and where
  * it is see-through. The image multiplies the mesh's colours; both faces are drawn. With it can come `normalImage`
- * (its relief) and `roughnessImage`, laid the same way.
+ * (its relief) and `roughnessImage`, laid the same way, or `roughness`, one number for the whole mesh.
  */
 function withImage<T extends Material>(material: T, part: unknown): T {
-  const { image, normalImage, roughnessImage } = (part ?? {}) as Record<string, unknown>;
+  const { image, normalImage, roughnessImage, roughness } = (part ?? {}) as Record<string, unknown>;
   if (!isImage(image)) return material;
   let made = imageMaterials.get(image);
   if (!made) imageMaterials.set(image, made = new WeakMap());
@@ -130,6 +130,10 @@ function withImage<T extends Material>(material: T, part: unknown): T {
       const rough = own as unknown as { roughnessMap: DataTexture | null; roughness: number };
       rough.roughnessMap = imageTexture(roughnessImage, true);
       rough.roughness = 1;
+    } else if (typeof roughness === 'number' && 'roughness' in own) {
+      // Or one roughness for the whole of it, in place of the object's: water says how sharply it mirrors.
+      (own as unknown as { roughness: number }).roughness = Math.min(1, Math.max(0, roughness));
+      own.userData.vim3dRoughness = true;
     }
     own.alphaTest = 0.5;
     own.side = DoubleSide;

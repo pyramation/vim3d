@@ -222,7 +222,7 @@ function carried(texture: unknown, images?: Images): RenderTexture | undefined {
 
 function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false, baseDir?: string, images?: Images): RenderMaterial {
   const material = (Array.isArray(input) ? input[0] : input) as (Material & {
-    color?: Color; map?: unknown; normalMap?: unknown; roughnessMap?: unknown; userData?: { vim3dTexture?: TextureSnapshot };
+    color?: Color; map?: unknown; normalMap?: unknown; roughnessMap?: unknown; roughness?: unknown; userData?: { vim3dTexture?: TextureSnapshot; vim3dRoughness?: unknown };
   }) | undefined;
   const sample = snapshot.material;
   const color = material?.color && !(line && sample) ? rgb(material.color)
@@ -239,7 +239,8 @@ function materialData(input: Material | Material[], snapshot: ObjectSnapshot, li
     shininess: sample?.shininess ?? 0,
     ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
     // A roughness image a mesh carries is the roughness, not a share of the object's own.
-    ...(own?.roughnessMap ? { roughness: 1 } : sample?.roughness !== undefined && { roughness: sample.roughness }),
+    ...(own?.roughnessMap ? { roughness: 1 } : material?.userData?.vim3dRoughness === true && typeof material.roughness === 'number' ? { roughness: material.roughness }
+      : sample?.roughness !== undefined && { roughness: sample.roughness }),
     ...(sample?.metalness !== undefined && { metalness: sample.metalness }),
     ...(sample?.transmission !== undefined && { transmission: sample.transmission }),
     ...(sample?.ior !== undefined && { ior: sample.ior }),

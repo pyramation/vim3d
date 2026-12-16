@@ -4,6 +4,7 @@ import { cloudKinds } from './cloud-kinds.js';
 import { cloudHeights } from './clouds.js';
 import type { PatternDefinition, PatternKinds } from './pattern.js';
 import { patternKinds } from './pattern-kinds.js';
+import { type WaterKinds, waterKinds, type Wave } from './water-kinds.js';
 
 /**
  * The catalogue: every pattern the package knows by name, described as data. Each comes with what it is, its
@@ -39,6 +40,11 @@ export interface PatternCatalog {
   /** Every kind of cloud, each with a picture of the sky it makes, and one kind at four times of day. */
   readonly clouds: readonly (CatalogPattern & { readonly height: number; readonly picture: PatternPicture })[];
   readonly cloudsByDay: readonly PatternPicture[];
+  /** Every kind of water: what it is, its waves, its surface as a pattern, and a picture. */
+  readonly waters: readonly {
+    readonly name: string; readonly about: string; readonly waves: readonly Wave[]; readonly flow?: { readonly speed: number; readonly toward: number };
+    readonly surface: CatalogPattern; readonly picture: PatternPicture;
+  }[];
   /** The functions an expression can call, for the page. */
   readonly functions: readonly { readonly name: string; readonly gives: string }[];
 }
@@ -106,6 +112,47 @@ connect /geo/sky/geometry /obj/clouds/geometry
   return { name, shown: [shown], scene, size: [1200, 460] };
 }
 
+/** Water seen from its bank, under a sky of cloud for it to mirror. `across` is how much of it there is. */
+function waterPicture(name: string, shown: PatternShown, across: number): PatternPicture {
+  const settings = Object.entries(shown.props).map(([key, value]) => `set ${key} ${sceneValue(value)}\n`).join('');
+  const eye = Math.max(1.5, across * 0.018);
+  const scene = `vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T16:30:00-07:00
+world sky on
+world sky lighting on
+world sun on
+view transform agx
+display none
+
+# ${name}: ${shown.label}.
+
+s Cam0
+position 0 ${eye} ${+(across * 0.1).toFixed(2)}
+camera lookat 0 0 ${+(-across * 0.08).toFixed(2)}
+fovy 50
+zfar 6000
+
+node /geo/water geo:water
+${settings}set width ${across}
+set depth ${across}
+set cuts 160
+add geo
+name water
+connect /geo/water/geometry /obj/water/geometry
+
+node /geo/sky geo:clouds
+set kind cumulus
+add geo
+name clouds
+connect /geo/sky/geometry /obj/clouds/geometry
+`;
+  return { name, shown: [shown], scene, size: [1200, 460] };
+}
+/** How much water each kind is pictured with. */
+const waterViews: Readonly<Record<string, number>> = { pond: 40, pool: 24, lake: 200, river: 120, harbour: 160, sea: 400 };
+
 const described = (kinds: PatternKinds): CatalogPattern[] => Object.entries(kinds).map(([name, kind]): CatalogPattern => ({
   name, about: kind.about ?? '', size: kind.size ?? 1,
   params: Object.entries(kind.params ?? {}).map(([param, range]) => ({
@@ -118,7 +165,11 @@ const described = (kinds: PatternKinds): CatalogPattern[] => Object.entries(kind
 }));
 
 /** Everything the package makes, described. `evaluate` builds a node of a type from its props. */
-export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds, skies: PatternKinds = cloudKinds): PatternCatalog {
+export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds, skies: PatternKinds = cloudKinds, waters: WaterKinds = waterKinds): PatternCatalog {
+  const water = Object.entries(waters).map(([name, kind]) => ({
+    name, about: kind.about ?? '', waves: kind.waves ?? [], ...(kind.flow && { flow: kind.flow }), surface: described({ [name]: kind.surface })[0],
+    picture: waterPicture('water-' + name, { label: name, props: { kind: name } }, waterViews[name] ?? 100),
+  }));
   const clouds = described(skies).map(cloud => ({ ...cloud, height: cloudHeights[cloud.name] ?? 1500, picture: skyPicture('clouds-' + cloud.name, { label: cloud.name, props: { kind: cloud.name } }) }));
   const cloudsByDay = [['dawn', '05:50'], ['noon', '13:00'], ['dusk', '20:25'], ['night', '23:00']].map(([label, when]) => skyPicture('clouds-at-' + label, { label: 'cumulus at ' + label, props: { kind: 'cumulus', coverage: 0.5 } }, when));
   const entries = described(kinds);
@@ -131,7 +182,7 @@ export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = pattern
     { label: 'other colours', props: { kind: 'brick', colors: { dark: '#7d745f', brick: '#a39a80', light: '#c2b99c', mortar: '#5a564c' }, ...panel } },
     { label: 'all alike', props: { kind: 'brick', params: { vary: 0 }, colors: { mortar: '#e9e5da' }, ...panel } },
   ], evaluate);
-  return { kinds: entries, pictures, changed, clouds, cloudsByDay, functions };
+  return { kinds: entries, pictures, changed, clouds, cloudsByDay, waters: water, functions };
 }
 
 /** A picture and, under it, what each thing in it is and the settings that make it. */
@@ -160,6 +211,7 @@ definition can hold is in the specification under [Patterns](../SPEC-2.md#patter
 - [Changing a kind](#changing-a-kind)
 - [Writing your own](#writing-your-own)
 - [Clouds](#clouds): ${catalog.clouds.map(cloud => `[\`${cloud.name}\`](#${cloud.name})`).join(', ')}
+- [Water](#water): ${catalog.waters.map(water => `[\`${water.name}\`](#${water.name})`).join(', ')}
 
 ## Using one
 
@@ -250,6 +302,37 @@ behind everything else, lit by the time of day, and casts no shadow.
 
 The same clouds at dawn, noon, dusk and night: \`set kind cumulus\`, \`set coverage 0.5\`.
 
-${catalog.cloudsByDay.map(one => `![${one.shown[0].label}](${images}/${one.name}.jpg)\n`).join('\n')}`;
+${catalog.cloudsByDay.map(one => `![${one.shown[0].label}](${images}/${one.name}.jpg)\n`).join('\n')}
+## Water
+
+\`geo:water\` is a surface of water: a kind's waves move it, and a pattern is its colour and its ripples. It mirrors
+the sky as sharply as the kind says.
+
+    node /geo/bay geo:water
+    set kind harbour
+    set width 200
+    set depth 120
+    add geo
+    name bay
+    connect /geo/bay/geometry /obj/bay/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| \`kind\` | \`lake\` | ${catalog.waters.map(water => '`' + water.name + '`').join(', ')}, or \`definition\` for water of your own. |
+| \`width\`, \`depth\` | 40, 40 | How much water, about the origin. |
+| \`level\` | 0 | How high its surface lies. |
+| \`calm\` | 1 | Multiplies the height of every wave: 0 is flat, 2 is rough. |
+| \`wind\` | 0 | Turns the waves and the flow by so many degrees. |
+| \`cuts\` | 64 | How finely the surface is cut along its longer side, to follow the waves. |
+| \`seed\`, \`resolution\`, \`params\`, \`colors\` | | As for a pattern. A kind's colours are \`deep\` and \`shallow\`. |
+
+The waves run with the node's \`time\` input. The edge of the water stays at its level, to meet a bank.
+
+`;
+  for (const water of catalog.waters) {
+    page += `### \`${water.name}\`\n\n![${water.name}](${images}/${water.picture.name}.jpg)\n\n${water.about}\n\n`
+      + (water.waves.length ? '| Wave | Crest to crest | Height | Runs toward |\n| ---: | ---: | ---: | ---: |\n' + water.waves.map((wave, i) => `| ${i + 1} | ${wave.length} | ${wave.height} | ${wave.toward}° |\n`).join('') + '\n' : 'It has no waves.\n\n')
+      + `Colours: ${water.surface.colors.map(color => `\`${color.name}\` ${color.value}`).join(', ')}.${water.flow ? ` Its ripples slide toward ${water.flow.toward}° at ${water.flow.speed} a second.` : ''}\n\n`;
+  }
   return page;
 }

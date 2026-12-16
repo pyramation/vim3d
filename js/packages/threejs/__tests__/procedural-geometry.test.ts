@@ -388,6 +388,9 @@ test('a mesh that carries images is drawn with them: its colours, its relief and
   expect([material().map, material().normalMap, material().roughnessMap]).toEqual([drawn.map, drawn.normalMap, drawn.roughnessMap]);
   apply({ ...mesh, normalImage: undefined, roughnessImage: undefined, image: image(1, 2, 3) });
   expect([material().normalMap, material().roughnessMap, material().roughness]).toEqual([null, null, 0.4]);
+  // One roughness for the whole mesh stands in place of the object's own, where there is no image of it.
+  apply({ ...mesh, roughnessImage: undefined, image: image(4, 5, 6), roughness: 0.07 });
+  expect([material().roughnessMap, material().roughness]).toEqual([null, 0.07]);
   // An image of the wrong size is left out, and the rest is drawn.
   apply({ ...mesh, image: image(9, 9, 9), normalImage: { width: 3, height: 3, pixels: [0, 0, 0, 0] } });
   expect(material().normalMap).toBeNull();

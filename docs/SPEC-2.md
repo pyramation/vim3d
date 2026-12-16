@@ -1282,6 +1282,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
+| `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -2036,6 +2037,61 @@ far distance, which leaves it where it was in the picture, and Cycles
 draws it as light seen by the camera only. With no camera it is left
 out. Cloud does not dim the sun: a scene under an overcast sets its sun
 and sky to suit.
+
+#### Water
+
+`geo:water`, also from `@vim3d/patterns`, is a surface of water. Every
+kind is pictured in [the catalogue](patterns/README.md#water).
+
+    node /geo/bay geo:water
+    set kind harbour
+    set width 200
+    set depth 120
+    add geo
+    name bay
+    connect /geo/bay/geometry /obj/bay/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`lake`) | `pond`, `pool`, `lake`, `river`, `harbour`, `sea`, or one a host has added. |
+| `definition` | Water written in the scene, as below, used instead of `kind`. |
+| `width` (40), `depth` (40), `level` (0) | A rectangle of water about the origin, with its surface at `level`. |
+| `calm` (1) | Multiplies the height of every wave, from 0 (level) to 10. |
+| `wind` (0) | Degrees added to the bearing of every wave and of the flow. |
+| `cuts` (64) | The surface is cut into this many squares along its longer side, from 1 to 256, and in proportion along the other. |
+| `seed` (0), `resolution` (256), `params`, `colors` | As for `geo:pattern`, for the water's surface. A kind's colours are `deep` and `shallow`. |
+
+A definition is an object: `surface`, required, a pattern (its colour is
+the water's, its `height` its ripples, and its `roughness` how sharply
+the water mirrors); `waves`, a list of `{ "length", "height", "toward" }`
+with optional `steep` (0.7) and `speed` (1); `flow`,
+`{ "speed", "toward" }`; and `about`. Lengths and heights are in scene
+units, and a bearing is a compass bearing in degrees: north is −z and
+east is +x.
+
+The surface is the sum of its waves (Gerstner waves). For a corner at
+rest at (x, z), a wave of length L, height A (above the level; the
+trough is as far below) and bearing unit vector d moves it, at the
+node's `time` input t (0 with nothing connected):
+
+    k = 2π / L        c = sqrt(9.81 / k) × speed        φ = k × (d · (x, z) − c × t)
+    up by A × sin φ,  along d by q × A × cos φ,  q = min(steep, 1 / (k × A × N))
+
+where N is the number of waves, so that the surface never folds over.
+Its normal is `(−Σ dx k A cos φ, 1 − Σ q k A sin φ, −Σ dz k A cos φ)`,
+normalized. The corners on the edge of the rectangle are not moved, so
+that the water meets its banks.
+
+Its outputs are `image`, `normal` and `geometry`: a mesh with those
+normals, `uvs` that lay one tile of the surface pattern to its size in
+scene units, slid `flow.speed × t` toward the flow's bearing, the
+pattern's `image` and `normalImage`, and two members of its own:
+`water: true`, and `roughness`, the pattern's roughness as one number
+(0.08 where it has none). A renderer uses a mesh's `roughness` in place
+of the object's own when it draws the mesh's image; the Blender exporter
+sends it the same way. The viewer mirrors the sky in the water; Cycles
+mirrors the scene. The water is opaque, and does not know the ground
+under it.
 
 #### Buildings
 

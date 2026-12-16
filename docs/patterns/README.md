@@ -12,6 +12,7 @@ definition can hold is in the specification under [Patterns](../SPEC-2.md#patter
 - [Changing a kind](#changing-a-kind)
 - [Writing your own](#writing-your-own)
 - [Clouds](#clouds): [`cumulus`](#cumulus), [`stratocumulus`](#stratocumulus), [`altocumulus`](#altocumulus), [`cirrus`](#cirrus), [`stratus`](#stratus), [`overcast`](#overcast)
+- [Water](#water): [`pond`](#pond), [`pool`](#pool), [`lake`](#lake), [`river`](#river), [`harbour`](#harbour), [`sea`](#sea)
 
 ## Using one
 
@@ -1328,3 +1329,110 @@ The same clouds at dawn, noon, dusk and night: `set kind cumulus`, `set coverage
 ![cumulus at dusk](images/clouds-at-dusk.jpg)
 
 ![cumulus at night](images/clouds-at-night.jpg)
+
+## Water
+
+`geo:water` is a surface of water: a kind's waves move it, and a pattern is its colour and its ripples. It mirrors
+the sky as sharply as the kind says.
+
+    node /geo/bay geo:water
+    set kind harbour
+    set width 200
+    set depth 120
+    add geo
+    name bay
+    connect /geo/bay/geometry /obj/bay/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `kind` | `lake` | `pond`, `pool`, `lake`, `river`, `harbour`, `sea`, or `definition` for water of your own. |
+| `width`, `depth` | 40, 40 | How much water, about the origin. |
+| `level` | 0 | How high its surface lies. |
+| `calm` | 1 | Multiplies the height of every wave: 0 is flat, 2 is rough. |
+| `wind` | 0 | Turns the waves and the flow by so many degrees. |
+| `cuts` | 64 | How finely the surface is cut along its longer side, to follow the waves. |
+| `seed`, `resolution`, `params`, `colors` | | As for a pattern. A kind's colours are `deep` and `shallow`. |
+
+The waves run with the node's `time` input. The edge of the water stays at its level, to meet a bank.
+
+### `pond`
+
+![pond](images/water-pond.jpg)
+
+Still water in a garden: dark and green, nearly a mirror, with the faintest ripple.
+
+It has no waves.
+
+Colours: `deep` #1f3a33, `shallow` #3b5a4a. Its ripples slide toward 90° at 0.03 a second.
+
+### `pool`
+
+![pool](images/water-pool.jpg)
+
+A swimming pool: clear pale blue over a light floor, with small quick ripples.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 1.6 | 0.012 | 70° |
+| 2 | 0.9 | 0.007 | 200° |
+
+Colours: `deep` #3aa0c0, `shallow` #7fd0e0. Its ripples slide toward 70° at 0.08 a second.
+
+### `lake`
+
+![lake](images/water-lake.jpg)
+
+Open fresh water under a light wind: blue-grey, with low waves a few steps apart.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 6 | 0.07 | 80° |
+| 2 | 3.4 | 0.04 | 115° |
+| 3 | 1.9 | 0.02 | 50° |
+
+Colours: `deep` #20435a, `shallow` #3c6f86. Its ripples slide toward 85° at 0.25 a second.
+
+### `river`
+
+![river](images/water-river.jpg)
+
+A river: brown-green water sliding one way, its surface drawn out along the current.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 4 | 0.03 | 90° |
+| 2 | 1.7 | 0.015 | 70° |
+
+Colours: `deep` #3a4a35, `shallow` #66754f. Its ripples slide toward 90° at 1.2 a second.
+
+### `harbour`
+
+![harbour](images/water-harbour.jpg)
+
+Sheltered salt water: grey-green, in short steep chop from every side.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 5 | 0.1 | 60° |
+| 2 | 3.2 | 0.07 | 140° |
+| 3 | 2.1 | 0.045 | 20° |
+| 4 | 7.5 | 0.08 | 100° |
+
+Colours: `deep` #1e3d44, `shallow` #3f6a68. Its ripples slide toward 75° at 0.35 a second.
+
+### `sea`
+
+![sea](images/water-sea.jpg)
+
+Open sea: deep blue, in a long swell with smaller waves crossing it.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 46 | 0.8 | 95° |
+| 2 | 27 | 0.42 | 70° |
+| 3 | 15 | 0.22 | 125° |
+| 4 | 8.5 | 0.12 | 55° |
+| 5 | 5 | 0.07 | 150° |
+
+Colours: `deep` #0f2f4c, `shallow` #2b607c. Its ripples slide toward 90° at 0.6 a second.
+
