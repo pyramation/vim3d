@@ -300,6 +300,8 @@ given them as its `points`, shines at every one:
 
 ![a main street crossed by a residential one, with signals](images/junction.jpg)
 
+![a streetcar street crossed by a cable car line: the rails of each run on across](images/junction-rails.jpg)
+
 ![cross, tee, bend](images/junction-kinds.jpg)
 
 Where streets meet, about the origin: the asphalt where the roads cross, a sidewalk corner with a rounded curb between each two ways in, a crossing over each, and a pad of studs where a crossing meets a corner. With `length`, a street stands on each way in: `street` along x, `cross` along z.

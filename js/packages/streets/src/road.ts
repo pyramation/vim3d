@@ -128,6 +128,21 @@ function laidOut(props: Props, node: string) {
 /** How wide a road with these settings is, from curb to curb. */
 export const roadWidth = (props: Props, node: string): number => laidOut(props, node).width;
 
+/**
+ * The rails of a lane of the kind `tracks` or `cable`, from one place along it to another. They are set flush in a
+ * strip of concrete; a cable line has a slot between them, and a hatch over the cable now and then. `quad` paints a
+ * length of the lane, from so far to so far across it, counted from its middle.
+ */
+export function railsInto(kind: string, quad: (a0: number, a1: number, c0: number, c1: number, y: number, color: Rgb) => void, from: number, to: number, rail: Rgb, bed: Rgb, iron: Rgb): void {
+  const gauge = kind === 'cable' ? 1.07 : 1.435;
+  quad(from, to, -gauge / 2 - 0.35, gauge / 2 + 0.35, layer.wear + 0.002, bed);
+  for (const side of [-1, 1]) quad(from, to, side * gauge / 2 - 0.035, side * gauge / 2 + 0.035, layer.fill, rail);
+  if (kind !== 'cable') return;
+  for (const side of [-1, 1]) quad(from, to, side * 0.04 - 0.03, side * 0.04 + 0.03, layer.fill, shade(rail, 0.8));
+  quad(from, to, -0.012, 0.012, layer.fill + 0.001, [0.004, 0.004, 0.005]);
+  for (let x = from + 6; x < to - 1; x += 9) quad(x - 0.45, x + 0.45, -0.3, 0.3, layer.fill + 0.002, shade(iron, 0.9));
+}
+
 /** A lane as traffic sees it: what it is, where it lies across the road, and the way it runs (1 toward +x, -1 back, 0 both). */
 export interface RoadLane { type: string; kind: string; way: number; z0: number; z1: number }
 /**
@@ -216,15 +231,7 @@ export function roadMesh(props: Props, node: string): Made {
       if (type === 'bike') { const size = Math.min(1, wide * 0.62); for (const x of every(4, symbols, 4.4 * size)) mark('bike-lane', x, size, 4.4 * size); }
       else for (const x of every(6, symbols * 1.5, 5.4)) mark('word', x, wide * 0.6, 5.4, way, 'BUS ONLY');
     } else if (type === 'drive' && (kind === 'tracks' || kind === 'cable')) {
-      // Rails set flush in a strip of concrete; a cable line has a slot between them, and a hatch over the cable now and then.
-      const gauge = kind === 'cable' ? 1.07 : 1.435, rail = tone('railColor'), bed = tone('bedColor');
-      flat(mesh, x0, x1, mid - gauge / 2 - 0.35, mid + gauge / 2 + 0.35, layer.wear + 0.002, bed);
-      for (const side of [-1, 1]) flat(mesh, x0, x1, mid + side * gauge / 2 - 0.035, mid + side * gauge / 2 + 0.035, layer.fill, rail);
-      if (kind === 'cable') {
-        for (const side of [-1, 1]) flat(mesh, x0, x1, mid + side * 0.04 - 0.03, mid + side * 0.04 + 0.03, layer.fill, shade(rail, 0.8));
-        flat(mesh, x0, x1, mid - 0.012, mid + 0.012, layer.fill + 0.001, [0.004, 0.004, 0.005]);
-        for (let x = x0 + 6; x < x1 - 1; x += 9) flat(mesh, x - 0.45, x + 0.45, mid - 0.3, mid + 0.3, layer.fill + 0.002, shade(iron, 0.9));
-      }
+      railsInto(kind, (a0, a1, c0, c1, y, color) => flat(mesh, a0, a1, mid + c0, mid + c1, y, color), x0, x1, tone('railColor'), tone('bedColor'), iron);
     } else if (type === 'drive' && painted) {
       if (kind === 'sharrow') for (const x of every(8, symbols, 2.8)) mark('sharrow', x, 1, 2.8);
       else if (kind !== 'plain') {

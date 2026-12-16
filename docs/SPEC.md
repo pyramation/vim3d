@@ -2402,7 +2402,8 @@ are `length`, `width`, `height`, `floor`, `open`, `windows`,
 `clerestory`, `pole` and `taper`; `text` is where it is going, written
 on its front. With `traffic`, a street runs cable cars in its `cable`
 lanes and streetcars in its `tracks` lanes, and no other traffic in
-them. The rails stop at a junction.
+them. In a junction the rails of each way in run on to the middle, to
+meet those of the way in opposite.
 
 **Signs and lettering.** `geo:sign` writes `text` on its plate in
 strokes: capital letters, figures and hyphens, a `/` starting a new

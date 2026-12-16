@@ -270,6 +270,10 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
     pictures: [
       { name: 'junction', labels: ['a main street crossed by a residential one, with signals'], size: [1200, 560], scene: `${header('15:30', [-30, 17, 26], [0, 0, 1], 40, 'concrete', 'geo:junction.')}\n${crossroads}${shown('corner')}` },
       {
+        name: 'junction-rails', labels: ['a streetcar street crossed by a cable car line: the rails of each run on across'], size: [1200, 560],
+        scene: `${header('15:30', [-26, 15, 23], [0, 0, 1], 40, 'concrete', 'geo:junction: rails.')}\nnode /geo/corner geo:junction\nset street streetcar\nset cross cable\nset length 30\nset control signals\nset traffic 1\n${shown('corner')}`,
+      },
+      {
         name: 'junction-kinds', labels: kindly, size: [1200, 400],
         scene: header('15:30', [0, 84, 70], [0, 0, 2], 30, 'concrete', `geo:junction: ${kindly.join(', ')}, from left to right.`)
           + kindly.map((kind, i) => `\nnode /geo/${kind} geo:junction\nset kind ${kind}\nset length 16\nset control stop\n${shown(kind, `position ${(i - (kindly.length - 1) / 2) * 54} 0 0\n`)}`).join(''),

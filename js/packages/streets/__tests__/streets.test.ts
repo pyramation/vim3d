@@ -462,6 +462,21 @@ test('rails: a lane with tracks or a cable in it, and the cars that run on them'
   expect(roadTraffic({ kind: 'streetcar' }, '/geo/r').lanes.map(lane => `${lane.type} ${lane.kind} ${lane.way}`)).toEqual([
     'parking parallel -1', 'drive plain -1', 'drive tracks -1', 'drive tracks 1', 'drive plain 1', 'parking parallel 1']);
 
+  // In a junction the rails run on from each way in to the middle: steel from one side of it to the other.
+  const colours = (mesh: Made) => new Set(Array.from({ length: mesh.colors.length / 3 }, (_, i) => mesh.colors.slice(i * 3, i * 3 + 3).join()));
+  const plain = colours(make('geo:road', {}).geometry), steel = [...colours(make('geo:road', { section: ['drive tracks'] }).geometry)].filter(colour => !plain.has(colour));
+  expect(steel.length).toBeGreaterThanOrEqual(2);
+  const middle = (props: Record<string, unknown>) => drawn(junctionOf(props, '/geo/j'))[0].geometry;
+  const railed = (mesh: Made, axis: number) => mesh.positions.filter((_, i) => i % 3 === axis && steel.includes(mesh.colors.slice(i - axis, i - axis + 3).join()));
+  expect(railed(middle({}), 0)).toHaveLength(0);
+  // A streetcar street is 18 wide with sidewalks of 4: its junction with itself reaches 13 each way.
+  const crossed = middle({ street: 'streetcar' });
+  expect([Math.min(...railed(crossed, 0)), Math.max(...railed(crossed, 0)), Math.min(...railed(crossed, 2)), Math.max(...railed(crossed, 2))]).toEqual([-13, 13, -13, 13]);
+  // Only where there is a way in: at a tee with no street to the north, the rails of the one that ends stop at the middle.
+  const tee = middle({ street: 'residential', cross: 'streetcar', kind: 'tee' });
+  expect(Math.min(...railed(tee, 2))).toBeCloseTo(0, 9);
+  expect(Math.max(...railed(tee, 2))).toBeGreaterThan(8);
+
   // On a street: a lane with rails has the cars that run on rails and nothing else; the other lanes have traffic.
   const moving = (kind: string) => {
     const all = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 1 }, '/geo/s')), bare = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 0 }, '/geo/s'));

@@ -4,7 +4,7 @@ import { pavingKinds, sidewalkColors } from './ground.js';
 import { colorOf, type Invalid, type Made, made, Mesh, oneOf, type Places, type Props, type Rgb, shade, type Vec3 } from './kit.js';
 import { aside, type Flat, layer, markingKinds, markInto, stroke } from './paint.js';
 import { type StreetPart, streetParts } from './parts.js';
-import { roadColors } from './road.js';
+import { railsInto, roadColors, roadTraffic } from './road.js';
 import { type BuiltStreet, type Drawn, streetBuilt, type StreetKinds, streetKinds } from './street.js';
 import { coverInto } from './wear.js';
 
@@ -30,6 +30,8 @@ interface Shape {
   asphalt: Rgb; paving: Rgb; curbColor: Rgb; gutterColor: Rgb; paint: Rgb; pad: Rgb; iron: Rgb;
   /** The joints of the paving: their colour and width, and how long and how deep one piece is. A width of 0: none. */
   jointColor: Rgb; joint: number; unit: readonly [number, number];
+  /** The lanes with rails in them, of the road along x and of the one along z: where each lies across its road, and its kind. */
+  rails: readonly [readonly { at: number; kind: string }[], readonly { at: number; kind: string }[]]; railColor: Rgb; bedColor: Rgb;
 }
 
 /** Where a crossing lies on a way in: how far from the crossing road's curb it starts, and how long it is. None where there is no room. */
@@ -100,6 +102,17 @@ function junctionMesh(shape: Shape, has: (arm: Arm) => boolean): Made {
       const over = crossingOn(shape, sx > 0 ? 'east' : 'west'), across = crossingOn(shape, sz > 0 ? 'south' : 'north');
       if (px && over && lay !== 'over') pad(hx + over.from + over.long / 2, pz ? hx + radius : hx, X - 0.05, false);
       if (pz && across && lay !== 'along') pad(hz + across.from + across.long / 2, px ? hz + radius : hz, Z - 0.05, true);
+    }
+  }
+  // Rails run on from each way in to the middle, where they meet those of the way in opposite.
+  for (const arm of armNames.filter(has)) {
+    const [dx, dz] = ways[arm], lies = dz === 0, reach = lies ? X : Z;
+    for (const lane of shape.rails[lies ? 0 : 1]) {
+      // A way in is its street turned to point out of the junction: its lanes lie across it as its own right hand has them.
+      railsInto(lane.kind, (a0, a1, c0, c1, y, color) => {
+        const corners = [[a0, c0], [a1, c0], [a1, c1], [a0, c1]].map(([a, c]): Vec3 => [dx * a - dz * (lane.at + c), y, dz * a + dx * (lane.at + c)]);
+        mesh.face(corners, color, [0, 1, 0]);
+      }, 0, reach, shape.railColor, shape.bedColor, shape.iron);
     }
   }
   // A crossing over each way in, between its two corners.
@@ -180,6 +193,8 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
     paint: tone(along.road, 'crossingColor', roadColors.crossingColor), pad: tone({}, 'pad', '#c9a227'), iron: tone(along.road, 'coverColor', roadColors.coverColor),
     jointColor: tone(walk, 'jointColor', paving.colors?.jointColor ?? sidewalkColors.jointColor), joint: size(walk, 'joint', -1) < 0 ? paving.joint : size(walk, 'joint', 0),
     // Pieces as the walk has them, but none smaller than a hand's breadth of lines would show: small bricks are drawn in threes.
+    rails: [along, over].map(one => roadTraffic(one.road, node).lanes.filter(lane => lane.kind === 'tracks' || lane.kind === 'cable').map(lane => ({ at: (lane.z0 + lane.z1) / 2, kind: lane.kind }))) as unknown as Shape['rails'],
+    railColor: tone(along.road, 'railColor', roadColors.railColor), bedColor: tone(along.road, 'bedColor', roadColors.bedColor),
     unit: paving.unit.map(one => Math.max(0.3, one * (size(walk, 'slab', 0) > 0 ? size(walk, 'slab', 0) / paving.unit[0] : 1))) as [number, number],
   };
   const X = shape.hx + wx, Z = shape.hz + wz;
