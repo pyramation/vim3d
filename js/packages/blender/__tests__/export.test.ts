@@ -317,7 +317,7 @@ end
 });
 
 test('a mesh drawn at many places is sent once, with where each stands', () => {
-  const text = camera + ['node /geo/s geo:street', 'set length 24', 'set trees 0', 'set road {"width": 6, "parking": 0}',
+  const text = camera + ['node /geo/s geo:street', 'set length 24', 'set trees 0', 'set people 0', 'set road {"width": 6, "parking": 0}',
     'set furniture [{"type": "geo:lamp", "props": {"kind": "globe"}, "every": 10, "start": 2, "sides": "right", "back": 1}]',
     'add geo', 'name street', 'position 100 0 0', 'connect /geo/s/geometry /obj/street/geometry',
     'add geo', 'name lit', 'position 100 0 0', 'emission 4 3 2 1', 'connect /geo/s/lanterns /obj/lit/geometry'].join('\n');
@@ -374,7 +374,7 @@ test('instances with levels of their own: each group of places sends the level f
 test('of a thing with levels of detail, the level for the camera\'s distance is sent, and only that one', () => {
   const sent = (eye: string) => {
     const text = ['vim3d 2', 'add camera', 'name eye', `position ${eye}`, 'camera lookat 0 0 0', 'view camera eye',
-      'node /geo/s geo:street', 'set length 24', 'set trees 0', 'set cars 0', 'set far 50',
+      'node /geo/s geo:street', 'set length 24', 'set trees 0', 'set cars 0', 'set people 0', 'set far 50',
       'set furniture [{"type": "geo:bench", "every": 10, "start": 2, "sides": "right", "back": 1}, {"type": "geo:lamp", "every": 10, "start": 4, "sides": "right"}]',
       'add geo', 'name street', 'connect /geo/s/geometry /obj/street/geometry'].join('\n');
     const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: streets() });

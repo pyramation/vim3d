@@ -7,6 +7,7 @@ view transform agx
 display none
 
 # People on a sidewalk: each a node of its own, a kind with anything about it changed by name.
+# A street has people of its own (set people 0.6); here they are off, so that these eight stand alone.
 # Try: set kind tourist (or commuter, skater, professional, shopper, courier, jogger, child),
 # set pose wave, set hat bucket, set color "#2f6fb0", set height 1.9.
 
@@ -28,6 +29,7 @@ connect /geo/ground/geometry /obj/ground/geometry
 node /geo/street geo:street
 set kind main
 set length 90
+set people 0
 add geo
 name street
 connect /geo/street/geometry /obj/street/geometry

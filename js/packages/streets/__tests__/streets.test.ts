@@ -47,8 +47,8 @@ test('every part is a node, and every kind of every part is a sound mesh standin
   expect(nodes.map(node => node.type)).toEqual([...streetParts.map(one => one.type), 'geo:street', 'geo:junction', 'geo:grid']);
   expect(streetParts.map(one => one.type)).toEqual(['geo:road', 'geo:curb', 'geo:sidewalk', 'geo:line', 'geo:marking', 'geo:cover', 'geo:patch', 'geo:bench', 'geo:lamp', 'geo:signal', 'geo:bollard', 'geo:bin', 'geo:hydrant',
     'geo:bike-rack', 'geo:planter', 'geo:meter', 'geo:sign', 'geo:mailbox', 'geo:tree-grate', 'geo:shelter', 'geo:pole', 'geo:cone', 'geo:barrier', 'geo:newsbox']);
-  // The vehicles are another package's: a street knows them to park and drive them, and does not make them nodes again.
-  expect(standingParts.map(one => one.type)).toEqual([...streetParts.map(one => one.type), 'geo:car', 'geo:motorcycle', 'geo:tram']);
+  // The vehicles and the people are other packages': a street knows them to set them out, and does not make them nodes again.
+  expect(standingParts.map(one => one.type)).toEqual([...streetParts.map(one => one.type), 'geo:car', 'geo:motorcycle', 'geo:tram', 'geo:person']);
   for (const one of streetParts) {
     const node = nodes.find(each => each.type === one.type)!, props = node.props ?? [];
     expect(node.outputs!.map(output => output.name)).toEqual(['geometry', ...Object.keys(one.gives ?? {})]);
@@ -148,7 +148,7 @@ test('a sidewalk has its curb, its paving in slabs, and pits, a strip and drivew
 });
 
 test('a street makes each thing once and draws it at every place it stands', () => {
-  const main = streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0 }, '/geo/s') as { geometry: Merge; lanterns: Merge; trees: Places; lamps: Places };
+  const main = streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, people: 0 }, '/geo/s') as { geometry: Merge; lanterns: Merge; trees: Places; lamps: Places };
   const [ground, ...standing] = main.geometry.geometries as [Made, ...Instances[]];
   sound(ground);
   expect([span(ground, 0), span(ground, 2)]).toEqual([[-45, 45], [-11.5, 11.5]]);
@@ -172,8 +172,8 @@ test('a street makes each thing once and draws it at every place it stands', () 
   expect((main.lanterns.geometries[0] as Instances).matrices).toEqual(lamps.matrices);
   expect(main.lamps.points).toHaveLength(12 * 2 + 2 * 3 + 2);
   // The same street twice is the same; longer has more on it.
-  expect(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0 }, '/geo/s')).toEqual(main);
-  const longer = streetOf({ kind: 'main', length: 180, cars: 0, traffic: 0 }, '/geo/s') as { geometry: Merge };
+  expect(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, people: 0 }, '/geo/s')).toEqual(main);
+  const longer = streetOf({ kind: 'main', length: 180, cars: 0, traffic: 0, people: 0 }, '/geo/s') as { geometry: Merge };
   expect((longer.geometry.geometries[2] as Instances).matrices.length).toBeGreaterThan(lamps.matrices.length * 1.8);
   expect((longer.geometry.geometries[2] as Instances).geometry).toEqual(lamps.geometry);
 });
@@ -190,7 +190,7 @@ test('in a scene: a kind by name, changed, written out, and seen from far off', 
   const narrow = street('set road {"width": 8, "parking": 0}\nset walk {"width": 2}\n').geometry.geometries[0] as Made;
   expect(span(narrow, 2)).toEqual([-6, 6]);
   // Its own furniture, in place of the kind's; and an avenue has an island with trees and lights down its middle.
-  const benches = street('set cars 0\nset furniture [{"type": "geo:bench", "every": 10, "start": 5, "sides": "right", "back": 1}]\n').geometry.geometries;
+  const benches = street('set cars 0\nset people 0\nset furniture [{"type": "geo:bench", "every": 10, "start": 5, "sides": "right", "back": 1}]\n').geometry.geometries;
   expect(benches).toHaveLength(2);
   expect((benches[1] as Instances).matrices.length / 16).toBe(6);
   const avenue = street('set kind avenue\nset length 100\n');
@@ -203,7 +203,7 @@ test('in a scene: a kind by name, changed, written out, and seen from far off', 
   expect((own.geometry.geometries[1] as Instances).matrices.length / 16).toBe(4);
   expect(own.lamps.points.map(light => Math.sign(light.position[2]))).toEqual([1, -1, 1, -1]);
   // From far off only the ground and what stands tall is drawn.
-  const far = street('set kind main\nset far 150\nset cars 0\nset traffic 0\n').geometry as unknown as { kind: string; levels: { distance: number; geometry: Merge }[] };
+  const far = street('set kind main\nset far 150\nset cars 0\nset traffic 0\nset people 0\n').geometry as unknown as { kind: string; levels: { distance: number; geometry: Merge }[] };
   expect([far.kind, far.levels.map(level => level.distance)]).toEqual(['lod', [0, 150]]);
   expect(far.levels[0].geometry.geometries).toHaveLength(2 + streetKinds.main.furniture!.length);
   expect(far.levels[1].geometry.geometries).toHaveLength(5);
@@ -230,11 +230,11 @@ test('cars: a street parks them in its spaces and drives them in its lanes', () 
 
   // On a street: none, every space full, and the same for the same seed. A car is one mesh, drawn wherever one stands.
   const cars = (props: Record<string, unknown>) => {
-    const all = drawn(streetOf({ kind: 'main', length: 90, ...props }, '/geo/s')), bare = drawn(streetOf({ kind: 'main', length: 90, ...props, cars: 0, traffic: 0 }, '/geo/s'));
+    const all = drawn(streetOf({ kind: 'main', length: 90, people: 0, ...props }, '/geo/s')), bare = drawn(streetOf({ kind: 'main', length: 90, ...props, cars: 0, traffic: 0, people: 0 }, '/geo/s'));
     return all.slice(bare.length);
   };
   const places = (which: Instances[]) => which.flatMap(one => Array.from({ length: one.matrices.length / 16 }, (_, i) => one.matrices.slice(i * 16, i * 16 + 16)));
-  expect(cars({ cars: 0, traffic: 0 })).toHaveLength(0);
+  expect(cars({ cars: 0, traffic: 0, people: 0 })).toHaveLength(0);
   const full = cars({ cars: 1, traffic: 0 });
   // 90 long with a crossing at each end: eleven spaces a side.
   expect(places(full)).toHaveLength(2 * 12);
@@ -254,11 +254,11 @@ test('cars: a street parks them in its spaces and drives them in its lanes', () 
   for (const [way, , , , , , , , , , , , , , z] of moving) expect([way, +Math.abs(z).toFixed(6)]).toEqual([Math.sign(z), 2.3]);
   // As the kind has them when nothing is said; a path has none.
   expect(cars({}).length).toBeGreaterThan(3);
-  expect(drawn(streetOf({ kind: 'path' }, '/geo/s')).length).toBe(drawn(streetOf({ kind: 'path', cars: 0, traffic: 0 }, '/geo/s')).length);
+  expect(drawn(streetOf({ kind: 'path', people: 0 }, '/geo/s')).length).toBe(drawn(streetOf({ kind: 'path', cars: 0, traffic: 0, people: 0 }, '/geo/s')).length);
   expect(() => streetOf({ cars: 2 }, '/geo/s')).toThrow('/geo/s: cars must be a number from 0 to 1');
 
   // A grid: each stretch of street has cars of its own, of the same few meshes.
-  const town = (props: Record<string, unknown>) => drawn(gridOf(props, '/geo/g')), empty = town({ cars: 0, traffic: 0 }).length;
+  const town = (props: Record<string, unknown>) => drawn(gridOf({ people: 0, ...props }, '/geo/g')), empty = town({ cars: 0, traffic: 0, people: 0 }).length;
   const small = town({}).slice(empty), large = town({ columns: 4, rows: 4 }).slice(empty);
   expect(small.length).toBeGreaterThan(5);
   expect(large.length).toBeLessThanOrEqual(26);
@@ -266,6 +266,53 @@ test('cars: a street parks them in its spaces and drives them in its lanes', () 
   // Not one stretch repeated: the cars along one street differ from block to block.
   const row = (from: number) => places(small).filter(place => Math.abs(place[14] - 4.4) < 0.5 && place[12] > from && place[12] < from + 100).map(place => +(place[12] - from).toFixed(2)).sort();
   expect(row(-100)).not.toEqual(row(0));
+});
+
+test('people: a street has them on its sidewalks, a few made and each drawn wherever one stands', () => {
+  const people = (props: Record<string, unknown>) => {
+    const all = drawn(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, ...props }, '/geo/s')), bare = drawn(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, ...props, people: 0 }, '/geo/s'));
+    return all.slice(bare.length);
+  };
+  const places = (which: Instances[]) => which.flatMap(one => Array.from({ length: one.matrices.length / 16 }, (_, i) => one.matrices.slice(i * 16, i * 16 + 16)));
+  expect(people({ people: 0 })).toHaveLength(0);
+  const crowd = people({ people: 1 });
+  expect(places(crowd).length).toBeGreaterThan(20);
+  // No more are made than there are different ones.
+  expect(crowd.length).toBeLessThanOrEqual(16);
+  for (const one of crowd) {
+    sound(one.geometry);
+    expect(span(one.geometry, 1)[0]).toBeCloseTo(0, 9);
+    expect(span(one.geometry, 1)[1]).toBeLessThan(2.2);
+  }
+  // Each stands on the sidewalk, which is 0.15 above a road 14 wide with 4.5 of sidewalk, turned about the upright only.
+  for (const [ax, ay, az, , , up, , , zx, zy, zz, , , y, z] of places(crowd)) {
+    expect(y).toBeCloseTo(0.15, 9);
+    expect(Math.abs(z)).toBeGreaterThan(7 + 1.8);
+    expect(Math.abs(z)).toBeLessThan(7 + 4.5);
+    expect([ay, up, zy]).toEqual([0, 1, 0]);
+    expect(Math.hypot(ax, az)).toBeCloseTo(1, 9);
+    expect(ax * zx + az * zz).toBeCloseTo(0, 9);
+  }
+  // Both sides, the same for the same seed, others for another, fewer for less, and as the kind has them when nothing is said.
+  expect(new Set(places(crowd).map(place => Math.sign(place[14]))).size).toBe(2);
+  expect(people({ people: 1 })).toEqual(crowd);
+  expect(places(people({ people: 1, seed: 5 }))).not.toEqual(places(crowd));
+  expect(places(people({ people: 0.3 })).length).toBeLessThan(places(crowd).length / 2);
+  expect(places(people({})).length).toBeGreaterThan(5);
+  expect(() => streetOf({ people: 2 }, '/geo/s')).toThrow('/geo/s: people must be a number from 0 to 1');
+  // With no sidewalk they walk on the road itself, within its width, where there are no cars; where there are, there are none.
+  const bare = drawn(streetOf({ kind: 'path', length: 90, people: 0 }, '/geo/s')).length, strollers = places(drawn(streetOf({ kind: 'path', length: 90, people: 1 }, '/geo/s')).slice(bare));
+  expect(strollers.length).toBeGreaterThan(8);
+  for (const place of strollers) expect([place[13], Math.abs(place[14]) < 1.2]).toEqual([0, true]);
+  expect(places(drawn(streetOf({ kind: 'path', length: 90 }, '/geo/s')).slice(bare)).length).toBeGreaterThan(1);
+  const lane = { road: { width: 7 }, people: 1 };
+  expect(drawn(streetOf({ definition: { ...lane, cars: 0.5 } }, '/geo/s'))).toHaveLength(drawn(streetOf({ definition: { ...lane, cars: 0.5, people: 0 } }, '/geo/s')).length);
+  // In a grid every stretch of street has its own, of the same few meshes; from far off none are drawn.
+  const town = (props: Record<string, unknown>) => drawn(gridOf({ cars: 0, traffic: 0, ...props }, '/geo/g'));
+  const few = town({}).slice(town({ people: 0 }).length), many = town({ columns: 4, rows: 4 }).slice(town({ columns: 4, rows: 4, people: 0 }).length);
+  expect(few.length).toBeGreaterThan(3);
+  expect(many.length).toBeLessThanOrEqual(16);
+  expect(places(many).length).toBeGreaterThan(places(few).length * 2);
 });
 
 test('lettering: signs say what they say, and a street turns them to those who drive on their side', () => {
@@ -390,7 +437,7 @@ test('at the roadside: shelters, poles joined by their wires, cones, barriers an
 
   // At a junction the poles keep to one side of their street on every way in, a pole stands at each corner, and
   // the wires of the two corner poles meet over the middle: one line, from the end of one street to the end of the other.
-  const crossing = reaches(drawn(junctionOf({ length: 60, cars: 0, traffic: 0 }, '/geo/j')), 10.5);
+  const crossing = reaches(drawn(junctionOf({ length: 60, cars: 0, traffic: 0, people: 0 }, '/geo/j')), 10.5);
   // (Each within a step of its place: one that would stand in a tree pit is moved clear of it.)
   expect(crossing).toHaveLength(4);
   crossing.forEach((pole, i) => expect(Math.abs(pole.x - [-48.9, -9.7, 9.7, 48.9][i])).toBeLessThan(1.1));
@@ -400,7 +447,7 @@ test('at the roadside: shelters, poles joined by their wires, cones, barriers an
   expect(crossing[0].from).toBeLessThan(-68.5);
   expect(crossing[3].to).toBeGreaterThan(68.5);
   // In a grid the same poles are drawn at every block: a larger one makes no more.
-  const wired = (props: Record<string, unknown>) => drawn(gridOf({ cars: 0, traffic: 0, ...props }, '/geo/g')).filter(one => Math.abs(span(one.geometry, 1)[1] - 10.5) < 0.01);
+  const wired = (props: Record<string, unknown>) => drawn(gridOf({ cars: 0, traffic: 0, people: 0, ...props }, '/geo/g')).filter(one => Math.abs(span(one.geometry, 1)[1] - 10.5) < 0.01);
   expect(wired({ columns: 5, rows: 5 }).length).toBe(wired({}).length);
   expect(unbroken(reaches(wired({}), 10.5).filter(pole => Math.abs(pole.z - reaches(wired({}), 10.5)[0].z) < 1e-6))).toBe(true);
 
@@ -449,7 +496,7 @@ test('rails: a lane with tracks or a cable in it, and a street runs the cars tha
 
   // On a street: a lane with rails has the cars that run on rails and nothing else; the other lanes have traffic.
   const moving = (kind: string) => {
-    const all = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 1 }, '/geo/s')), bare = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 0 }, '/geo/s'));
+    const all = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 1, people: 0 }, '/geo/s')), bare = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 0, people: 0 }, '/geo/s'));
     return all.slice(bare.length).flatMap(one => Array.from({ length: one.matrices.length / 16 }, (_, i) => ({ long: span(one.geometry, 0)[1] * 2, way: one.matrices[i * 16], z: +one.matrices[i * 16 + 14].toFixed(2), geometry: one.geometry })));
   };
   const cable = moving('cable');
@@ -768,7 +815,7 @@ test('a junction is its ways in: a corner between two, a sidewalk across from on
 });
 
 test('a grid is blocks of streets: a few things made, drawn at every block, with lots that face their streets', () => {
-  const small = gridOf({ cars: 0, traffic: 0 }, '/geo/g'), large = gridOf({ columns: 6, rows: 6, cars: 0, traffic: 0 }, '/geo/g');
+  const small = gridOf({ cars: 0, traffic: 0, people: 0 }, '/geo/g'), large = gridOf({ columns: 6, rows: 6, cars: 0, traffic: 0, people: 0 }, '/geo/g');
   // Open at its edges, every junction is the same crossroads: one mesh, at every place two streets meet.
   expect(drawn(small)[1].matrices).toHaveLength(9 * 16);
   expect(drawn(large)[1].matrices).toHaveLength(49 * 16);
@@ -809,7 +856,7 @@ test('a grid is blocks of streets: a few things made, drawn at every block, with
   expect(new Set(wide.lots.points.map(lot => +Math.abs(lot.position[2]).toFixed(6)))).toEqual(new Set([30 - 21.5 / 2, 30 + 21.5 / 2]));
   // A block too short for lots at its ends and one between has none at its ends.
   expect(gridOf({ width: 70, lot: 20 }, '/geo/g').lots.points.every(lot => lot.side![0] === 0)).toBe(true);
-  expect(drawn(gridOf({ ground: 'none', cars: 0, traffic: 0 }, '/geo/g'))).toHaveLength(drawn(small).length - 1);
+  expect(drawn(gridOf({ ground: 'none', cars: 0, traffic: 0, people: 0 }, '/geo/g'))).toHaveLength(drawn(small).length - 1);
 
   // In a scene: a building stood on every lot, turned to face its street, and a light at every lamp.
   const scene = build(`node /geo/town geo:grid

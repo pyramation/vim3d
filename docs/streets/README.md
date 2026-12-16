@@ -33,7 +33,8 @@ The street runs along x with the middle of its road at z = 0.
 | `road`, `walk` | | Settings for its [`geo:road`](#georoad) and for the [`geo:sidewalk`](#geosidewalk) each side, laid over the kind's own. |
 | `furniture` | | A list to stand along it in place of the kind's own. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
-| `seed` | 0 | Another shading of the paving. |
+| `cars`, `traffic`, `people` | the kind's own | From 0 to 1: how many of the spaces along its curbs have a car in them, how busy its lanes are, and how many people are on its sidewalks. |
+| `seed` | 0 | Another shading of the paving, and other cars and people. |
 
 It gives `geometry`, and three more things: `lanterns`, the lit part of every lamp and signal; `trees`, a place
 for a tree in every pit; and `lamps`, where every light is.
@@ -54,7 +55,7 @@ Road: `width` 11, `lanes` 2, `parking` 2.2, `centre` none, `covers` 45, `drains`
 | `geo:pole` | wood | 30 | 15 | left | 0.45 | road |
 | `geo:sign` | name | once | 0.8 | left | 0.5 | road |
 
-At 90 long it stands 31 things. It is made as 19,738 triangles, which draw as 36,262.
+At 90 long it stands 40 things. It is made as 27,794 triangles, which draw as 48,710.
 
 ### `main`
 
@@ -78,7 +79,7 @@ Road: `width` 14, `lanes` 2, `parking` 2.4, `centre` double, `crosswalks` both, 
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 107 things. It is made as 24,780 triangles, which draw as 68,748.
+At 90 long it stands 123 things. It is made as 37,624 triangles, which draw as 90,644.
 
 ### `avenue`
 
@@ -97,7 +98,7 @@ Road: `width` 21, `lanes` 4, `parking` 2.4, `centre` none, `covers` 40, `drains`
 | `geo:hydrant` |  | 100 | 33 | right | 0.6 | road |
 | `geo:sign` | speed | 120 | 24 | both | 0.5 | traffic |
 
-At 90 long it stands 55 things. It is made as 26,864 triangles, which draw as 53,470.
+At 90 long it stands 67 things. It is made as 36,548 triangles, which draw as 69,674.
 
 ### `bikeway`
 
@@ -116,7 +117,7 @@ Road: `kind` protected, `crosswalks` both, `stops` both, `covers` 40, `drains` 3
 | `geo:sign` | panel | 45 | 5 | both | 0.45 | traffic |
 | `geo:signal` | post | once | 0.9 | both | 0.6 | road |
 
-At 90 long it stands 71 things. It is made as 24,082 triangles, which draw as 49,436.
+At 90 long it stands 84 things. It is made as 35,298 triangles, which draw as 67,172.
 
 ### `transit`
 
@@ -136,7 +137,7 @@ Road: `kind` transit, `crosswalks` both, `crossing` ladder, `stops` both, `cover
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 64 things. It is made as 24,364 triangles, which draw as 46,248.
+At 90 long it stands 78 things. It is made as 35,580 triangles, which draw as 65,452.
 
 ### `cable`
 
@@ -153,7 +154,7 @@ Road: `kind` cable, `covers` 40, `drains` 40, `wear` 0.3. Sidewalk: `width` 3.2,
 | `geo:hydrant` |  | 90 | 26 | right | 0.6 | road |
 | `geo:sign` | stop | once | 1.3 | right | 0.5 | traffic |
 
-At 90 long it stands 35 things. It is made as 22,464 triangles, which draw as 39,314.
+At 90 long it stands 49 things. It is made as 33,680 triangles, which draw as 58,518.
 
 ### `streetcar`
 
@@ -171,7 +172,7 @@ Road: `kind` streetcar, `crosswalks` both, `crossing` ladder, `stops` both, `cov
 | `geo:newsbox` | box | 70 | 34.5 | both | 0.75 | walk |
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 
-At 90 long it stands 62 things. It is made as 24,846 triangles, which draw as 54,364.
+At 90 long it stands 76 things. It is made as 36,062 triangles, which draw as 73,568.
 
 ### `alley`
 
@@ -187,7 +188,7 @@ Road: `width` 5, `lanes` 1, `parking` 0, `line` 0, `color` #34363a, `covers` 25,
 | `geo:bin` | box | 14 | 7 | left | -0.4 | road |
 | `geo:pole` | service | 30 | 15 | right | -0.2 | road |
 
-At 90 long it stands 11 things. It is made as 1,804 triangles, which draw as 2,934.
+At 90 long it stands 13 things. It is made as 3,268 triangles, which draw as 5,862.
 
 ### `path`
 
@@ -204,7 +205,7 @@ Road: `width` 2.4, `lanes` 1, `parking` 0, `line` 0, `color` #b3a384. No sidewal
 | `geo:lamp` | path | 22 | 0.5 | alternate | 0.3 | road |
 | `geo:bin` | slatted | 54 | 8 | right | 0.5 | road |
 
-At 90 long it stands 16 things. It is made as 796 triangles, which draw as 3,178.
+At 90 long it stands 23 things. It is made as 4,788 triangles, which draw as 12,626.
 
 ## Changing a street
 
@@ -332,6 +333,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 | `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
 | `cars` | -1 | The share of the spaces along the curbs of its streets that have a car in them. 0: none. -1: as the kinds have them. |
 | `traffic` | -1 | How busy the lanes of its streets are, from 0 to 1. -1: as the kinds have them. |
+| `people` | -1 | How many people are on the sidewalks of its streets, from 0, none, to 1, crowded. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
@@ -345,7 +347,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 
 Besides `geometry` it gives `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit of its streets. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 95 things. It is made as 30,588 triangles, which draw as 66,018.
+The one pictured first stands 113 things. It is made as 47,272 triangles, which draw as 93,222.
 
 ### `geo:grid`
 
@@ -405,6 +407,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 | `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
 | `cars` | -1 | The share of the spaces along the curbs of its streets that have a car in them. 0: none. -1: as the kinds have them. |
 | `traffic` | -1 | How busy the lanes of its streets are, from 0 to 1. -1: as the kinds have them. |
+| `people` | -1 | How many people are on the sidewalks of its streets, from 0, none, to 1, crowded. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
@@ -415,7 +418,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 Besides `geometry` it gives `lots`: Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 495 things. It is made as 32,840 triangles, which draw as 427,496.
+The one pictured first stands 603 things. It is made as 56,200 triangles, which draw as 587,200.
 
 ## The ground
 
@@ -967,3 +970,7 @@ Colours: `color` #2a5d9f, `color2` #c63a2e, `color3` #e0a62b, `glassColor` #b8c4
 ## Cars, motorcycles and trams
 
 A street parks cars and motorcycles along its curbs and drives cars in its lanes: `cars` and `traffic`, each from 0, none, to 1, every space full. In a lane with `tracks` or a `cable` it runs trams. The vehicles are nodes of their own, `geo:car`, `geo:motorcycle` and `geo:tram`, from `@vim3d/vehicles`: every kind of each is on [the vehicles page](../vehicles/README.md).
+
+## People
+
+A street has people on its sidewalks: `people`, from 0, none, to 1, crowded. A street with no sidewalk and no cars, a path or a quiet alley, has them on the road itself. Some walk one way or the other along the street and some stand. Each is a `geo:person` from `@vim3d/people`; a few different ones are made and each is drawn wherever one stands. Every kind is on [the people page](../people/README.md).
