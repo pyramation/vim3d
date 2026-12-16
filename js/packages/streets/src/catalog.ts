@@ -1,4 +1,5 @@
 import { type CatalogPart, catalogPart, type CatalogPicture, partMarkdown, pictureRow as row, pictureRows as rows, sceneHeader as header, type View } from '@vim3d/kit';
+import { personParts } from '@vim3d/people';
 import { vehicleParts } from '@vim3d/vehicles';
 
 import { gridChoices, gridDefaults, gridNotes, gridOf, junctionChoices, junctionDefaults, junctionKinds, junctionNotes, junctionOf } from './junction.js';
@@ -168,8 +169,8 @@ name trees
 connect /geo/trees/geometry /obj/trees/geometry
 `;
 
-/** The parts given, and the vehicles a street parks and drives where they are not among them. */
-const standing = (parts: readonly StreetPart[]): readonly StreetPart[] => [...parts, ...vehicleParts.filter(vehicle => !parts.some(part => part.type === vehicle.type))];
+/** The parts given, and the vehicles a street parks and drives and the people on its sidewalks, where they are not among them. */
+const standing = (parts: readonly StreetPart[]): readonly StreetPart[] => [...parts, ...[...vehicleParts, ...personParts].filter(other => !parts.some(part => part.type === other.type))];
 
 function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetwork[] {
   const names = list(Object.keys(kinds)), weigh = (built: { geometry: unknown; lanterns: unknown }): StreetWeight => {
@@ -286,7 +287,8 @@ The street runs along x with the middle of its road at z = 0.
 | \`road\`, \`walk\` | | Settings for its [\`geo:road\`](#georoad) and for the [\`geo:sidewalk\`](#geosidewalk) each side, laid over the kind's own. |
 | \`furniture\` | | A list to stand along it in place of the kind's own. |
 | \`far\` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
-| \`seed\` | 0 | Another shading of the paving. |
+| \`cars\`, \`traffic\`, \`people\` | the kind's own | From 0 to 1: how many of the spaces along its curbs have a car in them, how busy its lanes are, and how many people are on its sidewalks. |
+| \`seed\` | 0 | Another shading of the paving, and other cars and people. |
 
 It gives \`geometry\`, and three more things: \`lanterns\`, the lit part of every lamp and signal; \`trees\`, a place
 for a tree in every pit; and \`lamps\`, where every light is.
@@ -399,6 +401,6 @@ given them as its \`points\`, shines at every one:
     + (one.kinds.length ? `| Kind | What it is | Its ways in |\n| --- | --- | --- |\n${one.kinds.map(kind => `| \`${kind.name}\` | ${kind.about} | ${list(kind.arms)} |\n`).join('')}\n` : '')
     + `Besides \`geometry\` it gives ${one.gives.map(give => `\`${give.name}\`: ${give.note}`).join(' ')}\n\n`
     + `The one pictured first stands ${one.weight.things.toLocaleString('en-US')} things. It is made as ${Math.round(one.weight.made).toLocaleString('en-US')} triangles, which draw as ${Math.round(one.weight.drawn).toLocaleString('en-US')}.\n\n`).join('')}`;
-  page += `## The ground\n\n${ground.map(described).join('')}## Paint, covers and wear\n\nWhat lies on a road. A road paints its own lines and signs, and scatters its own covers and wear; these are the same things one at a time, to put where you want them. Each lies at the origin, just above y = 0.\n\n    node /geo/words geo:marking\n    set kind word\n    set text "SLOW SCHOOL"\n    set color yellow\n    add geo\n    name words\n    connect /geo/words/geometry /obj/words/geometry\n\nA paint is one of \`${paintNames}\`, or any colour.\n\n${lying.map(described).join('')}## What stands in a street\n\nEach stands at the origin on the ground at y = 0. A kind is the numbers it comes with; set any of them and yours is used.\n\n    node /geo/seat geo:bench\n    set kind park\n    set length 2.4\n    add geo\n    name seat\n    connect /geo/seat/geometry /obj/seat/geometry\n\n${furniture.map(described).join('')}## Cars, motorcycles and trams\n\nA street parks cars and motorcycles along its curbs and drives cars in its lanes: \`cars\` and \`traffic\`, each from 0, none, to 1, every space full. In a lane with \`tracks\` or a \`cable\` it runs trams. The vehicles are nodes of their own, \`geo:car\`, \`geo:motorcycle\` and \`geo:tram\`, from \`@vim3d/vehicles\`: every kind of each is on [the vehicles page](../vehicles/README.md).\n`;
+  page += `## The ground\n\n${ground.map(described).join('')}## Paint, covers and wear\n\nWhat lies on a road. A road paints its own lines and signs, and scatters its own covers and wear; these are the same things one at a time, to put where you want them. Each lies at the origin, just above y = 0.\n\n    node /geo/words geo:marking\n    set kind word\n    set text "SLOW SCHOOL"\n    set color yellow\n    add geo\n    name words\n    connect /geo/words/geometry /obj/words/geometry\n\nA paint is one of \`${paintNames}\`, or any colour.\n\n${lying.map(described).join('')}## What stands in a street\n\nEach stands at the origin on the ground at y = 0. A kind is the numbers it comes with; set any of them and yours is used.\n\n    node /geo/seat geo:bench\n    set kind park\n    set length 2.4\n    add geo\n    name seat\n    connect /geo/seat/geometry /obj/seat/geometry\n\n${furniture.map(described).join('')}## Cars, motorcycles and trams\n\nA street parks cars and motorcycles along its curbs and drives cars in its lanes: \`cars\` and \`traffic\`, each from 0, none, to 1, every space full. In a lane with \`tracks\` or a \`cable\` it runs trams. The vehicles are nodes of their own, \`geo:car\`, \`geo:motorcycle\` and \`geo:tram\`, from \`@vim3d/vehicles\`: every kind of each is on [the vehicles page](../vehicles/README.md).\n\n## People\n\nA street has people on its sidewalks: \`people\`, from 0, none, to 1, crowded. A street with no sidewalk and no cars, a path or a quiet alley, has them on the road itself. Some walk one way or the other along the street and some stand. Each is a \`geo:person\` from \`@vim3d/people\`; a few different ones are made and each is drawn wherever one stands. Every kind is on [the people page](../people/README.md).\n`;
   return page.trimEnd() + '\n';
 }

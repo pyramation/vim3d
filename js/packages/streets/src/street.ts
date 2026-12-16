@@ -40,6 +40,8 @@ export interface StreetDefinition {
   readonly cars?: number;
   /** How busy its lanes are, from 0 (empty) to 1 (a car every 16, nose to tail at the lights). */
   readonly traffic?: number;
+  /** How many people are on its sidewalks, from 0 (none) to 1 (crowded). */
+  readonly people?: number;
   readonly furniture?: readonly StreetFurniture[];
 }
 export type StreetKinds = Readonly<Record<string, StreetDefinition>>;
@@ -51,10 +53,24 @@ const parkedCars: readonly (readonly [string, number])[] = [
 ];
 const movingCars: readonly (readonly [string, number])[] = [...parkedCars.filter(([kind]) => !kind.startsWith('moto:')), ['cargo-van', 1], ['taxi', -1], ['taxi', -1], ['robotaxi', -1], ['robotaxi', -1], ['shuttle', -1]];
 
+/**
+ * The people a street has on its sidewalks: each a kind of `geo:person`, one of the colours coats come in (-1: the
+ * kind's own) and a pose ('': the kind's own).
+ */
+const coats = ['#7a2e2e', '#2f6fb0', '#4c6e50', '#c48629', '#5b4a6b', '#d8d2c4', '#22262d', '#8a5a3c'];
+const walkers: readonly (readonly [string, number, string])[] = [
+  ['commuter', -1, ''], ['professional', -1, ''], ['tourist', -1, ''], ['shopper', -1, ''], ['courier', -1, ''], ['jogger', -1, ''], ['child', -1, ''], ['skater', -1, ''],
+  ['commuter', 1, 'walk'], ['professional', 0, 'stroll'], ['shopper', 2, 'walk'], ['tourist', 4, 'stroll'], ['jogger', 1, ''], ['courier', 5, 'walk'], ['professional', 6, ''], ['shopper', 7, 'stroll'],
+];
+/** The poses of someone who stands where they are: they face any way, and those who walk face the way they go. */
+const standingPoses = ['', 'idle', 'look-up', 'wave'];
+const stands = (kind: string, pose: string): boolean => pose === '' ? ['shopper', 'courier', 'child'].includes(kind) : standingPoses.includes(pose);
+
 /** The streets `geo:street` knows by name. Each is a definition a scene could have written itself. */
 export const streetKinds: StreetKinds = {
   residential: {
     about: 'A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, an old lamp now and then, and poles along one side with their wires overhead.',
+    people: 0.2,
     cars: 0.65,
     road: { width: 11, lanes: 2, parking: 2.2, centre: 'none', covers: 45, drains: 45, wear: 0.35 },
     walk: { width: 3, pits: 9, paving: 'scored' },
@@ -68,6 +84,7 @@ export const streetKinds: StreetKinds = {
   },
   main: {
     about: 'A shopping street: wide sidewalks with a tree in a grate every few steps, lamps, benches, bins, meters and racks for bicycles, and a crossing at each end.',
+    people: 0.6,
     cars: 0.75, traffic: 0.35,
     road: { width: 14, lanes: 2, parking: 2.4, centre: 'double', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.2 },
     walk: { width: 4.5, pits: 8, paving: 'scored' },
@@ -88,6 +105,7 @@ export const streetKinds: StreetKinds = {
   },
   avenue: {
     about: 'An avenue: two lanes each way and parking, with a planted island down the middle and tall lights reaching over the road.',
+    people: 0.35,
     cars: 0.6, traffic: 0.4,
     road: { width: 21, lanes: 4, parking: 2.4, centre: 'none', covers: 40, drains: 40, wear: 0.15 },
     walk: { width: 4, pits: 10 },
@@ -103,6 +121,7 @@ export const streetKinds: StreetKinds = {
   },
   bikeway: {
     about: 'A street made over for bicycles: a green lane along each curb, kept from the traffic by a low curb and a row of parked cars, with racks to lock up at and a crossing at each end.',
+    people: 0.4,
     cars: 0.7, traffic: 0.25,
     road: { kind: 'protected', crosswalks: 'both', stops: 'both', covers: 40, drains: 30, wear: 0.15 },
     walk: { width: 3.5, pits: 9, paving: 'scored' },
@@ -118,6 +137,7 @@ export const streetKinds: StreetKinds = {
   },
   transit: {
     about: 'A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a shelter and a sign at each stop.',
+    people: 0.5,
     cars: 0.6, traffic: 0.35,
     road: { kind: 'transit', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.25 },
     walk: { width: 4, pits: 10, paving: 'tinted' },
@@ -134,6 +154,7 @@ export const streetKinds: StreetKinds = {
   },
   cable: {
     about: 'A street a cable car climbs: its rails and slot in the two lanes, cars parked each side, old lamps, and a stop marked by a sign.',
+    people: 0.5,
     cars: 0.7, traffic: 0.6,
     road: { kind: 'cable', covers: 40, drains: 40, wear: 0.3 },
     walk: { width: 3.2, pits: 12, paving: 'scored' },
@@ -146,6 +167,7 @@ export const streetKinds: StreetKinds = {
   },
   streetcar: {
     about: 'A wide street with streetcar tracks down its middle lanes, a lane of traffic and parked cars outside them, and a shelter at each stop.',
+    people: 0.5,
     cars: 0.65, traffic: 0.5,
     road: { kind: 'streetcar', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.2 },
     walk: { width: 4, pits: 10, paving: 'scored' },
@@ -160,6 +182,7 @@ export const streetKinds: StreetKinds = {
   },
   alley: {
     about: 'An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth, bins along one wall, and poles that carry cables and a light.',
+    people: 0.1,
     road: { width: 5, lanes: 1, parking: 0, line: 0, color: '#34363a', covers: 25, wear: 0.8 },
     furniture: [
       { type: 'geo:bollard', props: { kind: 'post' }, every: 100000, start: 0.6, sides: 'both', back: -0.35 },
@@ -169,6 +192,7 @@ export const streetKinds: StreetKinds = {
   },
   path: {
     about: 'A path through a park: gravel, with a bench every so often on one side and the other, round lamps and a bin.',
+    people: 0.3,
     road: { width: 2.4, lanes: 1, parking: 0, line: 0, color: '#b3a384' },
     furniture: [
       { type: 'geo:bench', props: { kind: 'park' }, every: 18, start: 6, sides: 'alternate', back: 0.5, face: 'road' },
@@ -344,9 +368,27 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
   // Its cars: some standing along the curbs, some in its lanes, and buses in a lane of their own. A few different
   // ones are made, each in a paint of its own, and each is drawn wherever one of it stands.
   const parked = number('cars', typeof chosen.cars === 'number' ? chosen.cars : 0, 0, 1), busy = number('traffic', typeof chosen.traffic === 'number' ? chosen.traffic : 0, 0, 1);
+  // Its people: some walking along its sidewalks and some standing there; where it has no sidewalk and no cars (a
+  // path, a quiet alley) they walk on the road itself. A few are made, each drawn wherever one stands.
+  const asked = number('people', typeof chosen.people === 'number' ? chosen.people : 0, 0, 1), crowd = walked || !(parked > 0 || busy > 0) ? asked : 0;
   let ways: ReturnType<typeof roadTraffic> | undefined;
   const fleet = (salt: number): Map<string, number[]> => {
     const out = new Map<string, number[]>(), from = seed + salt * 7919;
+    if (crowd > 0) {
+      // A place every few steps along each sidewalk, clear of the curb and what stands by it where the sidewalk is wide enough.
+      const wide = typeof walk.width === 'number' ? walk.width : 3, near = Math.min(1.9, wide * 0.5), far2 = Math.max(near, wide - 0.5);
+      (walked ? [1, -1] : [0]).forEach((side, s) => {
+        for (let x = x0 + 2, i = 0; x < -x0 - 2; x += 3.2, i++) {
+          if (!(chance(i, 81 + s, from) < crowd * 0.55)) continue;
+          const [kind, coat, pose] = walkers[Math.floor(chance(i, 83 + s, from) * walkers.length)], key = `person:${kind} ${coat} ${pose}`;
+          // Those who walk go one way or the other along the street, a little off true; those who stand face any way.
+          const way = chance(i, 85 + s, from) < 0.5 ? 0 : Math.PI, turn = stands(kind, pose) ? chance(i, 87 + s, from) * 2 * Math.PI : way + (chance(i, 87 + s, from) - 0.5) * 0.3;
+          const fx = Math.cos(turn), fz = Math.sin(turn);
+          if (!out.has(key)) out.set(key, []);
+          out.get(key)!.push(fz, 0, -fx, 0, 0, 1, 0, 0, fx, 0, fz, 0, x + (chance(i, 89 + s, from) - 0.5) * 2, side ? curb : 0, side ? side * (half + near + chance(i, 90 + s, from) * (far2 - near)) : (chance(i, 90, from) - 0.5) * Math.max(0, width - 0.9), 1);
+        }
+      });
+    }
     if (!(parked > 0 || busy > 0)) return out;
     const { lanes, stalls, from: a, to: b } = ways ??= roadTraffic(road, node);
     const put = (variant: readonly [string, number], x: number, z: number, way: number): void => {
@@ -367,7 +409,8 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
     return out;
   };
   const car = (key: string): Made => {
-    const [name, paint] = key.split(' ');
+    const [name, paint, pose] = key.split(' ');
+    if (name.startsWith('person:')) return part('geo:person').make({ kind: name.slice(7), ...(+paint >= 0 && { color: coats[+paint] }), ...(pose && { pose }) }, node).geometry as Made;
     if (name.startsWith('tram:')) return part('geo:tram').make({ kind: name.slice(5) }, node).geometry as Made;
     if (name.startsWith('moto:')) return part('geo:motorcycle').make({ kind: name.slice(5) }, node).geometry as Made;
     return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;

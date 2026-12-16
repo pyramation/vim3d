@@ -1,4 +1,5 @@
 import { type Part, partColors, partNumbers } from '@vim3d/kit';
+import { personParts } from '@vim3d/people';
 import { vehicleParts } from '@vim3d/vehicles';
 
 import {
@@ -136,7 +137,7 @@ export const streetParts: readonly StreetPart[] = [
   { type: 'geo:newsbox', group: 'stands', about: 'Newspaper boxes, their doors toward +z.', kinds: newsboxKinds, colors: newsboxColors, words: { text: 'NEWS' }, make: solid(newsboxMesh) },
 ];
 
-/** Everything a street can stand along itself: its own parts, and the vehicles it parks and drives. */
-export const standingParts: readonly StreetPart[] = [...streetParts, ...vehicleParts];
+/** Everything a street can stand along itself: its own parts, the vehicles it parks and drives, and the people on its sidewalks. */
+export const standingParts: readonly StreetPart[] = [...streetParts, ...vehicleParts, ...personParts];
 
 export { partColors, partNumbers };

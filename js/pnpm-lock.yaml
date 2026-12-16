@@ -321,6 +321,9 @@ importers:
       '@vim3d/kit':
         specifier: workspace:^
         version: link:../kit/dist
+      '@vim3d/people':
+        specifier: workspace:^
+        version: link:../people/dist
       '@vim3d/vehicles':
         specifier: workspace:^
         version: link:../vehicles/dist

@@ -173,6 +173,12 @@ trams in the lanes that have `tracks` or a `cable`. The vehicles themselves are
 [`@vim3d/vehicles`](../vehicles/README.md): `geo:car`, `geo:motorcycle` and `geo:tram`, each a node to stand where
 you like. A street makes each kind once and draws it at every place one stands.
 
+## People
+
+A street has people on its sidewalks (`people`, from 0 to 1): some walking one way or the other, some standing. With
+no sidewalk and no cars, a path, they walk on the road itself. Each is a `geo:person` from [`@vim3d/people`](../people/README.md); a few are made and each is drawn
+wherever one stands.
+
 ## Installing the nodes
 
 ```ts
@@ -182,6 +188,7 @@ compileScene(source, { contexts: streets() });
 ```
 
 `streets()` adds the street's own nodes. For `geo:car`, `geo:motorcycle` and `geo:tram` as nodes of a scene, add
-`vehicles()` from `@vim3d/vehicles` too: `streets(vehicles())`. A street parks and drives them either way.
+`vehicles()` from `@vim3d/vehicles` too: `streets(vehicles())`. A street parks and drives them either way, and has
+people on its sidewalks whether or not `people()` from `@vim3d/people` is added.
 
 `streets(base, { kinds })` adds to contexts a host already has, and takes streets of its own by name. The `vim3d` and `vim3d-blender` commands have them installed. `streetParts` is the table the nodes are made from, and `streetCatalog()` describes everything as data.
