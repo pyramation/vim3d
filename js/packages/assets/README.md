@@ -23,6 +23,10 @@ import.
 | `@vim3d/plants` | Trees, palms, shrubs, flowers, lawns, hedges and beds. | [plants](../../../docs/plants/README.md) |
 | `@vim3d/buildings` | Buildings, rows of houses, and their windows, doors, roofs and ornament. | [buildings](../../../docs/buildings/README.md) |
 
+`assets(base, { kinds })` adds kinds of your own by name to any node that has kinds:
+`{ 'geo:car': { patrol: { from: 'sedan', colors: { color: '#101820' } } } }`. Each is a definition laid over the
+kind it is `from`. [Digital assets](../../../docs/assets.md) has the whole of it.
+
 `assetPackages` is the same list as data. For one category alone, use its own package: `vehicles()`, `people()`, `streets()`,
 `plants()`, `buildings()`, `patterns()`. Each takes the contexts made so far, so they stack in any order.
 

@@ -72,7 +72,7 @@ const solid = (mesh: (props: Props, node: string) => unknown) => (props: Props, 
 
 export const streetParts: readonly StreetPart[] = [
   {
-    type: 'geo:road', group: 'ground', about: 'A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `kind`, or a `section` of your own: its lanes from the left curb to the right.',
+    type: 'geo:road', fixed: true, group: 'ground', about: 'A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `kind`, or a `section` of your own: its lanes from the left curb to the right.',
     kinds: roadKinds, numbers: roadDefaults, choices: roadChoices, colors: roadColors,
     lists: { section: 'Its lanes from the left curb (z below 0) to the right, each a few words: what it is, then its width, its direction (`forward` along +x, `back`, `both`) or its kind, as wanted. A line can be named between two lanes: its paint, then its kind.' },
     tables: [
@@ -94,11 +94,11 @@ export const streetParts: readonly StreetPart[] = [
     gives: { trees: 'A place for a tree in each pit, or along the planted strip.' }, make: sidewalkParts,
   },
   {
-    type: 'geo:line', group: 'paint', about: 'A painted line along x, or along a `path` of places, in any paint.', kinds: lineKinds, colors: lineColors,
+    type: 'geo:line', fixed: true, group: 'paint', about: 'A painted line along x, or along a `path` of places, in any paint.', kinds: lineKinds, colors: lineColors,
     lists: { path: 'Places for it to run through in place of a straight length, each `[x, z]`. It keeps its width round corners; a path that ends where it began goes all the way round.' }, make: solid(lineMesh),
   },
   {
-    type: 'geo:marking', group: 'paint', about: 'A sign painted on a road, its middle at the origin, drawn to be read by traffic that travels along +x.', kinds: markingKinds, colors: markingColors,
+    type: 'geo:marking', fixed: true, group: 'paint', about: 'A sign painted on a road, its middle at the origin, drawn to be read by traffic that travels along +x.', kinds: markingKinds, colors: markingColors,
     words: { text: 'STOP' }, make: solid(markingMesh),
   },
   { type: 'geo:cover', group: 'paint', about: 'An iron cover lying in a road or a sidewalk, its length along x.', kinds: coverKinds, colors: coverColors, make: solid(coverMesh) },

@@ -13,6 +13,7 @@ scene units, which are metres.
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
 - [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox)
+- [A kind of your own](#a-kind-of-your-own), [cars, motorcycles and trams](#cars-motorcycles-and-trams), [people](#people)
 
 ## A street in three lines
 
@@ -966,6 +967,15 @@ Newspaper boxes, their doors toward +z.
 `text` is what is written on it, in capital letters, figures and hyphens; a `/` starts a new line. As it comes: `NEWS`.
 
 Colours: `color` #2a5d9f, `color2` #c63a2e, `color3` #e0a62b, `glassColor` #b8c4c9, `paperColor` #e9e6dc, `textColor` #f2f0ea, `footColor` #2a2d30. `cabinet` comes with `color` #c63a2e.
+
+## A kind of your own
+
+Each thing that stands in a street, and each cover and patch, takes a `definition`: a kind written in the scene. Laid over the kind it is `from`, it says only what differs, as `numbers`, `choices`, `colors` and `words`. A setting of the node is laid over it in turn.
+
+    node /geo/seat geo:bench
+    set definition {"from": "park", "numbers": {"length": 4}, "colors": {"color": "#2f5d3a"}}
+
+A program that reads scenes gives such definitions names, and they are then kinds like the ones on this page, for a street to stand along itself. A whole street has a `definition` of its own shape: see [changing a street](#changing-a-street). [Digital assets](../assets.md) says how all of it works.
 
 ## Cars, motorcycles and trams
 

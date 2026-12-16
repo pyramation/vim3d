@@ -47,6 +47,9 @@ importers:
       '@vim3d/core':
         specifier: workspace:^
         version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
       '@vim3d/patterns':
         specifier: workspace:^
         version: link:../patterns/dist

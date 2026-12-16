@@ -78,6 +78,8 @@ See the [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
   and trams from `@vim3d/vehicles`, pictured, with their numbers, choices and colours.
 - [People: the catalogue](docs/people/README.md): eight kinds of person from `@vim3d/people`, with
   their builds, poses, clothes, hair, hats and bags, pictured.
+- [Digital assets](docs/assets.md): what an asset is, the four ways to say what you want (a kind, its
+  settings, a definition, kinds of your own), and how to write a package of them.
 - [`@vim3d/assets`](js/packages/assets): all of the above installed with one call, and
   [`@vim3d/kit`](js/packages/kit), what a package of assets of your own is made with.
 

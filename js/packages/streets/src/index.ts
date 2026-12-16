@@ -1,5 +1,7 @@
 import { type ContextValues, type ExtensionContextDefinition, type ExtensionNodeType, freeze } from '@vim3d/core';
-import { partNodeTypes, withNodes } from '@vim3d/kit';
+import { type HostKinds, partNodeTypes, withKinds, withNodes } from '@vim3d/kit';
+import { personParts } from '@vim3d/people';
+import { vehicleParts } from '@vim3d/vehicles';
 
 import { gridChoices, gridDefaults, gridOf, junctionChoices, junctionDefaults, junctionOf } from './junction.js';
 import { streetParts } from './parts.js';
@@ -22,6 +24,8 @@ export { coverKinds, patchKinds } from './wear.js';
 export interface StreetsOptions {
   /** Streets to add to the built-in kinds of street, by name. */
   readonly kinds?: StreetKinds;
+  /** Kinds of a host's own for the parts of a street, by node type and name: each a definition laid over the kind it is `from`. */
+  readonly parts?: HostKinds;
 }
 
 const object = (names: readonly string[]) => names.map(output => ({ name: output, type: 'object' as const }));
@@ -29,7 +33,9 @@ const object = (names: readonly string[]) => names.map(output => ({ name: output
 /** The node types of the package: one for each part of a street, and `geo:street` for a whole one. */
 export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType[] {
   const kinds = options.kinds ? { ...streetKinds, ...options.kinds } : streetKinds;
-  const nodes = partNodeTypes(streetParts);
+  // A street stands its own parts, a host's kinds of them among them, and the vehicles and people of the other packages.
+  const own = withKinds(streetParts, options.parts), parts = [...own, ...vehicleParts, ...personParts];
+  const nodes = partNodeTypes(own);
   return [...nodes, {
     type: 'geo:street', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
     props: [
@@ -37,7 +43,7 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       { name: 'trees', type: 'number', default: -1 }, { name: 'seed', type: 'number', default: 0 }, { name: 'far', type: 'number', default: 0 },
       { name: 'road', type: 'object' }, { name: 'walk', type: 'object' }, { name: 'furniture', type: 'object' }, { name: 'cars', type: 'number' }, { name: 'traffic', type: 'number' }, { name: 'people', type: 'number' },
     ],
-    evaluate: ({ path, props }) => freeze(streetOf(props, path, kinds)) as unknown as ContextValues,
+    evaluate: ({ path, props }) => freeze(streetOf(props, path, kinds, parts)) as unknown as ContextValues,
   }, {
     type: 'geo:junction', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
     props: [
@@ -45,7 +51,7 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       ...Object.entries(junctionDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
       ...Object.entries(junctionChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
     ],
-    evaluate: ({ path, props }) => freeze(junctionOf(props, path, kinds)) as unknown as ContextValues,
+    evaluate: ({ path, props }) => freeze(junctionOf(props, path, kinds, parts)) as unknown as ContextValues,
   }, {
     type: 'geo:grid', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps', 'lots', 'blocks']),
     props: [
@@ -53,7 +59,7 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       ...Object.entries(gridDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
       ...Object.entries(gridChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
     ],
-    evaluate: ({ path, props }) => freeze(gridOf(props, path, kinds)) as unknown as ContextValues,
+    evaluate: ({ path, props }) => freeze(gridOf(props, path, kinds, parts)) as unknown as ContextValues,
   }];
 }
 
