@@ -5,7 +5,7 @@ import {
 import { type BuildingKind, buildingKinds } from './kinds.js';
 import { partMakers } from './makers.js';
 import { glassOf, type PartMesh } from './mesh.js';
-import { area2, crossesItself, type Pt, skeleton, tidy, triangulate } from './skeleton.js';
+import { area2, loopsOf, outlined, type Pt, skeleton, tidy, triangulate, within } from './skeleton.js';
 import type { SurfaceImage } from './surface-image.js';
 
 /**
@@ -35,6 +35,8 @@ export interface Scope {
    * front (its far side in `z`).
    */
   readonly outline?: readonly Pt[];
+  /** Courtyards: loops inside the outline that are left open, each clockwise in the outline's own measures. */
+  readonly holes?: readonly (readonly Pt[])[];
   /** A solid whose top is tilted: how much higher it is at its far side across x, and along z. */
   readonly slope?: readonly [number, number];
   /** A solid pushed out of a wall and still standing against it: its back is never seen. */
@@ -56,7 +58,7 @@ type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number
 
 /** What arithmetic in a rule can name, besides the node's own `params`: the scope's sizes and its place in a split. */
 const scopeNames = ['w', 'h', 'd', 'index', 'count'] as const;
-const faceNames = ['front', 'back', 'left', 'right', 'top', 'bottom', 'side', 'all'];
+const faceNames = ['front', 'back', 'left', 'right', 'top', 'bottom', 'side', 'court', 'all'];
 const maxPieces = 100_000, maxDepth = 64;
 
 const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
@@ -302,8 +304,9 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         // A size worked out from a shape too small for it comes out below zero: that is no shape at all.
         // An outline is stretched with its shape.
         const flat = !(scope.size[2] > 1e-9), [ox, oy] = [scope.size[0], scope.size[flat ? 1 : 2]], [nx, ny] = [size[0], size[flat ? 1 : 2]];
-        const outline = scope.outline && ox > 0 && oy > 0 ? scope.outline.map(([u, v]): Pt => [u * nx / ox, v * ny / oy]) : undefined;
-        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false, outline };
+        const stretched = (loop: readonly Pt[]) => loop.map(([u, v]): Pt => [u * nx / ox, v * ny / oy]);
+        const outline = scope.outline && ox > 0 && oy > 0 ? stretched(scope.outline) : undefined;
+        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false, outline, holes: outline && scope.holes?.map(stretched) };
         break;
       }
       case 'slope': {
@@ -319,17 +322,23 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         const by = number(item.by(input), 'an inset'), flat = !(scope.size[2] > 1e-9), [sx, , sz] = scope.size, deep = flat ? scope.size[1] : sz;
         if (by < 0) return invalid('an inset cannot be below 0');
         let ring: readonly Pt[] | undefined = scope.outline ?? [[0, 0], [sx, 0], [sx, deep], [0, deep]];
+        let holes: readonly (readonly Pt[])[] = scope.holes ?? [];
         if (by > 0) {
-          const left = skeleton([ring], { until: by }).loops.map(loop => tidy(loop)).filter((loop): loop is Pt[] => loop !== undefined);
-          ring = left.sort((a, b) => area2(b) - area2(a))[0];
+          // What is left runs anticlockwise; a courtyard, wider now, clockwise. The largest piece is kept, with
+          // the courtyards inside it.
+          const left = skeleton([ring, ...holes], { until: by }).loops;
+          const open = left.filter(loop => area2(loop) < 0);
+          ring = left.filter(loop => area2(loop) > 0).map(loop => tidy(loop)).filter((loop): loop is Pt[] => loop !== undefined).sort((a, b) => area2(b) - area2(a))[0];
+          holes = ring ? open.filter(loop => within(loop[0], ring!)).map(loop => tidy(loop)?.reverse()).filter((loop): loop is Pt[] => loop !== undefined) : [];
         }
-        if (!ring) { scope = { ...scope, size: [0, 0, 0], outline: undefined }; break; }
+        if (!ring) { scope = { ...scope, size: [0, 0, 0], outline: undefined, holes: undefined }; break; }
         const us = ring.map(p => p[0]), vs = ring.map(p => p[1]), u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
         // The box is drawn in round what is left. A rectangle that is still one needs no outline.
-        const outline = scope.outline ? ring.map(([u, v]): Pt => [u - u0, v - v0]) : undefined;
+        const moved = (loop: readonly Pt[]) => loop.map(([u, v]): Pt => [u - u0, v - v0]);
+        const outline = scope.outline || holes.length ? moved(ring) : undefined, courts = holes.length ? holes.map(moved) : undefined;
         scope = flat
-          ? { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.y, v0), size: [u1 - u0, v1 - v0, 0], outline, shape: undefined }
-          : { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.z, sz - v1), size: [u1 - u0, scope.size[1], v1 - v0], outline, backed: false };
+          ? { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.y, v0), size: [u1 - u0, v1 - v0, 0], outline, holes: courts, shape: undefined }
+          : { ...scope, origin: add(add(scope.origin, scope.x, u0), scope.z, sz - v1), size: [u1 - u0, scope.size[1], v1 - v0], outline, holes: courts, backed: false };
         break;
       }
       case 'extrude': {
@@ -338,11 +347,11 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         const [sx, sy] = scope.size;
         if (scope.z[1] > 0.999) {
           // A lot lying on the ground becomes a mass standing on it, with y up.
-          scope = { origin: add(scope.origin, scope.y, sy), x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, Math.abs(by), sy], outline: scope.outline };
+          scope = { origin: add(scope.origin, scope.y, sy), x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, Math.abs(by), sy], outline: scope.outline, holes: scope.holes };
           if (by < 0) scope = { ...scope, origin: add(scope.origin, scope.y, by) };
         } else {
           // A face pushed out of the wall, or into it when the length is below zero.
-          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)], backed: by > 0, outline: undefined };
+          scope = { ...scope, origin: by < 0 ? add(scope.origin, scope.z, by) : scope.origin, size: [sx, sy, Math.abs(by)], backed: by > 0, outline: undefined, holes: undefined };
         }
         break;
       }
@@ -396,10 +405,23 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
             const along: Vec3 = [0, 1, 2].map(c => scope.x[c] * du - scope.z[c] * dv) as Vec3, out: Vec3 = [0, 1, 2].map(c => scope.x[c] * dv + scope.z[c] * du) as Vec3;
             run(then, { origin: add(add(scope.origin, scope.x, p[0]), scope.z, sz - p[1]), x: along, y: scope.y, z: out, size: [length, sy, 0] }, { index: 0, count: 1 }, depth);
           }
+          // A courtyard's walls face into it. Each is a `court`, or failing that a `side`.
+          for (const hole of scope.holes ?? []) {
+            hole.forEach((p, i) => {
+              const q = hole[(i + 1) % hole.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]), du = (q[0] - p[0]) / length, dv = (q[1] - p[1]) / length;
+              const then = item.faces.get('court') ?? item.faces.get('side') ?? item.faces.get('all');
+              if (!then) return;
+              const along: Vec3 = [0, 1, 2].map(c => scope.x[c] * du - scope.z[c] * dv) as Vec3, out: Vec3 = [0, 1, 2].map(c => scope.x[c] * dv + scope.z[c] * du) as Vec3;
+              run(then, { origin: add(add(scope.origin, scope.x, p[0]), scope.z, sz - p[1]), x: along, y: scope.y, z: out, size: [length, sy, 0] }, { index: 0, count: 1 }, depth);
+            });
+          }
           const top = item.faces.get('top') ?? item.faces.get('all'), bottom = item.faces.get('bottom') ?? item.faces.get('all');
-          if (top) run(top, { origin: add(add(scope.origin, scope.y, sy), scope.z, sz), x: scope.x, y: negate(scope.z), z: scope.y, size: [sx, sz, 0], outline: points }, { index: 0, count: 1 }, depth);
+          if (top) {
+            run(top, { origin: add(add(scope.origin, scope.y, sy), scope.z, sz), x: scope.x, y: negate(scope.z), z: scope.y, size: [sx, sz, 0], outline: points, holes: scope.holes }, { index: 0, count: 1 }, depth);
+          }
           if (bottom) {
-            run(bottom, { origin: scope.origin, x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, sz, 0], outline: points.map(([u, v]): Pt => [u, sz - v]).reverse() }, { index: 0, count: 1 }, depth);
+            const under = (loop: readonly Pt[]) => loop.map(([u, v]): Pt => [u, sz - v]).reverse();
+            run(bottom, { origin: scope.origin, x: scope.x, y: scope.z, z: negate(scope.y), size: [sx, sz, 0], outline: under(points), holes: scope.holes?.map(under) }, { index: 0, count: 1 }, depth);
           }
           break;
         }
@@ -468,20 +490,16 @@ type Rgb = [number, number, number];
 
 /** `#rrggbb` as linear red, green and blue, which is what a mesh's colours are. */
 /**
- * A footprint read: corners `[x, z]` on the ground in either order round. Gives the box round it (its left edge, its
- * front edge at the greatest z, its width and depth) and its outline in that box, anticlockwise seen from above.
+ * A footprint read: corners `[x, z]` on the ground in either order round, or a list of such lists, the outline first
+ * and then its courtyards. Gives the box round it (its left edge, its front edge at the greatest z, its width and
+ * depth), its outline in that box, anticlockwise seen from above, and the courtyards, clockwise.
  */
-function readFootprint(given: unknown, invalid: Invalid): { left: number; front: number; width: number; depth: number; outline: Pt[] } {
-  if (!Array.isArray(given) || given.length < 3 || given.length > 200
-    || !given.every(p => Array.isArray(p) && p.length === 2 && p.every(c => typeof c === 'number' && Number.isFinite(c)))) {
-    return invalid('footprint must be a list of 3 to 200 [x, z] corners');
-  }
-  const corners = given as unknown as Pt[];
-  const xs = corners.map(p => p[0]), zs = corners.map(p => p[1]), left = Math.min(...xs), front = Math.max(...zs);
-  const outline = tidy(corners.map(([x, z]): Pt => [x - left, front - z]));
-  if (!outline) return invalid('footprint encloses no area');
-  if (crossesItself(outline)) return invalid('footprint crosses itself');
-  return { left, front, width: Math.max(...xs) - left, depth: front - Math.min(...zs), outline };
+function readFootprint(given: unknown, invalid: Invalid): { left: number; front: number; width: number; depth: number; outline: Pt[]; holes: Pt[][] } {
+  const loops = loopsOf(given);
+  if (!loops) return invalid('footprint must be a list of 3 to 200 [x, z] corners, or a list of such lists: the outline, then up to 16 courtyards');
+  const xs = loops[0].map(p => p[0]), zs = loops[0].map(p => p[1]), left = Math.min(...xs), front = Math.max(...zs);
+  const read = outlined(loops.map(loop => loop.map(([x, z]): Pt => [x - left, front - z])));
+  return typeof read === 'string' ? invalid(read) : { left, front, width: Math.max(...xs) - left, depth: front - Math.min(...zs), ...read };
 }
 
 function linear(value: unknown, what: string, invalid: Invalid): Rgb {
@@ -562,8 +580,8 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
   // A box is centred on the node. A footprint stays where its corners are.
   const [left, front] = lot ? [lot.left, lot.front] : [-w / 2, d / 2];
   const scope: Scope = h > 0
-    ? { origin: [left, 0, front - d], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [w, h, d], ...(lot && { outline: lot.outline }) }
-    : { origin: [left, 0, front], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0], size: [w, d, 0], ...(lot && { outline: lot.outline }) };
+    ? { origin: [left, 0, front - d], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [w, h, d], ...(lot && { outline: lot.outline, ...(lot.holes.length && { holes: lot.holes }) }) }
+    : { origin: [left, 0, front], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0], size: [w, d, 0], ...(lot && { outline: lot.outline, ...(lot.holes.length && { holes: lot.holes }) }) };
   const pieces = derive({
     rules: rules as string[], ...(start !== undefined && { start: start as string }), scope, fronts: fronts as typeof frontChoices[number],
     params: { width: w, height: h, depth: d, ...params as Record<string, number> }, seed,
@@ -606,7 +624,7 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       const given = part?.color ?? colors[name];
       let tone = tones.get(name);
       if (!tone) tones.set(name, tone = given === undefined ? shadeOf(name) : linear(given, 'colors.' + name, invalid));
-      const points = at.outline, cut = triangulate(points), solid = sz > 1e-9;
+      const loops = [at.outline, ...(at.holes ?? [])], points = loops.flat(), cut = triangulate(at.outline, at.holes), solid = sz > 1e-9;
       // Flat, its corners lie along x and y. Standing, along x and back from its far side in z, at the top.
       const corner = ([u, v]: Pt, up: number): Vec3 => (solid ? add(add(add(at.origin, at.x, u), at.z, sz - v), at.y, up) : add(add(at.origin, at.x, u), at.y, v));
       const cap = (up: number, toward: Vec3, turned: boolean) => {
@@ -617,10 +635,12 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       if (!solid) { cap(0, at.z, false); continue; }
       cap(sy, at.y, false);
       cap(0, negate(at.y), true);
-      points.forEach((p, i) => {
-        const q = points[(i + 1) % points.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]), du = (q[0] - p[0]) / length, dv = (q[1] - p[1]) / length;
-        quad(corner(p, 0), [0, 1, 2].map(c => (at.x[c] * du - at.z[c] * dv) * length) as Vec3, scaled(at.y, sy), [0, 1, 2].map(c => at.x[c] * dv + at.z[c] * du) as Vec3, tone!);
-      });
+      for (const loop of loops) {
+        loop.forEach((p, i) => {
+          const q = loop[(i + 1) % loop.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]), du = (q[0] - p[0]) / length, dv = (q[1] - p[1]) / length;
+          quad(corner(p, 0), [0, 1, 2].map(c => (at.x[c] * du - at.z[c] * dv) * length) as Vec3, scaled(at.y, sy), [0, 1, 2].map(c => at.x[c] * dv + at.z[c] * du) as Vec3, tone!);
+        });
+      }
       continue;
     }
     // Things that stand in front of a wall have no flat stand-in: without their part they are left out.
@@ -641,7 +661,7 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       // Siding keeps its boards in line from piece to piece by knowing how high the piece stands.
       if (type === 'geo:siding') size.offset = at.origin[1];
       // A roof over a shape with an outline is made to the outline.
-      const over = type === 'geo:roof' && at.outline ? { footprint: at.outline as unknown as ContextValue } : undefined;
+      const over = type === 'geo:roof' && at.outline ? { footprint: (at.holes?.length ? [at.outline, ...at.holes] : at.outline) as unknown as ContextValue } : undefined;
       const made = JSON.stringify([name, sx.toFixed(4), sy.toFixed(4), size.offset?.toFixed(4), over?.footprint]);
       let mesh = built.get(made);
       if (!mesh) built.set(made, mesh = partMakers[type as string]({ ...(type === 'geo:siding' && { surface: surfaces }), ...own, ...size, ...over }, `${path}/parts/${name}`));
@@ -764,17 +784,19 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
       const tone = given === undefined ? shadeOf(most) : linear(given, 'colors.' + most, invalid);
       if (lot) {
         // On a footprint, the one shape is the footprint standing as high as the pieces reach.
-        const points = lot.outline, cut = triangulate(points), tall = high[1] - low[1];
+        const loops = [lot.outline, ...lot.holes], points = loops.flat(), cut = triangulate(lot.outline, lot.holes), tall = high[1] - low[1];
         const corner = ([u, v]: Pt, up: number): Vec3 => [lot.left + u, low[1] + up, lot.front - v];
         for (const [up, toward, turned] of [[tall, [0, 1, 0], false], [0, [0, -1, 0], true]] as const) {
           const first = positions.length / 3;
           for (const point of points) { positions.push(...corner(point, up)); normals.push(...toward); colours.push(...tone); }
           for (let i = 0; i < cut.length; i += 3) indices.push(first + cut[i], first + cut[i + (turned ? 2 : 1)], first + cut[i + (turned ? 1 : 2)]);
         }
-        points.forEach((p, i) => {
-          const q = points[(i + 1) % points.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
-          quad(corner(p, 0), [q[0] - p[0], 0, -(q[1] - p[1])], [0, tall, 0], [(q[1] - p[1]) / length, 0, (q[0] - p[0]) / length], tone);
-        });
+        for (const loop of loops) {
+          loop.forEach((p, i) => {
+            const q = loop[(i + 1) % loop.length], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+            quad(corner(p, 0), [q[0] - p[0], 0, -(q[1] - p[1])], [0, tall, 0], [(q[1] - p[1]) / length, 0, (q[0] - p[0]) / length], tone);
+          });
+        }
       } else {
         const box: Scope = { origin: low, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], size: [high[0] - low[0], high[1] - low[1], high[2] - low[2]] };
         for (const face of Object.values(facesOf(box))) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);

@@ -9,7 +9,7 @@ import { fail } from '@vim3d/core';
  */
 import { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
 import { balusterKinds, balusterRun, capitals, consoleBracket, friezeBand, newelPost, roundColumn } from './ornament.js';
-import { crossesItself, type Pt, skeleton, tidy, triangulate } from './skeleton.js';
+import { area2, loopsOf, outlined, type Pt, skeleton, triangulate, within } from './skeleton.js';
 import { surfaceImage } from './surface-image.js';
 
 export { glassOf, type PartMesh } from './mesh.js';
@@ -242,29 +242,34 @@ function gableEnds(points: readonly Pt[], ridge: unknown): boolean[] {
   return found.every(Boolean) ? found.map(() => false) : found;
 }
 
-/** A roof over any outline, from its straight skeleton. */
-function outlineRoof(mesh: Mesh, kind: string, points: Pt[], read: (name: string, min?: number, max?: number) => number,
+/** A roof over any outline, with any courtyards left open, from its straight skeleton. */
+function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read: (name: string, min?: number, max?: number) => number,
   ridge: unknown, color: Rgb, wall: Rgb, gableColor: Rgb): void {
-  const n = points.length, tan = Math.tan(read('pitch', 0, 85) * Math.PI / 180);
-  const out = (i: number): [number, number] => {
-    const [ax, ay] = points[i], [bx, by] = points[(i + 1) % n], length = Math.hypot(bx - ax, by - ay);
+  const loops = [points, ...holes], tan = Math.tan(read('pitch', 0, 85) * Math.PI / 180);
+  // The way an edge faces, out of the building: for a courtyard's edge, into the courtyard.
+  const out = (i: number, loop = 0): [number, number] => {
+    const ring = loops[loop], [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length], length = Math.hypot(bx - ax, by - ay);
     return [(by - ay) / length, -(bx - ax) / length];
   };
-  const cap = (ring: readonly Pt[], z: number, tone: Rgb) => {
-    const cut = triangulate(ring);
-    for (let i = 0; i < cut.length; i += 3) mesh.face([0, 1, 2].map(k => [ring[cut[i + k]][0], ring[cut[i + k]][1], z] as Vec3), tone, [0, 0, 1]);
+  const cap = (ring: readonly Pt[], open: readonly (readonly Pt[])[], lift: (p: Pt) => number, tone: Rgb, toward: Vec3 = [0, 0, 1]) => {
+    const all = [...ring, ...open.flat()], cut = triangulate(ring, open);
+    for (let i = 0; i < cut.length; i += 3) mesh.face([0, 1, 2].map(k => [all[cut[i + k]][0], all[cut[i + k]][1], lift(all[cut[i + k]])] as Vec3), tone, toward);
   };
+  // What a shrinking outline has left: each piece that runs anticlockwise, with the courtyards inside it.
+  const left = (rings: readonly (readonly Pt[])[]) => rings.filter(ring => area2(ring) > 0)
+    .map(ring => ({ ring, open: rings.filter(other => area2(other) < 0 && within(other[0], ring)) }));
+  const walls = (top: (p: Pt) => number) => loops.forEach((ring, loop) => ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length], above = [[b[0], b[1], top(b)] as Vec3, [a[0], a[1], top(a)] as Vec3].filter(corner => corner[2] > 1e-9);
+    if (above.length) mesh.face([[a[0], a[1], 0], [b[0], b[1], 0], ...above], wall, [...out(i, loop), 0]);
+  }));
   if (kind === 'flat') {
     const p = read('parapet', 0, 5);
-    cap(points, 0, color);
+    cap(points, holes, () => 0, color);
     if (!(p > 0)) return;
-    // The low wall round the edge: its top is the strip the outline sweeps in moving in by its thickness.
-    const inner = skeleton([points], { until: 0.22 });
+    // The low wall round each edge: its top is the strip the outline sweeps in moving in by its thickness.
+    const inner = skeleton(loops, { until: 0.22 });
     for (const face of inner.faces) mesh.face(face.corners.map(([x, y]) => [x, y, p] as Vec3), wall, [0, 0, 1]);
-    points.forEach((a, i) => {
-      const b = points[(i + 1) % n], [nx, ny] = out(i);
-      mesh.face([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], p], [a[0], a[1], p]], wall, [nx, ny, 0]);
-    });
+    walls(() => p);
     for (const ring of inner.loops) {
       ring.forEach((a, i) => {
         const b = ring[(i + 1) % ring.length];
@@ -275,9 +280,9 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], read: (name: string
   }
   if (kind === 'mansard') {
     const steep = Math.tan(70 * Math.PI / 180), rise = read('rise', 0.05);
-    const made = skeleton([points], { until: rise / steep });
-    for (const face of made.faces) mesh.face(face.corners.map(([x, y, t]) => [x, y, t * steep] as Vec3), color, [...out(face.edge), 0.3]);
-    for (const ring of made.loops) cap(ring, made.end * steep, shade(color, 0.85));
+    const made = skeleton(loops, { until: rise / steep });
+    for (const face of made.faces) mesh.face(face.corners.map(([x, y, t]) => [x, y, t * steep] as Vec3), color, [...out(face.edge, face.loop), 0.3]);
+    for (const { ring, open } of left(made.loops)) cap(ring, open, () => made.end * steep, shade(color, 0.85));
     return;
   }
   if (kind === 'shed') {
@@ -286,19 +291,17 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], read: (name: string
     let low = 0;
     points.forEach((_, i) => { if (out(i)[1] < out(low)[1] - 1e-9) low = i; });
     const [ox, oy] = out(low), base = Math.max(...points.map(p => p[0] * ox + p[1] * oy));
-    const lifted = (p: Pt): Vec3 => [p[0], p[1], (base - (p[0] * ox + p[1] * oy)) * tan];
-    const cut = triangulate(points);
-    for (let i = 0; i < cut.length; i += 3) mesh.face([0, 1, 2].map(k => lifted(points[cut[i + k]])), color, [ox, oy, 1]);
-    points.forEach((a, i) => {
-      const b = points[(i + 1) % n], top = [lifted(b), lifted(a)].filter(corner => corner[2] > 1e-9);
-      if (top.length) mesh.face([[a[0], a[1], 0], [b[0], b[1], 0], ...top], wall, [...out(i), 0]);
-    });
+    const lifted = (p: Pt) => (base - (p[0] * ox + p[1] * oy)) * tan;
+    cap(points, holes, lifted, color, [ox, oy, 1]);
+    walls(lifted);
     return;
   }
   const over = read('overhang', 0, 5), stands = kind === 'gable' ? gableEnds(points, ridge) : points.map(() => false);
-  const made = skeleton([points], { weights: [stands.map(still => (still ? 0 : 1))], from: -over });
+  // A courtyard's edges all slope: its eaves run round it.
+  const made = skeleton(loops, { weights: [stands.map(still => (still ? 0 : 1)), ...holes.map(hole => hole.map(() => 1))], from: -over });
   for (const face of made.faces) {
-    mesh.face(face.corners.map(([x, y, t]) => [x, y, t * tan] as Vec3), stands[face.edge] ? gableColor : color, [...out(face.edge), stands[face.edge] ? 0 : 1]);
+    const still = face.loop === 0 && stands[face.edge];
+    mesh.face(face.corners.map(([x, y, t]) => [x, y, t * tan] as Vec3), still ? gableColor : color, [...out(face.edge, face.loop), still ? 0 : 1]);
   }
 }
 
@@ -312,18 +315,14 @@ export function roofMesh(props: Props, node: string): PartMesh {
   const color = colorOf(props, 'color', '#5c5148', invalid), wall = colorOf(props, 'wallColor', '#c9b79a', invalid);
   const gableColor = props.gableColor === undefined ? wall : colorOf(props, 'gableColor', '', invalid);
   if (props.footprint !== undefined) {
-    // Over an outline: its corners in order, `[x, y]` each.
-    const given = props.footprint;
-    if (!Array.isArray(given) || given.length < 3 || given.length > 400
-      || !given.every(p => Array.isArray(p) && p.length === 2 && p.every(c => typeof c === 'number' && Number.isFinite(c)))) {
-      return invalid('footprint must be a list of three or more [x, y] corners');
-    }
-    const points = tidy(given as unknown as Pt[]);
-    if (!points) return invalid('footprint encloses no area');
-    if (crossesItself(points)) return invalid('footprint crosses itself');
+    // Over an outline: its corners in order, `[x, y]` each, or the outline and then its courtyards.
+    const loops = loopsOf(props.footprint, 400);
+    if (!loops) return invalid('footprint must be a list of three or more [x, y] corners, or a list of such lists: the outline, then up to 16 courtyards');
+    const made = outlined(loops);
+    if (typeof made === 'string') return invalid(made);
     if (props.ridge !== undefined && props.ridge !== 'x' && props.ridge !== 'y') return invalid('ridge must be x or y');
     const mesh = new Mesh();
-    outlineRoof(mesh, kind, points, read, props.ridge, color, wall, gableColor);
+    outlineRoof(mesh, kind, made.outline, made.holes, read, props.ridge, color, wall, gableColor);
     return mesh.mesh;
   }
   const rakeColor = props.trimColor === undefined ? undefined : colorOf(props, 'trimColor', '', invalid);

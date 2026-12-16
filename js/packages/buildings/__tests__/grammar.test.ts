@@ -1187,3 +1187,150 @@ test('a building of a kind stands on a footprint, wired in or written out', () =
     }
   }
 });
+
+const flatInside = (point: readonly number[], ring: readonly (readonly number[])[]) => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if ((ring[i][1] > point[1]) !== (ring[j][1] > point[1]) && point[0] < (ring[j][0] - ring[i][0]) * (point[1] - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) inside = !inside;
+  }
+  return inside;
+};
+/** A square court in the middle of a square lot, and two courts in a long one. */
+const courts = {
+  one: [[[0, 0], [20, 0], [20, 20], [0, 20]], [[6, 6], [14, 6], [14, 14], [6, 14]]] as Pt[][],
+  two: [[[0, 0], [40, 0], [40, 16], [0, 16]], [[5, 4], [15, 4], [15, 12], [5, 12]], [[24, 5], [34, 5], [34, 11], [24, 11]]] as Pt[][],
+  // The court beside the notch of an L, where a cut to the outline has corners in its way.
+  notch: [[[0, 0], [24, 0], [24, 10], [12, 10], [12, 24], [0, 24]], [[3, 13], [9, 13], [9, 20], [3, 20]]] as Pt[][],
+};
+const openArea = (loops: Pt[][]) => Math.abs(flatArea(loops[0])) - loops.slice(1).reduce((sum, hole) => sum + Math.abs(flatArea(hole)), 0);
+
+test('triangulate fills an outline and leaves its holes empty', () => {
+  const check = (name: string, loops: Pt[][]) => {
+    const all = loops.flat(), cut = triangulate(loops[0], loops.slice(1));
+    let sum = 0;
+    for (let i = 0; i < cut.length; i += 3) {
+      const [a, b, c] = [all[cut[i]], all[cut[i + 1]], all[cut[i + 2]]];
+      const area = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+      // Every triangle runs anticlockwise, and its middle is in no hole.
+      expect([name, area > 1e-9]).toEqual([name, true]);
+      const middle: Pt = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+      expect([name, loops.slice(1).some(hole => flatInside(middle, hole))]).toEqual([name, false]);
+      sum += area;
+    }
+    expect([name, round(sum)]).toEqual([name, round(openArea(loops))]);
+    // A hole of four corners joined to the outline adds two corners and so two triangles: n + 2h - 2 in all.
+    expect([name, cut.length / 3]).toEqual([name, all.length + 2 * (loops.length - 1) - 2]);
+  };
+  for (const [name, loops] of Object.entries(courts)) check(name, loops);
+  // Holes given either way round, and a hole with a slanted side.
+  check('turned', [courts.one[0], [...courts.one[1]].reverse()]);
+  check('slanted', [[[0, 0], [12, 0], [12, 12], [0, 12]], [[3, 3], [9, 4], [8, 9], [4, 8]]]);
+  // By chance: a grid of holes of chance sizes in a rectangle, some left out.
+  let state = 7;
+  const chance = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let run = 0; run < 120; run++) {
+    const across = 1 + Math.floor(chance() * 4), down = 1 + Math.floor(chance() * 3), holes: Pt[][] = [];
+    for (let i = 0; i < across; i++) {
+      for (let j = 0; j < down; j++) {
+        if (chance() < 0.25) continue;
+        const x = i * 10 + 1 + chance() * 3, y = j * 10 + 1 + chance() * 3, w = 1 + chance() * 4, h = 1 + chance() * 4, lean = chance() * 1.5;
+        holes.push([[x, y], [x + w, y + lean], [x + w - lean, y + h], [x, y + h]]);
+      }
+    }
+    check('chance ' + run, [[[0, 0], [across * 10, 0], [across * 10, down * 10], [0, down * 10]], ...holes]);
+  }
+});
+
+test('a footprint can have courtyards: walls that face into each, and a top that leaves it open', () => {
+  const rules = ['Lot = extrude(6) Mass', 'Mass = comp { front: Front | side: Side | court: Court | top: Top }'];
+  const { points, mesh } = grow(rules, 'set footprint ' + JSON.stringify(courts.one));
+  // Four walls outside and four round the court, each court wall 8 long and facing the court's middle.
+  const walls = points.filter(point => point.symbol === 'Court');
+  expect(points.map(point => point.symbol).sort()).toEqual(['Court', 'Court', 'Court', 'Court', 'Front', 'Side', 'Side', 'Side', 'Top']);
+  expect(walls.map(point => round(point.size[0]))).toEqual([8, 8, 8, 8]);
+  for (const wall of walls) {
+    const middle = [0, 1, 2].map(k => wall.position[k] + wall.tangent[k] * 4);
+    expect(round((10 - middle[0]) * wall.normal[0] + (10 - middle[2]) * wall.normal[2])).toBe(4);
+  }
+  // The top is the lot less the court, and so is the underside; every face looks out.
+  const level = (y: number) => {
+    let sum = 0;
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+      if ([a, b, c].every(p => Math.abs(p[1] - y) < 1e-9)) sum += Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2;
+    }
+    return round(sum);
+  };
+  expect(level(6)).toBe(400 - 64);
+  expect(facesOut(mesh)).toBe(true);
+  // Without a `court` rule the court's walls are sides. With two courts there are eight.
+  expect(grow(['Lot = extrude(6) Mass', 'Mass = comp { front: Front | side: Side }'], 'set footprint ' + JSON.stringify(courts.one)).points.filter(point => point.symbol === 'Side')).toHaveLength(7);
+  expect(grow(rules, 'set footprint ' + JSON.stringify(courts.two)).points.filter(point => point.symbol === 'Court')).toHaveLength(8);
+  // Drawn in from its edges, the lot is smaller and the court wider.
+  const drawn = grow(['Lot = inset(1) extrude(3) Mass', 'Mass = comp { side: Side | court: Court }'], 'set footprint ' + JSON.stringify(courts.one)).points;
+  expect(drawn.filter(point => point.symbol === 'Side').map(point => round(point.size[0]))).toEqual([18, 18, 18, 18]);
+  expect(drawn.filter(point => point.symbol === 'Court').map(point => round(point.size[0]))).toEqual([10, 10, 10, 10]);
+  // As one mass it is the footprint standing, court and all: eight walls, and the two faces of sixteen corners.
+  expect(triangles(grow(rules, 'set footprint ' + JSON.stringify(courts.one), 'set detail mass').mesh)).toBe(8 * 2 + 2 * 8);
+  // A courtyard has to be inside the lot and clear of everything else.
+  const wrong = (court: Pt[], ...more: Pt[][]) => message(rules, 'set footprint ' + JSON.stringify([courts.one[0], court, ...more]));
+  expect(wrong([[15, 6], [25, 6], [25, 14], [15, 14]])).toContain('a courtyard must lie inside the footprint');
+  expect(wrong([[0, 6], [8, 6], [8, 14], [0, 14]])).toContain('a courtyard must lie inside the footprint');
+  expect(wrong([[2, 2], [8, 2], [8, 8], [2, 8]], [[6, 6], [12, 6], [12, 12], [6, 12]])).toContain('clear of its edge and of the other courtyards');
+  expect(wrong([[2, 2], [18, 2], [18, 18], [2, 18]], [[6, 6], [12, 6], [12, 12], [6, 12]])).toContain('clear of its edge and of the other courtyards');
+  expect(wrong([[6, 6], [14, 6], [10, 6]])).toContain('a courtyard of the footprint encloses no area');
+});
+
+test('a roof leaves a courtyard open, and a building of any kind stands round one', () => {
+  const roof = (loops: Pt[][], ...props: string[]) => value(evaluate(['node /geo/p geo:roof', 'set footprint ' + JSON.stringify(loops), 'set overhang 0', ...props].join('\n')))
+    .contexts.geo[0].outputs.geometry as unknown as Mesh;
+  /** The ground the faces that look up cover, and whether any of them lies over a court. */
+  const over = (mesh: Mesh, loops: Pt[][], tone?: number[]) => {
+    let sum = 0, court = false;
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+      if (mesh.normals[mesh.indices[i] * 3 + 2] < 0.05) continue;
+      if (tone && !tone.every((part, k) => Math.abs(mesh.colors[mesh.indices[i] * 3 + k] - part) < 1e-6)) continue;
+      sum += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+      if (loops.slice(1).some(hole => flatInside([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3], hole))) court = true;
+    }
+    return [round(sum), court];
+  };
+  for (const [name, loops] of Object.entries(courts)) {
+    for (const kind of ['hip', 'gable', 'shed', 'mansard']) {
+      const mesh = roof(loops, 'set kind ' + kind, 'set color "#ff0000"');
+      // The roof covers the lot less its courts, once, and nothing of it is over a court.
+      expect([name, kind, ...over(mesh, loops, kind === 'mansard' ? undefined : [1, 0, 0])]).toEqual([name, kind, round(openArea(loops)), false]);
+      expect([name, kind, facesOut(mesh)]).toEqual([name, kind, true]);
+    }
+    // A flat roof's deck is the same, and its low wall runs round the court too.
+    const flat = roof(loops, 'set kind flat', 'set color "#ff0000"', 'set wallColor "#00ff00"');
+    expect([name, ...over(flat, loops, [1, 0, 0])]).toEqual([name, round(openArea(loops)), false]);
+    expect(over(flat, loops, [0, 1, 0])[0]).toBeGreaterThan(0.2 * loops.flat().length);
+  }
+  // A hip round a square court rises to a ridge half way between the wall and the court: 3 from each, at 30 degrees.
+  expect(extent(roof(courts.one, 'set kind hip', 'set pitch 30'), 2)[1]).toBeCloseTo(3 * Math.tan(30 * Math.PI / 180), 6);
+  // Every kind, at every level of detail.
+  for (const kind of Object.keys(buildingKinds)) {
+    for (const detail of ['full', 'panels', 'mass']) {
+      const outputs = value(evaluate(['node /geo/b geo:building', 'set kind ' + kind, 'set seed 2', 'set detail ' + detail,
+        'set footprint ' + JSON.stringify([[[0, 0], [36, 0], [36, 30], [0, 30]], [[12, 10], [24, 10], [24, 20], [12, 20]]])].join('\n'))).contexts.geo[0].outputs;
+      expect([kind, detail, (outputs.geometry as unknown as Mesh).indices.length > 0]).toEqual([kind, detail, true]);
+    }
+  }
+});
+
+test('the courtyards example evaluates', () => {
+  const text = readFileSync(resolve(__dirname, '../../../../docs/examples/courtyards.vim3d'), 'utf8');
+  const geo = value(evaluateFrame(value(compileScene({ path: 'courtyards.vim3d', text }, { contexts })), 0)).contexts.geo;
+  // Two kinds round courtyards, and one set of rules under four roofs.
+  expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(2);
+  const roofed = geo.filter(entry => entry.type === 'geo:grammar');
+  expect(roofed).toHaveLength(4);
+  for (const entry of roofed) {
+    // An arcade round the court: its four walls, two floors, each wall cut into arches with glass in them.
+    const points = entry.outputs.points as unknown as Point[];
+    expect(points.filter(point => point.symbol === 'Door').length).toBeGreaterThanOrEqual(2 * (2 * 5 + 2 * 5));
+    expect((entry.outputs.glass as unknown as Mesh).indices.length).toBeGreaterThan(0);
+  }
+});

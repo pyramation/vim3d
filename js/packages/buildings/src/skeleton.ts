@@ -72,27 +72,128 @@ export function crossesItself(points: readonly Pt[]): boolean {
   return false;
 }
 
-/** Cuts an anticlockwise polygon into triangles, by taking off one corner at a time. Returns indices into it. */
-export function triangulate(points: readonly Pt[]): number[] {
-  const left = points.map((_, i) => i), out: number[] = [];
-  const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  let guard = points.length * points.length + 8;
+/** Whether a point lies inside a loop, whichever way round the loop runs. */
+export function within(point: Pt, ring: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if ((ay > point[1]) !== (by > point[1]) && point[0] < (bx - ax) * (point[1] - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+const turn = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+/** Whether two stretches meet: cross, touch, or lie along each other. */
+function meet(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const s1 = turn(a, b, c), s2 = turn(a, b, d), s3 = turn(c, d, a), s4 = turn(c, d, b), eps = 1e-12;
+  if (((s1 > eps && s2 < -eps) || (s1 < -eps && s2 > eps)) && ((s3 > eps && s4 < -eps) || (s3 < -eps && s4 > eps))) return true;
+  const on = (p: Pt, q: Pt, r: Pt, s: number) => Math.abs(s) <= eps && Math.min(p[0], q[0]) - eps <= r[0] && r[0] <= Math.max(p[0], q[0]) + eps
+    && Math.min(p[1], q[1]) - eps <= r[1] && r[1] <= Math.max(p[1], q[1]) + eps;
+  return on(a, b, c, s1) || on(a, b, d, s2) || on(c, d, a, s3) || on(c, d, b, s4);
+}
+
+/** Whether any edge of one loop crosses or touches an edge of the other. */
+export function loopsMeet(a: readonly Pt[], b: readonly Pt[]): boolean {
+  return a.some((p, i) => b.some((q, j) => meet(p, a[(i + 1) % a.length], q, b[(j + 1) % b.length])));
+}
+
+/** A list of corners, or a list of such lists (an outline, then its courtyards), as loops. Undefined if it is neither. */
+export function loopsOf(given: unknown, most = 200): Pt[][] | undefined {
+  const corner = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every(c => typeof c === 'number' && Number.isFinite(c));
+  const loops = (Array.isArray(given) && given.length && Array.isArray(given[0]) && Array.isArray(given[0][0]) ? given : [given]) as unknown[];
+  return loops.length <= 17 && loops.every(loop => Array.isArray(loop) && loop.length >= 3 && loop.length <= most && loop.every(corner)) ? loops as Pt[][] : undefined;
+}
+
+/**
+ * An outline and its courtyards made ready: the outline anticlockwise, each courtyard clockwise, with corners in a
+ * line and repeats dropped. Or, in words, what is wrong with them.
+ */
+export function outlined(loops: readonly (readonly Pt[])[]): { outline: Pt[]; holes: Pt[][] } | string {
+  const outline = tidy(loops[0]);
+  if (!outline) return 'footprint encloses no area';
+  if (crossesItself(outline)) return 'footprint crosses itself';
+  const holes: Pt[][] = [];
+  for (const court of loops.slice(1)) {
+    const hole = tidy(court);
+    if (!hole) return 'a courtyard of the footprint encloses no area';
+    if (crossesItself(hole)) return 'a courtyard of the footprint crosses itself';
+    // Inside the outline and clear of it, and clear of the courtyards before it.
+    if (!hole.every(p => within(p, outline)) || loopsMeet(hole, outline) || holes.some(other => loopsMeet(hole, other) || within(hole[0], other) || within(other[0], hole))) {
+      return 'a courtyard must lie inside the footprint, clear of its edge and of the other courtyards';
+    }
+    holes.push(hole.reverse());
+  }
+  return { outline, holes };
+}
+
+/**
+ * Triangles that fill an outline, by cutting off one corner after another. The outline runs anticlockwise; `holes`
+ * are loops inside it that are left empty. Gives corners three at a time, counted through the outline's points and
+ * then each hole's in turn.
+ *
+ * A hole is first joined to the outline by a cut from one of its corners to a corner it can see, the nearest such
+ * pair, which makes of the two loops one that runs out along the cut and back.
+ */
+export function triangulate(points: readonly Pt[], holes: readonly (readonly Pt[])[] = []): number[] {
+  const all: Pt[] = [...points, ...holes.flat()], out: number[] = [];
+  const left = points.map((_, i) => i);
+  let base = points.length;
+  // Each hole as places in `all`, clockwise, the one reaching furthest right first.
+  const loops = holes.map(hole => {
+    const ids = hole.map((_, i) => base + i);
+    base += hole.length;
+    return area2(hole) > 0 ? ids.reverse() : ids;
+  }).sort((a, b) => Math.max(...b.map(i => all[i][0])) - Math.max(...a.map(i => all[i][0])));
+  const same = (i: number, j: number) => i === j || (all[i][0] === all[j][0] && all[i][1] === all[j][1]);
+  while (loops.length) {
+    const hole = loops.shift()!;
+    // Every edge a cut must keep clear of: the outline as it stands, this hole, and the holes still to join.
+    const edges: [number, number][] = [left, hole, ...loops].flatMap(ring => ring.map((id, i): [number, number] => [id, ring[(i + 1) % ring.length]]));
+    let best: [number, number] | undefined, nearest = Infinity;
+    for (let i = 0; i < left.length; i++) {
+      const r = all[left[i]], before = all[left[(i + left.length - 1) % left.length]], after = all[left[(i + 1) % left.length]];
+      for (let j = 0; j < hole.length; j++) {
+        const h = all[hole[j]], far = Math.hypot(h[0] - r[0], h[1] - r[1]);
+        if (far >= nearest) continue;
+        // The cut leaves the outline's corner into the outline, not out of it.
+        const convex = turn(before, r, after) > 0, a = turn(before, r, h), b = turn(r, after, h);
+        if (convex ? !(a > 0 && b > 0) : !(a > 0 || b > 0)) continue;
+        const blocked = edges.some(([c, d]) => {
+          const atOutline = same(c, left[i]) || same(d, left[i]), atHole = same(c, hole[j]) || same(d, hole[j]);
+          if (!atOutline && !atHole) return meet(r, h, all[c], all[d]);
+          if (atOutline && atHole) return true;
+          // An edge from one end of the cut is in the way only if it runs along the cut.
+          const other = all[same(c, left[i]) || same(c, hole[j]) ? d : c];
+          return Math.abs(turn(r, h, other)) <= 1e-12 && (other[0] - r[0]) * (h[0] - r[0]) + (other[1] - r[1]) * (h[1] - r[1]) > 0
+            && (other[0] - h[0]) * (r[0] - h[0]) + (other[1] - h[1]) * (r[1] - h[1]) > 0;
+        });
+        if (blocked) continue;
+        best = [i, j];
+        nearest = far;
+      }
+    }
+    if (!best) continue;
+    const [i, j] = best;
+    left.splice(i + 1, 0, ...hole.slice(j), ...hole.slice(0, j), hole[j], left[i]);
+  }
+  let guard = left.length * left.length + 8;
+  const corner = (i: number) => all[left[(i + left.length) % left.length]];
   while (left.length > 3 && guard-- > 0) {
     let cut = -1;
     for (let i = 0; i < left.length && cut < 0; i++) {
-      const a = points[left[(i + left.length - 1) % left.length]], b = points[left[i]], c = points[left[(i + 1) % left.length]];
-      if (cross(a, b, c) <= 1e-12) continue;
+      const a = corner(i - 1), b = corner(i), c = corner(i + 1);
+      if (turn(a, b, c) <= 1e-12) continue;
       // An ear: no other corner inside it.
       let clear = true;
       for (const k of left) {
-        const p = points[k];
-        if (p === a || p === b || p === c) continue;
-        if (cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12) { clear = false; break; }
+        const p = all[k];
+        if ([a, b, c].some(q => q[0] === p[0] && q[1] === p[1])) continue;
+        if (turn(a, b, p) >= -1e-12 && turn(b, c, p) >= -1e-12 && turn(c, a, p) >= -1e-12) { clear = false; break; }
       }
       if (clear) cut = i;
     }
     // Nothing to take off cleanly (corners in a line): take the first that turns the right way at all.
-    if (cut < 0) cut = Math.max(0, left.findIndex((_, i) => cross(points[left[(i + left.length - 1) % left.length]], points[left[i]], points[left[(i + 1) % left.length]]) > 0));
+    if (cut < 0) cut = Math.max(0, left.findIndex((_, i) => turn(corner(i - 1), corner(i), corner(i + 1)) > 0));
     out.push(left[(cut + left.length - 1) % left.length], left[cut], left[(cut + 1) % left.length]);
     left.splice(cut, 1);
   }

@@ -1873,7 +1873,7 @@ and the same rules on another lot give another building.
 | `rules` | A list of rule strings (required). |
 | `start` | The name of the start shape (the first rule's). |
 | `width`, `depth` | The start shape's size along X and Z (10 each). |
-| `footprint` | The lot's outline in place of a rectangle: a list of `[x, z]` corners, in either order round. Also an input, so it can be wired from `geo:footprint`. See "Lots of any shape" below. |
+| `footprint` | The lot's outline in place of a rectangle: a list of `[x, z]` corners, in either order round, or a list of such lists, the outline and then its courtyards. Also an input, so it can be wired from `geo:footprint`. See "Lots of any shape" below. |
 | `fronts` | On a footprint, which walls `comp` calls `front`: `facing` (the default), `all` or `one`. |
 | `height` | Above 0, the start shape is a box that tall, standing on the ground and centred on the origin. At 0 (the default) it is a lot: a flat shape lying on the ground, to be extruded. |
 | `params` | Numbers the rules can name: `{"floors": 3}`. |
@@ -1889,7 +1889,7 @@ with `: weight` at the end. The successor is a list of the following.
 | --- | --- |
 | `Name` | Makes a shape of that name with the current box. |
 | `split(x) { size: successor \| ... }` | Cuts the box along `x`, `y` or `z` into parts, in order. |
-| `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. A solid with an outline gives a wall for each of its edges, named by the way it faces. |
+| `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. A solid with an outline gives a wall for each of its edges, named by the way it faces, and for each edge of a courtyard a `court`. |
 | `inset(length)` | Draws a lot, a top or a solid in from its edges all round by that much, as its outline shrinks. If the outline comes apart the largest piece is kept, and if nothing is left the shape is gone. For a yard round a building, or a tower in tiers. |
 | `bay(out, cut) { face: successor \| ... }` | Makes an angled bay on a face: a `front` standing `out` from the wall and narrower by `cut` at each end, a slanted `left` and `right` face joining it to the wall (`side` is both), and a `top` and `bottom` cap. With a `cut` of 0 the bay is square. The front and sides are faces like any other. A cap is a four-cornered piece: give it a name, not a rule that cuts it. |
 | `extrude(length)` | Gives a flat shape depth. A lot becomes a mass standing on it, with `y` up. Any other face is pushed out along the way it faces, or into the wall when the length is below 0. |
@@ -1963,7 +1963,7 @@ at the origin and the wall face at z = 0. The opening is cut back
 | `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. Also `scroll` (0): the hood's two brackets scrolled. `keystone` (0): the size of a keystone at the head, in `keyColor`. `colonnettes` (0): the thickness of a slim round column each side, with a head in `capitalColor`. `sashColor`: the sashes and glazing bars in a colour of their own. Over an arch the casing and the hood follow the arch. |
 | `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
 | `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `surface` (`mesh`): `mesh` makes a strip for every board and every line; `image` makes one flat piece with `uvs` and an `image` that repeats. `bond` (0): with an image, a brick's length, which makes the wall brick: courses `board` high with upright joints, each course half a brick along from the one below, each brick a little lighter or darker than the next. `color`, `lineColor`. |
-| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. `dormers` (0): that many dormers along each of the two slopes beside the ridge of a hip or a gable, or along the front and back of a mansard. Each is a window in a small gabled box `dormerWidth` (1.3) wide with walls `dormerHeight` (1.4) high, in `wallColor` with `trimColor` round its window and `glassColor` in it. As many are made as fit, and none on a roof too low to hold one. Has a `glass` output. `footprint`: an outline to cover in place of the rectangle, as `[x, y]` corners; see "Lots of any shape". |
+| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. `dormers` (0): that many dormers along each of the two slopes beside the ridge of a hip or a gable, or along the front and back of a mansard. Each is a window in a small gabled box `dormerWidth` (1.3) wide with walls `dormerHeight` (1.4) high, in `wallColor` with `trimColor` round its window and `glassColor` in it. As many are made as fit, and none on a roof too low to hold one. Has a `glass` output. `footprint`: an outline to cover in place of the rectangle, as `[x, y]` corners, or the outline and then its courtyards; see "Lots of any shape". |
 | `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a motif between each two, a row of small blocks, and mouldings stepping out to the crown. `brackets` (1), `dentils` (1): 0 leaves the brackets or the small blocks out. `pairs` (0): 1 sets the brackets in pairs. `scroll` (1): scrolled brackets, or with 0 plain blocks. `frieze` (`panels`): the motif between brackets, one of a frieze's. `color`, `accentColor` (the motif), `bracketColor`, `dentilColor`, `friezeColor`, `crownColor`. |
 | `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `motif` (`plain`): a figure on its field: `diamond`, `sunburst` (rays fanning up from the middle of the lower edge), `disc` or `cross`. `color`, `frameColor`, `motifColor`. |
 | `geo:stairs` | `width` (1.6), `height` (2.6): steps down from a door, out from the wall, a riser about every 0.18. `tread` (0.28), `landing` (1): the depth of a step and of the top. `wall` (0.16): the thickness of the wall each side, which slopes with the steps and ends in a post with a ball on it. `balusters` (0): 1 makes each side a rail on balusters over a low string; `kind` (`turned`) and `spacing` (0.15) as for a balustrade. `color`, `wallColor`, `trimColor`, `balusterColor`, `postColor`, `accentColor` (a panel on each post). |
@@ -2152,6 +2152,14 @@ in either order round. It must not cross itself. The lot is then where
 its corners are (a plain lot is centred on the node), and its front is
 its edge at the greatest z.
 
+A lot with courtyards is a list of outlines: the lot first, then up to
+16 courtyards, each inside the lot and clear of its edge and of the
+others: `[[[0,0],[20,0],[20,20],[0,20]], [[6,6],[14,6],[14,14],[6,14]]]`.
+A courtyard's walls face into it. In a rule's `comp` each is a `court`,
+or with no entry for that a `side`. The top of the mass and every roof
+leave the courtyard open, and `inset` widens it as it narrows the lot.
+See [the courtyards example](examples/courtyards.vim3d).
+
 ```vim3d
 node /geo/lot geo:footprint
 set plan L
@@ -2196,11 +2204,17 @@ outline in two, each half then shrinking by itself.
 | `flat` | The outline, with the `parapet` round its edge: a wall 0.22 thick whose top is the strip the outline sweeps in moving in that far. |
 | `shed` | One plane over the whole outline, climbing from its furthest point forward, with each wall carried up to meet it. No overhang. |
 
+Round a courtyard every roof does the same from both sides: a hip or a
+gable slopes down to eaves round the court as well, a mansard is steep
+to both, a flat roof has its low wall round the court, and a shed's one
+plane is cut through.
+
 Dormers are for the rectangle only. The package exports the skeleton
 as `skeleton(loops, { weights, from, until })`, with `tidy` and
-`triangulate`. It follows holes (loops that run clockwise), so a
-building round a courtyard is covered; two courtyards that meet each
-other and the outer wall at the very same moment are not dependable.
+`triangulate(outline, holes)`. A hole is a loop that runs clockwise.
+Two courtyards whose roofs meet each other and the outer roof at the
+very same moment are not dependable: give one a slightly different
+size.
 
 See [the lots example](examples/lots.vim3d).
 

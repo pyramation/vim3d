@@ -1,0 +1,134 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T10:30:00-07:00
+world sky on
+world sky lighting on
+world sky intensity 0.7
+world sun on
+world sun intensity 1.0
+view transform agx
+display none
+
+# Buildings round courtyards. A footprint can be a list of outlines: the lot first, then each courtyard. A
+# courtyard's walls face into it (`court` in a rule's `comp`, or failing that `side`), and the roof leaves it open.
+# In front, two kinds on such lots. Behind, one set of rules with an arcade round the court, under four roofs.
+
+s Cam0
+position -40 92 132
+camera lookat 12 0 -6
+fovy 36
+
+node /geo/ground geo:box
+set width 260
+set height 0.1
+set depth 220
+add geo
+name ground
+position 0 -0.05 0
+diffuse 0.62 0.6 0.55 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/georgian geo:building
+set kind georgian
+set seed 3
+set floors 2
+set fronts all
+set footprint [[[0, 0], [30, 0], [30, 26], [0, 26]], [[9, 8], [21, 8], [21, 18], [9, 18]]]
+add geo
+name georgian
+position -36 0 12
+roughness 0.85
+connect /geo/georgian/geometry /obj/georgian/geometry
+add geo
+name georgianglass
+position -36 0 12
+roughness 0.08
+metalness 0.35
+connect /geo/georgian/glass /obj/georgianglass/geometry
+
+node /geo/warehouse geo:building
+set kind warehouse
+set seed 2
+set floors 2
+set fronts all
+set footprint [[[0, 0], [46, 0], [46, 22], [0, 22]], [[6, 6], [18, 6], [18, 16], [6, 16]], [[28, 6], [40, 6], [40, 16], [28, 16]]]
+add geo
+name warehouse
+position 6 0 12
+roughness 0.85
+connect /geo/warehouse/geometry /obj/warehouse/geometry
+add geo
+name warehouseglass
+position 6 0 12
+roughness 0.08
+metalness 0.35
+connect /geo/warehouse/glass /obj/warehouseglass/geometry
+
+node /geo/r0 geo:grammar
+set rules ["Lot = extrude(7) Mass", "Mass = comp { side: Wall | court: Court | top: Roof }", "Wall = split(y) { ~3.5: Floor * }", "Floor = split(x) { ~2.6: Bay * }", "Bay = split(x) { ~1: Plain | 1.2: Hole | ~1: Plain }", "Hole = split(y) { 1: Plain | 1.6: Window | ~1: Plain }", "Court = split(y) { ~3.5: Gallery * }", "Gallery = split(x) { ~2.2: Arch * }", "Arch = split(x) { 0.3: Plain | ~1: Opening | 0.3: Plain }", "Opening = split(y) { ~1: Door | 0.5: Plain }"]
+set footprint [[[0, 0], [30, 0], [30, 26], [0, 26]], [[9, 8], [21, 8], [21, 18], [9, 18]]]
+set colors {"Plain": "#d8cdb8"}
+set parts {"Roof": {"type": "geo:roof", "kind": "hip", "pitch": 32, "wallColor": "#d8cdb8", "color": "#6b4a3a"}, "Window": {"type": "geo:window", "trim": 0.08, "wallColor": "#d8cdb8"}, "Door": {"type": "geo:window", "arch": 1, "rows": 1, "trim": 0.06, "sill": 0, "wallColor": "#d8cdb8"}}
+add geo
+name r0
+position -58 0 -34
+roughness 0.85
+connect /geo/r0/geometry /obj/r0/geometry
+add geo
+name r0glass
+position -58 0 -34
+roughness 0.08
+metalness 0.35
+connect /geo/r0/glass /obj/r0glass/geometry
+
+node /geo/r1 geo:grammar
+set rules ["Lot = extrude(7) Mass", "Mass = comp { side: Wall | court: Court | top: Roof }", "Wall = split(y) { ~3.5: Floor * }", "Floor = split(x) { ~2.6: Bay * }", "Bay = split(x) { ~1: Plain | 1.2: Hole | ~1: Plain }", "Hole = split(y) { 1: Plain | 1.6: Window | ~1: Plain }", "Court = split(y) { ~3.5: Gallery * }", "Gallery = split(x) { ~2.2: Arch * }", "Arch = split(x) { 0.3: Plain | ~1: Opening | 0.3: Plain }", "Opening = split(y) { ~1: Door | 0.5: Plain }"]
+set footprint [[[0, 0], [30, 0], [30, 26], [0, 26]], [[9, 8], [21, 8], [21, 18], [9, 18]]]
+set colors {"Plain": "#d8cdb8"}
+set parts {"Roof": {"type": "geo:roof", "kind": "mansard", "pitch": 32, "wallColor": "#d8cdb8", "color": "#6b4a3a"}, "Window": {"type": "geo:window", "trim": 0.08, "wallColor": "#d8cdb8"}, "Door": {"type": "geo:window", "arch": 1, "rows": 1, "trim": 0.06, "sill": 0, "wallColor": "#d8cdb8"}}
+add geo
+name r1
+position -18 0 -34
+roughness 0.85
+connect /geo/r1/geometry /obj/r1/geometry
+add geo
+name r1glass
+position -18 0 -34
+roughness 0.08
+metalness 0.35
+connect /geo/r1/glass /obj/r1glass/geometry
+
+node /geo/r2 geo:grammar
+set rules ["Lot = extrude(7) Mass", "Mass = comp { side: Wall | court: Court | top: Roof }", "Wall = split(y) { ~3.5: Floor * }", "Floor = split(x) { ~2.6: Bay * }", "Bay = split(x) { ~1: Plain | 1.2: Hole | ~1: Plain }", "Hole = split(y) { 1: Plain | 1.6: Window | ~1: Plain }", "Court = split(y) { ~3.5: Gallery * }", "Gallery = split(x) { ~2.2: Arch * }", "Arch = split(x) { 0.3: Plain | ~1: Opening | 0.3: Plain }", "Opening = split(y) { ~1: Door | 0.5: Plain }"]
+set footprint [[[0, 0], [30, 0], [30, 26], [0, 26]], [[9, 8], [21, 8], [21, 18], [9, 18]]]
+set colors {"Plain": "#d8cdb8"}
+set parts {"Roof": {"type": "geo:roof", "kind": "gable", "pitch": 32, "wallColor": "#d8cdb8", "color": "#6b4a3a"}, "Window": {"type": "geo:window", "trim": 0.08, "wallColor": "#d8cdb8"}, "Door": {"type": "geo:window", "arch": 1, "rows": 1, "trim": 0.06, "sill": 0, "wallColor": "#d8cdb8"}}
+add geo
+name r2
+position 22 0 -34
+roughness 0.85
+connect /geo/r2/geometry /obj/r2/geometry
+add geo
+name r2glass
+position 22 0 -34
+roughness 0.08
+metalness 0.35
+connect /geo/r2/glass /obj/r2glass/geometry
+
+node /geo/r3 geo:grammar
+set rules ["Lot = extrude(7) Mass", "Mass = comp { side: Wall | court: Court | top: Roof }", "Wall = split(y) { ~3.5: Floor * }", "Floor = split(x) { ~2.6: Bay * }", "Bay = split(x) { ~1: Plain | 1.2: Hole | ~1: Plain }", "Hole = split(y) { 1: Plain | 1.6: Window | ~1: Plain }", "Court = split(y) { ~3.5: Gallery * }", "Gallery = split(x) { ~2.2: Arch * }", "Arch = split(x) { 0.3: Plain | ~1: Opening | 0.3: Plain }", "Opening = split(y) { ~1: Door | 0.5: Plain }"]
+set footprint [[[0, 0], [30, 0], [30, 26], [0, 26]], [[9, 8], [21, 8], [21, 18], [9, 18]]]
+set colors {"Plain": "#d8cdb8"}
+set parts {"Roof": {"type": "geo:roof", "kind": "flat", "pitch": 32, "wallColor": "#d8cdb8", "color": "#6b4a3a"}, "Window": {"type": "geo:window", "trim": 0.08, "wallColor": "#d8cdb8"}, "Door": {"type": "geo:window", "arch": 1, "rows": 1, "trim": 0.06, "sill": 0, "wallColor": "#d8cdb8"}}
+add geo
+name r3
+position 62 0 -34
+roughness 0.85
+connect /geo/r3/geometry /obj/r3/geometry
+add geo
+name r3glass
+position 62 0 -34
+roughness 0.08
+metalness 0.35
+connect /geo/r3/glass /obj/r3glass/geometry
