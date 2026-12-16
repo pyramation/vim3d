@@ -10,7 +10,7 @@ import {
   arc, armNames, aside, barrierKinds, carKinds, coneKinds, coverKinds, gridOf, junctionKinds, junctionOf,
   laneTypes, lettering, lineKinds, type Made, markingKinds, newsboxKinds, patchKinds, pavingKinds, pavingMost, type Places, poleKinds, roadKinds, roadTraffic, roadWidth,
   shelterKinds, signKinds,
-  streetCatalog, streetCatalogMarkdown, streetKinds, streetNodeTypes, streetOf, streetParts, streets, tube, written,
+  streetCatalog, streetCatalogMarkdown, streetKinds, streetNodeTypes, streetOf, streetParts, streets, tramKinds, tube, written,
 } from '../dist/index.js';
 
 const contexts = buildings(streets(plants(patterns())));
@@ -44,7 +44,7 @@ test('every part is a node, and every kind of every part is a sound mesh standin
   const nodes = streetNodeTypes();
   expect(nodes.map(node => node.type)).toEqual([...streetParts.map(one => one.type), 'geo:street', 'geo:junction', 'geo:grid']);
   expect(streetParts.map(one => one.type)).toEqual(['geo:road', 'geo:curb', 'geo:sidewalk', 'geo:line', 'geo:marking', 'geo:cover', 'geo:patch', 'geo:bench', 'geo:lamp', 'geo:signal', 'geo:bollard', 'geo:bin', 'geo:hydrant',
-    'geo:bike-rack', 'geo:planter', 'geo:meter', 'geo:sign', 'geo:mailbox', 'geo:tree-grate', 'geo:shelter', 'geo:pole', 'geo:cone', 'geo:barrier', 'geo:newsbox', 'geo:car']);
+    'geo:bike-rack', 'geo:planter', 'geo:meter', 'geo:sign', 'geo:mailbox', 'geo:tree-grate', 'geo:shelter', 'geo:pole', 'geo:cone', 'geo:barrier', 'geo:newsbox', 'geo:car', 'geo:tram']);
   for (const one of streetParts) {
     const node = nodes.find(each => each.type === one.type)!, props = node.props ?? [];
     expect(node.outputs!.map(output => output.name)).toEqual(['geometry', ...Object.keys(one.gives ?? {})]);
@@ -176,7 +176,7 @@ test('a street makes each thing once and draws it at every place it stands', () 
 
 test('in a scene: a kind by name, changed, written out, and seen from far off', () => {
   const street = (more = '') => build(`node /geo/s geo:street\n${more}add geo\nname street\nconnect /geo/s/geometry /obj/street/geometry`).contexts.geo[0].outputs as unknown as { geometry: Merge; trees: Places; lamps: Places };
-  expect(Object.keys(streetKinds)).toEqual(['residential', 'main', 'avenue', 'bikeway', 'transit', 'alley', 'path']);
+  expect(Object.keys(streetKinds)).toEqual(['residential', 'main', 'avenue', 'bikeway', 'transit', 'cable', 'streetcar', 'alley', 'path']);
   for (const kind of Object.keys(streetKinds)) expect((street(`set kind ${kind}\n`).geometry.geometries[0] as Made).indices.length).toBeGreaterThan(20);
   // Trees: as the kind has them, further apart, or none.
   expect(street().trees.points).toHaveLength(14);
@@ -203,7 +203,7 @@ test('in a scene: a kind by name, changed, written out, and seen from far off', 
   expect([far.kind, far.levels.map(level => level.distance)]).toEqual(['lod', [0, 150]]);
   expect(far.levels[0].geometry.geometries).toHaveLength(2 + streetKinds.main.furniture!.length);
   expect(far.levels[1].geometry.geometries).toHaveLength(5);
-  expect(refused('node /geo/s geo:street\nset kind boulevard')).toContain('/geo/s: kind must be one of residential, main, avenue, bikeway, transit, alley, path');
+  expect(refused('node /geo/s geo:street\nset kind boulevard')).toContain('/geo/s: kind must be one of residential, main, avenue, bikeway, transit, cable, streetcar, alley, path');
   expect(refused('node /geo/s geo:street\nset furniture [{"type": "geo:fountain", "every": 5}]')).toContain('there is no part geo:fountain');
   expect(refused('node /geo/s geo:street\nset furniture [{"type": "geo:bench"}]')).toContain('furniture 1: every must be a number from 0.5 up');
   expect(refused('node /geo/s geo:street\nset furniture [{"type": "geo:bench", "every": 5, "sides": "top"}]')).toContain('sides must be one of both, left, right, alternate, middle');
@@ -430,6 +430,54 @@ test('at the roadside: shelters, poles joined by their wires, cones, barriers an
   expect(painted(make('geo:newsbox', { text: '', textColor: RED.hex }).geometry, RED.rgb)).toBe(0);
 });
 
+test('rails: a lane with tracks or a cable in it, and the cars that run on them', () => {
+  expect(Object.keys(tramKinds)).toEqual(['cablecar', 'streetcar', 'tram']);
+  for (const [kind, { numbers }] of Object.entries(tramKinds)) {
+    const { geometry } = make('geo:tram', { kind });
+    // As long as it says and a bumper more, on its wheels, its roof as high as it says.
+    expect(span(geometry, 0)[1]).toBeGreaterThanOrEqual(numbers.length / 2);
+    expect(span(geometry, 0)[1]).toBeLessThan(numbers.length / 2 + 0.2);
+    expect(span(geometry, 1)[0]).toBeCloseTo(0, 9);
+    expect(span(geometry, 1)[1]).toBeGreaterThan(numbers.height - 0.1);
+    expect(span(geometry, 2)[1]).toBeLessThanOrEqual(numbers.width / 2 + 0.3);
+  }
+  // A cable car is open at the front: closed all along it has more glass. Where it goes is written on its front.
+  const glassy = (props: Record<string, unknown>) => painted(make('geo:tram', { glassColor: RED.hex, ...props }).geometry, RED.rgb);
+  expect(glassy({ open: 0 })).toBeGreaterThan(glassy({}));
+  expect(glassy({ windows: 8 })).toBeGreaterThan(glassy({}));
+  const lettered = (props: Record<string, unknown>) => painted(make('geo:tram', { textColor: RED.hex, ...props }).geometry, RED.rgb);
+  expect(lettered({})).toBeGreaterThan(8);
+  expect(lettered({ text: '' })).toBe(0);
+  expect(make('geo:tram', { kind: 'streetcar', pole: 0 }).geometry.indices.length).toBeLessThan(make('geo:tram', { kind: 'streetcar' }).geometry.indices.length);
+
+  // In a road: a lane of traffic of the kind `tracks` or `cable` has two rails, a cable line a slot between them.
+  const rails = (props: Record<string, unknown>) => {
+    const mesh = make('geo:road', { length: 30, railColor: RED.hex, ...props }).geometry;
+    return [...new Set(mesh.positions.filter((_, i) => i % 3 === 2 && mesh.colors[i - 2] === 1 && mesh.colors[i - 1] === 0 && mesh.colors[i] === 0).map(z => +z.toFixed(3)))].sort((a, b) => a - b);
+  };
+  expect(rails({})).toEqual([]);
+  // Lanes 3.3 wide either side of the middle: rails 1.07 apart about 1.65, each 0.07 wide.
+  expect(rails({ kind: 'cable' })).toEqual([-2.22, -2.15, -1.15, -1.08, 1.08, 1.15, 2.15, 2.22]);
+  expect(rails({ section: ['drive tracks'] })).toEqual([-0.753, -0.682, 0.682, 0.753]);
+  expect(roadTraffic({ kind: 'streetcar' }, '/geo/r').lanes.map(lane => `${lane.type} ${lane.kind} ${lane.way}`)).toEqual([
+    'parking parallel -1', 'drive plain -1', 'drive tracks -1', 'drive tracks 1', 'drive plain 1', 'parking parallel 1']);
+
+  // On a street: a lane with rails has the cars that run on rails and nothing else; the other lanes have traffic.
+  const moving = (kind: string) => {
+    const all = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 1 }, '/geo/s')), bare = drawn(streetOf({ kind, length: 300, cars: 0, traffic: 0 }, '/geo/s'));
+    return all.slice(bare.length).flatMap(one => Array.from({ length: one.matrices.length / 16 }, (_, i) => ({ long: span(one.geometry, 0)[1] * 2, way: one.matrices[i * 16], z: +one.matrices[i * 16 + 14].toFixed(2), geometry: one.geometry })));
+  };
+  const cable = moving('cable');
+  expect(cable.length).toBeGreaterThan(4);
+  expect(cable.every(one => one.long > 8 && Math.abs(one.z) === 1.65 && one.way === Math.sign(one.z))).toBe(true);
+  expect(cable[0].geometry).toEqual(make('geo:tram', { kind: 'cablecar' }).geometry);
+  const mixed = moving('streetcar');
+  expect(mixed.filter(one => Math.abs(one.z) === 1.65).every(one => one.long > 13.9)).toBe(true);
+  expect(mixed.filter(one => Math.abs(one.z) === 4.95).every(one => one.long < 6)).toBe(true);
+  expect(mixed.filter(one => Math.abs(one.z) === 1.65).length).toBeGreaterThan(3);
+  expect(mixed.filter(one => Math.abs(one.z) === 4.95).length).toBeGreaterThan(20);
+});
+
 const quads = (mesh: Made) => mesh.indices.length / 6;
 /** How many corners of a mesh are of one colour, given as it was set. */
 const painted = (mesh: Made, [r, g, b]: number[]) => mesh.colors.filter((c, i) => i % 3 === 0 && c === r && mesh.colors[i + 1] === g && mesh.colors[i + 2] === b).length;
@@ -499,9 +547,9 @@ test('a marking is drawn in its box for traffic along +x, and a word is written 
 
 test('a road is its lanes: each kind a section, the lines between lanes following from them', () => {
   const road = (props: Record<string, unknown> = {}) => make('geo:road', { centreColor: RED.hex, lineColor: GREEN.hex, bikeColor: BLUE.hex, busColor: BLUE.hex, ...props }).geometry;
-  expect(Object.keys(roadKinds)).toEqual(['two-way', 'one-way', 'four-lane', 'turn-lane', 'country', 'bike-lanes', 'green-lanes', 'protected', 'transit', 'boulevard']);
+  expect(Object.keys(roadKinds)).toEqual(['two-way', 'one-way', 'four-lane', 'turn-lane', 'country', 'bike-lanes', 'green-lanes', 'protected', 'transit', 'boulevard', 'cable', 'streetcar']);
   // As wide as its lanes come to.
-  expect(Object.keys(roadKinds).map(kind => +roadWidth({ kind }, '/geo/r').toFixed(2))).toEqual([11, 11.4, 13.2, 14.7, 9.4, 14.6, 11.6, 16.8, 18.4, 21]);
+  expect(Object.keys(roadKinds).map(kind => +roadWidth({ kind }, '/geo/r').toFixed(2))).toEqual([11, 11.4, 13.2, 14.7, 9.4, 14.6, 11.6, 16.8, 18.4, 21, 11.4, 18]);
   for (const kind of Object.keys(roadKinds)) expect(span(road({ kind }), 2).map(z => +z.toFixed(2))).toEqual([-roadWidth({ kind }, '/geo/r') / 2, roadWidth({ kind }, '/geo/r') / 2].map(z => +z.toFixed(2)));
   // Yellow between opposite ways, white between lanes that go the same way: a one-way road has no yellow.
   expect(painted(road({ kind: 'four-lane' }), RED.rgb)).toBe(8);

@@ -125,6 +125,7 @@ const views: Readonly<Record<string, View>> = {
   'geo:cone': { gap: 1.3, eye: [0.4, 1.1, 4.6], look: [0, 0.45, 0], fovy: 28, turn: 20, ground: 'asphalt' },
   'geo:barrier': { gap: 4.2, eye: [1, 2.4, 13.5], look: [0, 0.75, 0], fovy: 30, turn: 24, ground: 'asphalt' },
   'geo:newsbox': { gap: 2.1, eye: [0.5, 1.3, 5.2], look: [0, 0.62, 0], fovy: 30, turn: 18 },
+  'geo:tram': { gap: 1, eye: [0, 4.4, 25], look: [0, 1.7, 0], fovy: 26, turn: -32, per: 1, ground: 'asphalt', size: [1200, 380] },
   'geo:car': { gap: 8.5, eye: [0, 4, 23], look: [0, 0.9, 0], fovy: 26, turn: -36, per: 4, ground: 'asphalt', size: [1200, 340] },
 };
 

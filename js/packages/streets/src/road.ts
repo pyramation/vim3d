@@ -13,7 +13,7 @@ const flat = (mesh: Mesh, x0: number, x1: number, z0: number, z1: number, y: num
 
 /** What a lane of a road can be: what it is for, how wide it comes, and its kinds (the first is the one it is unless told). */
 export const laneTypes: Readonly<Record<string, { readonly about: string; readonly width: number; readonly kinds: readonly string[] }>> = {
-  drive: { about: 'A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles.', width: 3.3, kinds: ['plain', 'straight', 'left', 'right', 'left-straight', 'straight-right', 'sharrow'] },
+  drive: { about: 'A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles; `tracks` lays rails in it for a streetcar, and `cable` rails with the slot of a cable between them.', width: 3.3, kinds: ['plain', 'straight', 'left', 'right', 'left-straight', 'straight-right', 'sharrow', 'tracks', 'cable'] },
   parking: { about: 'Standing cars: `parallel` to the curb with a tick at each space, at an `angle`, or `unmarked`.', width: 2.4, kinds: ['parallel', 'angle', 'unmarked'] },
   bike: { about: 'A lane for bicycles, with a bicycle and an arrow painted along it: `painted` between white lines, or `green` all over.', width: 1.6, kinds: ['painted', 'green'] },
   bus: { about: 'A lane for buses, lettered BUS ONLY: `red` all over, or `painted` with the words alone.', width: 3.5, kinds: ['red', 'painted'] },
@@ -75,6 +75,8 @@ export const roadKinds: Readonly<Record<string, RoadKind>> = {
   protected: { about: 'Green lanes for bicycles along each curb, kept from the traffic by a low curb and a row of parked cars.', numbers: {}, section: ['bike green 1.8', 'buffer curb', 'parking', 'drive', 'drive', 'parking', 'buffer curb', 'bike green 1.8'] },
   transit: { about: 'A red lane for buses each way, beside a lane of traffic.', numbers: {}, section: ['parking', 'bus red', 'drive', 'drive', 'bus red', 'parking'] },
   boulevard: { about: 'Two lanes each way, either side of a planted island.', numbers: {}, section: ['parking', 'drive', 'drive', 'median planted 3', 'drive', 'drive', 'parking'] },
+  cable: { about: 'A cable car line each way, its rails and slot in the lanes the traffic shares, between parked cars.', numbers: {}, section: ['parking', 'drive cable', 'drive cable', 'parking'] },
+  streetcar: { about: 'Streetcar tracks down the two middle lanes, with a lane of traffic outside each.', numbers: {}, section: ['parking', 'drive', 'drive tracks', 'drive tracks', 'drive', 'parking'] },
 };
 
 export const roadDefaults = { length: 40, width: 11, lanes: 2, parking: 2.2, line: 0.12, dash: 3, gap: 6, stall: 6, crosswalk: 3, symbols: 30, covers: 0, drains: 0, wear: 0, seed: 0 };
@@ -84,7 +86,7 @@ export const roadChoices = {
 } as const;
 export const roadColors = {
   color: '#3b3d40', lineColor: '#e4e2d8', centreColor: '#d6ad36', crossingColor: '#e4e2d8', bikeColor: '#4f9a4c', busColor: '#a53a2d',
-  curbColor: '#b3b0a8', plantedColor: '#4f6f37', coverColor: '#4d4a46',
+  curbColor: '#b3b0a8', plantedColor: '#4f6f37', coverColor: '#4d4a46', railColor: '#8e9398', bedColor: '#4a4c4f',
 };
 
 /** The lanes of a road as asked for, each with where it lies across the road, and the road's whole width. */
@@ -213,6 +215,16 @@ export function roadMesh(props: Props, node: string): Made {
       if (!painted) continue;
       if (type === 'bike') { const size = Math.min(1, wide * 0.62); for (const x of every(4, symbols, 4.4 * size)) mark('bike-lane', x, size, 4.4 * size); }
       else for (const x of every(6, symbols * 1.5, 5.4)) mark('word', x, wide * 0.6, 5.4, way, 'BUS ONLY');
+    } else if (type === 'drive' && (kind === 'tracks' || kind === 'cable')) {
+      // Rails set flush in a strip of concrete; a cable line has a slot between them, and a hatch over the cable now and then.
+      const gauge = kind === 'cable' ? 1.07 : 1.435, rail = tone('railColor'), bed = tone('bedColor');
+      flat(mesh, x0, x1, mid - gauge / 2 - 0.35, mid + gauge / 2 + 0.35, layer.wear + 0.002, bed);
+      for (const side of [-1, 1]) flat(mesh, x0, x1, mid + side * gauge / 2 - 0.035, mid + side * gauge / 2 + 0.035, layer.fill, rail);
+      if (kind === 'cable') {
+        for (const side of [-1, 1]) flat(mesh, x0, x1, mid + side * 0.04 - 0.03, mid + side * 0.04 + 0.03, layer.fill, shade(rail, 0.8));
+        flat(mesh, x0, x1, mid - 0.012, mid + 0.012, layer.fill + 0.001, [0.004, 0.004, 0.005]);
+        for (let x = x0 + 6; x < x1 - 1; x += 9) flat(mesh, x - 0.45, x + 0.45, mid - 0.3, mid + 0.3, layer.fill + 0.002, shade(iron, 0.9));
+      }
     } else if (type === 'drive' && painted) {
       if (kind === 'sharrow') for (const x of every(8, symbols, 2.8)) mark('sharrow', x, 1, 2.8);
       else if (kind !== 'plain') {

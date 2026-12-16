@@ -1400,7 +1400,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
-| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:car` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:car`, `geo:tram` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` and `geo:tram` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2353,7 +2353,7 @@ of its road at z = 0 and the road's surface at y = 0.
 
 | Setting | Meaning |
 | --- | --- |
-| `kind` (`residential`) | `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`, or one a host has added. |
+| `kind` (`residential`) | `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`, or one a host has added. |
 | `definition` | A street written in the scene, as below, used instead of `kind`. |
 | `length` (60) | From 2 to 5000. |
 | `trees` (−1) | How far apart its tree pits are. 0: none. −1: as the kind has them. |
@@ -2391,6 +2391,18 @@ few different cars are made, each in a paint of its own, and each is
 drawn at every place one of it stands, so a street full of cars costs
 little more than a street with one of each. In a junction or a grid
 every stretch of street has cars of its own.
+
+**Rails.** A lane of traffic of the kind `tracks` has two rails set in a
+strip of concrete; `cable` has them closer, with the slot of a cable
+between them and a hatch over it now and then. `geo:tram` is a car that
+runs on them, its front toward +x: a `cablecar` (open at the front, with
+benches that face the street and a board to stand on; `open` is the
+share of its length that is so), a `streetcar` and a `tram`. Its numbers
+are `length`, `width`, `height`, `floor`, `open`, `windows`,
+`clerestory`, `pole` and `taper`; `text` is where it is going, written
+on its front. With `traffic`, a street runs cable cars in its `cable`
+lanes and streetcars in its `tracks` lanes, and no other traffic in
+them. The rails stop at a junction.
 
 **Signs and lettering.** `geo:sign` writes `text` on its plate in
 strokes: capital letters, figures and hyphens, a `/` starting a new
@@ -2492,7 +2504,7 @@ and its kind.
 
 | Lane | As wide as | Kinds (the first unless told) |
 | --- | ---: | --- |
-| `drive` | 3.3 | `plain`; `straight`, `left`, `right`, `left-straight`, `straight-right`: an arrow where the lane ends; `sharrow` |
+| `drive` | 3.3 | `plain`; `straight`, `left`, `right`, `left-straight`, `straight-right`: an arrow where the lane ends; `sharrow`; `tracks`: rails for a streetcar; `cable`: rails with the slot of a cable between them |
 | `parking` | 2.4 | `parallel` (a tick at each space, every `stall`), `angle`, `unmarked` |
 | `bike` | 1.6 | `painted`, `green` (painted all over) |
 | `bus` | 3.5 | `red` (painted all over), `painted` |
@@ -2520,7 +2532,7 @@ first lane or after the last runs along that edge of the road.
 
 A kind of road is a section by name (`roadKinds`): `two-way`,
 `one-way`, `four-lane`, `turn-lane`, `country`, `bike-lanes`,
-`green-lanes`, `protected`, `transit`, `boulevard`. `two-way` has no
+`green-lanes`, `protected`, `transit`, `boulevard`, `cable`, `streetcar`. `two-way` has no
 section: it is built from `width`, `lanes` (an odd count is one-way)
 and `parking`, the width of a parking lane along each curb. With a
 section the road is as wide as its lanes; a `width` set as well is made

@@ -12,6 +12,7 @@ import {
   barrierColors, barrierKinds, barrierMesh, coneColors, coneKinds, coneMesh, newsboxColors, newsboxKinds, newsboxMesh, poleColors, poleKinds, poleParts,
   shelterColors, shelterKinds, shelterMesh,
 } from './roadside.js';
+import { tramColors, tramKinds, tramMesh } from './trams.js';
 import { carColors, carKinds, carMesh } from './vehicles.js';
 import { coverColors, coverKinds, coverMesh, patchColors, patchKinds, patchMesh } from './wear.js';
 
@@ -90,6 +91,11 @@ export const partNotes: Readonly<Record<string, Readonly<Record<string, string>>
   'geo:cone': { height: 'How tall it is.', radius: 'Its radius at its foot.', bands: 'How many bands go round it.' },
   'geo:barrier': { length: 'How long it is.', height: 'How tall it is.', depth: 'How far its feet reach, front to back.' },
   'geo:newsbox': { height: 'How tall it is.', width: 'How wide one box is.', depth: 'From front to back.', count: 'How many boxes stand side by side.' },
+  'geo:tram': {
+    length: 'From end to end.', width: 'Across.', height: 'To the top of its roof.', floor: 'How high its floor is above the rails.',
+    open: 'The share of its length, at the front, that has no walls: posts, benches that face the street, and a board to stand on.', windows: 'How many windows each side of its closed part has.',
+    clerestory: 'From 0.5, a raised strip with small windows along its roof.', pole: 'What reaches the wire: 0 nothing, 1 a pole that trails behind, 2 an arm that folds.', taper: 'How far from each end it begins to narrow: a rounded end. 0: square.',
+  },
   'geo:car': {
     length: 'From nose to tail.', width: 'Across, without its mirrors.', height: 'To its roof.', clearance: 'How far its floor is above the road.', wheel: 'The radius of a wheel.',
     axleFront: 'How far behind the nose the front wheels are.', axleBack: 'How far ahead of the tail the back wheels are.', hood: 'The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front.',
@@ -168,6 +174,10 @@ export const streetParts: readonly StreetPart[] = [
   { type: 'geo:barrier', group: 'stands', about: 'A barrier, its length along x.', kinds: barrierKinds, colors: barrierColors, make: solid(barrierMesh) },
   { type: 'geo:newsbox', group: 'stands', about: 'Newspaper boxes, their doors toward +z.', kinds: newsboxKinds, colors: newsboxColors, words: { text: 'NEWS' }, make: solid(newsboxMesh) },
   { type: 'geo:car', group: 'stands', about: 'A vehicle, standing on the road with its front toward +x. A street parks them along its curbs and drives them in its lanes.', kinds: carKinds, colors: carColors, make: solid(carMesh) },
+  {
+    type: 'geo:tram', group: 'stands', about: 'A car that runs on rails in the street, its front toward +x. A street runs them in its lanes that have `tracks` or a `cable`.', kinds: tramKinds, colors: tramColors,
+    words: { text: '' }, make: solid(tramMesh),
+  },
 ];
 
 /** Every colour a part takes by name: its own and any a kind of it has of its own. */

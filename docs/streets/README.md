@@ -7,12 +7,12 @@ street makes each of its parts once and draws it at every place it stands.
 This page is written by `js/packages/streets/scripts/catalog.mjs` from the package's own data. Lengths are in
 scene units, which are metres.
 
-- [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`alley`](#alley), [`path`](#path)
+- [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`cable`](#cable), [`streetcar`](#streetcar), [`alley`](#alley), [`path`](#path)
 - [Changing a street](#changing-a-street), [a road by its lanes](#a-road-by-its-lanes), [lit lanterns](#lit-lanterns), [trees](#trees)
 - [Where streets meet](#where-streets-meet): [`geo:junction`](#geojunction), [`geo:grid`](#geogrid)
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
-- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox), [`geo:car`](#geocar)
+- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox), [`geo:car`](#geocar), [`geo:tram`](#geotram)
 
 ## A street in three lines
 
@@ -27,7 +27,7 @@ The street runs along x with the middle of its road at z = 0.
 
 | Setting | As it comes | Meaning |
 | --- | --- | --- |
-| `kind` | `residential` | `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`, or `definition` for a street of your own. |
+| `kind` | `residential` | `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`, or `definition` for a street of your own. |
 | `length` | 60 | How long it is. |
 | `trees` | the kind's own | How far apart its tree pits are. 0: none. |
 | `road`, `walk` | | Settings for its [`geo:road`](#georoad) and for the [`geo:sidewalk`](#geosidewalk) each side, laid over the kind's own. |
@@ -137,6 +137,41 @@ Road: `kind` transit, `crosswalks` both, `crossing` ladder, `stops` both, `cover
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
 At 90 long it stands 64 things. It is made as 9,316 triangles, which draw as 20,982.
+
+### `cable`
+
+![cable](images/street-cable.jpg)
+
+A street a cable car climbs: its rails and slot in the two lanes, cars parked each side, old lamps, and a stop marked by a sign.
+
+Road: `kind` cable, `covers` 40, `drains` 40, `wear` 0.3. Sidewalk: `width` 3.2, `pits` 12, `paving` scored. 
+
+| Along it | Kind | Every | From | Side | Behind the curb | Facing |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| `geo:lamp` | acorn | 24 | 6 | alternate | 0.55 | road |
+| `geo:sign` | bus | 80 | 9 | both | 0.45 | traffic |
+| `geo:hydrant` |  | 90 | 26 | right | 0.6 | road |
+| `geo:sign` | stop | once | 1.3 | right | 0.5 | traffic |
+
+At 90 long it stands 35 things. It is made as 7,888 triangles, which draw as 15,190.
+
+### `streetcar`
+
+![streetcar](images/street-streetcar.jpg)
+
+A wide street with streetcar tracks down its middle lanes, a lane of traffic and parked cars outside them, and a shelter at each stop.
+
+Road: `kind` streetcar, `crosswalks` both, `crossing` ladder, `stops` both, `covers` 35, `drains` 30, `wear` 0.2. Sidewalk: `width` 4, `pits` 10, `paving` scored. A grate in every tree pit.
+
+| Along it | Kind | Every | From | Side | Behind the curb | Facing |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| `geo:lamp` | twin | 24 | 10 | both | 0.5 | along |
+| `geo:shelter` | classic | 70 | 30 | both | 2.4 | road |
+| `geo:bin` | drum | 35 | 20 | both | 0.6 | walk |
+| `geo:newsbox` | box | 70 | 34.5 | both | 0.75 | walk |
+| `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
+
+At 90 long it stands 62 things. It is made as 9,690 triangles, which draw as 27,550.
 
 ### `alley`
 
@@ -286,7 +321,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 | --- | --- | --- |
 | `kind` | `cross` | `cross`, `tee`, `bend`. |
 | `arms` |  | Its ways in, in place of the kind's: a list of `east` (toward +x), `west`, `south` (toward +z), `north`. |
-| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`. |
 | `cross` | as `street` | The kind of street that runs along z. |
 | `length` | 0 | How long the street on each way in along x is. 0: the junction alone, for streets of the scene to meet at. |
 | `crossLength` | -1 | How long the street on each way in along z is. -1: as long as `length`. |
@@ -355,7 +390,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 | Setting | As it comes | Meaning |
 | --- | --- | --- |
-| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`. |
 | `cross` | as `street` | The kind of street that runs along z. |
 | `columns` | 2 | How many blocks there are along x. |
 | `rows` | 2 | How many blocks there are along z. |
@@ -388,6 +423,8 @@ The one pictured first stands 495 things. It is made as 11,244 triangles, which 
 
 ![bike-lanes, green-lanes, protected, transit, boulevard](images/road-2.jpg)
 
+![cable, streetcar](images/road-3.jpg)
+
 A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `kind`, or a `section` of your own: its lanes from the left curb to the right.
 
 | Kind | What it is | Its lanes |
@@ -402,6 +439,8 @@ A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `
 | `protected` | Green lanes for bicycles along each curb, kept from the traffic by a low curb and a row of parked cars. | `bike green 1.8` `buffer curb` `parking` `drive` `drive` `parking` `buffer curb` `bike green 1.8` |
 | `transit` | A red lane for buses each way, beside a lane of traffic. | `parking` `bus red` `drive` `drive` `bus red` `parking` |
 | `boulevard` | Two lanes each way, either side of a planted island. | `parking` `drive` `drive` `median planted 3` `drive` `drive` `parking` |
+| `cable` | A cable car line each way, its rails and slot in the lanes the traffic shares, between parked cars. | `parking` `drive cable` `drive cable` `parking` |
+| `streetcar` | Streetcar tracks down the two middle lanes, with a lane of traffic outside each. | `parking` `drive` `drive tracks` `drive tracks` `drive` `parking` |
 
 | Setting | As it comes | Meaning |
 | --- | ---: | --- |
@@ -431,7 +470,7 @@ What a lane of a `section` can be. The words after its name can be a width, a di
 
 | Lane | What it is |
 | --- | --- |
-| `drive` | A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles. 3.3 wide unless told. |
+| `drive` | A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles; `tracks` lays rails in it for a streetcar, and `cable` rails with the slot of a cable between them. 3.3 wide unless told. |
 | `parking` | Standing cars: `parallel` to the curb with a tick at each space, at an `angle`, or `unmarked`. 2.4 wide unless told. |
 | `bike` | A lane for bicycles, with a bicycle and an arrow painted along it: `painted` between white lines, or `green` all over. 1.6 wide unless told. |
 | `bus` | A lane for buses, lettered BUS ONLY: `red` all over, or `painted` with the words alone. 3.5 wide unless told. |
@@ -440,7 +479,7 @@ What a lane of a `section` can be. The words after its name can be a width, a di
 | `median` | An island down the road: `planted`, `paved`, or only `painted`. 2 wide unless told. |
 | `shoulder` | Bare road outside the lanes, behind a white line. 1.5 wide unless told. |
 
-Colours: `color` #3b3d40, `lineColor` #e4e2d8, `centreColor` #d6ad36, `crossingColor` #e4e2d8, `bikeColor` #4f9a4c, `busColor` #a53a2d, `curbColor` #b3b0a8, `plantedColor` #4f6f37, `coverColor` #4d4a46.
+Colours: `color` #3b3d40, `lineColor` #e4e2d8, `centreColor` #d6ad36, `crossingColor` #e4e2d8, `bikeColor` #4f9a4c, `busColor` #a53a2d, `curbColor` #b3b0a8, `plantedColor` #4f6f37, `coverColor` #4d4a46, `railColor` #8e9398, `bedColor` #4a4c4f.
 
 ### `geo:curb`
 
@@ -944,3 +983,25 @@ A vehicle, standing on the road with its front toward +x. A street parks them al
 `length`: From nose to tail. `height`: To its roof. `hood`: The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front. `deck`: The length of the boot, or of a pickup's bed, behind the cabin. `rake`: How far the windscreen leans back from its foot to the roof. `rear`: How far the back window leans forward. `width`: Across, without its mirrors. `clearance`: How far its floor is above the road. `wheel`: The radius of a wheel. `axleFront`: How far behind the nose the front wheels are. `axleBack`: How far ahead of the tail the back wheels are. `belt`: The height of the line where the body ends and the glass begins. `drop`: How far the nose is below the belt: the slope of the bonnet. `windows`: How many panes of glass each side has. `glazed`: The share of the cabin's length that has glass in its sides, from the front: 1 for a car, less for a van. `glass`: How far up the cabin the glass reaches: 1 to the roof, less for a band of windows. `sign`: From 0.5, a lit sign on the roof. `bed`: From 0.5, the deck is an open bed. `band`: From 0.5, a band of colour along each side under the windows.
 
 Colours: `color` #8b9299, `glassColor` #1a232d, `tyreColor` #151618, `hubColor` #a4a7ab, `trimColor` #1f2124, `lightColor` #f4f0dc, `tailColor` #a51f1b, `signColor` #f6e9a6, `bandColor` #b3382c. `taxi` comes with `color` #e3b524. `bus` comes with `color` #d6d9dc.
+
+### `geo:tram`
+
+![cablecar](images/tram.jpg)
+
+![streetcar](images/tram-2.jpg)
+
+![tram](images/tram-3.jpg)
+
+A car that runs on rails in the street, its front toward +x. A street runs them in its lanes that have `tracks` or a `cable`.
+
+| Kind | What it is | `length` | `width` | `height` | `floor` | `open` | `windows` | `clerestory` | `pole` | `taper` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `cablecar` | A cable car: open at the front, with benches that face the street and a running board to stand on, a closed cabin behind, and a raised strip of small windows along its roof. | 8.4 | 2.4 | 3.2 | 0.75 | 0.48 | 4 | 1 | 0 | 0 |
+| `streetcar` | An old streetcar, closed from end to end and rounded at both: two colours of paint, a row of windows, a pole to the wire. | 14 | 2.6 | 3.1 | 0.85 | 0 | 11 | 0 | 1 | 1.3 |
+| `tram` | A modern tram: a long low car of glass, square at its ends, with an arm folded up to the wire. | 22 | 2.65 | 3.4 | 0.4 | 0 | 14 | 0 | 2 | 0.5 |
+
+`length`: From end to end. `width`: Across. `height`: To the top of its roof. `floor`: How high its floor is above the rails. `open`: The share of its length, at the front, that has no walls: posts, benches that face the street, and a board to stand on. `windows`: How many windows each side of its closed part has. `clerestory`: From 0.5, a raised strip with small windows along its roof. `pole`: What reaches the wire: 0 nothing, 1 a pole that trails behind, 2 an arm that folds. `taper`: How far from each end it begins to narrow: a rounded end. 0: square.
+
+`text` is what is written on it, in capital letters, figures and hyphens; a `/` starts a new line. As they come: `cablecar` `HILL ST`; `streetcar` `MARKET`; `tram` `CENTRAL`.
+
+Colours: `color` #7a1f24, `trimColor` #e9dfc4, `roofColor` #b9a98a, `glassColor` #1a232d, `frameColor` #26282b, `seatColor` #7b5433, `lightColor` #f4f0dc, `signColor` #17181a, `textColor` #f2e9c9. `streetcar` comes with `color` #2f6b4f and `trimColor` #e9dfc4 and `roofColor` #c9c6bd. `tram` comes with `color` #d9dcdf and `trimColor` #b3382c and `roofColor` #5c6166.

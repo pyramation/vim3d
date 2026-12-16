@@ -129,6 +129,32 @@ export const streetKinds: StreetKinds = {
       { type: 'geo:signal', props: { kind: 'walk' }, every: 100000, start: 2.2, sides: 'both', back: 0.5, face: 'along' },
     ],
   },
+  cable: {
+    about: 'A street a cable car climbs: its rails and slot in the two lanes, cars parked each side, old lamps, and a stop marked by a sign.',
+    cars: 0.7, traffic: 0.6,
+    road: { kind: 'cable', covers: 40, drains: 40, wear: 0.3 },
+    walk: { width: 3.2, pits: 12, paving: 'scored' },
+    furniture: [
+      { type: 'geo:lamp', props: { kind: 'acorn' }, every: 24, start: 6, sides: 'alternate', back: 0.55 },
+      { type: 'geo:sign', props: { kind: 'bus', text: 'CABLE/CAR/STOP', color: '#6b2a1f', size: 0.55 }, every: 80, start: 9, sides: 'both', back: 0.45, face: 'traffic' },
+      { type: 'geo:hydrant', every: 90, start: 26, sides: 'right', back: 0.6, face: 'road' },
+      { type: 'geo:sign', props: { kind: 'stop' }, every: 100000, start: 1.3, from: 'end', sides: 'right', back: 0.5, face: 'traffic' },
+    ],
+  },
+  streetcar: {
+    about: 'A wide street with streetcar tracks down its middle lanes, a lane of traffic and parked cars outside them, and a shelter at each stop.',
+    cars: 0.65, traffic: 0.5,
+    road: { kind: 'streetcar', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.2 },
+    walk: { width: 4, pits: 10, paving: 'scored' },
+    grates: true,
+    furniture: [
+      { type: 'geo:lamp', props: { kind: 'twin' }, every: 24, start: 10, sides: 'both', back: 0.5, face: 'along' },
+      { type: 'geo:shelter', props: { kind: 'classic' }, every: 70, start: 30, sides: 'both', back: 2.4, face: 'road' },
+      { type: 'geo:bin', props: { kind: 'drum' }, every: 35, start: 20, sides: 'both', back: 0.6, face: 'walk' },
+      { type: 'geo:newsbox', props: { kind: 'box' }, every: 70, start: 34.5, sides: 'both', back: 0.75, face: 'walk' },
+      { type: 'geo:signal', props: { kind: 'mast', arm: 6 }, every: 100000, start: 0.9, sides: 'both', back: 0.6, face: 'road' },
+    ],
+  },
   alley: {
     about: 'An alley behind the houses: one narrow lane with no sidewalk, a bollard each side of its mouth, bins along one wall, and poles that carry cables and a light.',
     road: { width: 5, lanes: 1, parking: 0, line: 0, color: '#34363a', covers: 25, wear: 0.8 },
@@ -329,16 +355,17 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
       if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.5, stall.z, stall.way);
     });
     lanes.forEach((lane, l) => {
-      const bus = lane.type === 'bus', every = bus ? 40 : 16;
+      const rails = lane.type === 'drive' && (lane.kind === 'tracks' || lane.kind === 'cable'), bus = lane.type === 'bus' || rails, every = rails ? 70 : bus ? 40 : 16;
       if (!(lane.way && (lane.type === 'drive' || bus) && busy > 0)) return;
       for (let x = a + every / 2, i = 0; x < b - every / 2 + 1e-9; x += every, i++) {
-        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way);
+        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(rails ? [lane.kind === 'cable' ? 'tram:cablecar' : 'tram:streetcar', -1] : bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (rails ? 24 : bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way);
       }
     });
     return out;
   };
   const car = (key: string): Made => {
     const [name, paint] = key.split(' ');
+    if (name.startsWith('tram:')) return part('geo:tram').make({ kind: name.slice(5) }, node).geometry as Made;
     return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;
   };
   // A street of a junction has what is strung along it from the junction too, which knows which way each street lies.

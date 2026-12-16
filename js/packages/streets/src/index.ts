@@ -16,6 +16,7 @@ export { partColors, partNotes, partNumbers, type StreetPart, streetParts } from
 export { laneTypes, type RoadKind, roadKinds, type RoadLane, roadTraffic, roadWidth } from './road.js';
 export { barrierKinds, coneKinds, newsboxKinds, poleKinds, shelterKinds } from './roadside.js';
 export { type BuiltStreet, type Drawn, streetBuilt, type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
+export { tramKinds } from './trams.js';
 export { carKinds, carPaints } from './vehicles.js';
 export { coverKinds, patchKinds } from './wear.js';
 
