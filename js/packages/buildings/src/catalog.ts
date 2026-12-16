@@ -1,4 +1,4 @@
-import type { ContextValues } from '@vim3d/core';
+import { type ContextValues, measureGeometry, sceneValue, showcase } from '@vim3d/core';
 
 import { gableDefaults, gableFields, turretDefaults } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
@@ -230,41 +230,6 @@ const kindShown: Readonly<Record<string, [string, Values][]>> = {
   tower: [],
 };
 
-/** A value as a scene writes it: a number bare, anything else as JSON. */
-const written = (value: unknown): string => (typeof value === 'number' ? String(+value.toFixed(4)) : JSON.stringify(value));
-const settings = (props: Readonly<Values>): string => Object.entries(props).map(([name, value]) => `set ${name} ${written(value)}\n`).join('');
-
-type Box = [number, number, number, number, number, number];
-/** The box round a geometry value, and how many triangles it holds: as drawn, and as stored. */
-function measure(value: unknown, box: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]): { box: Box; drawn: number; stored: number } {
-  let drawn = 0, stored = 0;
-  const walk = (at: unknown, places?: readonly number[]): void => {
-    if (at === null || typeof at !== 'object') return;
-    const { kind, positions, indices, geometries, geometry, matrices, levels } = at as Record<string, unknown>;
-    if (kind === 'merge' && Array.isArray(geometries)) for (const each of geometries) walk(each, places);
-    else if (kind === 'instances' && Array.isArray(matrices)) walk(geometry, matrices as number[]);
-    else if (kind === 'lod' && Array.isArray(levels)) walk((levels[0] as { geometry?: unknown }).geometry, places);
-    else if (Array.isArray(positions) && Array.isArray(indices)) {
-      const count = places ? places.length / 16 : 1;
-      drawn += indices.length / 3 * count;
-      stored += indices.length / 3;
-      for (let place = 0; place < count; place++) {
-        const m = places?.slice(place * 16, place * 16 + 16);
-        for (let i = 0; i < positions.length; i += 3) {
-          const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]] as number[];
-          const p = m ? [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]] : [x, y, z];
-          for (let axis = 0; axis < 3; axis++) {
-            box[axis] = Math.min(box[axis], p[axis]);
-            box[axis + 3] = Math.max(box[axis + 3], p[axis]);
-          }
-        }
-      }
-    }
-  };
-  walk(value);
-  return { box, drawn, stored };
-}
-
 type Thing = { type: string; props: Values; glass: boolean; outputs: ContextValues };
 const at = 'catalog';
 function building(props: Values, kinds: Readonly<Record<string, BuildingKind>>): Thing {
@@ -295,74 +260,6 @@ function part(type: string, given: Values): Thing {
   return { type: 'geo:grammar', props, glass: true, outputs: evaluateGrammar({ path: at, props: { height: 0, seed: 1, ...props } as ContextValues }) };
 }
 
-const fovy = 30, lean = [-0.34, 0.2, 1] as const;
-/** A scene with things in a row from left to right, on the ground, and a camera that just takes them all in. */
-function pictureOf(name: string, shown: readonly Shown[], things: readonly Thing[], gap: number): Picture {
-  const labels = shown.map(one => one.label);
-  const boxes = things.map(thing => measure(thing.outputs.geometry, measure(thing.outputs.glass).box).box);
-  let x = 0, body = '';
-  const all: Box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-  things.forEach((thing, i) => {
-    const box = boxes[i], move = x - box[0], place = `position ${+move.toFixed(3)} 0 0\n`;
-    body += `\nnode /geo/a${i} ${thing.type}\n${settings(thing.props)}add geo\nname a${i}\n${place}roughness 0.85\nconnect /geo/a${i}/geometry /obj/a${i}/geometry\n`;
-    if (thing.glass) body += `add geo\nname g${i}\n${place}roughness 0.08\nmetalness 0.35\nconnect /geo/a${i}/glass /obj/g${i}/geometry\n`;
-    for (let axis = 0; axis < 3; axis++) {
-      all[axis] = Math.min(all[axis], box[axis] + (axis ? 0 : move));
-      all[axis + 3] = Math.max(all[axis + 3], box[axis + 3] + (axis ? 0 : move));
-    }
-    x += box[3] - box[0] + gap;
-  });
-  // The camera looks at the row from in front, a little to the left and above. It is aimed and set back so that the
-  // row just fills the picture, and the picture is given the row's shape, within limits.
-  const length = Math.hypot(...lean), away = lean.map(v => v / length), forward = away.map(v => -v);
-  const right = [-forward[2] / Math.hypot(forward[0], forward[2]), 0, forward[0] / Math.hypot(forward[0], forward[2])];
-  const up = [right[1] * forward[2] - right[2] * forward[1], right[2] * forward[0] - right[0] * forward[2], right[0] * forward[1] - right[1] * forward[0]];
-  const along = (corner: number[], axis: number[]) => corner[0] * axis[0] + corner[1] * axis[1] + corner[2] * axis[2];
-  const tanUp = Math.tan(fovy * Math.PI / 360) * 0.94;
-  let middle = [0, 1, 2].map(axis => (all[axis] + all[axis + 3]) / 2), aspect = 2, distance = 1;
-  for (let turn = 0; turn < 8; turn++) {
-    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(n => [all[n & 1 ? 3 : 0], all[n & 2 ? 4 : 1], all[n & 4 ? 5 : 2]].map((v, axis) => v - middle[axis]));
-    const fit = (tanAcross: number) => Math.max(...corners.map(corner => Math.max(Math.abs(along(corner, right)) / tanAcross, Math.abs(along(corner, up)) / tanUp) - along(corner, forward)));
-    distance = fit(tanUp * aspect);
-    // Where the corners fall in the picture, as slopes from the line of sight.
-    const seen = corners.map(corner => [along(corner, right), along(corner, up)].map(v => v / (distance + along(corner, forward))));
-    const across = [Math.min(...seen.map(s => s[0])), Math.max(...seen.map(s => s[0]))], upward = [Math.min(...seen.map(s => s[1])), Math.max(...seen.map(s => s[1]))];
-    middle = middle.map((v, axis) => v + (right[axis] * (across[0] + across[1]) + up[axis] * (upward[0] + upward[1])) / 2 * distance);
-    aspect = Math.min(4, Math.max(1.25, (across[1] - across[0]) / (upward[1] - upward[0])));
-  }
-  const size: [number, number] = [1200, Math.round(1200 / aspect / 2) * 2];
-  const eye = middle.map((v, axis) => +(v + away[axis] * distance).toFixed(3)), span = Math.ceil(Math.max(all[3] - all[0], all[5] - all[2], distance) * 6);
-  const scene = `vim3d 2
-world origin 37.7749 -122.4194 10
-world timezone America/Los_Angeles
-world datetime 2026-06-18T10:30:00-07:00
-world sky on
-world sky lighting on
-world sky intensity 0.7
-world sun on
-view transform agx
-display none
-
-# ${name}, from left to right: ${labels.join('; ')}.
-
-s Cam0
-position ${eye.join(' ')}
-camera lookat ${middle.map(v => +v.toFixed(3)).join(' ')}
-fovy ${fovy}
-
-node /geo/ground geo:box
-set width ${span}
-set height 0.1
-set depth ${span}
-add geo
-name ground
-position ${+((all[0] + all[3]) / 2).toFixed(3)} -0.05 0
-diffuse 0.62 0.6 0.55 1
-connect /geo/ground/geometry /obj/ground/geometry
-${body}`;
-  return { name, labels, shown, scene, size };
-}
-
 /** Pictures of a list of things, a few to a picture. */
 function pictures(name: string, shown: readonly Shown[], make: (props: Readonly<Values>) => Thing, each: number, gap: number): Picture[] {
   const out: Picture[] = [];
@@ -371,7 +268,8 @@ function pictures(name: string, shown: readonly Shown[], make: (props: Readonly<
   else each = Math.ceil(shown.length / Math.ceil(shown.length / each));
   for (let i = 0; i < shown.length; i += each) {
     const some = shown.slice(i, i + each);
-    out.push(pictureOf(shown.length > each ? `${name}-${i / each + 1}` : name, some, some.map(one => make(one.props)), gap));
+    const title = shown.length > each ? `${name}-${i / each + 1}` : name, labels = some.map(one => one.label);
+    out.push({ name: title, labels, shown: some, ...showcase(title, labels, some.map(one => make(one.props)), gap) });
   }
   return out;
 }
@@ -389,7 +287,7 @@ function chartOf(paints: readonly { name: string; colors: Readonly<Record<string
 }
 
 const palettesOf = (kind: BuildingKind) => Object.entries(kind.palettes as Readonly<Record<string, Readonly<Record<string, string>>>>).map(([name, colors]) => ({ name, colors }));
-const triangles = (outputs: ContextValues) => { const a = measure(outputs.geometry), b = measure(outputs.glass); return { drawn: a.drawn + b.drawn, stored: a.stored + b.stored }; };
+const triangles = (outputs: ContextValues) => { const a = measureGeometry(outputs.geometry), b = measureGeometry(outputs.glass); return { drawn: a.drawn + b.drawn, stored: a.stored + b.stored }; };
 
 /** Everything the package makes, described: the kinds, their paints, the parts, and scenes that show each. */
 export function buildingCatalog(kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): Catalog {
@@ -439,7 +337,7 @@ const range = (value: Range, unit = ''): string => (typeof value === 'number' ? 
 /** A picture and, under it, what each thing in it is and the settings that make it. */
 function shownAs(picture: Picture, images: string): string {
   // A building's kind is the heading it is under.
-  const made = (props: Readonly<Values>): string => Object.entries(props).filter(([name]) => !('seed' in props && name === 'kind')).map(([name, value]) => `\`${name} ${written(value)}\``).join(', ');
+  const made = (props: Readonly<Values>): string => Object.entries(props).filter(([name]) => !('seed' in props && name === 'kind')).map(([name, value]) => `\`${name} ${sceneValue(value)}\``).join(', ');
   const lines = picture.shown.map(one => (made(one.props) && !/^seed \d+$/.test(one.label) && !(Object.keys(one.props).length === 1 && Object.values(one.props)[0] === one.label)
     ? `${one.label}: ${made(one.props)}` : one.label));
   return `![${picture.labels.join(', ')}](${images}/${picture.name}.jpg)\n\n`
