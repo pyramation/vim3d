@@ -4,7 +4,10 @@ import { dirname, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
 
+import { buildings } from '@vim3d/buildings';
 import { type CompiledScene, compileScene, type Diagnostic, evaluateFrame, type FrameSnapshot } from '@vim3d/core';
+import { patterns } from '@vim3d/patterns';
+import { streets } from '@vim3d/streets';
 import { plants } from '@vim3d/plants';
 import { ElevationSources } from '@vim3d/tiles';
 
@@ -27,6 +30,7 @@ const usage = `Usage:
   Render quality (either render form):
       [--ao|--no-ao] [--ao-radius <units>] [--ao-strength <0..1>] [--ao-samples <1..64>]
       [--ao-resolution-scale <0..1>] [--shadow-map-size <256..8192>]
+      [--size <width>x<height>]
   vim3d-cli view <scene> [--blocks [--tex <file>]] [--port <port>] [--host <host>]
       [--builders <module.mjs>] [--no-open] [--no-controls] [--fps <fps>] [--frame-count <count>]
   vim3d-cli photo <image> --source <buildings.pmtiles|buildings.fgb URL> --out <dir>
@@ -142,6 +146,7 @@ async function run([command, ...args]: string[]): Promise<number> {
         'ao-samples': { type: 'string' },
         'ao-resolution-scale': { type: 'string' },
         'shadow-map-size': { type: 'string' },
+        size: { type: 'string' },
       } as const : {}),
       ...(command === 'view' ? {
         blocks: { type: 'boolean' },
@@ -201,7 +206,7 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   const text = new TextDecoder().decode(readFileSync(path));
   const elevation = new ElevationSources();
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(plants()) });
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(buildings(plants(streets(patterns())))) });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });
@@ -241,8 +246,16 @@ async function run([command, ...args]: string[]): Promise<number> {
     const shadowMapSize = quality('shadow-map-size', x => Number.isInteger(x) && x >= 256 && x <= 8192 && (x & (x - 1)) === 0);
     const ambientOcclusion = values['no-ao'] ? false : [radius, strength, samples, resolutionScale].some(x => x !== undefined)
       ? { radius, strength, samples, resolutionScale } : values.ao;
+    // The picture is 960 by 540 unless a size is given.
+    let size: readonly [number, number] | undefined;
+    if (typeof values.size === 'string') {
+      const [, wide, high] = /^(\d{1,5})x(\d{1,5})$/.exec(values.size) ?? [];
+      const valid = (side: number) => side >= 16 && side <= 8192;
+      if (!valid(Number(wide)) || !valid(Number(high))) throw new Error('Invalid --size: ' + values.size + ' (use <width>x<height>, each from 16 to 8192)');
+      size = [Number(wide), Number(high)];
+    }
     const diagnostics = await renderPngs(
-      { count, camera, background: scene.value.view?.backgroundColor, ambientOcclusion, shadowMapSize },
+      { count, camera, background: scene.value.view?.backgroundColor, ambientOcclusion, shadowMapSize, ...(size && { size }) },
       frameAt, base, values.out, values.browser, digits,
     );
     return diagnostics ? report(diagnostics) : 0;

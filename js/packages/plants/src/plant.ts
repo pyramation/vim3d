@@ -8,6 +8,10 @@ import { type CrownShape, crownShapes, growCrown } from './crown.js';
 import { type LeafImage, leafImage, type Venation, venations } from './leaf-image.js';
 import { plantKinds } from './plant-kinds.js';
 
+// Held here because looking `Math` up as a global in every inner loop is slow where globals are wrapped, as they are
+// under a test runner.
+const math = Math;
+
 const { cross, dot, matrix, normalize, point: transformed, scale: scaled, sub } = vector;
 
 type Invalid = (message: string) => never;
@@ -48,15 +52,17 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
 
 /** How wide a leaf is along its length, 0 at the stem to 1 at the tip, as a share of its full width. */
 const shapes: Record<string, (t: number) => number> = {
-  strap: t => Math.min(1, 0.55 + t * 5) * Math.max(0, 1 - t ** 3.2) ** 0.75,
-  sword: t => Math.min(1, 0.6 + t * 3.5) * Math.max(0, 1 - t) ** 0.7,
-  lance: t => Math.sin(Math.PI * Math.min(1, t) ** 0.7) ** 0.85,
-  ovate: t => Math.sin(Math.PI * Math.min(1, t) ** 0.62) ** 0.6,
-  heart: t => Math.min(1, 0.72 + t * 2.2) * Math.max(0, 1 - t ** 1.9) ** 0.62,
-  round: t => Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)),
-  needle: t => Math.max(0, 1 - t ** 4),
-  spoon: t => Math.sin(Math.PI * Math.min(1, t) ** 1.7) ** 0.7,
+  strap: t => math.min(1, 0.55 + t * 5) * math.max(0, 1 - t ** 3.2) ** 0.75,
+  sword: t => math.min(1, 0.6 + t * 3.5) * math.max(0, 1 - t) ** 0.7,
+  lance: t => math.sin(math.PI * math.min(1, t) ** 0.7) ** 0.85,
+  ovate: t => math.sin(math.PI * math.min(1, t) ** 0.62) ** 0.6,
+  heart: t => math.min(1, 0.72 + t * 2.2) * math.max(0, 1 - t ** 1.9) ** 0.62,
+  round: t => math.sqrt(math.max(0, 1 - (2 * t - 1) ** 2)),
+  needle: t => math.max(0, 1 - t ** 4),
+  spoon: t => math.sin(math.PI * math.min(1, t) ** 1.7) ** 0.7,
 };
+/** The names of the leaf and petal shapes. */
+export const leafShapes: readonly string[] = Object.keys(shapes);
 
 /** sRGB bytes of a colour, for an image. */
 function bytes(value: unknown, label: string, invalid: Invalid): [number, number, number] {
@@ -81,7 +87,7 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
     return value;
   };
   const length = read('length'), width = read('width'), fold = read('fold'), stalk = read('stalk'), shade = read('shade');
-  const arch = read('arch') * (Math.PI / 180), twist = read('twist') * (Math.PI / 180);
+  const arch = read('arch') * (math.PI / 180), twist = read('twist') * (math.PI / 180);
   const lobes = read('lobes'), lobeDepth = read('lobeDepth'), wave = read('wave'), veins = read('veins');
   if (!(length > 0) || !(width > 0)) return invalid('length and width must be positive');
   if (!Number.isInteger(read('segments')) || read('segments') < 1 || read('segments') > 64) {
@@ -91,13 +97,13 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
   if (lobeDepth < 0 || lobeDepth > 1) return invalid('lobeDepth must be from 0 to 1');
   if (stalk < 0 || veins < 0) return invalid('stalk and veins cannot be negative');
   // Lobes and veins need enough rows to show.
-  const segments = Math.min(64, Math.max(read('segments'), lobes * 6, props.ribColor === undefined ? 0 : Math.ceil(veins) * 2));
+  const segments = math.min(64, math.max(read('segments'), lobes * 6, props.ribColor === undefined ? 0 : math.ceil(veins) * 2));
   const shape = props.shape ?? 'lance';
   // `taper` is the outline as two numbers: how slowly it widens from the stalk and how slowly it narrows to the tip.
   const baseTaper = read('baseTaper'), tipTaper = read('tipTaper');
   if (!(baseTaper > 0) || !(tipTaper > 0)) return invalid('baseTaper and tipTaper must be positive');
   const widest = baseTaper / (baseTaper + tipTaper), most = widest ** baseTaper * (1 - widest) ** tipTaper;
-  const profile = shape === 'taper' ? (t: number) => Math.max(0, t) ** baseTaper * Math.max(0, 1 - t) ** tipTaper / most
+  const profile = shape === 'taper' ? (t: number) => math.max(0, t) ** baseTaper * math.max(0, 1 - t) ** tipTaper / most
     : typeof shape === 'string' ? shapes[shape] : undefined;
   if (!profile) return invalid('shape must be taper or one of ' + Object.keys(shapes).join(', '));
   const detail = props.detail ?? 'mesh';
@@ -118,7 +124,7 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
   let at: Vec3 = [0, 0, 0];
   if (stalk > 0) {
     // A thin strip from the stem to the blade, in the midrib's colour.
-    const half = Math.max(width * 0.04, length * 0.004), tone = rib ?? base;
+    const half = math.max(width * 0.04, length * 0.004), tone = rib ?? base;
     const a = vertex([0, 0, -half], tone, 0.5, 0), b = vertex([0, 0, half], tone, 0.5, 0);
     const c = vertex([stalk, 0, half], tone, 0.5, 0), d = vertex([stalk, 0, -half], tone, 0.5, 0);
     indices.push(a, b, c, a, c, d);
@@ -128,21 +134,21 @@ export function leafMesh(props: ContextValues, node: string): PlantMesh {
   const rows: number[][] = [];
   for (let k = 0; k <= segments; k++) {
     const t = k / segments;
-    const heading: Vec3 = [Math.cos(bend), -Math.sin(bend), 0], normal: Vec3 = [Math.sin(bend), Math.cos(bend), 0];
+    const heading: Vec3 = [math.cos(bend), -math.sin(bend), 0], normal: Vec3 = [math.sin(bend), math.cos(bend), 0];
     // The blade twists about its own midrib toward the tip.
     const turn = twist * t;
-    const side: Vec3 = [normal[0] * -Math.sin(turn), normal[1] * -Math.sin(turn), Math.cos(turn)];
+    const side: Vec3 = [normal[0] * -math.sin(turn), normal[1] * -math.sin(turn), math.cos(turn)];
     const lifted = cross(side, heading);
     // Lobes cut notches into the outline: full width between them, `lobeDepth` of it gone at each notch.
     // The notches are narrow slits; the lobes between them keep their width.
-    const notch = lobes ? 1 - lobeDepth * (0.5 + 0.5 * Math.cos(2 * Math.PI * lobes * t)) ** 3 : 1;
-    const half = Math.max(width * 0.02, width / 2 * profile(t) * notch);
+    const notch = lobes ? 1 - lobeDepth * (0.5 + 0.5 * math.cos(2 * math.PI * lobes * t)) ** 3 : 1;
+    const half = math.max(width * 0.02, width / 2 * profile(t) * notch);
     const tone = mix(base, tip, t ** 1.4);
     // Side veins: thin bands of the midrib's colour running out from it.
-    const vein = veins && rib ? Math.abs(Math.sin(Math.PI * veins * t)) ** 8 * 0.7 : 0;
+    const vein = veins && rib ? math.abs(math.sin(math.PI * veins * t)) ** 8 * 0.7 : 0;
     rows.push(across.map(offset => {
-      const out = Math.abs(offset);
-      const lift = fold * half * out + wave * width * 0.5 * out * out * Math.sin(t * 6 * Math.PI + (offset > 0 ? 0 : 1.7));
+      const out = math.abs(offset);
+      const lift = fold * half * out + wave * width * 0.5 * out * out * math.sin(t * 6 * math.PI + (offset > 0 ? 0 : 1.7));
       let shade = tone;
       if (edge) shade = mix(shade, edge, out * out);
       if (rib) shade = offset === 0 ? mix(rib, tone, t * 0.5) : out === 0.5 ? mix(shade, rib, vein) : shade;
@@ -192,7 +198,7 @@ function imageLeaf(
     // Without a colour of their own, veins are a paler shade of the leaf.
     veinColor: props.veinColor ?? props.ribColor
       ? bytes(props.veinColor ?? props.ribColor, 'veinColor', invalid)
-      : color.map(c => Math.min(255, c * 1.35 + 28)) as [number, number, number],
+      : color.map(c => math.min(255, c * 1.35 + 28)) as [number, number, number],
     ...(props.edgeColor !== undefined && { edgeColor: bytes(props.edgeColor, 'edgeColor', invalid) }),
     seed, resolution,
   };
@@ -200,16 +206,16 @@ function imageLeaf(
   const image = leafImage(look, key);
 
   // Few rows are needed: the strip only has to carry the bend.
-  const segments = Math.max(1, Math.min(size.segments, 8));
+  const segments = math.max(1, math.min(size.segments, 8));
   const positions: number[] = [], colors: number[] = [], indices: number[] = [], uvs: number[] = [];
   let at: Vec3 = [stalk, 0, 0], bend = 0;
   for (let k = 0; k <= segments; k++) {
     const t = k / segments, turn = twist * t;
-    const heading: Vec3 = [Math.cos(bend), -Math.sin(bend), 0], normal: Vec3 = [Math.sin(bend), Math.cos(bend), 0];
-    const side: Vec3 = [normal[0] * -Math.sin(turn), normal[1] * -Math.sin(turn), Math.cos(turn)];
+    const heading: Vec3 = [math.cos(bend), -math.sin(bend), 0], normal: Vec3 = [math.sin(bend), math.cos(bend), 0];
+    const side: Vec3 = [normal[0] * -math.sin(turn), normal[1] * -math.sin(turn), math.cos(turn)];
     const lifted = cross(side, heading), half = width / 2;
     for (const offset of plain) {
-      const lift = fold * half * Math.abs(offset);
+      const lift = fold * half * math.abs(offset);
       positions.push(at[0] + side[0] * half * offset + lifted[0] * lift, at[1] + side[1] * half * offset + lifted[1] * lift,
         at[2] + side[2] * half * offset + lifted[2] * lift);
       colors.push(shade, shade, shade);
@@ -250,7 +256,7 @@ export function flowerMesh(props: ContextValues, node: string): PlantMesh {
   for (let layer = 0; layer < layers; layer++) {
     // Inner layers are smaller and stand more upright.
     const inward = layer / layers;
-    const open = read('open') * (1 - inward * 0.6) * (Math.PI / 180);
+    const open = read('open') * (1 - inward * 0.6) * (math.PI / 180);
     const petal = leafMesh({
       length: read('length') * (1 - inward * 0.35), width: read('width') * (1 - inward * 0.3), arch: read('curl'),
       fold: read('fold'), shade, segments: 4, shape: props.shape ?? 'spoon', color: props.color ?? '#f4f1ea',
@@ -258,11 +264,11 @@ export function flowerMesh(props: ContextValues, node: string): PlantMesh {
       ...(props.edgeColor !== undefined && { edgeColor: props.edgeColor }),
     }, node);
     for (let k = 0; k < petals; k++) {
-      const a = 2 * Math.PI * (k + layer * 0.5) / petals;
-      const out: Vec3 = [0, Math.cos(a), Math.sin(a)];
+      const a = 2 * math.PI * (k + layer * 0.5) / petals;
+      const out: Vec3 = [0, math.cos(a), math.sin(a)];
       addPlaced(mesh, petal, {
         position: [0, out[1] * center * 0.6, out[2] * center * 0.6],
-        tangent: [Math.cos(open), out[1] * Math.sin(open), out[2] * Math.sin(open)], up: [1, 0, 0],
+        tangent: [math.cos(open), out[1] * math.sin(open), out[2] * math.sin(open)], up: [1, 0, 0],
       }, 'full', invalid);
     }
   }
@@ -277,9 +283,9 @@ export function flowerMesh(props: ContextValues, node: string): PlantMesh {
     };
     add([center * 0.7, 0, 0], 1);
     for (let k = 0; k < around; k++) {
-      const a = 2 * Math.PI * k / around;
-      add([center * 0.35, Math.cos(a) * center * 0.8, Math.sin(a) * center * 0.8], 0.85);
-      add([0, Math.cos(a) * center, Math.sin(a) * center], 0.6);
+      const a = 2 * math.PI * k / around;
+      add([center * 0.35, math.cos(a) * center * 0.8, math.sin(a) * center * 0.8], 0.85);
+      add([0, math.cos(a) * center, math.sin(a) * center], 0.6);
     }
     for (let k = 0; k < around; k++) {
       const a = first + 1 + k * 2, b = first + 1 + (k + 1) % around * 2;
@@ -305,13 +311,13 @@ export function fruitMesh(props: ContextValues, node: string): PlantMesh {
   const body = scaled(rgb(props.color ?? '#d9772b', 'color', invalid), shade) as Rgb;
   const blush = props.tipColor === undefined ? body : scaled(rgb(props.tipColor, 'tipColor', invalid), shade) as Rgb;
   const positions: number[] = [], colors: number[] = [], indices: number[] = [], normals: number[] = [];
-  const rings = Math.max(4, sides / 2 | 0), radius = size / 2, height = size * long;
+  const rings = math.max(4, sides / 2 | 0), radius = size / 2, height = size * long;
   for (let i = 0; i <= rings; i++) {
-    const v = i / rings, polar = Math.PI * v;
+    const v = i / rings, polar = math.PI * v;
     const tone = mix(body, blush, v ** 1.5);
     for (let j = 0; j < sides; j++) {
-      const a = 2 * Math.PI * j / sides;
-      const n: Vec3 = [Math.sin(polar) * Math.cos(a), Math.cos(polar), Math.sin(polar) * Math.sin(a)];
+      const a = 2 * math.PI * j / sides;
+      const n: Vec3 = [math.sin(polar) * math.cos(a), math.cos(polar), math.sin(polar) * math.sin(a)];
       positions.push(n[0] * radius, -stalk - height / 2 + n[1] * height / 2, n[2] * radius);
       normals.push(...normalize([n[0] / radius, n[1] / (height / 2), n[2] / radius]));
       colors.push(...tone);
@@ -372,9 +378,9 @@ export interface TubeOptions {
 
 /** A fixed number from -1 to 1 for three whole numbers, so bark is the same every time. */
 function scatter(a: number, b: number, c: number): number {
-  let h = Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c + 1, 0xc2b2ae35);
+  let h = math.imul(a + 1, 0x9e3779b1) ^ math.imul(b + 1, 0x85ebca6b) ^ math.imul(c + 1, 0xc2b2ae35);
   h ^= h >>> 15;
-  h = Math.imul(h, 0x2c1b3c6d);
+  h = math.imul(h, 0x2c1b3c6d);
   h ^= h >>> 12;
   return (h >>> 0) / 0x7fffffff - 1;
 }
@@ -406,18 +412,18 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
   const curves = curvesOf(paths, invalid);
   // Twigs are seen small, so a curve much thinner than the thickest is given half the sides.
   let thickest = 0;
-  for (const curve of curves) for (const r of curve.radii ?? [1]) thickest = Math.max(thickest, r);
+  for (const curve of curves) for (const r of curve.radii ?? [1]) thickest = math.max(thickest, r);
   const full = sides;
   curves.forEach((curve, which) => {
     let widest = 0;
-    for (const r of curve.radii ?? [1]) widest = Math.max(widest, r);
-    const sides = widest < thickest * 0.2 ? Math.max(3, Math.ceil(full / 2)) : full;
+    for (const r of curve.radii ?? [1]) widest = math.max(widest, r);
+    const sides = widest < thickest * 0.2 ? math.max(3, math.ceil(full / 2)) : full;
     const stride = sides + 1;
     // Points that sit on top of the one before add nothing and have no direction.
     const centers: Vec3[] = [], sizes: number[] = [];
     curve.vertices.forEach((p, i) => {
       const last = centers[centers.length - 1];
-      if (last && Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) <= 1e-9) return;
+      if (last && math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) <= 1e-9) return;
       centers.push(p);
       sizes.push((curve.radii?.[i] ?? 1) * radius);
     });
@@ -425,9 +431,9 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
     if (bark) {
       // Bark needs rings close enough together to show: long stretches of thick wood are cut into shorter ones.
       for (let k = centers.length - 2; k >= 0; k--) {
-        const a = centers[k], b = centers[k + 1], thickest = Math.max(sizes[k], sizes[k + 1]);
+        const a = centers[k], b = centers[k + 1], thickest = math.max(sizes[k], sizes[k + 1]);
         if (thickest < thin) continue;
-        const pieces = Math.min(16, Math.floor(Math.hypot(...sub(b, a)) / (thickest * 2.5)));
+        const pieces = math.min(16, math.floor(math.hypot(...sub(b, a)) / (thickest * 2.5)));
         for (let i = pieces - 1; i >= 1; i--) {
           const s = i / pieces;
           centers.splice(k + 1, 0, [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s]);
@@ -439,35 +445,35 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
     let u: Vec3 | undefined, travelled = 0, wound = 0;
     centers.forEach((center, k) => {
       if (k) {
-        const length = Math.hypot(...sub(center, centers[k - 1]));
+        const length = math.hypot(...sub(center, centers[k - 1]));
         travelled += length;
         // For an image: how far along counts in turns round the stem, so the bark keeps its shape as the stem narrows.
-        wound += length / (Math.PI * (sizes[k] + sizes[k - 1]) * tall);
+        wound += length / (math.PI * (sizes[k] + sizes[k - 1]) * tall);
       }
-      const tangent = normalize(sub(centers[Math.min(k + 1, centers.length - 1)], centers[Math.max(k - 1, 0)]));
+      const tangent = normalize(sub(centers[math.min(k + 1, centers.length - 1)], centers[math.max(k - 1, 0)]));
       // Carry the ring's start direction along the curve, so the tube does not twist.
-      const hint: Vec3 = u ?? (Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
+      const hint: Vec3 = u ?? (math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
       const flat = sub(hint, scaled(tangent, dot(hint, tangent)));
-      u = normalize(Math.hypot(...flat) > 1e-9 ? flat : cross(tangent, Math.abs(tangent[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1]));
+      u = normalize(math.hypot(...flat) > 1e-9 ? flat : cross(tangent, math.abs(tangent[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1]));
       const v = cross(tangent, u);
       const thick = sizes[k] >= thin;
       const tone = color && (thick || !thinColor ? color : thinColor);
-      const size = sizes[k] * (which === 0 && flare ? 1 + flare * Math.exp(-travelled / (sizes[0] * 3)) : 1);
+      const size = sizes[k] * (which === 0 && flare ? 1 + flare * math.exp(-travelled / (sizes[0] * 3)) : 1);
       for (let j = 0; j <= sides; j++) {
-        const a = 2 * Math.PI * j / sides, c = Math.cos(a), s = Math.sin(a);
+        const a = 2 * math.PI * j / sides, c = math.cos(a), s = math.sin(a);
         const out: Vec3 = [u[0] * c + v[0] * s, u[1] * c + v[1] * s, u[2] * c + v[2] * s];
         // Bark on the thick wood: furrows that run up the stem, wandering a little, and roughness between them.
         let furrow = 0, rough = 0;
         if (bark && thick) {
           rough = scatter(j % sides, k, which);
-          furrow = ridges ? 0.5 + 0.5 * Math.cos(ridges * a + travelled / sizes[k] * 0.35 + scatter(k >> 1, which, 7) * 0.9) : 0.5 + 0.5 * rough;
+          furrow = ridges ? 0.5 + 0.5 * math.cos(ridges * a + travelled / sizes[k] * 0.35 + scatter(k >> 1, which, 7) * 0.9) : 0.5 + 0.5 * rough;
         }
         const r = size * (1 + bark * (0.5 - furrow) + bark * 0.3 * rough);
         positions.push(center[0] + out[0] * r, center[1] + out[1] * r, center[2] + out[2] * r);
         normals.push(out[0], out[1], out[2]);
         uvs.push(j / sides, drawn ? wound : travelled);
         if (tone) {
-          const shade = bark && thick && barkColor ? mix(tone, barkColor, Math.max(0, Math.min(1, furrow * 0.85 + rough * 0.15))) : tone;
+          const shade = bark && thick && barkColor ? mix(tone, barkColor, math.max(0, math.min(1, furrow * 0.85 + rough * 0.15))) : tone;
           colors.push(shade[0], shade[1], shade[2]);
         }
       }
@@ -487,7 +493,7 @@ export function tubeMesh(paths: unknown, options: TubeOptions, node: string): Pl
   const base = options.color ?? [1, 1, 1], dark = options.barkColor ?? scaled(base, 0.55) as Rgb;
   const image = barkImage({
     pattern, ridges: ridges || 7, depth: options.bark!, seed: options.seed ?? 0, resolution: 128,
-    furrow: [0, 1, 2].map(c => Math.min(1, dark[c] / Math.max(base[c], 1e-6))) as [number, number, number],
+    furrow: [0, 1, 2].map(c => math.min(1, dark[c] / math.max(base[c], 1e-6))) as [number, number, number],
   });
   return { primitive: 'mesh', positions, indices, normals, uvs, colors, image };
 }
@@ -504,8 +510,8 @@ function pointsOf(value: unknown, invalid: Invalid): unknown[] {
 function addPlaced(into: PlantMesh, mesh: PlantMesh, point: unknown, orient: Orient, invalid: Invalid): void {
   const { translate, scale, rotate } = placement(point, orient, invalid);
   // A placement's angles are the renderer's: X, then Y, then Z, each about the turned axes.
-  const [sx, sy, sz] = (rotate ?? [0, 0, 0]).map(a => Math.sin(a * Math.PI / 180));
-  const [cx, cy, cz] = (rotate ?? [0, 0, 0]).map(a => Math.cos(a * Math.PI / 180));
+  const [sx, sy, sz] = (rotate ?? [0, 0, 0]).map(a => math.sin(a * math.PI / 180));
+  const [cx, cy, cz] = (rotate ?? [0, 0, 0]).map(a => math.cos(a * math.PI / 180));
   const frame = matrix(translate, [
     [cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz],
     [-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz],
@@ -610,7 +616,7 @@ export function evaluateStamp(
 type Line = { primitive: 'curve'; vertices: Vec3[]; radii?: number[] };
 type Mark = { position: Vec3; tangent: Vec3; up: Vec3; symbol: string; value?: number; radius: number };
 
-const place = (p: Vec3) => p.map(c => Math.round(c * 1e6)).join(',');
+const place = (p: Vec3) => p.map(c => math.round(c * 1e6)).join(',');
 
 /** Which line each line grows from: the earlier one that ends where it starts. -1 for a line from the ground. */
 function parents(lines: readonly Line[]): number[] {
@@ -622,7 +628,7 @@ function parents(lines: readonly Line[]): number[] {
   });
 }
 
-const lengthOf = (line: Line) => line.vertices.reduce((sum, p, k) => k ? sum + Math.hypot(...sub(p, line.vertices[k - 1])) : 0, 0);
+const lengthOf = (line: Line) => line.vertices.reduce((sum, p, k) => k ? sum + math.hypot(...sub(p, line.vertices[k - 1])) : 0, 0);
 
 /**
  * Stem widths by Leonardo's rule: where a stem forks, r^n of the stem is the sum of r^n of what it forks into.
@@ -644,13 +650,13 @@ function widths(lines: readonly Line[], exponent: number, base: number | undefin
   }
   if (root < 0) return [...lines];
   const unit = tip === undefined ? base! ** exponent / ends[root] : tip ** exponent;
-  const growth = base !== undefined && tip !== undefined ? Math.max(0, (base ** exponent - ends[root] * unit) / (above[root] || 1)) : 0;
+  const growth = base !== undefined && tip !== undefined ? math.max(0, (base ** exponent - ends[root] * unit) / (above[root] || 1)) : 0;
   // When there are too many end shoots for `base` to hold them, the whole is scaled down to it.
   const fit = base === undefined ? 1 : base / (ends[root] * unit + growth * above[root]) ** (1 / exponent);
   return lines.map((line, i) => {
     let along = 0;
     return { ...line, radii: line.vertices.map((p, k) => {
-      if (k) along += Math.hypot(...sub(p, line.vertices[k - 1]));
+      if (k) along += math.hypot(...sub(p, line.vertices[k - 1]));
       return fit * (ends[i] * unit + growth * (above[i] - along)) ** (1 / exponent);
     }) };
   });
@@ -665,13 +671,13 @@ function sag(lines: readonly Line[], marks: readonly Mark[], amount: number, sti
   const carried = lines.map(lengthOf);
   const beyond = lines.map(() => 0);
   let whole = 0, stoutest = 0, low = Infinity, high = -Infinity;
-  for (const line of lines) for (const p of line.vertices) { low = Math.min(low, p[1]); high = Math.max(high, p[1]); }
+  for (const line of lines) for (const p of line.vertices) { low = math.min(low, p[1]); high = math.max(high, p[1]); }
   for (let i = lines.length - 1; i >= 0; i--) {
     carried[i] += beyond[i];
     if (parent[i] >= 0) beyond[parent[i]] += carried[i];
     else {
-      whole = Math.max(whole, carried[i]);
-      stoutest = Math.max(stoutest, lines[i].radii?.[0] ?? 1);
+      whole = math.max(whole, carried[i]);
+      stoutest = math.max(stoutest, lines[i].radii?.[0] ?? 1);
     }
   }
   const tall = high - low || whole || 1;
@@ -682,7 +688,7 @@ function sag(lines: readonly Line[], marks: readonly Mark[], amount: number, sti
   const identity: Turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const apply = (m: Turn, v: Vec3): Vec3 => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
   const about = (axis: Vec3, angle: number, m: Turn): Turn => {
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = math.cos(angle), s = math.sin(angle);
     const turn = (v: Vec3): Vec3 => {
       const side = cross(axis, v), along = dot(axis, v) * (1 - c);
       return [v[0] * c + side[0] * s + axis[0] * along, v[1] * c + side[1] * s + axis[1] * along, v[2] * c + side[2] * s + axis[2] * along];
@@ -701,18 +707,18 @@ function sag(lines: readonly Line[], marks: readonly Mark[], amount: number, sti
     for (let k = 1; k < line.vertices.length; k++) {
       const step = sub(line.vertices[k], line.vertices[k - 1]);
       const way = normalize(apply(turn, step));
-      const axis = cross(way, [0, -1, 0]), across = Math.hypot(...axis);
+      const axis = cross(way, [0, -1, 0]), across = math.hypot(...axis);
       const radius = line.radii?.[k - 1] ?? 1;
       if (across > 1e-9) {
         // Bending is spread along the stem, so cutting a stem into more pieces does not bend it more.
-        const share = Math.hypot(...step) / tall;
-        const angle = Math.min(14, amount * share * across * (left / whole) * (stoutest / radius) ** stiffness) * (Math.PI / 180);
+        const share = math.hypot(...step) / tall;
+        const angle = math.min(14, amount * share * across * (left / whole) * (stoutest / radius) ** stiffness) * (math.PI / 180);
         // Never past hanging straight down.
-        turn = about(scaled(axis, 1 / across), Math.min(angle, Math.atan2(across, -way[1]) * 0.6), turn);
+        turn = about(scaled(axis, 1 / across), math.min(angle, math.atan2(across, -way[1]) * 0.6), turn);
       }
       vertices.push(add3(vertices[k - 1], apply(turn, step)));
       here.push(turn);
-      left -= Math.hypot(...step);
+      left -= math.hypot(...step);
     }
     bent.push({ ...line, vertices });
     turns.push(here);
@@ -795,7 +801,7 @@ export function evaluatePlant(
     if (typeof value !== 'number' || !Number.isFinite(value)) return invalid(`${name} must be a finite number`);
     const limits = params[name];
     names[name] = isRecord(limits)
-      ? Math.max(typeof limits.min === 'number' ? limits.min : -Infinity, Math.min(typeof limits.max === 'number' ? limits.max : Infinity, value))
+      ? math.max(typeof limits.min === 'number' ? limits.min : -Infinity, math.min(typeof limits.max === 'number' ? limits.max : Infinity, value))
       : value;
   }
   for (const [name, text] of Object.entries(derive)) names[name] = numberOf(text, names, `derive.${name}`, invalid);
@@ -813,7 +819,7 @@ export function evaluatePlant(
     if (!crownShapes.includes(shape)) return invalid('skeleton.crown.shape must be one of ' + crownShapes.join(', '));
     const step = read('step', 'height*0.035');
     const options = {
-      shape, height: names.height, spread: names.spread, trunk: read('trunk', 0.3), points: Math.round(read('points', 400)),
+      shape, height: names.height, spread: names.spread, trunk: read('trunk', 0.3), points: math.round(read('points', 400)),
       reach: read('reach', step * 6), step, clear: read('clear', step * 2), lift: read('lift', 0), seed: seed as number,
     };
     if (!(options.step > 0) || !(options.reach > options.step) || !(options.clear > 0) || !(options.trunk >= 0 && options.trunk < 1)
@@ -830,7 +836,7 @@ export function evaluatePlant(
     if (!Array.isArray(rules) || !rules.every(rule => typeof rule === 'string')) return invalid('skeleton.rules must be strings');
     const grown = lsystem({ path: path + '/skeleton', props: {
       axiom: fill(axiom, names, invalid), rules: (rules as string[]).map(rule => fill(rule, names, invalid)), marks, seed,
-      generations: Math.round(numberOf(skeleton.generations ?? 1, names, 'skeleton.generations', invalid)),
+      generations: math.round(numberOf(skeleton.generations ?? 1, names, 'skeleton.generations', invalid)),
       angle: numberOf(skeleton.angle ?? 25, names, 'skeleton.angle', invalid),
       step: numberOf(skeleton.step ?? 1, names, 'skeleton.step', invalid),
       // How far a shoot bends toward the ground at each step; below zero it reaches up.
@@ -866,8 +872,8 @@ export function evaluatePlant(
   if ((definition.fit ?? true) && Object.hasOwn(names, 'height') && Object.hasOwn(names, 'spread')) {
     let top = 0, reach = 0;
     for (const p of [...polylines.flatMap(line => line.vertices), ...points.map(mark => mark.position)]) {
-      top = Math.max(top, p[1]);
-      reach = Math.max(reach, Math.hypot(p[0], p[2]));
+      top = math.max(top, p[1]);
+      reach = math.max(reach, math.hypot(p[0], p[2]));
     }
     const sy = top > 1e-9 ? names.height / top : 1, sxz = reach > 1e-9 ? names.spread / 2 / reach : 1;
     const fit = (p: Vec3): Vec3 => [p[0] * sxz, p[1] * sy, p[2] * sxz];
@@ -881,12 +887,12 @@ export function evaluatePlant(
   // Stems: one tube round every line of the skeleton.
   const stemMesh = tubeMesh(polylines, {
     radius: numberOf(stems.radius ?? 1, names, 'stems.radius', invalid),
-    sides: Math.round(numberOf(stems.sides ?? 6, names, 'stems.sides', invalid)),
+    sides: math.round(numberOf(stems.sides ?? 6, names, 'stems.sides', invalid)),
     color: rgb(stems.color ?? '#6f5a3c', 'stems.color', invalid),
     thinColor: rgb(stems.thinColor ?? stems.color ?? '#6f5a3c', 'stems.thinColor', invalid),
     thin: numberOf(stems.thin ?? 0, names, 'stems.thin', invalid),
     bark: numberOf(stems.bark ?? 0, names, 'stems.bark', invalid),
-    ridges: Math.round(numberOf(stems.ridges ?? 0, names, 'stems.ridges', invalid)),
+    ridges: math.round(numberOf(stems.ridges ?? 0, names, 'stems.ridges', invalid)),
     flare: numberOf(stems.flare ?? 0, names, 'stems.flare', invalid),
     ...(stems.barkColor !== undefined && { barkColor: rgb(stems.barkColor, 'stems.barkColor', invalid) }),
     detail: (stems.detail ?? detail ?? 'mesh') as string, seed: typeof seed === 'number' ? seed : 0,
@@ -935,7 +941,7 @@ export function evaluatePlant(
         }
         // A mark's value is the size of what stands on it; fruit and the like hang straight down.
         const hung = droop
-          ? { position: point.position, tangent: Math.abs(point.tangent[1]) < 0.98 ? [point.tangent[0], 0, point.tangent[2]] : [1, 0, 0], up: [0, 1, 0] }
+          ? { position: point.position, tangent: math.abs(point.tangent[1]) < 0.98 ? [point.tangent[0], 0, point.tangent[2]] : [1, 0, 0], up: [0, 1, 0] }
           : point;
         const placed = point.value === undefined ? hung : { ...hung, scale: point.value };
         for (const part of parts) {
@@ -963,7 +969,7 @@ export function evaluatePlant(
       }
       // A drooping leaf bends toward the ground whichever way its stem rolled; otherwise it keeps the turtle's up.
       const { tangent } = point;
-      const placed = droop && Math.abs(tangent[1]) < 0.98 ? { ...point, up: [0, 1, 0] } : point;
+      const placed = droop && math.abs(tangent[1]) < 0.98 ? { ...point, up: [0, 1, 0] } : point;
       const leaf = leafMesh(own, `${path}/leaves/${symbol}/${index}`);
       addPlaced(gathered.into(leaf), leaf, placed, 'full', message => invalid(`leaf ${index}: ${message}`));
     }

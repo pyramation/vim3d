@@ -2,8 +2,8 @@ import { evaluate as evaluateGraph, type NodeDefinitionWithImpl } from '@fbp/eva
 import type { Graph, Node } from '@fbp/spec';
 
 import {
-  compileScene, createContextRegistry, evaluateFrame, fromStorageGraph, serializeStorageGraph, toStorageGraph,
-  type ContextValue, type ContextValues, type Result,
+  compileScene,   type ContextValue, type ContextValues, createContextRegistry, evaluateFrame, fromStorageGraph, type Result,
+  serializeStorageGraph, toStorageGraph,
 } from '../dist/index.js';
 
 function value<T>(result: Result<T>): T {
@@ -146,12 +146,39 @@ test.each([
   [['set points []'], 'geometry must be a descriptor object'],
   [[wire], 'points must be an array'],
   [['set orient unknown', 'set points []', wire], 'orient must be'],
+  [['set instances many', 'set points []', wire], 'instances must be off or on'],
   [['set points [[1,2]]', wire], 'point 0: point must be a finite XYZ vector'],
   [['set points [{"position":[0,0,0],"tangent":[1,0,0],"side":[2,0,0]}]', wire], 'degenerate frame'],
   [['set points [[0,0,0],{"position":[0,0,0],"tangent":[0,0,0]}]', wire], 'point 1: degenerate frame'],
 ])('reports invalid copy inputs: %j', (lines, message) => {
   const scene = value(compile(box, node, ...lines));
   expect(evaluateFrame(scene, 0)).toMatchObject({ diagnostics: [{ code: 'invalid-copy', message: expect.stringContaining(message) }] });
+});
+
+test('with instances on, each mesh is there once with a matrix for each point', () => {
+  const samples = [[1, 2, 3], { position: [4, 5, 6], scale: 2 }, { position: [0, 0, 0], tangent: [0, 0, -1], scale: [1, 2, 3] }];
+  const frame = evaluateFrame(value(compile(box, node, set('points', samples), 'set instances on', wire)), 0);
+  const template = value(frame).contexts.geo.find(entry => entry.path === '/geo/box').outputs.geometry;
+  const output = geometry(frame) as unknown as { kind: string; geometries: { kind: string; geometry: unknown; matrices: number[] }[] };
+  expect(output.geometries).toHaveLength(1);
+  expect(output.geometries[0].geometry).toBe(template);
+  expect(output.geometries[0].kind).toBe('instances');
+  // Moved; moved and scaled; and turned so that +x is the tangent (a quarter turn about y), each axis scaled.
+  expect(output.geometries[0].matrices.map(v => Math.round(v * 1e9) / 1e9 + 0)).toEqual([
+    1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1,
+    2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 4, 5, 6, 1,
+    0, 0, -1, 0, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 1,
+  ]);
+  // A merge of meshes is each of them at the same places; anything else is refused; no points, nothing.
+  const merged = ['node /geo/a geo:box', 'node /geo/b geo:box', 'node /geo/both geo:merge', 'connect /geo/a/geometry /geo/both/a', 'connect /geo/b/geometry /geo/both/b',
+    node, 'set instances on', 'connect /geo/both/geometry /geo/copy/geometry'];
+  const two = geometry(evaluateFrame(value(compile(...merged, set('points', points))), 0)) as unknown as typeof output;
+  expect(two.geometries.map(one => [one.kind, one.matrices.length])).toEqual([['instances', 48], ['instances', 48]]);
+  expect(two.geometries[0].matrices).toBe(two.geometries[1].matrices);
+  expect(geometry(evaluateFrame(value(compile(...merged, 'set points []')), 0))).toEqual({ kind: 'merge', geometries: [] });
+  const nested = ['node /geo/inner geo:copy', set('points', [[0, 0, 0]]), 'connect /geo/box/geometry /geo/inner/geometry', node, 'set instances on', set('points', points),
+    'connect /geo/inner/geometry /geo/copy/geometry'];
+  expect(evaluateFrame(value(compile(box, ...nested)), 0)).toMatchObject({ diagnostics: [{ code: 'invalid-copy', message: expect.stringContaining('geometry must be a mesh or a merge of meshes') }] });
 });
 
 test('normalization shares plugin output branches but still rejects cycles', () => {
