@@ -128,7 +128,8 @@ Each is a node of its own, standing at the origin on the ground:
 | `geo:cone` | `cone`, `tall`, `drum`, `post` |
 | `geo:barrier` | `sawhorse`, `jersey`, `water`, `rail`, `fence` |
 | `geo:newsbox` | `box`, `rack`, `cabinet` |
-| `geo:car` | `sedan`, `hatchback`, `suv`, `pickup`, `van`, `taxi`, `bus` |
+| `geo:car` | `sedan`, `taxi`, `hatchback`, `suv`, `crossover`, `robotaxi`, `shuttle`, `convertible`, `lowrider`, `muscle`, `pickup`, `van`, `cargo-van`, `bus` |
+| `geo:motorcycle` | `cruiser`, `chopper`, `standard` |
 | `geo:tram` | `cablecar`, `streetcar`, `tram` |
 | `geo:meter`, `geo:hydrant`, `geo:mailbox`, `geo:tree-grate` | |
 
@@ -167,6 +168,41 @@ Utility poles are joined by their wires. A street stands them evenly along its l
 node /geo/street geo:street
 set furniture [{"type": "geo:pole", "props": {"kind": "wood"}, "every": 30, "sides": "left"}]
 ```
+
+## Cars
+
+A car is a kind, and any number, choice or colour of it set:
+
+```
+node /geo/cab geo:car
+set kind sedan
+set livery checker
+set top sign
+set wheels whitewall
+set color "#e3ad1f"
+set bandColor "#1f1f22"
+```
+
+Its choices are `body`, `windows`, `wheels`, `livery`, `top`, `spoiler`, `sensors` and `glass`. With `set glass clear`
+the seats are drawn and the windows come out of `glass` in `clearColor`: connect that to an object that is partly solid
+(`diffuse 1 1 1 0.25`) to see through them.
+
+The cars and the motorcycle are those of [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter)
+(`packages/sf-scenes/src/vehicles`), carried over here as nodes. That code is under The San Francisco License:
+
+> Copyright (c) San Francisco License Contributors 2026
+>
+> Permission is granted, free of charge, to any person or organization obtaining a copy of this software and
+> associated documentation files (the "Software"), to use, copy, modify, merge, publish, distribute, sublicense, and/or
+> sell copies of the Software, and to permit others to whom the Software is furnished to do the same.
+>
+> The only requirement is that this license notice and copyright notice shall be included in all copies or substantial
+> portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+> OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Installing the nodes
 

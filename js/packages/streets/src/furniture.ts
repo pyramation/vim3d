@@ -1,10 +1,10 @@
 import { fail } from '@vim3d/core';
 
-import { arc, colorOf, type Invalid, type Made, made, Mesh, type Places, plate, type Props, reader, type Rgb, shade, tube, type Vec3 } from './kit.js';
+import { arc, colorOf, type Invalid, type Made, made, Mesh, oneOf, type Places, plate, type Props, reader, type Rgb, shade, tube, type Vec3 } from './kit.js';
 import { written } from './paint.js';
 
 /** A kind of a part: what it is, and the numbers it comes with. A scene changes any of them by name. */
-export interface PartKind { readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors?: Readonly<Record<string, string>>; readonly words?: Readonly<Record<string, string>> }
+export interface PartKind { readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors?: Readonly<Record<string, string>>; readonly words?: Readonly<Record<string, string>>; readonly choices?: Readonly<Record<string, string>> }
 export type PartKinds = Readonly<Record<string, PartKind>>;
 
 /** The kind a part is asked to be, a reader of its numbers (the kind's own unless set) and of its colours. */
@@ -19,7 +19,9 @@ export function setUp(props: Props, node: string, kinds: PartKinds, colors: Read
     const value = props[name] ?? kinds[kind].words?.[name] ?? otherwise;
     return typeof value === 'string' && value.length <= 60 ? value : invalid(`${name} must be text, no more than 60 letters`);
   };
-  return { kind, read, tone, word, invalid, mesh: new Mesh() };
+  /** One of the words a setting may be: as set, or as the kind has it, or the first of them. */
+  const pick = <T extends string>(name: string, from: readonly T[]): T => oneOf(props, name, from, (kinds[kind].choices?.[name] ?? from[0]) as T, invalid);
+  return { kind, read, tone, word, pick, invalid, mesh: new Mesh() };
 }
 export const sphere = (y: number, radius: number, from = -90, to = 90, steps = 6): [number, number][] =>
   Array.from({ length: steps + 1 }, (_, i): [number, number] => {
