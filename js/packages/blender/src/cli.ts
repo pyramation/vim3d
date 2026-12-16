@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { buildings } from '@vim3d/buildings';
 import { compileScene, evaluateFrame } from '@vim3d/core';
 import { patterns, withSkies } from '@vim3d/patterns';
+import { streets } from '@vim3d/streets';
 import { plants } from '@vim3d/plants';
 
 import { toRenderScene } from './export.js';
@@ -59,7 +60,7 @@ async function main(argv: string[]): Promise<number> {
   };
   const path = resolve(positionals[0]);
   const text = readFileSync(path, 'utf8');
-  const compiled = compileScene({ path, text }, { contexts: buildings(plants(patterns())), readFile: withSkies(file => {
+  const compiled = compileScene({ path, text }, { contexts: buildings(plants(streets(patterns()))), readFile: withSkies(file => {
     try {
       return readFileSync(resolve(dirname(path), file));
     } catch (error) {
