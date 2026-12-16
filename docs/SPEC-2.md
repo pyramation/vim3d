@@ -1855,6 +1855,12 @@ wired by hand, and a row with bark, hanging withes, blossom and fruit.
 `compileScene(source, { contexts: buildings() })`. The Vim3D command
 line and the Blender exporter install them for every scene.
 
+Every kind, paint and part is shown, with its numbers and choices, in
+[the catalogue](buildings/README.md). The package writes that page from
+its own data: `buildingCatalog()` gives each kind's numbers with what
+they change, its paints with their colours, its parts, how many
+triangles it makes at each level of detail, and scenes that show it.
+
 Where `geo:lsystem` rewrites a string, `geo:grammar` rewrites a
 **shape**: a name and a box in space (an origin, three axes `x`, `y`,
 `z` and three sizes). A rule replaces a named shape by others, mostly by
@@ -2033,8 +2039,10 @@ choice and leaves every other choice as it was.
 A `definition` has `rules`, `width`, `depth`, `floors`, `params`,
 `palettes` and `parts`. With a `kind` of its own it is that kind with
 changes: its `params` and `parts` are added to the kind's and the rest
-replace it. `palettes` is a list of palettes, or an object of them by
-name. A colour in a part can name one of the building's colours with
+replace it. `palettes` is an object of palettes by name, or a list of
+them. It can say what it is in `about`, and what each of its `params`
+changes in `notes`, by name; the catalogue shows both. A note that
+begins "From 0.5" marks a number as an option that is on or off. A colour in a part can name one of the building's colours with
 `@`, as in `"wallColor": "@Wall"`, and a number can name one of its
 numbers with `$`, as in `"pairs": "$pairs"`. The rules can name
 `floors` and every entry of `params`.
@@ -2047,17 +2055,22 @@ set seed 7
 
 See [the street example](examples/street.vim3d).
 
-**Paint and ornament.** The four San Francisco kinds are painted as
-that city's wooden houses are: a body colour (`Wall`), a `Trim`, two
-accents (`Accent`, `Accent2`) that pick out panels, brackets and small
-blocks, the sashes (`Sash`), and `Gold` for capitals, finials and
-discs. `paint` names a scheme, and `colors` changes any one colour of
-it.
+**Paint and ornament.** Every kind's palettes have names. `paint`
+names one, and `colors` changes any one colour of it. The four San
+Francisco kinds are painted as that city's wooden houses are: a body
+colour (`Wall`), a `Trim`, two accents (`Accent`, `Accent2`) that pick
+out panels, brackets and small blocks, the sashes (`Sash`), and `Gold`
+for capitals, finials and discs.
 
 | Kinds | `paint` |
 | --- | --- |
 | `italianate`, `victorian`, `queenanne` | `teal`, `sage`, `terracotta`, `cream`, `dove`, `lavender`, `olive`, `butter`, `sky`, `plum`, `midnight`, `rose` |
 | `edwardian` | `ivory`, `fog`, `sand`, `slate`, `mint`, `brick`, `white` |
+| `georgian` | `bottle`, `navy`, `oxblood`, `buff` |
+| `modern` | `white`, `charcoal`, `putty`, `ink` |
+| `contemporary` | `graphite`, `sand`, `steel` |
+| `warehouse` | `red`, `tan`, `buff`, `dark` |
+| `tower` | `limestone`, `sandstone`, `verdigris`, `granite` |
 
 Their ornament is a set of options in `params`. One that is on or off
 is a number, on above 0.5; left out, the seed decides.

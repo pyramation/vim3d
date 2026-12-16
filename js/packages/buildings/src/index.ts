@@ -14,6 +14,7 @@ import {
 } from './parts.js';
 
 export const name = '@vim3d/buildings';
+export { buildingCatalog, type Catalog, type CatalogKind, catalogMarkdown, type CatalogPaints, type CatalogPart, type Picture, type Shown, type Weight } from './catalog.js';
 export { gableFields, gableMesh, turretMesh } from './crown.js';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
 export { type BuildingKind, buildingKinds } from './kinds.js';

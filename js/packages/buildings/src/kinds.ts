@@ -14,7 +14,22 @@ export interface BuildingKind {
   /** Sets of colours that go together, each with a name. The seed picks one; a building's `paint` names one. */
   readonly palettes: Readonly<Record<string, Readonly<Record<string, string>>>> | readonly Readonly<Record<string, string>>[];
   readonly parts: Readonly<Record<string, Readonly<Record<string, string | number>>>>;
+  /** What the kind is, in a sentence or two: where and when, and what marks it. */
+  readonly about?: string;
+  /** What each of `params` changes, by name. */
+  readonly notes?: Readonly<Record<string, string>>;
 }
+
+/** What the numbers that several kinds share change. A number that is an option is on from 0.5. */
+const said = {
+  base: 'The height of the ground floor.',
+  storey: 'The height of each floor above the ground floor.',
+  crown: 'The height of the cornice across the top.',
+  out: 'How far the bay stands out from the wall.',
+  cant: 'How much narrower the bay\'s front is at each end than its foot: the slant of its sides.',
+  balusters: 'From 0.5, a rail on balusters each side of the steps; below it, plain walls.',
+  garage: 'From 0.5, a garage door under the bay; below it, a small window.',
+} as const;
 
 /** An opening in a run of wall: a window of a given size with wall round it. */
 const hole = (name: string, part: string, width: number, sill: number, height: number) => [
@@ -88,6 +103,8 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
   // height, its tall windows arched, with slim columns between them; an arched window with a hood and a keystone
   // over the door; a porch on fluted columns; blocks or a panelled board up each corner.
   italianate: {
+    about: 'San Francisco, the 1870s. A flat false front under a deep cornice on scrolled brackets; a slanted bay the full height, its tall windows arched with slim columns between them; an arched window with a hood and a keystone over the door; a porch on fluted columns; a long flight of steps; boarded walls.',
+    notes: { base: said.base, storey: said.storey, bay: 'The width of the bay.', out: said.out, cant: said.cant, crown: said.crown, edge: 'The width of the board up each corner.', quoins: 'From 0.5, blocks up the corners in place of a panelled board.', pairs: 'From 0.5, the cornice\'s brackets in pairs.', balusters: said.balusters, garage: said.garage },
     width: [7.4, 8.2], depth: [14, 18], floors: [2, 2],
     params: {
       base: [2.4, 2.8], storey: [3.7, 4], bay: [3.3, 3.6], out: [0.7, 0.85], cant: [0.8, 0.9], crown: [1.3, 1.5], edge: 0.36,
@@ -128,6 +145,8 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
   // that run up into the brackets; panels with sunbursts under the windows and a band of discs over them; a porch
   // on square posts with a row of spindles and a balustrade on top; and often a small gable standing over the bay.
   victorian: {
+    about: 'San Francisco, the 1880s: the Stick house. A square bay the full height with upright boards at its corners; panels with sunbursts under the windows and a band of discs over them; a porch on square posts with a row of spindles and a balustrade on top; a bracketed cornice that follows the bay.',
+    notes: { base: said.base, storey: said.storey, bay: 'The width of the bay.', out: said.out, crown: said.crown, gablet: 'From 0.5, a small gable with a sunburst standing over the bay.', balusters: said.balusters, garage: said.garage },
     width: [7.4, 8.4], depth: [14, 18], floors: [2, 2],
     params: {
       base: [2.5, 2.9], storey: [3.5, 3.9], bay: [2.7, 3], out: [0.55, 0.7], crown: [1.1, 1.25],
@@ -173,6 +192,8 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
   // sunburst, with boards along the slopes and a finial; a slanted bay under it; a band of shingles between the
   // floors; an arched porch on round columns with a balustrade on top; and on some a round turret at the corner.
   queenanne: {
+    about: 'San Francisco, the 1890s. A gable to the street, its field in fish-scale shingles under a sunburst, with boards along the slopes and a finial; a slanted bay under it; a band of shingles between the floors; an arched porch on round columns with a balustrade on top.',
+    notes: { base: said.base, storey: said.storey, bay: 'The width of the bay.', out: said.out, cant: said.cant, crown: 'The height of the band under the gable.', pitch: 'The slope of the roof and the gable, in degrees.', sunburst: 'The share of the gable\'s height, from the top, that the sunburst fills.', turret: 'From 0.5, a round turret at the corner by the door.', truss: 'From 0.5, a truss across the gable\'s peak.', balusters: said.balusters, garage: said.garage, dormers: 'How many dormers on each slope of the roof.' },
     width: [7.6, 8.6], depth: [14, 18], floors: [2, 2],
     params: {
       base: [2.5, 2.8], storey: [3.3, 3.6], bay: [3.3, 3.6], out: [0.65, 0.8], cant: [0.8, 0.9], crown: 0.5, pitch: [40, 46], sunburst: [0.3, 0.5],
@@ -219,6 +240,8 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
   // the garage with two windows on its face; the door set back behind two round columns; a band of small blocks
   // over the ground floor; a deep cornice straight across on plain blocks, with garlands in its frieze on some.
   edwardian: {
+    about: 'San Francisco after 1906: a flat classical front in two or three colours, of two or three floors. A slanted bay over the garage with two windows on its face and panels under them; the door set back behind two round columns up two steps; a band of small blocks over the ground floor; a deep cornice straight across.',
+    notes: { base: said.base, storey: said.storey, wide: 'The width of the bay.', out: said.out, cut: said.cant, crown: said.crown, garlands: 'From 0.5, garlands in the cornice\'s frieze on scrolled brackets set wide, in place of plain blocks set close.', garage: 'From 0.5, a garage door under the bay; below it, a window.', shop: 'From 0.5, a shop front under the bay in place of either, with the flats\' own door beside it.', awning: 'How far the shop\'s awning reaches out; 0 is none.' },
     width: [7.6, 8.8], depth: [14, 18], floors: [2, 3],
     params: {
       base: [2.9, 3.2], storey: [3.2, 3.5], wide: [3.9, 4.3], out: [0.6, 0.75], cut: [0.55, 0.7], crown: [1, 1.15],
@@ -284,6 +307,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the
   // floors, a cornice under the eaves, a hipped roof with a chimney at each end.
   georgian: {
+    about: 'A brick house: brick in courses, even bays of twelve-paned windows with shutters, the door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the floors, a cornice, a hipped roof with a chimney at each end.',
+    notes: { base: said.base, storey: said.storey, bay: 'The width one window takes; the front holds as many as fit, always an odd number.', crown: 'The height of the cornice under the eaves.', dormers: 'How many dormers on each long slope of the roof.' },
     width: [11.5, 13.5], depth: [9, 11], floors: [1, 2],
     params: { base: [3.5, 3.8], storey: [3.2, 3.5], bay: [2.2, 2.4], crown: [0.3, 0.4], dormers: 2 },
     rules: [
@@ -313,12 +338,12 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'PorchWall = split(x) { 0.35: Brick | ~1: DoorUp | 0.35: Brick }',
       'DoorUp = split(y) { 0.54: Stone | 2.5: Door | ~1: Brick }',
     ],
-    palettes: [
-      { Brick: '#93523f', Mortar: '#b08a78', Stone: '#e6dfd0', Trim: '#f2eee4', Shutter: '#1f3328', Door: '#1f3328', Glass: '#566b78', Tile: '#454a50' },
-      { Brick: '#a2634a', Mortar: '#bf9a86', Stone: '#eae4d6', Trim: '#f4f0e6', Shutter: '#1e2a45', Door: '#1e2a45', Glass: '#566b78', Tile: '#404448' },
-      { Brick: '#8a4a3c', Mortar: '#a88272', Stone: '#ddd6c6', Trim: '#f0ece2', Shutter: '#2a2a2c', Door: '#5a1f1f', Glass: '#566b78', Tile: '#4a4f55' },
-      { Brick: '#c4b496', Mortar: '#d6cab2', Stone: '#f0ece0', Trim: '#f7f4ec', Shutter: '#3f5a52', Door: '#5a1f1f', Glass: '#566b78', Tile: '#50545a' },
-    ],
+    palettes: {
+      bottle: { Brick: '#93523f', Mortar: '#b08a78', Stone: '#e6dfd0', Trim: '#f2eee4', Shutter: '#1f3328', Door: '#1f3328', Glass: '#566b78', Tile: '#454a50' },
+      navy: { Brick: '#a2634a', Mortar: '#bf9a86', Stone: '#eae4d6', Trim: '#f4f0e6', Shutter: '#1e2a45', Door: '#1e2a45', Glass: '#566b78', Tile: '#404448' },
+      oxblood: { Brick: '#8a4a3c', Mortar: '#a88272', Stone: '#ddd6c6', Trim: '#f0ece2', Shutter: '#2a2a2c', Door: '#5a1f1f', Glass: '#566b78', Tile: '#4a4f55' },
+      buff: { Brick: '#c4b496', Mortar: '#d6cab2', Stone: '#f0ece0', Trim: '#f7f4ec', Shutter: '#3f5a52', Door: '#5a1f1f', Glass: '#566b78', Tile: '#50545a' },
+    },
     parts: {
       Brick: { type: 'geo:siding', board: 0.085, bond: 0.22, color: '@Brick', lineColor: '@Mortar' },
       Shutter: { type: 'geo:siding', board: 0.07, color: '@Shutter' },
@@ -334,6 +359,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // A modern house: a rendered box that stands out over the ground floor with glass from floor to ceiling, beside it
   // a boarded wall set back with a balcony and a glass rail at every floor, a glass room on the roof.
   modern: {
+    about: 'A rendered box that stands out over the ground floor, glazed from floor to ceiling; beside it a boarded wall set back with a balcony and a glass rail at every floor; a glass room under a flat slab on the roof.',
+    notes: { base: said.base, storey: said.storey, pane: 'The width of one pane of the glazing; a wall holds as many as fit.', out: 'How far the box stands out over the ground floor.' },
     width: [9.5, 12], depth: [11, 15], floors: [1, 2],
     params: { base: [2.9, 3.1], storey: [3.1, 3.3], pane: [1.2, 1.5], out: [0.9, 1.3] },
     rules: [
@@ -358,12 +385,12 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'GarageUp = split(y) { 2.3: Garage | ~1: Render }',
       'EntryUp = split(y) { 2.45: Door | ~1: Clad }',
     ],
-    palettes: [
-      { Render: '#eeeeea', Clad: '#8a6a4a', Frame: '#2a2a2c', Slab: '#dcdcd8', Soffit: '#8a6a4a', Door: '#6f5238', Garage: '#3a3a3c', Glass: '#5d7480', Deck: '#77787a' },
-      { Render: '#3c3f44', Clad: '#a98a62', Frame: '#18181a', Slab: '#2c2e32', Soffit: '#a98a62', Door: '#a98a62', Garage: '#2c2e32', Glass: '#607883', Deck: '#6a6b6e' },
-      { Render: '#d9d4c8', Clad: '#4a5a52', Frame: '#2a2a2c', Slab: '#c9c4b8', Soffit: '#4a5a52', Door: '#a8552f', Garage: '#55565a', Glass: '#5d7480', Deck: '#7a7873' },
-      { Render: '#f4f2ec', Clad: '#2f3336', Frame: '#1c1c1e', Slab: '#e2e0da', Soffit: '#b08a5a', Door: '#b08a5a', Garage: '#2f3336', Glass: '#5a7480', Deck: '#707274' },
-    ],
+    palettes: {
+      white: { Render: '#eeeeea', Clad: '#8a6a4a', Frame: '#2a2a2c', Slab: '#dcdcd8', Soffit: '#8a6a4a', Door: '#6f5238', Garage: '#3a3a3c', Glass: '#5d7480', Deck: '#77787a' },
+      charcoal: { Render: '#3c3f44', Clad: '#a98a62', Frame: '#18181a', Slab: '#2c2e32', Soffit: '#a98a62', Door: '#a98a62', Garage: '#2c2e32', Glass: '#607883', Deck: '#6a6b6e' },
+      putty: { Render: '#d9d4c8', Clad: '#4a5a52', Frame: '#2a2a2c', Slab: '#c9c4b8', Soffit: '#4a5a52', Door: '#a8552f', Garage: '#55565a', Glass: '#5d7480', Deck: '#7a7873' },
+      ink: { Render: '#f4f2ec', Clad: '#2f3336', Frame: '#1c1c1e', Slab: '#e2e0da', Soffit: '#b08a5a', Door: '#b08a5a', Garage: '#2f3336', Glass: '#5a7480', Deck: '#707274' },
+    },
     parts: {
       Clad: { type: 'geo:siding', board: 0.14, color: '@Clad' },
       Pane: { type: 'geo:window', rows: 1, columns: 1, frame: 0.045, trim: 0, sill: 0, depth: 0.12, glassColor: '@Glass', wallColor: '@Render', frameColor: '@Frame' },
@@ -377,6 +404,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // pale fin beside one bay, taller than the wall; a stair tower between two fins at one end; a few windows, unevenly
   // placed, in the flat wall between; a concrete ground floor with the garage, the door and a slatted fence.
   contemporary: {
+    about: 'A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence.',
+    notes: { base: said.base, storey: said.storey, top: 'The height of wall above the top floor.', low: 'The width of the lower glazed bay.', high: 'The width of the taller glazed bay.', out: 'How far the two bays stand out.', fin: 'The width of the fin.', band: 'The height of the band at each floor of a bay.', tower: 'The width of the stair tower.', rake: 'How much lower the top of each fin is at its outer edge than at the wall; 0 is level.' },
     width: [19, 23], depth: [18, 24], floors: [2, 3],
     params: {
       base: [3.3, 3.7], storey: [3.15, 3.35], top: [0.6, 0.75], low: [2.5, 2.9], high: [2.6, 3], out: [0.85, 1.05],
@@ -423,11 +452,11 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'YardBay = split(x) { ~1: Concrete | 1.6: YardUp | ~1: Concrete }',
       'YardUp = split(y) { ~1: Window | 0.35: Concrete }',
     ],
-    palettes: [
-      { Boards: '#6e7073', PaleBoards: '#b9a98c', Dark: '#262527', Band: '#dcdcd6', Fin: '#cbc6b8', Concrete: '#c6c4bc', Recess: '#6a6763', Slat: '#4d3d2e', Frame: '#222224', Door: '#4a5158', Garage: '#8fa3b0', Glass: '#5d7480', Deck: '#77787a' },
-      { Boards: '#b8a380', PaleBoards: '#6e7073', Dark: '#2c2b2d', Band: '#e4e2da', Fin: '#d6d2c6', Concrete: '#c2c0b8', Recess: '#6a6763', Slat: '#3f3a36', Frame: '#222224', Door: '#3f4347', Garage: '#8e9aa3', Glass: '#5d7480', Deck: '#7a7873' },
-      { Boards: '#4f5f66', PaleBoards: '#c9b48c', Dark: '#1f2225', Band: '#e2ded2', Fin: '#d9c9a8', Concrete: '#c8cac6', Recess: '#6a6763', Slat: '#5a4632', Frame: '#1c1e20', Door: '#a8552f', Garage: '#93a5ae', Glass: '#607883', Deck: '#6e7072' },
-    ],
+    palettes: {
+      graphite: { Boards: '#6e7073', PaleBoards: '#b9a98c', Dark: '#262527', Band: '#dcdcd6', Fin: '#cbc6b8', Concrete: '#c6c4bc', Recess: '#6a6763', Slat: '#4d3d2e', Frame: '#222224', Door: '#4a5158', Garage: '#8fa3b0', Glass: '#5d7480', Deck: '#77787a' },
+      sand: { Boards: '#b8a380', PaleBoards: '#6e7073', Dark: '#2c2b2d', Band: '#e4e2da', Fin: '#d6d2c6', Concrete: '#c2c0b8', Recess: '#6a6763', Slat: '#3f3a36', Frame: '#222224', Door: '#3f4347', Garage: '#8e9aa3', Glass: '#5d7480', Deck: '#7a7873' },
+      steel: { Boards: '#4f5f66', PaleBoards: '#c9b48c', Dark: '#1f2225', Band: '#e2ded2', Fin: '#d9c9a8', Concrete: '#c8cac6', Recess: '#6a6763', Slat: '#5a4632', Frame: '#1c1e20', Door: '#a8552f', Garage: '#93a5ae', Glass: '#607883', Deck: '#6e7072' },
+    },
     parts: {
       Boards: { type: 'geo:siding', board: 0.19, color: '@Boards' },
       PaleBoards: { type: 'geo:siding', board: 0.19, color: '@PaleBoards' },
@@ -443,6 +472,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // A brick warehouse of about 1910: brick in courses, piers between the bays rising to a corbelled top, wide arched
   // windows of many small panes with stone sills, a loading door under a canopy, a raised middle to the parapet.
   warehouse: {
+    about: 'A brick warehouse of about 1910: brick in courses, piers between the bays, wide arched windows of small panes with stone sills, a loading door under a canopy, corbels under a stone coping, a raised middle to the parapet.',
+    notes: { base: said.base, storey: said.storey, bay: 'The width of one bay, pier to pier; a wall holds as many as fit.', pier: 'The width of a pier.' },
     width: [15, 21], depth: [16, 24], floors: [1, 3],
     params: { base: [4.4, 5], storey: [3.9, 4.4], bay: [3.6, 4.2], pier: [0.5, 0.6] },
     rules: [
@@ -466,12 +497,12 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'DockBay = split(y) { base: DockHole | ~storey: UpperHole * }',
       'DockHole = split(y) { 3.3: Dock [ move(-0.3, 3.3, 0) size(w + 0.6, 0.14, 0) extrude(1.6) Canopy ] | ~1: Brick }',
     ],
-    palettes: [
-      { Brick: '#8a4f3d', PierBrick: '#7f4838', Mortar: '#a57f6e', Stone: '#cfc6b4', Frame: '#8d9a94', Dock: '#3f5a52', Canopy: '#3a3f42', Glass: '#4f6470', Deck: '#5a5a58' },
-      { Brick: '#9c6a4c', PierBrick: '#916045', Mortar: '#b8937c', Stone: '#d6ccb8', Frame: '#b5ab98', Dock: '#6a3a2a', Canopy: '#40403e', Glass: '#506672', Deck: '#5f5d58' },
-      { Brick: '#b3a58c', PierBrick: '#a89a82', Mortar: '#cabfa8', Stone: '#e6dfd0', Frame: '#39424e', Dock: '#2c3440', Canopy: '#2c3440', Glass: '#4f6470', Deck: '#66645f' },
-      { Brick: '#6f4038', PierBrick: '#663a33', Mortar: '#8f6a60', Stone: '#c4bcac', Frame: '#d8d2c4', Dock: '#1f2a30', Canopy: '#2a2c2e', Glass: '#4f6470', Deck: '#555553' },
-    ],
+    palettes: {
+      red: { Brick: '#8a4f3d', PierBrick: '#7f4838', Mortar: '#a57f6e', Stone: '#cfc6b4', Frame: '#8d9a94', Dock: '#3f5a52', Canopy: '#3a3f42', Glass: '#4f6470', Deck: '#5a5a58' },
+      tan: { Brick: '#9c6a4c', PierBrick: '#916045', Mortar: '#b8937c', Stone: '#d6ccb8', Frame: '#b5ab98', Dock: '#6a3a2a', Canopy: '#40403e', Glass: '#506672', Deck: '#5f5d58' },
+      buff: { Brick: '#b3a58c', PierBrick: '#a89a82', Mortar: '#cabfa8', Stone: '#e6dfd0', Frame: '#39424e', Dock: '#2c3440', Canopy: '#2c3440', Glass: '#4f6470', Deck: '#66645f' },
+      dark: { Brick: '#6f4038', PierBrick: '#663a33', Mortar: '#8f6a60', Stone: '#c4bcac', Frame: '#d8d2c4', Dock: '#1f2a30', Canopy: '#2a2c2e', Glass: '#4f6470', Deck: '#555553' },
+    },
     parts: {
       Brick: { type: 'geo:siding', board: 0.085, bond: 0.22, color: '@Brick', lineColor: '@Mortar' },
       Corbels: { type: 'geo:cornice', out: 0.22, spacing: 0.32, scroll: 0, dentils: 0, frieze: 'plain', color: '@Brick', accentColor: '@PierBrick' },
@@ -483,6 +514,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // An office tower of the 1920s: a stone base with tall arched openings, a shaft of piers running unbroken past
   // dark panels and glass, three setbacks, corners of solid stone, a crown and a mast.
   tower: {
+    about: 'An office tower of the 1920s: a stone base with tall arched openings, piers running unbroken past dark panels and glass, solid corners, three setbacks, a crown and a mast.',
+    notes: { base: 'The height of the ground floor; the base is this and three floors.', storey: said.storey, bay: 'The width of one bay between piers.', inset: 'How far each setback steps in on every side.' },
     width: [20, 26], depth: [20, 26], floors: [18, 30],
     params: { base: [6, 7], storey: [3.6, 3.9], bay: [1.8, 2.1], inset: [1.6, 2.4] },
     rules: [
@@ -509,12 +542,12 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'Strip = split(y) { ~storey: BayUp * }',
       'BayUp = split(y) { 1.05: Spandrel | ~1: Glass }',
     ],
-    palettes: [
-      { Stone: '#cfc5b0', Spandrel: '#6f6a5c', Glass: '#3f5565', Deck: '#6a6862', Mast: '#9a958a', Frame: '#4a463e' },
-      { Stone: '#b9a48c', Spandrel: '#5f4a3a', Glass: '#3a4f5c', Deck: '#5f5a55', Mast: '#8a7a68', Frame: '#3f352c' },
-      { Stone: '#d6d3cb', Spandrel: '#3f5a56', Glass: '#415866', Deck: '#6e6e6c', Mast: '#a5a39c', Frame: '#2f4442' },
-      { Stone: '#a8a39a', Spandrel: '#2f3338', Glass: '#3c5262', Deck: '#5c5c5a', Mast: '#85827c', Frame: '#26282c' },
-    ],
+    palettes: {
+      limestone: { Stone: '#cfc5b0', Spandrel: '#6f6a5c', Glass: '#3f5565', Deck: '#6a6862', Mast: '#9a958a', Frame: '#4a463e' },
+      sandstone: { Stone: '#b9a48c', Spandrel: '#5f4a3a', Glass: '#3a4f5c', Deck: '#5f5a55', Mast: '#8a7a68', Frame: '#3f352c' },
+      verdigris: { Stone: '#d6d3cb', Spandrel: '#3f5a56', Glass: '#415866', Deck: '#6e6e6c', Mast: '#a5a39c', Frame: '#2f4442' },
+      granite: { Stone: '#a8a39a', Spandrel: '#2f3338', Glass: '#3c5262', Deck: '#5c5c5a', Mast: '#85827c', Frame: '#26282c' },
+    },
     parts: {
       Deck: { type: 'geo:roof', kind: 'flat', parapet: 0.6, color: '@Deck', wallColor: '@Stone' },
       Opening: { type: 'geo:window', arch: 1, columns: 3, rows: 4, frame: 0.08, trim: 0, sill: 0, depth: 0.4, glassColor: '@Glass', wallColor: '@Stone', frameColor: '@Frame' },
