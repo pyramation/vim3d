@@ -1,9 +1,9 @@
 import { fail } from '@vim3d/core';
+import { carPaints } from '@vim3d/vehicles';
 
 import { chance, type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
-import { type StreetPart, streetParts } from './parts.js';
+import { standingParts, type StreetPart } from './parts.js';
 import { roadTraffic, roadWidth } from './road.js';
-import { carPaints } from './vehicles.js';
 
 /** Something set out along a street, again and again. */
 export interface StreetFurniture {
@@ -211,7 +211,7 @@ export interface BuiltStreet {
 export interface Strung { key: string; geometry: Made; lantern?: Made; matrices: number[]; lights: Places['points']; points: Places['points'] }
 
 /** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. */
-export function streetBuilt(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts, once = true): BuiltStreet {
+export function streetBuilt(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts, once = true): BuiltStreet {
   const invalid: Invalid = message => fail('invalid-street', `${node}: ${message}`);
   const { kind = 'residential', definition } = props;
   if (definition === undefined && (typeof kind !== 'string' || !Object.hasOwn(kinds, kind))) return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
@@ -390,7 +390,7 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
  * A whole street of a kind, along x and `length` long, with the middle of its road at z = 0: the road, a sidewalk
  * each side, and what stands along it. `trees` are places for trees and `lamps` where its lights are.
  */
-export function streetOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): { geometry: unknown; lanterns: unknown; trees: Places; lamps: Places } {
+export function streetOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts): { geometry: unknown; lanterns: unknown; trees: Places; lamps: Places } {
   const { ground, standing, lanterns, trees, lamps, far } = streetBuilt(props, node, kinds, parts);
   const drawn = (which: readonly Drawn[]): unknown[] => which.map(({ geometry, matrices }) => ({ kind: 'instances', matrices, geometry }));
   const full = { kind: 'merge', geometries: [ground, ...drawn(standing)] };

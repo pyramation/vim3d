@@ -1,6 +1,6 @@
-import { type PartKinds, setUp } from './furniture.js';
-import { type Made, made, type Props, shade, tube, type Vec3 } from './kit.js';
-import { written } from './paint.js';
+import { type Made, made, type PartKinds, type Props, shade, tube, type Vec3, written } from '@vim3d/kit';
+
+import { setUp } from './set-up.js';
 
 /** The cars that run on rails in a street. Each is its numbers: change any of them and it is another car. */
 export const tramKinds: PartKinds = {

@@ -63,12 +63,14 @@ Each package has a page that shows every kind it has, with pictures and every se
 
 | Package | Nodes | The page |
 |---|---|---|
-| `@vim3d/streets` | `geo:street`, `geo:junction`, `geo:grid`; roads by the lane, sidewalks, lamps, signals, signs, benches, shelters, cars, a motorcycle, trams | [streets](../docs/streets/README.md) |
+| `@vim3d/streets` | `geo:street`, `geo:junction`, `geo:grid`; roads by the lane, sidewalks, lamps, signals, signs, benches, shelters | [streets](../docs/streets/README.md) |
+| `@vim3d/vehicles` | `geo:car`, `geo:motorcycle`, `geo:tram`; fourteen kinds of car, van and bus, three motorcycles, three trams | [vehicles](../docs/vehicles/README.md) |
 | `@vim3d/buildings` | `geo:building`, `geo:row`; nine kinds of building, and their windows, doors, roofs and ornament as nodes of their own | [buildings](../docs/buildings/README.md) |
 | `@vim3d/plants` | `geo:plant`, `geo:lawn`, `geo:hedge`, `geo:bed`; trees, palms, shrubs, flowers, grass | [plants](../docs/plants/README.md) |
 | `@vim3d/patterns` | `geo:pattern`, `geo:water`, `geo:clouds`, and skies by name (`include skies/fair.vim3d`) | [patterns](../docs/patterns/README.md) |
 
-The command-line tool has all four built in: a scene uses any of their nodes with nothing to import. The whole
+The command-line tool has all five built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
+to import. The whole
 language is in [the specification](../docs/SPEC.md).
 
 ## Making it yours

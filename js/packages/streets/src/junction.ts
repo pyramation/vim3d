@@ -3,7 +3,7 @@ import { fail } from '@vim3d/core';
 import { pavingKinds, sidewalkColors } from './ground.js';
 import { colorOf, type Invalid, type Made, made, Mesh, oneOf, type Places, type Props, type Rgb, shade, type Vec3 } from './kit.js';
 import { aside, type Flat, layer, markingKinds, markInto, stroke } from './paint.js';
-import { type StreetPart, streetParts } from './parts.js';
+import { standingParts, type StreetPart } from './parts.js';
 import { railsInto, roadColors, roadTraffic } from './road.js';
 import { type BuiltStreet, type Drawn, streetBuilt, type StreetKinds, streetKinds } from './street.js';
 import { coverInto } from './wear.js';
@@ -293,7 +293,7 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
  * `geo:junction`: where streets meet, about the origin. Its ways in are its `kind`'s, or `arms`; the streets are
  * `street` along x and `cross` along z, and with a `length` one of them stands on each way in.
  */
-export function junctionOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): Network {
+export function junctionOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts): Network {
   const { network, number, invalid } = laid(props, node, kinds, parts, junctionDefaults);
   const kind = oneOf(props, 'kind', Object.keys(junctionKinds), 'cross', invalid), arms = props.arms ?? junctionKinds[kind].arms;
   if (!Array.isArray(arms) || !arms.every(arm => (armNames as readonly unknown[]).includes(arm)) || new Set(arms).size !== arms.length) return invalid(`arms must be a list of ways in, each once: ${armNames.join(', ')}`);
@@ -317,7 +317,7 @@ export const gridMost = 400;
  * `geo:grid`: blocks of streets, about the origin: streets of one kind along x and of another along z, a junction
  * wherever two meet, and the ground of each block between. `lots` are places to build, each facing its street.
  */
-export function gridOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): Network & { lots: Places; blocks: Places } {
+export function gridOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts): Network & { lots: Places; blocks: Places } {
   const { network, number, invalid, shape, X, Z } = laid(props, node, kinds, parts, gridDefaults);
   const columns = Math.round(number('columns', 1, 40)), rows = Math.round(number('rows', 1, 40)), width = number('width', 10, 2000), depth = number('depth', 10, 2000);
   const lot = number('lot', 2, 500), lotDepth = number('lotDepth', 2, 500);

@@ -1,8 +1,7 @@
-import { type Solid } from '@vim3d/kit';
+import { type Made, made, Mesh, type PartKinds, type Props, type Rgb, shade, type Solid, type Vec3 } from '@vim3d/kit';
 
 import { type Body, buildBike, buildCar, type Spec } from './cars/build.js';
-import { type PartKinds, setUp } from './furniture.js';
-import { type Made, made, Mesh, type Props, type Rgb, shade, type Vec3 } from './kit.js';
+import { setUp } from './set-up.js';
 
 /** What a car is asked for by name. The first of each is what a car has unless its kind or the scene says otherwise. */
 export const carChoices = {

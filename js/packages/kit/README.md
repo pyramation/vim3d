@@ -11,6 +11,9 @@ build their parts with these, so that a part is written the same way whichever p
 | `setUp`, `PartKind` | A part's kind, and readers of its numbers, colours, words and choices: the kind's own unless the scene sets them. What is wrong with a setting is an error that names the node and the setting. |
 | `colorOf`, `reader`, `oneOf`, `shade`, `isOn` | The readers themselves, for a part with no kinds. |
 | `loftRings`, `loftPoints`, `facetedBox`, `facetedPrism`, `quadSlab`, `strut`, `xDisc`, `transformMesh` | Low-poly solids: closed, flat-shaded and wound outward, lofted from rings or cut as boxes, prisms, slabs and struts. Cars are built from them. |
+| `Part`, `partNodeTypes`, `withNodes` | A part as data (its kinds, numbers, choices, colours and the function that makes it), a list of them made into node types, and those added to a host's contexts. A package's nodes and its catalogue are both made from its parts. |
+| `catalogPart`, `partMarkdown`, `pictureRow`, `pictureRows`, `sceneHeader` | A package's catalogue: a part described as data, its section of the page, and scenes that picture its kinds in rows. |
+| `lettering`, `written` | Letters as strokes on a grid, and a line of them written on any flat face. |
 | `chance` | A number from 0 to 1 that is always the same for the same whole numbers. |
 
 A part is a function from a scene's settings to a mesh:
