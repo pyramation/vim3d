@@ -34,6 +34,16 @@ def axis(v):
     return Vector((v[0], -v[2], v[1]))
 
 
+AXES = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def places(data):
+    """Where a mesh drawn at many places stands: a Blender-space matrix for each."""
+    m = data.get("instances") or []
+    turn = AXES.inverted()
+    return [AXES @ Matrix([m[i + r:i + 16:4] for r in range(4)]) @ turn for i in range(0, len(m) - 15, 16)]
+
+
 def basis(direction, up=(0.0, 1.0, 0.0)):
     """Rotation whose local -Z is `direction` and local +Y leans to `up` (Vim3D axes)."""
     z = -axis(direction).normalized()
@@ -477,7 +487,102 @@ def material(data, fill, ao, vertex_colors=False, physical_sky=False):
     return mat
 
 
+def srgb_to_linear(value):
+    """A colour written as a screen shows it, as the light it is."""
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def sky_mesh(data):
+    """Cloud: drawn by its image alone, as solid as the image's alpha, seen by the camera and by nothing else."""
+    p, idx, uvs = data["positions"], data["indices"], data.get("uvs")
+    verts = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+    me = bpy.data.meshes.new(data["name"])
+    me.from_pydata(verts, [], [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)])
+    if uvs and len(uvs) == 2 * len(verts):
+        uv_layer = me.uv_layers.new(name="UVMap")
+        for loop in me.loops:
+            uv_layer.data[loop.index].uv = (uvs[2 * loop.vertex_index], uvs[2 * loop.vertex_index + 1])
+    mat = bpy.data.materials.new(data["name"])
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.remove(nodes["Principled BSDF"])
+    out = nodes["Material Output"]
+    tex = tex_node(nodes, links, data["texture"], "sRGB", "color") if data.get("texture") else None
+    if tex is None:
+        return
+    sky = data["sky"]
+    # The viewer writes the image's own bytes times the light, and takes that as what the screen shows.
+    light = [max(0.0, v) ** 2.2 for v in sky["light"]]
+    lit = nodes.new("ShaderNodeMix")
+    lit.data_type = "RGBA"
+    lit.blend_type = "MULTIPLY"
+    lit.inputs["Factor"].default_value = 1.0
+    links.new(tex.outputs["Color"], lit.inputs["A"])
+    lit.inputs["B"].default_value = (*light, 1.0)
+    glow = nodes.new("ShaderNodeEmission")
+    links.new(lit.outputs["Result"], glow.inputs["Color"])
+    # It thins away toward the horizon: by how steeply the line of sight climbs.
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    split = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(geometry.outputs["Incoming"], split.inputs[0])
+    rise = nodes.new("ShaderNodeMath")
+    rise.operation = "ABSOLUTE"
+    links.new(split.outputs["Z"], rise.inputs[0])
+    fade = nodes.new("ShaderNodeMapRange")
+    fade.interpolation_type = "SMOOTHSTEP"
+    fade.inputs["From Min"].default_value = 0.015
+    fade.inputs["From Max"].default_value = 0.16
+    links.new(rise.outputs[0], fade.inputs["Value"])
+    solid = nodes.new("ShaderNodeMath")
+    solid.operation = "MULTIPLY"
+    links.new(tex.outputs["Alpha"], solid.inputs[0])
+    links.new(fade.outputs["Result"], solid.inputs[1])
+    horizon = sky.get("horizon")
+    if horizon and horizon[3] > 0:
+        # It thins not to nothing but to one colour, as solid as its fourth number: the layer seen far off.
+        gone = nodes.new("ShaderNodeMath")
+        gone.operation = "SUBTRACT"
+        gone.inputs[0].default_value = 1.0
+        links.new(fade.outputs["Result"], gone.inputs[1])
+        far = nodes.new("ShaderNodeMath")
+        far.operation = "MULTIPLY"
+        links.new(gone.outputs[0], far.inputs[0])
+        far.inputs[1].default_value = horizon[3]
+        both = nodes.new("ShaderNodeMath")
+        both.operation = "ADD"
+        links.new(solid.outputs[0], both.inputs[0])
+        links.new(far.outputs[0], both.inputs[1])
+        share = nodes.new("ShaderNodeMath")
+        share.operation = "DIVIDE"
+        links.new(solid.outputs[0], share.inputs[0])
+        links.new(both.outputs[0], share.inputs[1])
+        blend = nodes.new("ShaderNodeMix")
+        blend.data_type = "RGBA"
+        links.new(share.outputs[0], blend.inputs["Factor"])
+        blend.inputs["A"].default_value = (*[srgb_to_linear(v) for v in horizon[:3]], 1.0)
+        links.new(tex.outputs["Color"], blend.inputs["B"])
+        links.new(blend.outputs["Result"], lit.inputs["A"])
+        solid = both
+    whole = nodes.new("ShaderNodeMath")
+    whole.operation = "MULTIPLY"
+    links.new(solid.outputs[0], whole.inputs[0])
+    whole.inputs[1].default_value = sky.get("opacity", 1.0)
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(whole.outputs[0], mix.inputs["Fac"])
+    links.new(clear.outputs[0], mix.inputs[1])
+    links.new(glow.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], out.inputs["Surface"])
+    me.materials.append(mat)
+    obj = bpy.data.objects.new(data["name"], me)
+    bpy.context.scene.collection.objects.link(obj)
+    for ray in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter", "visible_shadow"):
+        setattr(obj, ray, False)
+
+
 def mesh(data, fill, ao, physical_sky):
+    if data.get("sky"):
+        return sky_mesh(data)
     p, n, idx = data["positions"], data.get("normals"), data["indices"]
     verts = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
     faces = [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)]
@@ -518,6 +623,12 @@ def mesh(data, fill, ao, physical_sky):
     bpy.context.scene.collection.objects.link(obj)
     if physical_sky and ao and ao["strength"] > 0 and all(mat.get("opacity", 1.0) <= 0 for mat in materials):
         obj.visible_shadow = False
+    # Drawn at many places: the one mesh, an object at each.
+    for i, place in enumerate(places(data)):
+        if i:
+            obj = obj.copy()
+            bpy.context.scene.collection.objects.link(obj)
+        obj.matrix_world = place
 
 
 def line_material(data):
@@ -814,7 +925,9 @@ def haze_volume(haze, lo, hi):
     density = density_node(nodes, links, height.outputs["Z"], haze["density"], haze["height"])
     links.new(density.outputs[0], volume.inputs["Density"])
     links.new(volume.outputs[0], nodes["Material Output"].inputs["Volume"])
-    mat.cycles.homogeneous_volume = haze["height"] <= 0
+    # Blender 5 works this out for itself, and no longer has the setting.
+    if hasattr(mat.cycles, "homogeneous_volume"):
+        mat.cycles.homogeneous_volume = haze["height"] <= 0
     me.materials.append(mat)
     obj = bpy.data.objects.new("haze", me)
     bpy.context.scene.collection.objects.link(obj)
@@ -826,7 +939,13 @@ def bounds(data, reach):
     points = [eye]
     for m in data["meshes"]:
         p = m["positions"]
-        points += [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+        own = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+        if m.get("instances"):
+            # The corners of its box, at each place it stands.
+            lo, hi = [min(v[i] for v in own) for i in range(3)], [max(v[i] for v in own) for i in range(3)]
+            corners = [Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+            own = [place @ corner for place in places(m) for corner in corners]
+        points += own
     for c in data.get("curves", []):
         for spline in c["splines"]:
             points += [axis(p) for p in spline["points"]]

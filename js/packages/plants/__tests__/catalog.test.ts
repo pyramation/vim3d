@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
-import { barkPatterns, crownShapes, leafShapes, plantCatalogMarkdown, plantKinds, plantNodeTypes, plants, plantsCatalog, venations } from '../dist/index.js';
+import {
+  barkPatterns, bedKinds, crownShapes, hedgeKinds, lawnKinds, leafShapes, plantCatalogMarkdown, plantKinds, plantNodeTypes, plants, plantsCatalog, venations,
+} from '../dist/index.js';
 
 const contexts = plants();
 function value<T>(result: Result<T>): T {
@@ -12,7 +14,7 @@ function value<T>(result: Result<T>): T {
 }
 const docs = resolve(__dirname, '../../../../docs/plants');
 const catalog = plantsCatalog();
-const pictures = [...catalog.kinds, ...catalog.parts].flatMap(entry => entry.pictures);
+const pictures = [...catalog.kinds, ...catalog.parts, ...catalog.plantings].flatMap(entry => entry.pictures);
 
 test('the catalogue page is what the package writes', () => {
   // Out of step? `node scripts/catalog.mjs` writes it again.
@@ -75,7 +77,7 @@ test('every picture is a scene that builds, with one thing for each label', () =
 test('every picture the page shows is there', () => {
   const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
   const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
-  expect(shown.length).toBe(pictures.length);
+  expect(shown.length).toBe(pictures.length + 1);
   expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
 });
 
@@ -85,4 +87,29 @@ test('a host that adds a kind gets it in its catalogue', () => {
   expect(mine.kinds.map(kind => kind.name)).toEqual([...Object.keys(plantKinds), 'reed']);
   expect(mine.kinds.at(-1)!.about).toBe(reed.about);
   expect(mine.kinds.at(-1)!.pictures[0].scene).toContain('set kind "reed"');
+});
+
+test('lawns, hedges and beds are in the catalogue: every kind, every number explained, and a garden of them', () => {
+  expect(catalog.plantings.map(planting => [planting.type, planting.kinds.map(kind => kind.name)])).toEqual([
+    ['geo:lawn', Object.keys(lawnKinds)], ['geo:hedge', Object.keys(hedgeKinds)], ['geo:bed', Object.keys(bedKinds)]]);
+  const nodes = plantNodeTypes();
+  for (const planting of catalog.plantings) {
+    const node = nodes.find(one => one.type === planting.type)!, props = node.props ?? [];
+    // Its numbers are the node's, each with what it means; its colours and other settings are the node's too.
+    expect(Object.fromEntries(planting.numbers.map(number => [number.name, number.value]))).toEqual(Object.fromEntries(props.filter(prop => prop.type === 'number').map(prop => [prop.name, prop.default])));
+    expect(planting.numbers.filter(number => !number.note).map(number => number.name)).toEqual([]);
+    expect([...planting.colors, ...planting.others.map(other => other.name), 'kind'].sort()).toEqual(props.filter(prop => prop.type !== 'number').map(prop => prop.name).sort());
+    for (const kind of planting.kinds) {
+      expect(kind.about.length).toBeGreaterThan(40);
+      // What repeats is stored once: far fewer triangles than are drawn. (A small bed may hold one of each plant.)
+      expect([kind.name, kind.weight.stored * (planting.type === 'geo:bed' ? 1 : 10) <= kind.weight.drawn]).toEqual([kind.name, true]);
+    }
+  }
+  const frame = value(evaluateFrame(value(compileScene({ path: 'garden.vim3d', text: catalog.garden.scene }, { contexts })), 0));
+  expect(frame.contexts.geo.map(entry => entry.type).sort()).toEqual(['geo:bed', 'geo:bed', 'geo:box', 'geo:hedge', 'geo:lawn', 'geo:plant']);
+  // The scenes written out on the page build.
+  const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
+  const scenes = [...page.matchAll(/(?:^ {4}\S.*\n|^\n(?= {4}))+/gm)].map(match => match[0].replace(/^ {4}/gm, '')).filter(text => text.includes('geo:lawn'));
+  expect(scenes).toHaveLength(1);
+  expect(value(evaluateFrame(value(compileScene({ path: 'page.vim3d', text: scenes[0] }, { contexts })), 0)).contexts.geo.map(entry => entry.type).sort()).toEqual(['geo:bed', 'geo:hedge', 'geo:lawn']);
 });

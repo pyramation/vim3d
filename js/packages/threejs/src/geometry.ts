@@ -1,9 +1,9 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, DataTexture, DoubleSide, Group, InstancedMesh, Line, LineBasicMaterial, LinearFilter,
+  BoxGeometry, BufferGeometry, CircleGeometry, Color, DataTexture, DoubleSide, Group, InstancedMesh, Line, LineBasicMaterial, LinearFilter,
   LinearMipmapLinearFilter, LineSegments, LOD, type Material, Matrix4, Mesh,
   type MeshPhongMaterial, type MeshPhysicalMaterial, Object3D,
-  PlaneGeometry, Points, PointsMaterial,
-  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3,
+  PlaneGeometry, Points, PointsMaterial, ShaderMaterial,
+  Float32BufferAttribute, RingGeometry, ShapeUtils, SphereGeometry, RepeatWrapping, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 
 import { architecturalPositions, type GeometrySnapshot } from '@vim3d/core';
@@ -113,10 +113,10 @@ function imageTexture(image: { width: number; height: number; pixels: number[]; 
 /**
  * A mesh can carry an image made by the scene itself (`{ width, height, pixels }`, RGBA bytes): its colours, and where
  * it is see-through. The image multiplies the mesh's colours; both faces are drawn. With it can come `normalImage`
- * (its relief) and `roughnessImage`, laid the same way.
+ * (its relief) and `roughnessImage`, laid the same way, or `roughness`, one number for the whole mesh.
  */
 function withImage<T extends Material>(material: T, part: unknown): T {
-  const { image, normalImage, roughnessImage } = (part ?? {}) as Record<string, unknown>;
+  const { image, normalImage, roughnessImage, roughness } = (part ?? {}) as Record<string, unknown>;
   if (!isImage(image)) return material;
   let made = imageMaterials.get(image);
   if (!made) imageMaterials.set(image, made = new WeakMap());
@@ -130,12 +130,102 @@ function withImage<T extends Material>(material: T, part: unknown): T {
       const rough = own as unknown as { roughnessMap: DataTexture | null; roughness: number };
       rough.roughnessMap = imageTexture(roughnessImage, true);
       rough.roughness = 1;
+    } else if (typeof roughness === 'number' && 'roughness' in own) {
+      // Or one roughness for the whole of it, in place of the object's: water says how sharply it mirrors.
+      (own as unknown as { roughness: number }).roughness = Math.min(1, Math.max(0, roughness));
+      own.userData.vim3dRoughness = true;
     }
     own.alphaTest = 0.5;
     own.side = DoubleSide;
     made.set(material, own);
   }
   return own as T;
+}
+
+const skyVertex = /* glsl */`
+varying vec2 vUv;
+varying vec3 vDirection;
+void main() {
+  vUv = uv;
+  vDirection = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
+  if (isOrthographic) {
+    // A plan or an elevation has no sky.
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  // Where it is from the camera, and as far back as anything can be: whatever else is drawn is in front of it.
+  vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * vDirection, 1.0);
+  gl_Position = vec4(clip.xy, clip.w * 0.99998, clip.w);
+}`;
+const skyFragment = /* glsl */`
+uniform sampler2D map;
+uniform vec3 light;
+uniform float opacity;
+uniform vec4 horizon;
+uniform bool transformSky;
+varying vec2 vUv;
+varying vec3 vDirection;
+void main() {
+  vec4 cloud = texture2D(map, vUv);
+  // It thins away toward the horizon, as cloud seen through more and more air does.
+  float fade = smoothstep(0.015, 0.16, abs(normalize(vDirection).y));
+  // To nothing, or to what the mesh says it is at the horizon: one colour, as solid as its fourth number.
+  float near = cloud.a * fade, far = horizon.a * (1.0 - fade), solid = near + far;
+  gl_FragColor = vec4((cloud.rgb * near + horizon.rgb * far) / max(solid, 1e-5) * light, solid * opacity);
+  if (transformSky) {
+    gl_FragColor.rgb = pow(gl_FragColor.rgb, vec3(2.2));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+}`;
+const skyMaterials = new WeakMap<object, ShaderMaterial>();
+/** What a mesh in the sky is at the horizon: a colour and how solid, each from 0 to 1. Nothing where it does not say. */
+const skyHorizon = (value: Record<string, unknown>): [number, number, number, number] => {
+  const { horizon } = value;
+  return Array.isArray(horizon) && horizon.length === 4 && horizon.every(part => typeof part === 'number' && part >= 0 && part <= 1)
+    ? horizon as [number, number, number, number] : [0, 0, 0, 0];
+};
+/** What the sky is lit by, which the scene keeps up to date for whatever is drawn in it. */
+export interface SkyLight { readonly light: Color; transform: boolean }
+
+/**
+ * A mesh marked `sky` is drawn in the sky: where it is from the camera but behind everything else, by its image
+ * alone (its colours, and its alpha as how much of it is there), lit by the time of day, casting no shadow. Toward
+ * the horizon its image thins away: to nothing, or to its `horizon`, a colour and how solid.
+ */
+function skyMesh(value: Record<string, unknown>, geometry: BufferGeometry): Mesh {
+  const image = value.image as { width: number; height: number; pixels: number[]; repeat?: unknown };
+  let material = skyMaterials.get(image);
+  if (!material) {
+    // Its bytes are drawn as they are: the sky's own colours are written the same way.
+    const map = new DataTexture(Uint8Array.from(image.pixels), image.width, image.height);
+    map.generateMipmaps = true;
+    map.minFilter = LinearMipmapLinearFilter;
+    map.magFilter = LinearFilter;
+    if (image.repeat === true) map.wrapS = map.wrapT = RepeatWrapping;
+    map.userData.vim3dImage = true;
+    map.needsUpdate = true;
+    material = new ShaderMaterial({
+      vertexShader: skyVertex, fragmentShader: skyFragment, transparent: true, depthWrite: false, side: DoubleSide, fog: false,
+      uniforms: { map: { value: map }, light: { value: new Color(1, 1, 1) }, opacity: { value: 1 }, horizon: { value: new Vector4() }, transformSky: { value: false } },
+    });
+    (material as ShaderMaterial & { map: DataTexture }).map = map;
+    material.userData.vim3dSky = true;
+    skyMaterials.set(image, material);
+  }
+  const mesh = new Mesh(geometry, material);
+  const opacity = typeof value.opacity === 'number' ? value.opacity : 1, horizon = skyHorizon(value);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1e9;
+  mesh.onBeforeRender = (_renderer, scene) => {
+    const sky = scene.userData.vim3dSky as SkyLight | undefined, uniforms = (mesh.material as ShaderMaterial).uniforms;
+    uniforms.opacity.value = opacity;
+    uniforms.horizon.value.set(...horizon);
+    uniforms.transformSky.value = sky?.transform === true;
+    if (sky) uniforms.light.value.copy(sky.light);
+    else uniforms.light.value.setRGB(1, 1, 1);
+  };
+  return mesh;
 }
 
 const sameNumbers = (a: unknown, b: unknown): boolean => {
@@ -450,9 +540,11 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
     if (primitive === 'extrude' || primitive === 'mesh') {
       const { footprint, height, positions, indices, uvs, normals, smooth, roof, colors, image } = value as Record<string, unknown>;
       const key = primitive === 'extrude' ? [footprint, height, base] : [positions, indices, uvs, normals, colors, image];
-      const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : smooth === true;
+      const inSky = primitive === 'mesh' && (value as Record<string, unknown>).sky === true && isImage(image);
+      const flags = primitive === 'extrude' ? (typeof roof === 'string' ? roof : '') : inSky ? 'sky ' + (value as Record<string, unknown>).opacity + ' ' + skyHorizon(value as Record<string, unknown>) : smooth === true;
       if (previous instanceof Mesh && previous.userData.primitive === primitive && previous.userData.flags === flags
           && sameNumbers(previous.userData.key, key)) {
+        if (inSky) return previous;
         previous.material = primitive === 'extrude'
           ? [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]
           : (Array.isArray(colors) ? withImage(materials.color(), value) : material);
@@ -462,6 +554,11 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         const mesh = shadowed(new Mesh(createExtrudeGeometry(footprint, height, typeof base === 'number' ? base : 0),
           [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]));
         mesh.userData = { primitive, key, flags };
+        return mesh;
+      }
+      if (inSky && Array.isArray(positions)) {
+        const mesh = skyMesh(value as Record<string, unknown>, createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined, Array.isArray(uvs) ? uvs : undefined));
+        mesh.userData = { primitive, key, flags, skyOpacity: typeof (value as Record<string, unknown>).opacity === 'number' ? (value as Record<string, unknown>).opacity : 1, skyHorizon: skyHorizon(value as Record<string, unknown>) };
         return mesh;
       }
       if (primitive === 'mesh' && Array.isArray(positions)) {

@@ -388,10 +388,70 @@ test('a mesh that carries images is drawn with them: its colours, its relief and
   expect([material().map, material().normalMap, material().roughnessMap]).toEqual([drawn.map, drawn.normalMap, drawn.roughnessMap]);
   apply({ ...mesh, normalImage: undefined, roughnessImage: undefined, image: image(1, 2, 3) });
   expect([material().normalMap, material().roughnessMap, material().roughness]).toEqual([null, null, 0.4]);
+  // One roughness for the whole mesh stands in place of the object's own, where there is no image of it.
+  apply({ ...mesh, roughnessImage: undefined, image: image(4, 5, 6), roughness: 0.07 });
+  expect([material().roughnessMap, material().roughness]).toEqual([null, 0.07]);
   // An image of the wrong size is left out, and the rest is drawn.
   apply({ ...mesh, image: image(9, 9, 9), normalImage: { width: 3, height: 3, pixels: [0, 0, 0, 0] } });
   expect(material().normalMap).toBeNull();
   expect(material().roughnessMap).not.toBeNull();
+  adapter.dispose();
+});
+
+test('a mesh marked for the sky is drawn there: by its image, behind everything, casting no shadow', () => {
+  const { Color, DataTexture, PerspectiveCamera, Scene, ShaderMaterial } = jest.requireActual('three') as typeof import('three');
+  const adapter = new Vim3DThreeScene();
+  const regular = value(evaluateFrame(compiled('add cube'), 0));
+  const apply = (proceduralGeometry: unknown) => adapter.applyFrameSnapshot({
+    ...regular, objects: regular.objects.map(object => object.path === path ? { ...object, proceduralGeometry: proceduralGeometry as ContextValue } : object),
+  });
+  const image = { width: 2, height: 2, pixels: Array.from({ length: 4 }, () => [250, 250, 250, 128]).flat(), repeat: true };
+  const sheet = { primitive: 'mesh', positions: [-9, 5, -9, 9, 5, -9, 9, 5, 9], indices: [0, 1, 2], colors: [1, 1, 1, 1, 1, 1, 1, 1, 1], uvs: [0, 0, 1, 0, 1, 1], image, sky: true, opacity: 0.5 };
+  apply(sheet);
+  const cloud = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>, material = cloud.material as InstanceType<typeof ShaderMaterial>;
+  expect(material).toBeInstanceOf(ShaderMaterial);
+  expect([cloud.castShadow, cloud.receiveShadow, cloud.frustumCulled, material.transparent, material.depthWrite]).toEqual([false, false, false, true, false]);
+  expect(cloud.renderOrder).toBeLessThan(-1e6);
+  // Its image is sent as it is, and repeats.
+  const map = material.uniforms.map.value as InstanceType<typeof DataTexture>;
+  expect(Array.from(map.image.data as Uint8Array).slice(0, 4)).toEqual([250, 250, 250, 128]);
+  // When it is drawn it takes the sky's light and the scene's way of writing colours; with neither it is white.
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const draw = cloud.onBeforeRender as unknown as (renderer: unknown, scene: unknown, camera: unknown) => void;
+  draw(null, scene, camera);
+  expect([(material.uniforms.light.value as InstanceType<typeof Color>).getHex(), material.uniforms.opacity.value, material.uniforms.transformSky.value]).toEqual([0xffffff, 0.5, false]);
+  scene.userData.vim3dSky = { light: new Color(1, 0.5, 0.25), transform: true };
+  draw(null, scene, camera);
+  expect([(material.uniforms.light.value as InstanceType<typeof Color>).toArray(), material.uniforms.transformSky.value]).toEqual([[1, 0.5, 0.25], true]);
+  // The scene itself keeps that light: white by day here, since the scene has no world.
+  expect((adapter.scene.userData.vim3dSky as { light: InstanceType<typeof Color> }).light.getHex()).toBe(0xffffff);
+  // Toward the horizon it thins to nothing, unless it says what it is there.
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0, 0, 0, 0]);
+  apply({ ...sheet, horizon: [0.6, 0.62, 0.65, 0.9] });
+  const held = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>;
+  expect(held).not.toBe(cloud);
+  (held.onBeforeRender as unknown as typeof draw)(null, scene, camera);
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0.6, 0.62, 0.65, 0.9]);
+  expect(held.userData.skyHorizon).toEqual([0.6, 0.62, 0.65, 0.9]);
+  // One that is not four numbers from 0 to 1 is none.
+  apply({ ...sheet, horizon: [0.6, 0.62, 2] });
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).userData.skyHorizon).toEqual([0, 0, 0, 0]);
+  apply(sheet);
+  const again = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>;
+  (again.onBeforeRender as unknown as typeof draw)(null, scene, camera);
+  expect((material.uniforms.horizon.value as { toArray(): number[] }).toArray()).toEqual([0, 0, 0, 0]);
+  // The same sheet again is the same object, with its own material still; slid along, it is made again with the same image.
+  const cloud2 = again;
+  apply(sheet);
+  expect(adapter.getObject(path).children[0]).toBe(cloud2);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
+  apply({ ...sheet, uvs: [0.5, 0, 1.5, 0, 1.5, 1] });
+  expect(adapter.getObject(path).children[0]).not.toBe(cloud2);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
+  // Not marked, it is an ordinary mesh with an image.
+  apply({ ...sheet, sky: false });
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).not.toBeInstanceOf(ShaderMaterial);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).castShadow).toBe(true);
   adapter.dispose();
 });
 

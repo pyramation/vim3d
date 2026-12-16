@@ -11,6 +11,9 @@ definition can hold is in the specification under [Patterns](../SPEC-2.md#patter
 - [Kinds](#kinds): [`brick`](#brick), [`stone`](#stone), [`concrete`](#concrete), [`plaster`](#plaster), [`wood`](#wood), [`marble`](#marble), [`tiles`](#tiles), [`shingles`](#shingles), [`asphalt`](#asphalt), [`sand`](#sand), [`grass`](#grass), [`rust`](#rust), [`fabric`](#fabric), [`checker`](#checker)
 - [Changing a kind](#changing-a-kind)
 - [Writing your own](#writing-your-own)
+- [Clouds](#clouds): [`cumulus`](#cumulus), [`stratocumulus`](#stratocumulus), [`altocumulus`](#altocumulus), [`cirrus`](#cirrus), [`stratus`](#stratus), [`overcast`](#overcast)
+- [Water](#water): [`pond`](#pond), [`pool`](#pool), [`lake`](#lake), [`river`](#river), [`harbour`](#harbour), [`sea`](#sea)
+- [Skies](#skies): [`clear`](#sky-clear), [`fair`](#sky-fair), [`hazy`](#sky-hazy), [`mackerel`](#sky-mackerel), [`broken`](#sky-broken), [`overcast`](#sky-overcast), [`mist`](#sky-mist), [`storm`](#sky-storm)
 
 ## Using one
 
@@ -1001,3 +1004,678 @@ An expression reads the place (`@u`, `@v` from 0 to 1 across a tile; `@x`, `@y` 
 Each noise also takes a seed and a period. For a tile that repeats with no seam, give the period: the number of
 units the tile holds, as in `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`. The whole list, with every argument, is in the
 specification under [Expressions](../SPEC-2.md#3-expressions).
+
+## Clouds
+
+`geo:clouds` is a layer of cloud: a pattern again, whose `alpha` is where there is cloud. It is drawn in the sky,
+behind everything else, lit by the time of day, and casts no shadow.
+
+    node /geo/sky geo:clouds
+    set kind cumulus
+    set coverage 0.5
+    add geo
+    name clouds
+    connect /geo/sky/geometry /obj/clouds/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `kind` | `cumulus` | `cumulus`, `stratocumulus`, `altocumulus`, `cirrus`, `stratus`, `overcast`, or `definition` for a pattern of your own with an `alpha`. |
+| `coverage` | the kind's own | How much of the sky it fills, from 0 to 1. |
+| `softness` | the kind's own | How far its edges fade, from 0 to 1. |
+| `height` | the kind's own | How high it floats, in scene units. |
+| `scale` | 1 | Larger makes every cloud larger. |
+| `seed` | 0 | Another sky of the same kind. |
+| `wind`, `speed` | 270, 0 | Where the wind blows from, as a compass bearing, and how fast, in scene units a second: the layer drifts with the node's `time` input. |
+| `opacity` | 1 | Thinner cloud, from 0 to 1. |
+| `horizon` | the kind's own | From 0 to 1: how much of the layer holds to the horizon. At 0 it thins to nothing there, as scattered cloud does; at 1 it meets the horizon as one grey, as `stratus` and `overcast` do. |
+| `reach` | 14 | How far the layer goes, in heights: at 14 it comes down to 4 degrees above the horizon. |
+| `resolution` | 256 | The size of its image. |
+| `colors` | | `lit` and `base`: the cloud in the light, and under its thick middle. |
+
+### `cumulus`
+
+![cumulus](images/clouds-cumulus.jpg)
+
+Fair-weather heaps: separate white clouds with firm edges and grey bases, with blue between them.
+
+It floats at 1500, covers 0.4 of the sky and a tile of it is 6000 across. Colours: `lit` #ffffff, `base` #9aa2b0.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 6000,
+  "params": {
+    "coverage": {
+      "default": 0.4,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.07,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#ffffff",
+    "base": "#9aa2b0"
+  },
+  "let": {
+    "big": "0.5 + 0.5 * fbm(@u * 3, @v * 3, 5, 0.55, 0, 3)",
+    "puff": "1 - worley(@u * 6, @v * 6, 3, 6)",
+    "d": "@big * 0.65 + @puff * 0.35 + 0.1 * fbm(@u * 24, @v * 24, 3, 0.5, 5, 24)",
+    "edge": "0.86 - @coverage * 0.6",
+    "thick": "smoothstep(@edge + 0.02, @edge + 0.2, @d)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "@thick * 0.85"
+  },
+  "alpha": "smoothstep(@edge - @softness, @edge + @softness * 0.3, @d)"
+}
+```
+
+</details>
+
+### `stratocumulus`
+
+![stratocumulus](images/clouds-stratocumulus.jpg)
+
+Low rolls and patches packed close, grey underneath, with gaps of sky between the rolls.
+
+It floats at 1800, covers 0.7 of the sky and a tile of it is 7000 across. Colours: `lit` #f4f5f7, `base` #8e96a3.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 7000,
+  "params": {
+    "coverage": {
+      "default": 0.7,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.2,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#f4f5f7",
+    "base": "#8e96a3"
+  },
+  "let": {
+    "roll": "1 - worley(@u * 6, @v * 6, 1, 6)",
+    "lump": "0.5 + 0.5 * fbm(@u * 5, @v * 5, 5, 0.55, 2, 5)",
+    "d": "@roll * 0.55 + @lump * 0.45",
+    "edge": "0.9 - @coverage * 0.6",
+    "thick": "smoothstep(@edge, @edge + 0.25, @d)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "@thick * 0.9"
+  },
+  "alpha": "smoothstep(@edge - @softness, @edge + @softness * 0.4, @d)"
+}
+```
+
+</details>
+
+### `altocumulus`
+
+![altocumulus](images/clouds-altocumulus.jpg)
+
+A high field of small white puffs in rows: a mackerel sky.
+
+It floats at 4500, covers 0.55 of the sky and a tile of it is 9000 across. Colours: `lit` #ffffff, `base` #c3c9d3.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 9000,
+  "params": {
+    "coverage": {
+      "default": 0.55,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.18,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#ffffff",
+    "base": "#c3c9d3"
+  },
+  "let": {
+    "puff": "1 - worley(@u * 22, @v * 22, 4, 22)",
+    "field": "0.5 + 0.5 * fbm(@u * 3, @v * 3, 4, 0.5, 1, 3)",
+    "wave": "0.5 + 0.5 * sin((@u * 9 + @v * 3 + fbm(@u * 2, @v * 2, 3, 0.5, 6, 2)) * $TAU)",
+    "d": "@puff * (0.55 + 0.45 * @wave) * smoothstep(0.75 - @coverage, 1.05 - @coverage, @field)",
+    "thick": "smoothstep(0.55, 0.9, @d)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "@thick * 0.25"
+  },
+  "alpha": "smoothstep(0.42 - @softness, 0.42 + @softness, @d) * 0.92"
+}
+```
+
+</details>
+
+### `cirrus`
+
+![cirrus](images/clouds-cirrus.jpg)
+
+High thin streaks of ice, combed out by the wind: white, and sky showing through them.
+
+It floats at 9000, covers 0.5 of the sky and a tile of it is 14000 across. Colours: `lit` #ffffff, `base` #e6eaf0.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 14000,
+  "params": {
+    "coverage": {
+      "default": 0.5,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.3,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#ffffff",
+    "base": "#e6eaf0"
+  },
+  "let": {
+    "bend": "fbm(@u * 2, @v * 2, 3, 0.5, 3, 2) * 0.35",
+    "streak": "ridged(@u * 3, (@v + @bend) * 20, 5, 0.6, 0, 3, 20)",
+    "field": "0.5 + 0.5 * fbm(@u * 3, @v * 3, 4, 0.5, 7, 3)",
+    "d": "@streak * smoothstep(0.85 - @coverage, 1.15 - @coverage, @field)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "@d"
+  },
+  "alpha": "smoothstep(0.45 - @softness, 0.45 + @softness, @d) * 0.7"
+}
+```
+
+</details>
+
+### `stratus`
+
+![stratus](images/clouds-stratus.jpg)
+
+A low even sheet: grey, featureless, thinning here and there to let a paler patch through.
+
+It floats at 700, covers 0.9 of the sky and a tile of it is 12000 across. Colours: `lit` #dfe3e8, `base` #9aa1ac.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 12000,
+  "params": {
+    "coverage": {
+      "default": 0.9,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.35,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#dfe3e8",
+    "base": "#9aa1ac"
+  },
+  "let": {
+    "d": "0.5 + 0.5 * fbm(@u * 3, @v * 3, 5, 0.5, 0, 3)",
+    "edge": "0.85 - @coverage * 0.7",
+    "thick": "smoothstep(@edge, @edge + 0.4, @d)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "@thick"
+  },
+  "alpha": "smoothstep(@edge - @softness, @edge + @softness * 0.5, @d)"
+}
+```
+
+</details>
+
+### `overcast`
+
+![overcast](images/clouds-overcast.jpg)
+
+A whole sky of cloud with no breaks: darker and lighter greys in slow swells.
+
+It floats at 1200, covers 1 of the sky and a tile of it is 12000 across. Colours: `lit` #c4c9d1, `base` #7e8591.
+
+<details><summary>Its definition</summary>
+
+```json
+{
+  "size": 12000,
+  "params": {
+    "coverage": {
+      "default": 1,
+      "min": 0,
+      "max": 1
+    },
+    "softness": {
+      "default": 0.3,
+      "min": 0.01,
+      "max": 1
+    }
+  },
+  "colors": {
+    "lit": "#c4c9d1",
+    "base": "#7e8591"
+  },
+  "let": {
+    "d": "0.5 + 0.5 * fbm(@u * 4, @v * 4, 5, 0.55, 0, 4)",
+    "low": "0.5 + 0.5 * fbm(@u * 2, @v * 2, 3, 0.5, 8, 2)"
+  },
+  "color": {
+    "mix": [
+      "@lit",
+      "@base"
+    ],
+    "by": "smoothstep(0.25, 0.8, @d * 0.6 + @low * 0.4)"
+  },
+  "alpha": "mix(smoothstep(0.85 - @coverage * 0.7 - @softness, 0.85 - @coverage * 0.7, @d), 1, step(0.999, @coverage))"
+}
+```
+
+</details>
+
+### Through the day
+
+The same clouds at dawn, noon, dusk and night: `set kind cumulus`, `set coverage 0.5`.
+
+![cumulus at dawn](images/clouds-at-dawn.jpg)
+
+![cumulus at noon](images/clouds-at-noon.jpg)
+
+![cumulus at dusk](images/clouds-at-dusk.jpg)
+
+![cumulus at night](images/clouds-at-night.jpg)
+
+## Water
+
+`geo:water` is a surface of water: a kind's waves move it, and a pattern is its colour and its ripples. It mirrors
+the sky as sharply as the kind says.
+
+    node /geo/bay geo:water
+    set kind harbour
+    set width 200
+    set depth 120
+    add geo
+    name bay
+    connect /geo/bay/geometry /obj/bay/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `kind` | `lake` | `pond`, `pool`, `lake`, `river`, `harbour`, `sea`, or `definition` for water of your own. |
+| `width`, `depth` | 40, 40 | How much water, about the origin. |
+| `level` | 0 | How high its surface lies. |
+| `calm` | 1 | Multiplies the height of every wave: 0 is flat, 2 is rough. |
+| `wind` | 0 | Turns the waves and the flow by so many degrees. |
+| `cuts` | 64 | How finely the surface is cut along its longer side, to follow the waves. |
+| `seed`, `resolution`, `params`, `colors` | | As for a pattern. A kind's colours are `deep` and `shallow`. |
+
+The waves run with the node's `time` input. The edge of the water stays at its level, to meet a bank.
+
+### `pond`
+
+![pond](images/water-pond.jpg)
+
+Still water in a garden: dark and green, nearly a mirror, with the faintest ripple.
+
+It has no waves.
+
+Colours: `deep` #1f3a33, `shallow` #3b5a4a. Its ripples slide toward 90° at 0.03 a second.
+
+### `pool`
+
+![pool](images/water-pool.jpg)
+
+A swimming pool: clear pale blue over a light floor, with small quick ripples.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 1.6 | 0.012 | 70° |
+| 2 | 0.9 | 0.007 | 200° |
+
+Colours: `deep` #3aa0c0, `shallow` #7fd0e0. Its ripples slide toward 70° at 0.08 a second.
+
+### `lake`
+
+![lake](images/water-lake.jpg)
+
+Open fresh water under a light wind: blue-grey, with low waves a few steps apart.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 6 | 0.07 | 80° |
+| 2 | 3.4 | 0.04 | 115° |
+| 3 | 1.9 | 0.02 | 50° |
+
+Colours: `deep` #20435a, `shallow` #3c6f86. Its ripples slide toward 85° at 0.25 a second.
+
+### `river`
+
+![river](images/water-river.jpg)
+
+A river: brown-green water sliding one way, its surface drawn out along the current.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 4 | 0.03 | 90° |
+| 2 | 1.7 | 0.015 | 70° |
+
+Colours: `deep` #3a4a35, `shallow` #66754f. Its ripples slide toward 90° at 1.2 a second.
+
+### `harbour`
+
+![harbour](images/water-harbour.jpg)
+
+Sheltered salt water: grey-green, in short steep chop from every side.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 5 | 0.1 | 60° |
+| 2 | 3.2 | 0.07 | 140° |
+| 3 | 2.1 | 0.045 | 20° |
+| 4 | 7.5 | 0.08 | 100° |
+
+Colours: `deep` #1e3d44, `shallow` #3f6a68. Its ripples slide toward 75° at 0.35 a second.
+
+### `sea`
+
+![sea](images/water-sea.jpg)
+
+Open sea: deep blue, in a long swell with smaller waves crossing it.
+
+| Wave | Crest to crest | Height | Runs toward |
+| ---: | ---: | ---: | ---: |
+| 1 | 46 | 0.8 | 95° |
+| 2 | 27 | 0.42 | 70° |
+| 3 | 15 | 0.22 | 125° |
+| 4 | 8.5 | 0.12 | 55° |
+| 5 | 5 | 0.07 | 150° |
+
+Colours: `deep` #0f2f4c, `shallow` #2b607c. Its ripples slide toward 90° at 0.6 a second.
+
+## Skies
+
+A sky by name is the weather in one line: how strong the sun is, how thick the air, and the cloud overhead.
+
+    vim3d 2
+    world origin 37.7749 -122.4194 10
+    world datetime 2026-06-18T16:30:00-07:00
+    include skies/broken.vim3d
+
+The time of day stays the scene's own, from `world datetime`, so every sky has its dawn, noon, dusk and night.
+
+Each sky is a small scene file, listed with it below: `world` lines for the sun, the light of the sky and the
+haze, then a `geo:clouds` node and an object for each layer of cloud. `vim3d` and `vim3d-blender` know them by
+name, so the file need not be there. To change a sky, write `world` lines after the include (the last one of a
+kind wins), set its clouds (they are `/geo/sky-NAME`, or `/geo/sky-NAME-1` and `-2` where there are two layers),
+or copy its file beside your scene as `skies/NAME.vim3d` and edit it: a file that is there is used first.
+
+| Sky | Sun | Light of the sky | Haze | Cloud |
+| --- | ---: | ---: | --- | --- |
+| [`clear`](#sky-clear) | 1 | 1 | none | none |
+| [`fair`](#sky-fair) | 1 | 1 | none | `cumulus` 0.35, `cirrus` 0.35 |
+| [`hazy`](#sky-hazy) | 0.75 | 1.1 | 0.0012 a unit, thinning over 400 | `cirrus` 0.55 |
+| [`mackerel`](#sky-mackerel) | 0.85 | 1 | none | `altocumulus` 0.6 |
+| [`broken`](#sky-broken) | 0.55 | 0.95 | none | `stratocumulus` 0.7 |
+| [`overcast`](#sky-overcast) | 0.12 | 0.85 | 0.0004 a unit, thinning over 600 | `overcast` |
+| [`mist`](#sky-mist) | 0.18 | 0.8 | 0.012 a unit, thinning over 60 | `stratus` 0.9 |
+| [`storm`](#sky-storm) | 0.05 | 0.5 | 0.0008 a unit, thinning over 500 | `overcast`, `stratocumulus` 0.6 |
+
+Sun and light multiply the scene's own (`world sun intensity`, `world sky intensity`); the number after a cloud is
+its coverage.
+
+### Sky: `clear`
+
+![clear](images/sky-clear.jpg)
+
+Not a cloud: a strong sun, hard shadows and clear air to the horizon. [`skies/clear.vim3d`](skies/clear.vim3d):
+
+    vim3d 2
+    # clear: Not a cloud: a strong sun, hard shadows and clear air to the horizon.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 1
+    world sky intensity 1
+    world haze density 0
+    world haze height 0
+    world haze color 1 1 1
+
+### Sky: `fair`
+
+![fair](images/sky-fair.jpg)
+
+A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered. [`skies/fair.vim3d`](skies/fair.vim3d):
+
+    vim3d 2
+    # fair: A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 1
+    world sky intensity 1
+    world haze density 0
+    world haze height 0
+    world haze color 1 1 1
+    
+    node /geo/sky-fair-1 geo:clouds
+    set kind cumulus
+    set coverage 0.35
+    add geo
+    name sky-fair-1
+    connect /geo/sky-fair-1/geometry /obj/sky-fair-1/geometry
+    
+    node /geo/sky-fair-2 geo:clouds
+    set kind cirrus
+    set coverage 0.35
+    set opacity 0.7
+    add geo
+    name sky-fair-2
+    connect /geo/sky-fair-2/geometry /obj/sky-fair-2/geometry
+
+### Sky: `hazy`
+
+![hazy](images/sky-hazy.jpg)
+
+Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud. [`skies/hazy.vim3d`](skies/hazy.vim3d):
+
+    vim3d 2
+    # hazy: Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.75
+    world sky intensity 1.1
+    world haze density 0.0012
+    world haze height 400
+    world haze color 0.86 0.87 0.88
+    
+    node /geo/sky-hazy geo:clouds
+    set kind cirrus
+    set coverage 0.55
+    set opacity 0.8
+    add geo
+    name sky-hazy
+    connect /geo/sky-hazy/geometry /obj/sky-hazy/geometry
+
+### Sky: `mackerel`
+
+![mackerel](images/sky-mackerel.jpg)
+
+A mackerel sky: rows of small high cloud from one side to the other, with the sun coming through them. [`skies/mackerel.vim3d`](skies/mackerel.vim3d):
+
+    vim3d 2
+    # mackerel: A mackerel sky: rows of small high cloud from one side to the other, with the sun coming through them.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.85
+    world sky intensity 1
+    world haze density 0
+    world haze height 0
+    world haze color 1 1 1
+    
+    node /geo/sky-mackerel geo:clouds
+    set kind altocumulus
+    set coverage 0.6
+    add geo
+    name sky-mackerel
+    connect /geo/sky-mackerel/geometry /obj/sky-mackerel/geometry
+
+### Sky: `broken`
+
+![broken](images/sky-broken.jpg)
+
+More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out. [`skies/broken.vim3d`](skies/broken.vim3d):
+
+    vim3d 2
+    # broken: More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.55
+    world sky intensity 0.95
+    world haze density 0
+    world haze height 0
+    world haze color 1 1 1
+    
+    node /geo/sky-broken geo:clouds
+    set kind stratocumulus
+    set coverage 0.7
+    add geo
+    name sky-broken
+    connect /geo/sky-broken/geometry /obj/sky-broken/geometry
+
+### Sky: `overcast`
+
+![overcast](images/sky-overcast.jpg)
+
+Grey from edge to edge: flat, even light with barely a shadow. [`skies/overcast.vim3d`](skies/overcast.vim3d):
+
+    vim3d 2
+    # overcast: Grey from edge to edge: flat, even light with barely a shadow.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.12
+    world sky intensity 0.85
+    world haze density 0.0004
+    world haze height 600
+    world haze color 0.38 0.4 0.42
+    
+    node /geo/sky-overcast geo:clouds
+    set kind overcast
+    add geo
+    name sky-overcast
+    connect /geo/sky-overcast/geometry /obj/sky-overcast/geometry
+
+### Sky: `mist`
+
+![mist](images/sky-mist.jpg)
+
+Low cloud down to the rooftops and mist under it: things a street away are pale, and further off are gone. [`skies/mist.vim3d`](skies/mist.vim3d):
+
+    vim3d 2
+    # mist: Low cloud down to the rooftops and mist under it: things a street away are pale, and further off are gone.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.18
+    world sky intensity 0.8
+    world haze density 0.012
+    world haze height 60
+    world haze color 0.36 0.38 0.4
+    
+    node /geo/sky-mist geo:clouds
+    set kind stratus
+    set coverage 0.9
+    add geo
+    name sky-mist
+    connect /geo/sky-mist/geometry /obj/sky-mist/geometry
+
+### Sky: `storm`
+
+![storm](images/sky-storm.jpg)
+
+Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk. [`skies/storm.vim3d`](skies/storm.vim3d):
+
+    vim3d 2
+    # storm: Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk.
+    world sky on
+    world sky lighting on
+    world sun on
+    world sun intensity 0.05
+    world sky intensity 0.5
+    world haze density 0.0008
+    world haze height 500
+    world haze color 0.1 0.11 0.13
+    
+    node /geo/sky-storm-1 geo:clouds
+    set kind overcast
+    set colors {"lit":"#767b84","base":"#3a3e46"}
+    add geo
+    name sky-storm-1
+    connect /geo/sky-storm-1/geometry /obj/sky-storm-1/geometry
+    
+    node /geo/sky-storm-2 geo:clouds
+    set kind stratocumulus
+    set coverage 0.6
+    set height 700
+    set horizon 1
+    set colors {"lit":"#5f646d","base":"#2c3037"}
+    add geo
+    name sky-storm-2
+    connect /geo/sky-storm-2/geometry /obj/sky-storm-2/geometry
+
+### At other times of day
+
+![broken at dawn](images/sky-broken-at-dawn.jpg)
+
+![mackerel at dusk](images/sky-mackerel-at-dusk.jpg)
+
+![fair at night](images/sky-fair-at-night.jpg)

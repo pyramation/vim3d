@@ -6,7 +6,7 @@ import { Heightfield, type HeightGrid } from './heightfield.js';
 import { jitterDefaults, jitterPoints } from './jitter.js';
 import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
-import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { displaceMeshWithNoise, noiseDefaults, type NoiseDisplacementOptions, type NoiseMesh,sampleNoise2D } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
 import { evaluateCopy, evaluatePlace } from './place.js';
 import { tintMesh } from './point-cloud.js';
@@ -18,9 +18,9 @@ import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
-  fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
+  type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
-} from './types.js';
+  fail, finite, freeze, } from './types.js';
 
 const ports = <T extends 'number' | 'object' | 'string'>(type: T, ...names: string[]) => names.map(name => ({ name, type }));
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
@@ -410,7 +410,7 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:copy', inputs: ports('object', 'points', 'geometry'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    props: [{ name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }, { name: 'instances', type: 'string', default: 'off' }],
     evaluate: context => ({ geometry: evaluateCopy(context) }),
   },
   {
@@ -543,12 +543,12 @@ export function createContextRegistry(extensions: readonly ExtensionContextDefin
 
 export function allowedSource(target: ContextStage, source: ContextStage): boolean {
   switch (target) {
-    case 'audio': return source === 'audio';
-    case 'ch': return source === 'audio' || source === 'ch';
-    case 'geo': return source === 'audio' || source === 'ch' || source === 'geo';
-    case 'img': return false;
-    case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'img' || source === 'obj';
-    case 'evaluate': case 'output': return source !== 'output' && source !== 'reserved';
-    case 'reserved': return false;
+  case 'audio': return source === 'audio';
+  case 'ch': return source === 'audio' || source === 'ch';
+  case 'geo': return source === 'audio' || source === 'ch' || source === 'geo';
+  case 'img': return false;
+  case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'img' || source === 'obj';
+  case 'evaluate': case 'output': return source !== 'output' && source !== 'reserved';
+  case 'reserved': return false;
   }
 }

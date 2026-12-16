@@ -53,6 +53,9 @@ importers:
       '@vim3d/plants':
         specifier: workspace:^
         version: link:../plants/dist
+      '@vim3d/streets':
+        specifier: workspace:^
+        version: link:../streets/dist
       '@vim3d/threejs':
         specifier: workspace:^
         version: link:../threejs/dist
@@ -96,6 +99,9 @@ importers:
       '@vim3d/plants':
         specifier: workspace:^
         version: link:../plants/dist
+      '@vim3d/streets':
+        specifier: workspace:^
+        version: link:../streets/dist
       '@vim3d/tiles':
         specifier: workspace:^
         version: link:../tiles/dist
@@ -254,6 +260,26 @@ importers:
       three:
         specifier: ^0.185.1
         version: 0.185.1
+    publishDirectory: dist
+
+  packages/streets:
+    dependencies:
+      '@vim3d/buildings':
+        specifier: workspace:^
+        version: link:../buildings/dist
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+    devDependencies:
+      '@vim3d/patterns':
+        specifier: workspace:^
+        version: link:../patterns/dist
+      '@vim3d/plants':
+        specifier: workspace:^
+        version: link:../plants/dist
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
     publishDirectory: dist
 
   packages/threejs:

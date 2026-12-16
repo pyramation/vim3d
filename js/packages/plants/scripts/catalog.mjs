@@ -21,7 +21,7 @@ const catalog = plantsCatalog();
 mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), plantCatalogMarkdown(catalog));
 
-const pictures = [...catalog.kinds, ...catalog.parts].flatMap(entry => entry.pictures);
+const pictures = [...catalog.kinds, ...catalog.parts, ...catalog.plantings].flatMap(entry => entry.pictures).concat(catalog.garden);
 console.log(`docs/plants/README.md: ${catalog.kinds.length} kinds, ${catalog.parts.length} parts, ${pictures.length} pictures`);
 
 if (args.includes('--render')) {

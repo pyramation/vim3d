@@ -202,8 +202,25 @@ test('a host adds patterns of its own by name', () => {
   expect(() => patterns(contexts)).toThrow('Duplicate node type: geo:pattern');
 });
 
+test('every scene written out in the catalogue page and the README is one that builds', () => {
+  const page = readFileSync(resolve(__dirname, '../../../../docs/patterns/README.md'), 'utf8'), readme = readFileSync(resolve(__dirname, '../README.md'), 'utf8');
+  // On the page a scene is an indented block; in the README it is a fenced one with no language.
+  const indented = [...page.matchAll(/(?:^ {4}\S.*\n)+/gm)].map(match => match[0].replace(/^ {4}/gm, ''));
+  const fenced = [...readme.matchAll(/^```\n([\s\S]*?)^```/gm)].map(match => match[1]);
+  const scenes = [...indented, ...fenced].filter(text => text.startsWith('node '));
+  // A wall of brick, a pattern written out, a sky of cloud and a bay of water, in both; and on the page the nine
+  // layers of cloud in the skies, each as its sky's file writes it.
+  expect(scenes).toHaveLength(17);
+  for (const text of scenes) expect([text, build(text).length > 0]).toEqual([text, true]);
+  // The settings shown on their own are a brick's.
+  const settings = [...readme.matchAll(/^```\n(set [\s\S]*?)^```/gm)].map(match => match[1]);
+  expect(settings).toHaveLength(1);
+  expect(build('node /geo/p geo:pattern\n' + settings[0]).length).toBe(1);
+});
+
 describe('the catalogue', () => {
   const docs = resolve(__dirname, '../../../../docs/patterns'), catalog = patternsCatalog(), pictures = [...catalog.pictures, catalog.changed];
+  const skies = [...catalog.clouds.map(cloud => cloud.picture), ...catalog.cloudsByDay, ...catalog.waters.map(water => water.picture), ...catalog.skies.map(sky => sky.picture), ...catalog.skiesByDay];
 
   test('the page is what the package writes', () => {
     // Out of step? `node scripts/catalog.mjs` writes it again.
@@ -226,7 +243,7 @@ describe('the catalogue', () => {
   test('every picture is a scene that builds, with one thing for each label, and is there', () => {
     const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
     const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
-    expect(shown).toEqual(pictures.map(picture => `images/${picture.name}.jpg`));
+    expect(shown).toEqual([...pictures, ...skies].map(picture => `images/${picture.name}.jpg`));
     expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
     for (const picture of pictures) {
       const made = build(picture.scene).filter(entry => entry.type === 'geo:pattern');

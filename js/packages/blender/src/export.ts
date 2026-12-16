@@ -1,9 +1,10 @@
 import { isAbsolute, resolve } from 'node:path';
-import { frameProjectors, type AmbientOcclusionSettings, type CompiledScene, type DisplayTransform, type EnvironmentSettings,
-  type FrameSnapshot, type HazeSettings, type LightSnapshot, type ObjectSnapshot, type PathTracingSettings,
+
+import { type AmbientOcclusionSettings, type CompiledScene, type DisplayTransform, type EnvironmentSettings,
+  frameProjectors,   type FrameSnapshot, type HazeSettings, type LightSnapshot, type ObjectSnapshot, type PathTracingSettings,
   type ProjectorSnapshot, type TextureSnapshot, type Vec3, type WorldSnapshot } from '@vim3d/core';
 import { Vim3DThreeScene } from '@vim3d/threejs';
-import { Box3, type BufferGeometry, Color, type Line, type LineLoop, type LineSegments, type Material, type Mesh, type Object3D, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Color, type InstancedMesh, type Line, type LineLoop, type LineSegments, type LOD, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three';
 
 /** Renderer-neutral frame description a path tracer reads; Y-up scene axes, metres, linear RGB. */
 export interface RenderScene {
@@ -106,6 +107,17 @@ export interface RenderMesh extends RenderMaterial {
   /** Per-group materials when a mesh uses multiple material slots (e.g. extruded walls + roof). */
   readonly materials?: readonly RenderMaterial[];
   readonly groups?: readonly RenderMaterialGroup[];
+  /**
+   * It is drawn in the sky (cloud): by its image alone, times `light`, as solid as the image's alpha times `opacity`,
+   * thinning toward the horizon to nothing or to `horizon` (a colour and how solid), seen by the camera only. Its positions have been brought inside the camera's reach,
+   * each along its own line of sight.
+   */
+  readonly sky?: { readonly light: Vec3; readonly opacity: number; readonly horizon?: readonly [number, number, number, number] };
+  /**
+   * It is drawn once at each of these places and nowhere else: 16 numbers a place, a matrix a column at a time,
+   * that takes the mesh's positions to where that one stands.
+   */
+  readonly instances?: readonly number[];
 }
 export interface RenderCurve extends RenderMaterial {
   readonly name: string;
@@ -216,7 +228,7 @@ function carried(texture: unknown, images?: Images): RenderTexture | undefined {
 
 function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false, baseDir?: string, images?: Images): RenderMaterial {
   const material = (Array.isArray(input) ? input[0] : input) as (Material & {
-    color?: Color; map?: unknown; normalMap?: unknown; roughnessMap?: unknown; userData?: { vim3dTexture?: TextureSnapshot };
+    color?: Color; map?: unknown; normalMap?: unknown; roughnessMap?: unknown; roughness?: unknown; userData?: { vim3dTexture?: TextureSnapshot; vim3dRoughness?: unknown };
   }) | undefined;
   const sample = snapshot.material;
   const color = material?.color && !(line && sample) ? rgb(material.color)
@@ -233,7 +245,8 @@ function materialData(input: Material | Material[], snapshot: ObjectSnapshot, li
     shininess: sample?.shininess ?? 0,
     ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
     // A roughness image a mesh carries is the roughness, not a share of the object's own.
-    ...(own?.roughnessMap ? { roughness: 1 } : sample?.roughness !== undefined && { roughness: sample.roughness }),
+    ...(own?.roughnessMap ? { roughness: 1 } : material?.userData?.vim3dRoughness === true && typeof material.roughness === 'number' ? { roughness: material.roughness }
+      : sample?.roughness !== undefined && { roughness: sample.roughness }),
     ...(sample?.metalness !== undefined && { metalness: sample.metalness }),
     ...(sample?.transmission !== undefined && { transmission: sample.transmission }),
     ...(sample?.ior !== undefined && { ior: sample.ior }),
@@ -271,7 +284,8 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string, images
     for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
   }
   const baseName = mesh.name || snapshot.path;
-  const data = { name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
+  const inSky = (mesh.material as Material | undefined)?.userData?.vim3dSky === true;
+  const data = { name: baseName, ...(inSky && { sky: { light: [1, 1, 1] as Vec3, opacity: typeof mesh.userData.skyOpacity === 'number' ? mesh.userData.skyOpacity : 1, ...(Array.isArray(mesh.userData.skyHorizon) && mesh.userData.skyHorizon[3] > 0 && { horizon: mesh.userData.skyHorizon as [number, number, number, number] }) } }), positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
   if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
     const slotMap = new Map<number, number>();
     const materials: RenderMaterial[] = [];
@@ -356,13 +370,34 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     const meshes: RenderMesh[] = [];
     const images: Images = { list: [], known: new Map() };
     const curves: RenderCurve[] = [];
+    const eye = cameraOf(scene, snapshot)?.position;
     for (const object of snapshot.objects) {
       if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
       const root = three.getObject(object.path);
+      // Of a thing with levels of detail, the one level the camera is at the distance for; the nearest with no camera.
+      root?.traverse(node => {
+        const { isLOD, levels } = node as LOD;
+        if (!isLOD || !levels.length) return;
+        node.updateWorldMatrix(true, false);
+        const away = eye ? new Vector3().setFromMatrixPosition(node.matrixWorld).distanceTo(new Vector3(...eye)) : 0;
+        const shown = levels.reduce((best, level, index) => (level.distance <= away && level.distance >= levels[best].distance ? index : best), 0);
+        levels.forEach((level, index) => { level.object.visible = index === shown; });
+      });
       root?.traverse(node => {
         if (seen.has(node) || !visible(node)) return;
         seen.add(node);
-        if ((node as Mesh).isMesh) {
+        if ((node as InstancedMesh).isInstancedMesh) {
+          // One mesh drawn at many places is sent once, with where each stands.
+          const many = node as InstancedMesh, data = meshData(many, object, options.baseDir, images);
+          if (data && many.count > 0) {
+            const instances: number[] = [], place = new Matrix4(), back = many.matrixWorld.clone().invert();
+            for (let i = 0; i < many.count; i++) {
+              many.getMatrixAt(i, place);
+              instances.push(...place.premultiply(many.matrixWorld).multiply(back).elements);
+            }
+            meshes.push({ ...data, instances });
+          }
+        } else if ((node as Mesh).isMesh) {
           const data = meshData(node as Mesh, object, options.baseDir, images);
           if (data) meshes.push(data);
         } else if ((node as Line).isLine) {
@@ -430,6 +465,20 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       ...projector, source: { ...projector.source, asset: resolveAsset(projector.source.asset, options.baseDir) },
     }));
     const camera = cameraOf(scene, snapshot);
+    // What is drawn in the sky is as far away as can be: each corner is brought along its line of sight to just
+    // inside the camera's reach, which leaves it where it was in the picture. With no camera there is no sky.
+    const skyLight = three.scene.userData.vim3dSky as { light?: Color } | undefined;
+    for (let i = meshes.length - 1; i >= 0; i--) {
+      const mesh = meshes[i];
+      if (!mesh.sky) continue;
+      if (!camera) { meshes.splice(i, 1); continue; }
+      const far = camera.zfar * 0.9, eye = camera.position, positions = [...mesh.positions];
+      for (let p = 0; p < positions.length; p += 3) {
+        const d = [positions[p] - eye[0], positions[p + 1] - eye[1], positions[p + 2] - eye[2]], length = Math.hypot(d[0], d[1], d[2]) || 1;
+        for (let axis = 0; axis < 3; axis++) positions[p + axis] = eye[axis] + d[axis] / length * far;
+      }
+      meshes[i] = { ...mesh, positions, sky: { ...mesh.sky, light: skyLight?.light ? rgb(skyLight.light) : [1, 1, 1] } };
+    }
     const haze = snapshot.world?.haze;
     return {
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
