@@ -13,7 +13,7 @@ export interface CatalogPart {
   readonly type: string;
   readonly about: string;
   /** Its kinds, each with what it is and the numbers and colours it comes with. None: the part has no kinds. */
-  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly words: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
+  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly choices: Readonly<Record<string, string>>; readonly words: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
   /** Its numbers: what each means, and what it is as it comes where the part has no kinds. */
   readonly numbers: readonly { readonly name: string; readonly value?: number; readonly note: string }[];
   readonly choices: readonly { readonly name: string; readonly from: readonly string[] }[];
@@ -91,6 +91,8 @@ connect /geo/ground/geometry /obj/ground/geometry
 interface View {
   gap: number; eye: readonly number[]; look: readonly number[]; fovy: number; turn?: number; per?: number; ground?: string; size?: readonly [number, number];
   set?: string; sets?: Readonly<Record<string, string>>;
+  /** For a row that has this kind in it, what differs. */
+  rows?: Readonly<Record<string, Partial<View>>>;
 }
 const across = 'set width 2.6\n', yellow = 'set color yellow\n';
 const views: Readonly<Record<string, View>> = {
@@ -126,11 +128,17 @@ const views: Readonly<Record<string, View>> = {
   'geo:barrier': { gap: 4.2, eye: [1, 2.4, 13.5], look: [0, 0.75, 0], fovy: 30, turn: 24, ground: 'asphalt' },
   'geo:newsbox': { gap: 2.1, eye: [0.5, 1.3, 5.2], look: [0, 0.62, 0], fovy: 30, turn: 18 },
   'geo:tram': { gap: 1, eye: [0, 4.4, 25], look: [0, 1.7, 0], fovy: 26, turn: -32, per: 1, ground: 'asphalt', size: [1200, 380] },
-  'geo:car': { gap: 8.5, eye: [0, 4, 23], look: [0, 0.9, 0], fovy: 26, turn: -36, per: 4, ground: 'asphalt', size: [1200, 340] },
+  'geo:motorcycle': { gap: 3.2, eye: [0, 1.7, 8], look: [0, 0.6, 0], fovy: 26, turn: -36, ground: 'asphalt', size: [1200, 340] },
+  // Cars are shown the way they are best looked at: near, on a pale floor, their glass clear so that the seats show.
+  'geo:car': {
+    gap: 6.6, eye: [0, 2.5, 15.5], look: [0, 0.65, 0], fovy: 21, turn: -38, per: 3, ground: 'concrete', size: [1200, 340], set: 'set glass clear\n',
+    // The long ones stand further apart and are seen from further off.
+    rows: { bus: { gap: 13.5, eye: [1.5, 3.2, 22.5], look: [1.5, 1, 0] } },
+  },
 };
 
 /** A row of one node, once for each of a few settings of it, from left to right. */
-function row(name: string, type: string, view: View, labels: readonly string[], setting: (label: string) => string, note: string, lit = false): StreetPicture {
+function row(name: string, type: string, view: View, labels: readonly string[], setting: (label: string) => string, note: string, lit = false, glazed = false): StreetPicture {
   const span = (labels.length - 1) * view.gap, turned = view.turn ? `rotate ${view.turn} 0 1 0\n` : '';
   let scene = header('15:30', view.eye, view.look, view.fovy, view.ground ?? 'concrete', `${note}: ${labels.join(', ')}, from left to right.`);
   labels.forEach((label, i) => {
@@ -138,6 +146,8 @@ function row(name: string, type: string, view: View, labels: readonly string[], 
     const at = `position ${+((i * view.gap - span / 2) * (view.eye[2] < 0 ? -1 : 1)).toFixed(3)} 0 0\n${turned}`, node = `${type.slice(4)}-${label}`;
     scene += `\nnode /geo/${node} ${type}\n${setting(label)}${view.set ?? ''}${view.sets?.[label] ?? ''}add geo\nname ${node}\n${at}connect /geo/${node}/geometry /obj/${node}/geometry\n`;
     if (lit) scene += `add geo\nname ${node}-light\n${at}emission 2.4 2.1 1.4 1\nconnect /geo/${node}/lantern /obj/${node}-light/geometry\n`;
+    // Glass a scene can see through is an object of its own, a quarter solid.
+    if (glazed) scene += `add geo\nname ${node}-glass\n${at}diffuse 1 1 1 0.25\nroughness 0.2\nconnect /geo/${node}/glass /obj/${node}-glass/geometry\n`;
   });
   return { name, labels, scene, size: view.size ?? [1200, 420] };
 }
@@ -149,7 +159,14 @@ function partPictures(part: StreetPart): StreetPicture[] {
   const name = part.type.slice(4), lit = Boolean(part.gives && 'lantern' in part.gives);
   if (part.kinds) {
     const view = views[part.type] ?? { gap: 2, eye: [0, 1.5, 6], look: [0, 0.5, 0], fovy: 30 };
-    return rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, view, labels, kind => `set kind ${kind}\n`, part.type, lit));
+    const pictures = rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, { ...view, ...labels.map(label => view.rows?.[label]).find(Boolean) }, labels, kind => `set kind ${kind}\n`, part.type, lit, part.type === 'geo:car'));
+    if (part.type === 'geo:car') {
+      // What is painted on a car, and a few of them with glass to see through.
+      const near: View = { ...view, gap: 5, eye: [0, 3, 19], look: [0, 0.7, 0], size: [1200, 340] }, dark: View = { ...near, gap: 7.2, eye: [0, 3, 17.5], set: '' };
+      pictures.push(row(`${name}-livery`, part.type, near, part.choices?.livery ?? [], livery => `set livery ${livery}\nset color "#a8352b"\nset bandColor "#efe9da"\n`, `${part.type}, a sedan by livery`, false, true));
+      pictures.push(row(`${name}-tinted`, part.type, dark, ['sedan', 'crossover', 'cargo-van', 'shuttle'], kind => `set kind ${kind}\n`, `${part.type} as it comes, its glass tinted and nothing drawn behind it`));
+    }
+    return pictures;
   }
   // The ground parts: a short length of each, seen from the road side.
   const more = part.type === 'geo:sidewalk' ? 'set length 24\nset pits 8\nset drives [-7]\nset zones [[-1, 5, "red"], [5, 10, "yellow"]]\n' : 'set length 24\n';
@@ -302,7 +319,7 @@ export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly 
     parts: parts.map((part): CatalogPart => ({
       ...(pictures => ({ picture: pictures[0], pictures }))(partPictures(part)),
       type: part.type, about: part.about, group: part.group,
-      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, words: (kind as { words?: Readonly<Record<string, string>> }).words ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
+      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, choices: kind.choices ?? {}, words: (kind as { words?: Readonly<Record<string, string>> }).words ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
       words: Object.entries(part.words ?? {}).map(([name, value]) => ({ name, value })),
       tables: (part.tables ?? []).map(table => ({ title: table.title, about: table.about, rows: Object.entries(table.rows).map(([name, about]) => ({ name, about })) })),
       numbers: partNumbers(part).map(name => ({ name, ...(part.numbers && { value: part.numbers[name] }), note: partNotes[part.type]?.[name] ?? '' })),
@@ -488,6 +505,9 @@ given them as its \`points\`, shines at every one:
         + part.lists.map(one => `| \`${one.name}\` | | ${one.note} |\n`).join('') + '\n';
     } else {
       if (part.choices.length) text += part.choices.map(choice => `\`${choice.name}\` is one of ${list(choice.from)}.`).join(' ') + '\n\n';
+      // A kind may come with choices of its own.
+      const chosen = part.kinds.filter(kind => Object.keys(kind.choices).length);
+      if (chosen.length) text += `Each is the first of these unless the kind has its own: ${chosen.map(kind => `\`${kind.name}\` ${Object.entries(kind.choices).map(([name, value]) => `${name} \`${value}\``).join(', ')}`).join('; ')}.\n\n`;
       if (part.words.length && part.group === 'paint') text += part.words.map(word => `\`${word.name}\` is written as it is to be painted: \`${word.value}\` unless told.`).join(' ') + '\n\n';
       else if (part.words.length) {
         // What stands has its words by kind, or one for them all.
