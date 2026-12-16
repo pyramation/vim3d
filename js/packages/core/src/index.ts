@@ -20,7 +20,7 @@ export { frameProjectors, inspectProjector, type InspectProjectorOptions, type M
 export type { ContextDefinition, ContextRegistry, ContextStage } from './registry.js';
 export { BUILTIN_CONTEXTS, createContextRegistry } from './registry.js';
 export { type SceneMediaAsset, sceneMediaAssets, sceneTextureAssets } from './scene-assets.js';
-export { type Bounds, measureGeometry, sceneValue, type Showcase, showcase, type Shown as ShowcaseItem } from './showcase.js';
+export { type Bounds, measureGeometry, sceneValue, type Showcase, showcase, type ShowcaseOptions, type Shown as ShowcaseItem } from './showcase.js';
 export type { StorageGraph } from './storage.js';
 export { fromStorageGraph, hashStorageGraph, serializeStorageGraph, toStorageGraph } from './storage.js';
 export {
