@@ -20,6 +20,8 @@ test.each([
   [['--frames', '0-0', '--ao-samples', '2.5'], 'Invalid --ao-samples'],
   [['--frames', '0-0', '--ao-resolution-scale', '0'], 'Invalid --ao-resolution-scale'],
   [['--frames', '0-0', '--shadow-map-size', '1000'], 'Invalid --shadow-map-size'],
+  [['--frames', '0-0', '--size', '1200'], 'Invalid --size'],
+  [['--frames', '0-0', '--size', '8x9000'], 'Invalid --size'],
 ] as const)('rejects invalid render arguments %j', (args, message) => {
   const result = spawnSync(process.execPath, [cli, 'render', example, '--out', 'unused', ...args], { encoding: 'utf8' });
   expect(result.status).toBe(1);
@@ -98,6 +100,7 @@ const route = path => new URL(path, url);
   assert.equal(data.frames, undefined);
   assert.deepEqual(data.ambientOcclusion, { radius: 1.25, strength: 0.7, samples: 24, resolutionScale: 0.75 });
   assert.equal(data.shadowMapSize, 1024);
+  assert.deepEqual(data.size, [1200, 500]);
   assert.equal((await fetch(route('frames/1.json'))).status, 404);
   const frames = [];
   for (let i = 0; i < data.count; i++) {
@@ -117,7 +120,7 @@ const route = path => new URL(path, url);
     const result = spawnSync(process.execPath, [
       cli, 'render', scene, '--t', '1,0.25', '--frame', '7', '--out', out, '--browser', browser,
       '--ao', '--ao-radius', '1.25', '--ao-strength', '0.7', '--ao-samples', '24',
-      '--ao-resolution-scale', '0.75', '--shadow-map-size', '1024',
+      '--ao-resolution-scale', '0.75', '--shadow-map-size', '1024', '--size', '1200x500',
     ], { encoding: 'utf8', timeout: 5000 });
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);

@@ -34,7 +34,11 @@
     "test:watch": "jest --watch"
   },
   "dependencies": {
+    "@vim3d/buildings": "workspace:^",
     "@vim3d/core": "workspace:^",
+    "@vim3d/patterns": "workspace:^",
+    "@vim3d/streets": "workspace:^",
+    "@vim3d/plants": "workspace:^",
     "@vim3d/threejs": "workspace:^",
     "three": "^0.185.1"
   },

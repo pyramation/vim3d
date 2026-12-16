@@ -6,14 +6,9 @@ import { Heightfield, type HeightGrid } from './heightfield.js';
 import { jitterDefaults, jitterPoints } from './jitter.js';
 import { lsystem } from './lsystem.js';
 import { projectMesh } from './mesh-projection.js';
-import { displaceMeshWithNoise, noiseDefaults, sampleNoise2D, type NoiseDisplacementOptions, type NoiseMesh } from './noise.js';
+import { displaceMeshWithNoise, noiseDefaults, type NoiseDisplacementOptions, type NoiseMesh,sampleNoise2D } from './noise.js';
 import { offsetCurve, offsetDefaults } from './offset.js';
-import { type BarkPattern } from './bark-image.js';
 import { evaluateCopy, evaluatePlace } from './place.js';
-import {
-  evaluatePlant, evaluateStamp, flowerDefaults, flowerMesh, fruitDefaults, fruitMesh, leafDefaults, leafMesh, tubeColors,
-  tubeMesh,
-} from './plant.js';
 import { tintMesh } from './point-cloud.js';
 import { filterPoints } from './point-filter.js';
 import { placeDrawing } from './projection-map.js';
@@ -23,9 +18,9 @@ import { stackGeometry } from './stack.js';
 import { sweepMesh } from './sweep.js';
 import { applyTerrainEdits, type TerrainEdit } from './terraform.js';
 import {
-  fail, finite, freeze, type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
+  type AudioFrameData, type ContextValue, type ContextValues, type ExtensionContextDefinition,
   type ExtensionNodeType, type ExtensionPropDefinition,
-} from './types.js';
+  fail, finite, freeze, } from './types.js';
 
 const ports = <T extends 'number' | 'object' | 'string'>(type: T, ...names: string[]) => names.map(name => ({ name, type }));
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
@@ -262,49 +257,6 @@ const geo: BuiltinNodeType[] = [
     evaluate: lsystem,
   },
   {
-    type: 'geo:tube', inputs: ports('object', 'paths'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'paths', type: 'object' }, ...numeric({ radius: 1, sides: 6, bark: 0, ridges: 0, seed: 0 }),
-      { name: 'detail', type: 'string', default: 'mesh' }, { name: 'pattern', type: 'string', default: 'furrowed' },
-      { name: 'color', type: 'string' }, { name: 'barkColor', type: 'string' }],
-    evaluate: ({ path, props, inputs }) => ({ geometry: freeze({ ...tubeMesh(inputs.paths ?? props.paths, {
-      radius: props.radius as number, sides: props.sides as number, bark: props.bark as number, ridges: props.ridges as number,
-      seed: props.seed as number, detail: props.detail as string, pattern: props.pattern as BarkPattern,
-      ...tubeColors(props, path),
-    }, path) }) }),
-  },
-  {
-    type: 'geo:leaf', inputs: [], outputs: ports('object', 'geometry'),
-    props: [...numeric(leafDefaults), { name: 'shape', type: 'string', default: 'lance' }, { name: 'color', type: 'string' },
-      { name: 'tipColor', type: 'string' }, { name: 'ribColor', type: 'string' }, { name: 'edgeColor', type: 'string' },
-      { name: 'veinColor', type: 'string' }, { name: 'detail', type: 'string', default: 'mesh' },
-      { name: 'venation', type: 'string', default: 'pinnate' }, { name: 'seed', type: 'number', default: 0 }],
-    evaluate: ({ path, props }) => ({ geometry: freeze({ ...leafMesh(props, path) }) }),
-  },
-  {
-    type: 'geo:flower', inputs: [], outputs: ports('object', 'geometry'),
-    props: [...numeric(flowerDefaults), { name: 'shape', type: 'string', default: 'spoon' }, { name: 'color', type: 'string' },
-      { name: 'tipColor', type: 'string' }, { name: 'edgeColor', type: 'string' }, { name: 'centerColor', type: 'string' }],
-    evaluate: ({ path, props }) => ({ geometry: freeze({ ...flowerMesh(props, path) }) }),
-  },
-  {
-    type: 'geo:fruit', inputs: [], outputs: ports('object', 'geometry'),
-    props: [...numeric(fruitDefaults), { name: 'color', type: 'string' }, { name: 'tipColor', type: 'string' }],
-    evaluate: ({ path, props }) => ({ geometry: freeze({ ...fruitMesh(props, path) }) }),
-  },
-  {
-    type: 'geo:stamp', inputs: ports('object', 'points'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'type', type: 'string', required: true }, { name: 'props', type: 'object' }, { name: 'bind', type: 'object' },
-      { name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
-    evaluate: context => ({ geometry: freeze(evaluateStamp(context, type => geo.find(node => node.type === type))) }),
-  },
-  {
-    type: 'geo:plant', inputs: [], outputs: ports('object', 'geometry', 'stems', 'leaves', 'points', 'polylines'),
-    props: [{ name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'params', type: 'object' },
-      { name: 'height', type: 'number' }, { name: 'spread', type: 'number' }, { name: 'age', type: 'number' },
-      { name: 'thickness', type: 'number' }, { name: 'seed', type: 'number', default: 1 }, { name: 'detail', type: 'string' }],
-    evaluate: context => evaluatePlant(context, type => geo.find(node => node.type === type)),
-  },
-  {
     type: 'geo:mesh', inputs: [], outputs: ports('object', 'geometry'),
     props: [{ name: 'positions', type: 'object', required: true }, { name: 'indices', type: 'object' }, { name: 'uvs', type: 'object' },
       { name: 'normals', type: 'object' }, { name: 'smooth', type: 'boolean' }, { name: 'colors', type: 'object' }],
@@ -458,7 +410,7 @@ const geo: BuiltinNodeType[] = [
   },
   {
     type: 'geo:copy', inputs: ports('object', 'points', 'geometry'), outputs: ports('object', 'geometry'),
-    props: [{ name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }],
+    props: [{ name: 'points', type: 'object' }, { name: 'orient', type: 'string', default: 'full' }, { name: 'instances', type: 'string', default: 'off' }],
     evaluate: context => ({ geometry: evaluateCopy(context) }),
   },
   {
@@ -591,12 +543,12 @@ export function createContextRegistry(extensions: readonly ExtensionContextDefin
 
 export function allowedSource(target: ContextStage, source: ContextStage): boolean {
   switch (target) {
-    case 'audio': return source === 'audio';
-    case 'ch': return source === 'audio' || source === 'ch';
-    case 'geo': return source === 'audio' || source === 'ch' || source === 'geo';
-    case 'img': return false;
-    case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'img' || source === 'obj';
-    case 'evaluate': case 'output': return source !== 'output' && source !== 'reserved';
-    case 'reserved': return false;
+  case 'audio': return source === 'audio';
+  case 'ch': return source === 'audio' || source === 'ch';
+  case 'geo': return source === 'audio' || source === 'ch' || source === 'geo';
+  case 'img': return false;
+  case 'obj': return source === 'audio' || source === 'ch' || source === 'geo' || source === 'img' || source === 'obj';
+  case 'evaluate': case 'output': return source !== 'output' && source !== 'reserved';
+  case 'reserved': return false;
   }
 }

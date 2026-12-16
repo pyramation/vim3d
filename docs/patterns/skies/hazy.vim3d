@@ -1,0 +1,18 @@
+vim3d 2
+# hazy: Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud.
+world sky on
+world sky lighting on
+world sun on
+world sun intensity 0.75
+world sky intensity 1.1
+world haze density 0.0012
+world haze height 400
+world haze color 0.86 0.87 0.88
+
+node /geo/sky-hazy geo:clouds
+set kind cirrus
+set coverage 0.55
+set opacity 0.8
+add geo
+name sky-hazy
+connect /geo/sky-hazy/geometry /obj/sky-hazy/geometry

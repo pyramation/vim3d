@@ -1,0 +1,34 @@
+# @vim3d/buildings
+
+Buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes, made by rules that cut a shape into parts.
+
+Install the nodes by passing `buildings()` as the `contexts` of whatever compiles the scene:
+
+```ts
+import { compileScene } from '@vim3d/core';
+import { buildings } from '@vim3d/buildings';
+
+const scene = compileScene({ path: 'street.vim3d', text }, { contexts: buildings() });
+```
+
+```vim3d
+node /geo/house geo:building
+set kind victorian
+set seed 7
+```
+
+- `geo:building`: one building of a kind (`italianate`, `victorian`, `queenanne`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse`, `tower`), varied by `seed`. `paint` names one of the kind's colour schemes (`teal`, `terracotta`, `butter` and more for the San Francisco kinds), `params` holds a kind's options (`{"turret": 1}`), and `parts` changes any number or colour of any part. `detail` (`full`, `panels`, `mass`) makes it lighter for far away.
+- `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`, `bay`, `slope`, `inset`, `place`.
+- Both take a `footprint`: a lot of any shape, written out or wired from `geo:footprint`. Each edge is a wall, and the roof follows the outline (hip, gable, mansard, shed or flat, from its straight skeleton). A list of outlines is a lot with courtyards.
+- Both have a `glass` output beside `geometry`: connect it to an object with low `roughness` for windows that reflect.
+- `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront`: the parts, each a node of its own.
+
+Pass kinds of your own with `buildings([], { kinds })`.
+
+[The catalogue](https://github.com/pyramation/vim3d/blob/master/docs/buildings/README.md) shows every kind, paint and part with its
+numbers and choices. It is written from `buildingCatalog()`, which describes them as data: use it to list a kind's
+options in a form, or a paint's colours as swatches. `node scripts/catalog.mjs` writes the page again, and with
+`--render` its pictures.
+
+The Vim3D command line installs them for every scene. The nodes and the rule language are described under
+"Buildings" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).

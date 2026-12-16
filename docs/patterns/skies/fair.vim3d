@@ -1,0 +1,25 @@
+vim3d 2
+# fair: A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered.
+world sky on
+world sky lighting on
+world sun on
+world sun intensity 1
+world sky intensity 1
+world haze density 0
+world haze height 0
+world haze color 1 1 1
+
+node /geo/sky-fair-1 geo:clouds
+set kind cumulus
+set coverage 0.35
+add geo
+name sky-fair-1
+connect /geo/sky-fair-1/geometry /obj/sky-fair-1/geometry
+
+node /geo/sky-fair-2 geo:clouds
+set kind cirrus
+set coverage 0.35
+set opacity 0.7
+add geo
+name sky-fair-2
+connect /geo/sky-fair-2/geometry /obj/sky-fair-2/geometry
