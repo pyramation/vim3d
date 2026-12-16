@@ -71,4 +71,5 @@ images with no scene at all.
 
 The node makes ordinary meshes that carry their images (`image`, and where the pattern has them `normalImage` and
 `roughnessImage`: each `{ width, height, pixels }`, RGBA bytes row by row from the bottom, repeating). `@vim3d/threejs`
-draws all three.
+draws all three; the roughness shows on an object drawn with the physical material (one that sets `roughness`, or
+any geometry under sky lighting). `@vim3d/blender` sends the same images to Cycles, so both draw the same pixels.

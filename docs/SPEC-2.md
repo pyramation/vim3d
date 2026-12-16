@@ -1945,7 +1945,13 @@ a corner and a brick is the same size on every wall. Corners are no
 longer shared between triangles. The mesh keeps its colours, which tint
 the image, or is white. It carries `image` and, where the pattern has
 them, `normalImage` and `roughnessImage`, which a renderer lays by the
-same `uvs`.
+same `uvs`. `@vim3d/threejs` draws the relief on any object, and the
+roughness on one drawn with its physical material: an object that sets
+`roughness`, `metalness`, `transmission` or `ior`, or any geometry under
+sky lighting or an environment. The roughness image is then the
+roughness, and the object's own number does not scale it. The Blender
+exporter sends each image once (`images` of the render scene; a texture
+names one as `image:N`), so Cycles draws the same pixels.
 
 A definition is an object:
 

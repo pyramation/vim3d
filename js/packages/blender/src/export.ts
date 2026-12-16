@@ -11,6 +11,8 @@ export interface RenderScene {
   readonly frame: number;
   readonly camera?: RenderCamera;
   readonly meshes: readonly RenderMesh[];
+  /** Images the scene made itself and its meshes carry: a texture whose asset is `image:N` is the one at N. */
+  readonly images?: readonly RenderImage[];
   readonly curves?: readonly RenderCurve[];
   /** Direct lights with shadows; units follow SPEC-2 Lighting. */
   readonly lights: readonly RenderLight[];
@@ -56,8 +58,17 @@ export interface RenderCamera {
   readonly zfar: number;
 }
 export interface RenderTexture {
+  /** `builtin:NAME`, a file, or `image:N` for one of the scene's own `images`. */
   readonly asset: string;
   readonly repeat: readonly [number, number];
+  /** The image is see-through where its alpha is under a half. */
+  readonly cutout?: true;
+}
+export interface RenderImage {
+  readonly width: number;
+  readonly height: number;
+  /** RGBA bytes, row by row from the bottom, in base64. */
+  readonly data: string;
 }
 export interface ExportRenderSceneOptions {
   /** Base directory for resolving relative external texture asset paths. */
@@ -183,21 +194,46 @@ function resolveTexture(texture: TextureSnapshot | undefined, baseDir?: string):
   return texture ? { asset: resolveAsset(texture.asset, baseDir), repeat: [texture.repeat[0], texture.repeat[1]] } : undefined;
 }
 
-function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false, baseDir?: string): RenderMaterial {
-  const material = (Array.isArray(input) ? input[0] : input) as (Material & { color?: Color; userData?: { vim3dTexture?: TextureSnapshot } }) | undefined;
+/** The images met so far, each once however many meshes carry it. */
+interface Images { readonly list: RenderImage[]; readonly known: Map<unknown, { at: number; cutout: boolean }> }
+
+/** An image a mesh carries, which the viewer draws from memory: named by its place in the scene's list. */
+function carried(texture: unknown, images?: Images): RenderTexture | undefined {
+  const { userData, image } = (texture ?? {}) as { userData?: { vim3dImage?: unknown }; image?: { data?: unknown; width?: number; height?: number } };
+  if (!images || userData?.vim3dImage !== true || !image || !(image.data instanceof Uint8Array)) return undefined;
+  const { data, width, height } = image;
+  if (typeof width !== 'number' || typeof height !== 'number' || data.length !== width * height * 4) return undefined;
+  let found = images.known.get(data);
+  if (!found) {
+    let cutout = false;
+    for (let i = 3; i < data.length && !cutout; i += 4) cutout = data[i] < 128;
+    found = { at: images.list.length, cutout };
+    images.known.set(data, found);
+    images.list.push({ width, height, data: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64') });
+  }
+  return { asset: 'image:' + found.at, repeat: [1, 1], ...(found.cutout && { cutout: true as const }) };
+}
+
+function materialData(input: Material | Material[], snapshot: ObjectSnapshot, line = false, baseDir?: string, images?: Images): RenderMaterial {
+  const material = (Array.isArray(input) ? input[0] : input) as (Material & {
+    color?: Color; map?: unknown; normalMap?: unknown; roughnessMap?: unknown; userData?: { vim3dTexture?: TextureSnapshot };
+  }) | undefined;
   const sample = snapshot.material;
   const color = material?.color && !(line && sample) ? rgb(material.color)
     : sample ? [sample.diffuse[0], sample.diffuse[1], sample.diffuse[2]] as Vec3 : [1, 1, 1] as Vec3;
   const emission = sample?.emission;
-  const texture = !line ? resolveTexture(material?.userData?.vim3dTexture ?? sample?.texture, baseDir) : undefined;
-  const normalMap = !line ? resolveTexture(sample?.normalMap, baseDir) : undefined;
-  const roughnessMap = !line ? resolveTexture(sample?.roughnessMap, baseDir) : undefined;
+  // A mesh that carries its own images is drawn with those, as the viewer draws it.
+  const own = !line ? { texture: carried(material?.map, images), normalMap: carried(material?.normalMap, images), roughnessMap: carried(material?.roughnessMap, images) } : undefined;
+  const texture = !line ? own?.texture ?? resolveTexture(material?.userData?.vim3dTexture ?? sample?.texture, baseDir) : undefined;
+  const normalMap = !line ? own?.normalMap ?? (own?.texture ? undefined : resolveTexture(sample?.normalMap, baseDir)) : undefined;
+  const roughnessMap = !line ? own?.roughnessMap ?? (own?.texture ? undefined : resolveTexture(sample?.roughnessMap, baseDir)) : undefined;
   return {
     color, opacity: material?.opacity ?? 1,
     specular: sample ? [sample.specular[0], sample.specular[1], sample.specular[2]] : zero,
     shininess: sample?.shininess ?? 0,
     ...(emission && { emission: [emission[0], emission[1], emission[2]] as Vec3 }),
-    ...(sample?.roughness !== undefined && { roughness: sample.roughness }),
+    // A roughness image a mesh carries is the roughness, not a share of the object's own.
+    ...(own?.roughnessMap ? { roughness: 1 } : sample?.roughness !== undefined && { roughness: sample.roughness }),
     ...(sample?.metalness !== undefined && { metalness: sample.metalness }),
     ...(sample?.transmission !== undefined && { transmission: sample.transmission }),
     ...(sample?.ior !== undefined && { ior: sample.ior }),
@@ -207,7 +243,7 @@ function materialData(input: Material | Material[], snapshot: ObjectSnapshot, li
   };
 }
 
-function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): RenderMesh | undefined {
+function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string, images?: Images): RenderMesh | undefined {
   const geometry = mesh.geometry as BufferGeometry;
   const position = geometry.getAttribute('position');
   if (!position || position.count < 3) return undefined;
@@ -247,7 +283,7 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
       if (compactIndex === undefined) {
         compactIndex = materials.length;
         slotMap.set(rawIndex, compactIndex);
-        materials.push(materialData(mesh.material[rawIndex] ?? mesh.material[0], snapshot, false, baseDir));
+        materials.push(materialData(mesh.material[rawIndex] ?? mesh.material[0], snapshot, false, baseDir, images));
       }
       groups.push({ start: group.start, count: group.count, materialIndex: compactIndex });
     }
@@ -266,7 +302,7 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string): Rende
   }
   return {
     ...data,
-    ...materialData(mesh.material, snapshot, false, baseDir),
+    ...materialData(mesh.material, snapshot, false, baseDir, images),
   };
 }
 
@@ -318,6 +354,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     three.scene.updateMatrixWorld(true);
     const seen = new Set<Object3D>();
     const meshes: RenderMesh[] = [];
+    const images: Images = { list: [], known: new Map() };
     const curves: RenderCurve[] = [];
     for (const object of snapshot.objects) {
       if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
@@ -326,7 +363,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
         if (seen.has(node) || !visible(node)) return;
         seen.add(node);
         if ((node as Mesh).isMesh) {
-          const data = meshData(node as Mesh, object, options.baseDir);
+          const data = meshData(node as Mesh, object, options.baseDir, images);
           if (data) meshes.push(data);
         } else if ((node as Line).isLine) {
           const data = curveData(node as Line, object);
@@ -397,6 +434,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     return {
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,
       ...(projectors.length && { projectors }),
+      ...(images.list.length && { images: images.list }),
       ...(curves.length && { curves }),
       ...(haze && haze.density > 0 && { haze }),
       ...(environment && { environment }),

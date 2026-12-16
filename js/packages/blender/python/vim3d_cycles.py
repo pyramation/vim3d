@@ -15,6 +15,7 @@ per metre. Beams are camera-only additive shafts; in haze each also casts a narr
 spot that only the volume sees (so the air glows around it), and `light` beams let
 that spot light and shadow surfaces too, at `beamPower` W/sr per unit intensity.
 """
+import base64
 import json
 import math
 import os
@@ -130,6 +131,8 @@ _BUILTIN_STRENGTH = {
     "stone": 2.0, "water": 0.5, "windows": 3.0, "wood": 0.8,
 }
 _IMAGE_CACHE = {}
+# The images the scene made itself: a texture whose asset is "image:N" is the one at N.
+_SCENE_IMAGES = []
 
 
 def _imul(a, b):
@@ -234,14 +237,42 @@ def _builtin_image(name, normal):
                 pixels[idx + 2] = max(0.0, min(1.0, b / 255.0))
                 pixels[idx + 3] = 1.0
     img = bpy.data.images.new(f"builtin:{name}{'_normal' if normal else ''}", width=size, height=size, alpha=True)
-    img.pixels.foreach_set(pixels)
+    # The colour space first: Blender 5 clears the pixels of a made image when it is set after them.
     img.colorspace_settings.name = "Non-Color" if normal else "sRGB"
+    img.pixels.foreach_set(pixels)
     img.pack()
     _IMAGE_CACHE[key] = img
     return img
 
 
+def _scene_image(asset, colorspace):
+    """An image a mesh carries: RGBA bytes, row by row from the bottom, as the viewer draws it."""
+    key = (colorspace, asset)
+    if key in _IMAGE_CACHE:
+        return _IMAGE_CACHE[key]
+    img = None
+    try:
+        spec = _SCENE_IMAGES[int(asset[len("image:"):])]
+        width, height = spec["width"], spec["height"]
+        raw = base64.b64decode(spec["data"])
+        if len(raw) == width * height * 4:
+            img = bpy.data.images.new(f"{asset}:{colorspace}", width=width, height=height, alpha=True)
+            img.alpha_mode = "CHANNEL_PACKED"
+            # The colour space first: Blender 5 clears the pixels of a made image when it is set after them.
+            img.colorspace_settings.name = colorspace
+            img.pixels.foreach_set([byte / 255.0 for byte in raw])
+            img.pack()
+    except (ValueError, IndexError, KeyError):
+        img = None
+    if img is None:
+        print(f"vim3d-blender: scene image not found, skipping: {asset}")
+    _IMAGE_CACHE[key] = img
+    return img
+
+
 def load_image(asset, colorspace, kind="color"):
+    if asset.startswith("image:"):
+        return _scene_image(asset, colorspace)
     if asset.startswith("builtin:"):
         if kind == "data":
             return None
@@ -306,8 +337,15 @@ def material(data, fill, ao, vertex_colors=False, physical_sky=False):
     is_pbr = any(k in data for k in ("roughness", "metalness", "transmission", "ior", "roughnessMap"))
 
     albedo_socket = None
+    cutout = None
     if data.get("texture"):
         ctex = tex_node(nodes, links, data["texture"], "sRGB", "color")
+        if ctex is not None and data["texture"].get("cutout"):
+            # See-through where the image's alpha is under a half, as the viewer cuts it.
+            cutout = nodes.new("ShaderNodeMath")
+            cutout.operation = "GREATER_THAN"
+            cutout.inputs[1].default_value = 0.5
+            links.new(ctex.outputs["Alpha"], cutout.inputs[0])
         if ctex is not None:
             tinted = nodes.new("ShaderNodeMix")
             tinted.data_type = "RGBA"
@@ -375,6 +413,12 @@ def material(data, fill, ao, vertex_colors=False, physical_sky=False):
         bsdf.inputs["Specular IOR Level"].default_value = min(1.0, mean(spec))
 
     bsdf.inputs["Alpha"].default_value = data.get("opacity", 1.0)
+    if cutout is not None:
+        solid = nodes.new("ShaderNodeMath")
+        solid.operation = "MULTIPLY"
+        links.new(cutout.outputs[0], solid.inputs[0])
+        solid.inputs[1].default_value = data.get("opacity", 1.0)
+        links.new(solid.outputs[0], bsdf.inputs["Alpha"])
     if data.get("emission"):
         bsdf.inputs["Emission Color"].default_value = (*data["emission"], 1.0)
         bsdf.inputs["Emission Strength"].default_value = 1.0
@@ -992,6 +1036,7 @@ def main():
     settings = json.loads(args[2]) if len(args) > 2 else {}
     with open(scene_file) as f:
         data = json.load(f)
+    _SCENE_IMAGES[:] = data.get("images", [])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"

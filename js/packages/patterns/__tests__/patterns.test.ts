@@ -148,6 +148,10 @@ test('geo:pattern gives the images, and a piece of surface to see them on', () =
   // The same settings give the same images, not new ones.
   const twice = build('node /geo/a geo:pattern\nset kind sand\nset resolution 16\nnode /geo/b geo:pattern\nset kind sand\nset resolution 16');
   expect(twice[0].outputs.image).toBe(twice[1].outputs.image);
+  // Two surfaces of one pattern share its images, whatever their sizes.
+  const sized = build('node /geo/a geo:pattern\nset kind sand\nset resolution 16\nnode /geo/b geo:pattern\nset kind sand\nset resolution 16\nset width 9\nset lie upright');
+  expect(sized[0].outputs.image).toBe(sized[1].outputs.image);
+  expect(sized[0].outputs.geometry).not.toBe(sized[1].outputs.geometry);
 
   expect(refused('node /geo/p geo:pattern')).toContain('set kind to a built-in pattern, or definition to an object');
   expect(refused('node /geo/p geo:pattern\nset kind bricks')).toContain('kind must be one of brick, stone, concrete');

@@ -102,6 +102,8 @@ function imageTexture(image: { width: number; height: number; pixels: number[]; 
     texture.minFilter = LinearMipmapLinearFilter;
     texture.magFilter = LinearFilter;
     if (image.repeat === true) texture.wrapS = texture.wrapT = RepeatWrapping;
+    // Marked, so that an exporter can tell an image the scene made from a texture loaded by name.
+    texture.userData.vim3dImage = true;
     texture.needsUpdate = true;
     imageTextures.set(image, texture);
   }

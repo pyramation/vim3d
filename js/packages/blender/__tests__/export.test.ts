@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, fromStorageGraph, toStorageGraph } from '@vim3d/core';
+import { patterns } from '@vim3d/patterns';
 
 import { toRenderScene } from '../src/export';
 
@@ -92,6 +93,40 @@ describe('toRenderScene', () => {
     expect(tree(before)?.positions).toEqual(tree(after)?.positions);
     expect(tree(before)?.colors).toBeDefined();
     expect(tree(before)?.colors).not.toEqual(tree(after)?.colors);
+  });
+
+  it('sends the images a mesh carries, each once, and names them in its textures', () => {
+    const text = camera + [
+      'node /geo/a geo:pattern', 'set kind brick', 'set resolution 8', 'add geo', 'name wall', 'roughness 0.8', 'connect /geo/a/geometry /obj/wall/geometry',
+      'node /geo/b geo:pattern', 'set kind brick', 'set resolution 8', 'set width 5', 'add geo', 'name floor', 'roughness 0.3', 'connect /geo/b/geometry /obj/floor/geometry',
+      'node /geo/c geo:pattern', 'set definition {"color": "#336699", "alpha": "step(0.5, @u)"}', 'set resolution 4', 'add geo', 'name leaf', 'roughness 0.3',
+      'connect /geo/c/geometry /obj/leaf/geometry',
+      'add cube', 'name plain', 'texture builtin:brick',
+    ].join('\n');
+    const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: patterns() });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    const scene = toRenderScene(compiled.value, snapshot.value);
+    const mesh = (name: string) => scene.meshes.find(one => one.name === '/obj/' + name)!;
+    // Two meshes of one pattern share its three images; the third pattern has colours only.
+    expect(scene.images).toHaveLength(4);
+    const [wall, floor, leaf] = [mesh('wall'), mesh('floor'), mesh('leaf')];
+    expect([wall.texture, wall.normalMap, wall.roughnessMap]).toEqual([floor.texture, floor.normalMap, floor.roughnessMap]);
+    expect(new Set([wall.texture!.asset, wall.normalMap!.asset, wall.roughnessMap!.asset, leaf.texture!.asset])).toEqual(new Set(['image:0', 'image:1', 'image:2', 'image:3']));
+    // An image is its bytes, row by row from the bottom.
+    const sent = scene.images![Number(leaf.texture!.asset.slice(6))];
+    expect([sent.width, sent.height]).toEqual([4, 4]);
+    expect([...Buffer.from(sent.data, 'base64')].slice(0, 8)).toEqual([0x33, 0x66, 0x99, 0, 0x33, 0x66, 0x99, 0]);
+    // See-through where it has holes, and only then.
+    expect([leaf.texture!.cutout, wall.texture!.cutout]).toEqual([true, undefined]);
+    // A roughness image is the roughness; without one the object's own number stands.
+    expect([floor.roughness, leaf.roughness, leaf.roughnessMap]).toEqual([1, 0.3, undefined]);
+    expect(wall.uvs).toHaveLength(8);
+    // A texture by name is still sent by name.
+    expect(mesh('plain').texture).toEqual({ asset: 'builtin:brick', repeat: [1, 1] });
+    // A scene with no such mesh sends no images.
+    expect(render(camera + 'add cube').images).toBeUndefined();
   });
 
   it('exports point lights without the template emitter and retains vertex RGB on meshes', () => {

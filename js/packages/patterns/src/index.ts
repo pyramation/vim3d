@@ -20,6 +20,8 @@ const flat = (pixels: number[]): PatternImage => ({ width: 1, height: 1, pixels,
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 // A pattern is a function of its props alone, so one made before is handed back as it was.
 const made = new WeakMap<PatternKinds, Map<string, ContextValues>>();
+// And its images are a function of fewer: two surfaces of one pattern share them.
+const bakes = new WeakMap<PatternKinds, Map<string, Baked>>();
 
 function evaluatePattern(path: string, props: ContextValues, kinds: PatternKinds, worn?: unknown): ContextValues {
   const invalid = (message: string): never => fail('invalid-pattern', `${path}: ${message}`);
@@ -33,10 +35,18 @@ function evaluatePattern(path: string, props: ContextValues, kinds: PatternKinds
   if (!isRecord(chosen)) return invalid('set kind to a built-in pattern, or definition to an object (see the specification)');
   if (typeof width !== 'number' || typeof depth !== 'number' || !(width > 0 && depth > 0)) return invalid('width and depth must be numbers above 0');
   if (lie !== 'flat' && lie !== 'upright') return invalid('lie must be flat or upright');
-  const baked: Baked = bakePattern(chosen as unknown as PatternDefinition, {
-    resolution: resolution as number, seed: seed as number, time: time as number, ...(props.size !== undefined && { size: props.size as number }),
-    ...(props.params !== undefined && { params: props.params as Record<string, unknown> }), ...(props.colors !== undefined && { colors: props.colors as Record<string, unknown> }),
-  }, path);
+  let kept = bakes.get(kinds);
+  if (!kept) bakes.set(kinds, kept = new Map());
+  const which = JSON.stringify([kind, definition, seed, resolution, time, props.size, props.params, props.colors]);
+  let baked = kept.get(which);
+  if (!baked) {
+    baked = bakePattern(chosen as unknown as PatternDefinition, {
+      resolution: resolution as number, seed: seed as number, time: time as number, ...(props.size !== undefined && { size: props.size as number }),
+      ...(props.params !== undefined && { params: props.params as Record<string, unknown> }), ...(props.colors !== undefined && { colors: props.colors as Record<string, unknown> }),
+    }, path);
+    if (kept.size >= 32) kept.delete(kept.keys().next().value!);
+    kept.set(which, baked);
+  }
   // A pattern with no relief gives a flat one, and with no roughness of its own leaves the surface's as it is.
   const images = { image: baked.image, normal: baked.normal ?? flat([128, 128, 255, 255]), roughness: baked.roughness ?? flat([255, 255, 255, 255]) };
   // Given a mesh, that mesh wearing it.
