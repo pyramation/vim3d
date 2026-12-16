@@ -3,7 +3,8 @@ import {
 } from '@vim3d/core';
 
 import { type BuildingKind, buildingKinds } from './kinds.js';
-import { glassOf, partMakers, type PartMesh } from './parts.js';
+import { partMakers } from './makers.js';
+import { glassOf, type PartMesh } from './mesh.js';
 
 /**
  * A shape grammar over boxes (after Wonka et al. 2003 and Müller et al. 2006).
@@ -476,13 +477,13 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     }
     const part = parts[name] as Record<string, ContextValue> | undefined;
     // Things that stand in front of a wall have no flat stand-in: without their part they are left out.
-    if (part && detail !== 'full' && ['geo:portico', 'geo:chimney'].includes(part.type as string)) continue;
+    if (part && detail !== 'full' && standing.includes(part.type as string)) continue;
     if (part && detail !== 'full') {
       // Without its part a piece is a flat panel in the part's main colour: glass for a window, the leaf for a door.
       // Steps stand in front of a wall, so without them their piece is that wall.
       const flat = part.type === 'geo:window' ? part.glassColor ?? '#27384a' : part.type === 'geo:stairs' ? part.wallColor ?? colors[name] : part.color ?? colors[name];
       if (flat !== undefined && !tones.has(name)) tones.set(name, linear(flat, `parts.${name}`, invalid));
-    } else if (part && (sx < 0.3 || sy < 0.3) && !['geo:siding', 'geo:panel', 'geo:cornice'].includes(part.type as string)) {
+    } else if (part && (sx < 0.3 || sy < 0.3) && roomy.includes(part.type as string)) {
       // Too small a piece for its part, as on a lot the kind was not written for: a plain panel in the wall's colour.
       const flat = part.wallColor ?? part.color ?? colors[name];
       if (flat !== undefined && !tones.has(name)) tones.set(name, linear(flat, `parts.${name}`, invalid));
@@ -552,27 +553,33 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
 }
 
 const results = new Map<string, ContextValues>();
+/** Parts that stand in front of a wall or above it: they have no flat stand-in, so lighter levels leave them out. */
+const standing = ['geo:portico', 'geo:chimney', 'geo:column', 'geo:balustrade', 'geo:bracket', 'geo:pediment', 'geo:turret'];
+/** Parts that need room: in a piece under 0.3 either way they are a plain panel. */
+const roomy = ['geo:window', 'geo:door', 'geo:stairs', 'geo:portico', 'geo:roof', 'geo:chimney', 'geo:turret'];
 
 /** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
 export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
-  const { kind = 'victorian', definition, seed, params = {}, colors = {}, detail = 'full', distance, near, far } = props;
+  const { kind = 'victorian', definition, seed, params = {}, colors = {}, detail = 'full', distance, near, far, paint } = props;
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
-  if (!isRecord(params) || !isRecord(colors)) return invalid('params and colors must be objects');
+  if (!isRecord(params) || !isRecord(colors) || !isRecord(props.parts ?? {})) return invalid('params, colors and parts must be objects');
   let chosen: BuildingKind;
   if (definition !== undefined) {
     if (!isRecord(definition)) return invalid('definition must be an object');
     const base = typeof definition.kind === 'string' && Object.hasOwn(kinds, definition.kind) ? kinds[definition.kind] : undefined;
     if (definition.kind !== undefined && !base) return invalid('definition.kind must be one of ' + Object.keys(kinds).join(', '));
     // A definition is a whole kind, or changes to a named one.
-    chosen = { ...(base ?? { width: 10, depth: 10, floors: 2, params: {}, palettes: [], parts: {}, rules: [] }), ...definition as object } as BuildingKind;
+    chosen = { ...(base ?? { width: 10, depth: 10, floors: 2, params: {}, palettes: {}, parts: {}, rules: [] }), ...definition as object } as BuildingKind;
     if (base) {
       chosen = { ...chosen, params: { ...base.params, ...definition.params as object }, parts: { ...base.parts, ...definition.parts as object } };
     }
   } else if (typeof kind === 'string' && Object.hasOwn(kinds, kind)) chosen = kinds[kind];
   else return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
   if (!Array.isArray(chosen.rules) || !chosen.rules.length) return invalid('a definition needs rules');
-  if (!Array.isArray(chosen.palettes) || !isRecord(chosen.parts) || !isRecord(chosen.params)) return invalid('a definition\'s palettes must be a list, and its parts and params objects');
+  if (!(Array.isArray(chosen.palettes) || isRecord(chosen.palettes)) || !isRecord(chosen.parts) || !isRecord(chosen.params)) {
+    return invalid('a definition\'s palettes must be a list or an object of named palettes, and its parts and params objects');
+  }
 
   // Every number is drawn in a fixed order, whether or not the node overrides it, so changing one leaves the rest.
   const random = seededRandom(seed);
@@ -591,16 +598,25 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
   const numbers: Record<string, number> = { floors };
   for (const [name, range] of Object.entries(chosen.params)) numbers[name] = pick('params.' + name, range, params[name]);
   for (const [name, value] of Object.entries(params)) if (!(name in numbers)) numbers[name] = pick('params.' + name, value, value);
-  const palette = chosen.palettes.length ? chosen.palettes[Math.floor(random() * chosen.palettes.length)] : {};
+  // The seed picks a palette; `paint` names one instead. The draw is made either way, so the rest stays the same.
+  const palettes = chosen.palettes as Readonly<Record<string, unknown>> | readonly unknown[];
+  const names = Object.keys(palettes), drawn = names.length ? names[Math.floor(random() * names.length)] : undefined;
+  if (paint !== undefined && (typeof paint !== 'string' || !names.includes(paint))) return invalid('paint must be one of ' + names.join(', '));
+  const named = (paint as string | undefined) ?? drawn;
+  const palette = named === undefined ? {} : (palettes as Readonly<Record<string, unknown>>)[named];
   if (!isRecord(palette)) return invalid('a palette must be an object of colours');
   const tones: Record<string, ContextValue> = { ...palette as Record<string, ContextValue>, ...colors as Record<string, ContextValue> };
   const parts: Record<string, Record<string, ContextValue>> = {};
-  for (const [name, part] of Object.entries(chosen.parts)) {
-    if (!isRecord(part)) return invalid(`parts.${name} must be an object`);
-    parts[name] = Object.fromEntries(Object.entries(part).map(([key, value]) => {
-      if (typeof value !== 'string' || !value.startsWith('@')) return [key, value as ContextValue];
-      const tone = tones[value.slice(1)];
-      return [key, tone === undefined ? invalid(`parts.${name}.${key} names ${value}, which is not a colour of the building`) : tone];
+  // The node's own `parts` change the kind's, a part at a time: any number or colour of any part is an option.
+  const changes = (props.parts ?? {}) as Record<string, ContextValue>;
+  for (const name of new Set([...Object.keys(chosen.parts), ...Object.keys(changes)])) {
+    const own = (chosen.parts as Record<string, unknown>)[name] ?? {}, change = changes[name] ?? {};
+    if (!isRecord(own) || !isRecord(change)) return invalid(`parts.${name} must be an object`);
+    parts[name] = Object.fromEntries(Object.entries({ ...own, ...change }).map(([key, value]) => {
+      // "@Trim" is one of the building's colours, and "$crown" one of its numbers.
+      if (typeof value !== 'string' || !/^[@$]/.test(value)) return [key, value as ContextValue];
+      const found = value[0] === '@' ? tones[value.slice(1)] : numbers[value.slice(1)];
+      return [key, found === undefined ? invalid(`parts.${name}.${key} names ${value}, which is not a ${value[0] === '@' ? 'colour' : 'number'} of the building`) : found];
     }));
   }
   return evaluateGrammar({

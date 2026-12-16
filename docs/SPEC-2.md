@@ -1249,9 +1249,9 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
-| `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors` (objects), `seed` (1), `detail` (`full`). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
+| `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`). From `@vim3d/buildings`; see below. | — | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1). From `@vim3d/buildings`; see below. | — | `geometry`, `points` (objects) |
-| `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object); a window and a door also `glass` |
+| `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — | `geometry` (object); a window and a door also `glass` |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1935,15 +1935,22 @@ at the origin and the wall face at z = 0. The opening is cut back
 
 | Node | Props |
 | --- | --- |
-| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. |
+| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. Also `scroll` (0): the hood's two brackets scrolled. `keystone` (0): the size of a keystone at the head, in `keyColor`. `colonnettes` (0): the thickness of a slim round column each side, with a head in `capitalColor`. `sashColor`: the sashes and glazing bars in a colour of their own. Over an arch the casing and the hood follow the arch. |
 | `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
 | `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `color`, `lineColor`. |
 | `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. |
-| `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a panel between each pair, a row of small blocks, and mouldings stepping out to the crown. `color`, `accentColor` (the panels). |
-| `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `color`, `frameColor`. |
-| `geo:stairs` | `width` (1.6), `height` (2.6): steps down from a door, out from the wall, a riser about every 0.18. `tread` (0.28), `landing` (1): the depth of a step and of the top. `wall` (0.16): the thickness of the wall each side, which slopes with the steps and ends in a post. `color`, `wallColor`, `trimColor`. |
-| `geo:portico` | `width` (1.7), `height` (3), `out` (0.9): a porch over a door: two columns with bases and heads, two flat ones against the wall, a beam, and with `pediment` (1) a small gable. `column` (0.17). `color`. |
+| `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a motif between each two, a row of small blocks, and mouldings stepping out to the crown. `brackets` (1), `dentils` (1): 0 leaves the brackets or the small blocks out. `pairs` (0): 1 sets the brackets in pairs. `scroll` (1): scrolled brackets, or with 0 plain blocks. `frieze` (`panels`): the motif between brackets, one of a frieze's. `color`, `accentColor` (the motif), `bracketColor`, `dentilColor`, `friezeColor`, `crownColor`. |
+| `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `motif` (`plain`): a figure on its field: `diamond`, `sunburst` (rays fanning up from the middle of the lower edge), `disc` or `cross`. `color`, `frameColor`, `motifColor`. |
+| `geo:stairs` | `width` (1.6), `height` (2.6): steps down from a door, out from the wall, a riser about every 0.18. `tread` (0.28), `landing` (1): the depth of a step and of the top. `wall` (0.16): the thickness of the wall each side, which slopes with the steps and ends in a post with a ball on it. `balusters` (0): 1 makes each side a rail on balusters over a low string; `kind` (`turned`) and `spacing` (0.15) as for a balustrade. `color`, `wallColor`, `trimColor`, `balusterColor`, `postColor`, `accentColor` (a panel on each post). |
+| `geo:portico` | `width` (1.7), `height` (3), `out` (0.9): a porch over a door: two columns with bases and heads, two flat ones against the wall, a beam, and with `pediment` (1) a small gable. `column` (0.17). `round` (0): 1 makes the two columns round, with `flutes` (0) and a `capital` (`doric`) as for a column. `arch` (0): an arch between the columns under the beam, 1 a half circle. `spindles` (0): the height of a row of spindles there in its place. `balcony` (0): the height of a balustrade round a flat top. `dentils` (0): 1 puts small blocks under the top. `color`, `accentColor`, `capitalColor`, `balusterColor`. |
 | `geo:chimney` | `width` (0.7), `depth` (0.7), `height` (2.4): a shaft, a band and two pots, standing up from a rectangle. `color`, `potColor`. |
+| `geo:bracket` | `width` (0.12), `height` (0.5), `out` (0.35): one bracket filling its piece: deep at the head, sweeping in, with a curl at the foot. `scroll` (1): with 0, two plain blocks. `color`. |
+| `geo:frieze` | `width` (4), `height` (0.45): a band across a wall, with a moulding above and below (`mould` 0.06 high, standing `out` 0.05) and a `motif` repeated every `spacing` (0.5): `dentils` (the default), `panels`, `discs`, `swags` (garlands hanging between knots), `scallops`, `diamonds` or `plain`. `color`, `motifColor`, `mouldColor`. |
+| `geo:balustrade` | `width` (2), `height` (0.95): balusters between two rails, with a post each end (`posts` 0.16 their size, 0 for none). `spacing` (0.14), `baluster` (0.08) and `rail` (0.07): the step between balusters and the thickness of each and of the rails. `kind` (`turned`): `turned`, `square` or `spindle`. `out` (0): how far from the wall it stands. `color`, `railColor`, `postColor`, `accentColor`. |
+| `geo:column` | `width` (0.4), `height` (3): a round column in the middle of its piece, its base as wide as the piece. `sides` (12). `flutes` (0): 1 stripes the shaft. `taper` (0.86): how much narrower the top is. `capital` (`doric`): `plain`, `doric`, `ionic` or `corinthian`. `out`: how far from the wall its middle stands (just clear of it). `color`, `capitalColor`. |
+| `geo:shingles` | `width` (3), `height` (1): a wall of shaped shingles `size` (0.16) wide in rows, each row half a shingle along from the one below. `pattern` (`fishscale`): `fishscale`, `diamond`, `square`, `sawtooth` or `hexagon`. Over about 5,000 shingles they are made bigger. `color`, `altColor` (odd rows), `lineColor` (the shadow between). |
+| `geo:pediment` | `width` (7), `pitch` (40): the triangle of wall under a roof's two slopes, as wide as its piece and as high as the pitch makes it. `field` (`shingles`): `shingles` (with `pattern` and `size` as above), `boards` or `plain`. `sunburst` (0.4): the share of the height, from the top, filled by rays in two colours. `window` (0.8), `windowHeight` (1.1): a window in the field, left out where it does not fit. `barge` (0.24): boards along the two slopes, standing `out` (0.3) and reaching `eave` (0.3) past the wall each side, with a disc at each foot (`scrolls` 1). `truss` (0): 1 puts a tie, a post and two struts across the peak. `finial` (0.9): the height of a spike on the peak. `color`, `altColor`, `lineColor`, `trimColor`, `bargeColor`, `sunColor`, `sunAltColor`, `finialColor`, `glassColor`, `sashColor`. Has a `glass` output. |
+| `geo:turret` | `width` (2.2), `height` (6): a round turret against a wall, as wide and as high as its piece, with a pointed roof `cone` (2.8) high above that and a spike (`finial` 0.8) on it. `sides` (12). `bands` (2): rings round it. `windows` (3): windows facing out, a row to each `storey` (3.4) of its height. `out`: how far from the wall its middle stands (a quarter of its width). `color`, `bandColor`, `roofColor`, `trimColor`, `glassColor`, `finialColor`. Has a `glass` output. |
 
 Roof kinds: `flat`; `hip`, four slopes, as high as half the shorter side
 times tan(`pitch`); `gable`, two slopes and a triangle of wall at each
@@ -1969,20 +1976,24 @@ on a lot. Its outputs are the grammar's.
 
 | Prop | Meaning |
 | --- | --- |
-| `kind` | `victorian` (the default), `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse` or `tower`. |
+| `kind` | `victorian` (the default), `italianate`, `queenanne`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse` or `tower`. |
 | `seed` | Picks everything the kind leaves open (1). |
 | `width`, `depth` | The lot. The kind's own if not given. |
 | `floors` | Whole floors above the ground floor. |
 | `params` | Any of the kind's numbers, such as `{"storey": 3.5}`. |
+| `paint` | The name of one of the kind's palettes, in place of the seed's choice: `teal`. |
 | `colors` | Colours by name, in place of the palette's: `{"Wall": "#ffffff"}`. |
+| `parts` | Changes to the kind's parts, a part at a time: `{"Cornice": {"pairs": 1, "frieze": "swags"}}`. The rest of each part stays. |
 | `definition` | A kind written in the scene, in place of `kind`. |
 | `detail` | `full`, `panels`, `mass` or `auto`. See "Detail" below. |
 | `distance`, `near`, `far` | For `detail auto`: how far away the building is, and the two limits (80 and 400). |
 
 | Kind | What it is |
 | --- | --- |
-| `victorian` | A narrow row house of the 1880s over a garage: an angled bay window with panels under its windows, steps up to a door under a porch, windows with pediments, a cornice on brackets that follows the bay, a flat or a gabled roof, a chimney, strong colours. |
-| `edwardian` | The house that followed, about 1905: a flat classical front, an angled bay over the garage with two windows on its face and panels under them, the door set back behind two columns up two steps, a band over the ground floor, a deep cornice straight across. |
+| `italianate` | San Francisco, the 1870s. A flat false front under a deep cornice on scrolled brackets; a slanted bay the full height, its tall windows arched with slim columns between them; an arched window with a hood and a keystone over the door; a porch on fluted columns; a long flight of steps; boarded walls. |
+| `victorian` | San Francisco, the 1880s: the Stick house. A square bay the full height with upright boards at its corners; panels with sunbursts under the windows and a band of discs over them; a porch on square posts with a row of spindles and a balustrade on top; a bracketed cornice that follows the bay. |
+| `queenanne` | San Francisco, the 1890s. A gable to the street, its field in fish-scale shingles under a sunburst, with boards along the slopes and a finial; a slanted bay under it; a band of shingles between the floors; an arched porch on round columns with a balustrade on top. |
+| `edwardian` | San Francisco after 1906: a flat classical front in two or three colours, of two or three floors. A slanted bay over the garage with two windows on its face and panels under them; the door set back behind two round columns up two steps; a band of small blocks over the ground floor; a deep cornice straight across. |
 | `georgian` | A brick house: brick in courses, even bays of twelve-paned windows with shutters, the door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the floors, a cornice, a hipped roof with a chimney at each end. |
 | `modern` | A rendered box that stands out over the ground floor, glazed from floor to ceiling; beside it a boarded wall set back with a balcony and a glass rail at every floor; a glass room under a flat slab on the roof. |
 | `contemporary` | A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence. |
@@ -1999,9 +2010,11 @@ choice and leaves every other choice as it was.
 A `definition` has `rules`, `width`, `depth`, `floors`, `params`,
 `palettes` and `parts`. With a `kind` of its own it is that kind with
 changes: its `params` and `parts` are added to the kind's and the rest
-replace it. A colour in a part can name one of the building's colours
-with `@`, as in `"wallColor": "@Wall"`. The rules can name `floors` and
-every entry of `params`.
+replace it. `palettes` is a list of palettes, or an object of them by
+name. A colour in a part can name one of the building's colours with
+`@`, as in `"wallColor": "@Wall"`, and a number can name one of its
+numbers with `$`, as in `"pairs": "$pairs"`. The rules can name
+`floors` and every entry of `params`.
 
 ```vim3d
 node /geo/house geo:building
@@ -2010,6 +2023,41 @@ set seed 7
 ```
 
 See [the street example](examples/street.vim3d).
+
+**Paint and ornament.** The four San Francisco kinds are painted as
+that city's wooden houses are: a body colour (`Wall`), a `Trim`, two
+accents (`Accent`, `Accent2`) that pick out panels, brackets and small
+blocks, the sashes (`Sash`), and `Gold` for capitals, finials and
+discs. `paint` names a scheme, and `colors` changes any one colour of
+it.
+
+| Kinds | `paint` |
+| --- | --- |
+| `italianate`, `victorian`, `queenanne` | `teal`, `sage`, `terracotta`, `cream`, `dove`, `lavender`, `olive`, `butter`, `sky`, `plum`, `midnight`, `rose` |
+| `edwardian` | `ivory`, `fog`, `sand`, `slate`, `mint`, `brick`, `white` |
+
+Their ornament is a set of options in `params`. One that is on or off
+is a number, on above 0.5; left out, the seed decides.
+
+| Kind | Options |
+| --- | --- |
+| `italianate` | `quoins`: blocks up the corners in place of a panelled board. `pairs`: the cornice's brackets in pairs. `balusters`: balusters beside the steps in place of plain walls. `garage`: a garage door under the bay, or a small window. `crown`: the cornice's height. `out`, `cant`: how far the bay stands out and how much its sides slant. |
+| `victorian` | `gablet`: a small gable with a sunburst standing over the bay. `balusters`, `garage`, `crown`, `out` as above. |
+| `queenanne` | `turret`: a round turret at the corner by the door. `truss`: a truss across the gable's peak. `sunburst`: the share of the gable the sunburst fills. `pitch`: the roof's slope. `balusters`, `garage`, `out`, `cant` as above. |
+| `edwardian` | `garlands`: garlands in the cornice's frieze, on scrolled brackets set wide, in place of plain blocks set close. `garage`: a garage door, or a window. |
+
+Everything else is a part, and `parts` changes any of its props:
+
+```vim3d
+node /geo/house geo:building
+set kind queenanne
+set seed 4
+set paint "terracotta"
+set params {"turret": 1, "truss": 1}
+set parts {"Gable": {"pattern": "diamond", "finial": 1.4}, "Portico": {"arch": 0, "spindles": 0.3}}
+```
+
+See [the painted houses example](examples/painted-houses.vim3d).
 
 **Detail.** `geo:grammar` and `geo:building` take `detail`, for a
 building seen from far away:
@@ -2021,8 +2069,10 @@ building seen from far away:
 | `mass` | One box round the whole building, in the colour that covers most of its walls: 12 triangles. |
 
 The rules run the same at every level, so the building is the same
-size and the `points` are the same. A porch and a chimney are
-left out below `full`, and steps are the wall behind them.
+size and the `points` are the same. Parts that stand in front of a wall
+or above it (a porch, a chimney, a column, a balustrade, a bracket, a
+pediment, a turret) are left out below `full`, and steps are the wall
+behind them.
 
 `detail auto` picks the level from `distance`, how far the building is
 from where it is looked at: `full` nearer than `near` (80), `panels` up

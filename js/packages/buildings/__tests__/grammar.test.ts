@@ -246,7 +246,7 @@ test('a grammar puts parts at its final pieces, made to each piece\'s size', () 
   const glass = fitted.mesh.positions.map((_, i) => i).filter(i => i % 3 === 2 && Math.abs(fitted.mesh.positions[i] - 1.75) < 1e-9);
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 2])), Math.max(...glass.map(i => fitted.mesh.positions[i - 2]))].map(round)).toEqual([-0.6, 0.6]);
   expect([Math.min(...glass.map(i => fitted.mesh.positions[i - 1])), Math.max(...glass.map(i => fitted.mesh.positions[i - 1]))].map(round)).toEqual([1, 2.5]);
-  expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:turret"}}')).toContain('parts.Window needs a type');
+  expect(message(rules, ...box, 'set parts {"Window": {"type": "geo:spire"}}')).toContain('parts.Window needs a type');
 });
 
 const build = (...props: string[]) => {
@@ -288,7 +288,17 @@ test('a building takes its size, floors, numbers and colours from the node when 
   expect(own.points[0].size).toEqual([4, 6, 4]);
   expect(own.mesh.colors.slice(0, 3)).toEqual([0, 1, 0]);
   const bad = evaluate('node /geo/b geo:building\nset kind castle');
-  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('kind must be one of victorian, edwardian, georgian, modern, contemporary, warehouse, tower');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('kind must be one of italianate, victorian, queenanne, edwardian, georgian, modern, contemporary, warehouse, tower');
+});
+
+test('the painted houses example evaluates', () => {
+  const text = readFileSync(resolve(__dirname, '../../../../docs/examples/painted-houses.vim3d'), 'utf8');
+  const geo = value(evaluateFrame(value(compileScene({ path: 'painted-houses.vim3d', text }, { contexts })), 0)).contexts.geo;
+  const houses = geo.filter(entry => entry.type === 'geo:building');
+  expect(houses).toHaveLength(13);
+  // Every house has glass, and the row is not more than a browser draws without thought.
+  expect(houses.every(house => (house.outputs.glass as unknown as Mesh).indices.length > 0)).toBe(true);
+  expect(houses.reduce((sum, house) => sum + (house.outputs.geometry as unknown as Mesh).indices.length / 3, 0)).toBeLessThan(250_000);
 });
 
 test('the street example evaluates', () => {
@@ -479,4 +489,209 @@ test('the lighter levels leave no hole where a part stood', () => {
     expect(panels.mesh.indices.length / 3 + (value(evaluate(`node /geo/b geo:building\nset kind ${kind}\nset seed 2\nset detail panels`)).contexts.geo[0].outputs.glass as unknown as Mesh).indices.length / 3)
       .toBeGreaterThanOrEqual((pieces.length - 6) * 2);
   }
+});
+
+const partMessage = (type: string, ...props: string[]) => {
+  const result = evaluate([`node /geo/p ${type}`, ...props].join('\n'));
+  return 'diagnostics' in result ? result.diagnostics[0].message : '';
+};
+const triangles = (mesh: Mesh) => mesh.indices.length / 3;
+/** How many corners of a mesh have this colour, given as linear red, green and blue. */
+const painted = (mesh: Mesh, [r, g, b]: number[]) => mesh.colors.filter((c, i) => i % 3 === 0 && Math.abs(c - r) < 1e-6 && Math.abs(mesh.colors[i + 1] - g) < 1e-6 && Math.abs(mesh.colors[i + 2] - b) < 1e-6).length;
+
+test('a bracket hangs below its top and stands out, scrolled or plain', () => {
+  const scrolled = part('geo:bracket', 'set width 0.1', 'set height 0.5', 'set out 0.3');
+  expect(extent(scrolled, 0)).toEqual([0, 0.1]);
+  expect(extent(scrolled, 1)).toEqual([0, 0.5]);
+  expect(extent(scrolled, 2)).toEqual([0, 0.3]);
+  // It is deepest at its head.
+  const deepest = scrolled.positions.findIndex((z, i) => i % 3 === 2 && Math.abs(z - 0.3) < 1e-9);
+  expect(round(scrolled.positions[deepest - 1])).toBe(0.5);
+  const plain = part('geo:bracket', 'set width 0.1', 'set height 0.5', 'set out 0.3', 'set scroll 0');
+  expect(triangles(plain)).toBe(24);
+  expect(triangles(scrolled)).toBeGreaterThan(24);
+});
+
+test('a cornice takes its brackets singly or in pairs, and a motif in its frieze', () => {
+  const size = (...props: string[]) => triangles(part('geo:cornice', 'set width 4', 'set height 1', ...props));
+  expect(size('set pairs 1')).toBeGreaterThan(size());
+  expect(size('set brackets 0')).toBeLessThan(size());
+  expect(size('set dentils 0')).toBeLessThan(size());
+  expect(size('set scroll 0')).toBeLessThan(size());
+  expect(size('set frieze "plain"')).toBeLessThan(size());
+  expect(size('set frieze "swags"')).toBeGreaterThan(size('set frieze "plain"'));
+  // Brackets, panels and small blocks can each have a colour of their own.
+  const mesh = part('geo:cornice', 'set color "#ffffff"', 'set bracketColor "#ff0000"', 'set accentColor "#00ff00"', 'set dentilColor "#0000ff"');
+  for (const tone of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) expect(painted(mesh, tone)).toBeGreaterThan(0);
+  expect(extent(mesh, 0)).toEqual([0, 4]);
+  expect(partMessage('geo:cornice', 'set frieze "roses"')).toContain('frieze must be one of plain, panels, discs, swags, dentils, scallops, diamonds');
+});
+
+test('a frieze repeats its motif along the band', () => {
+  const count = (spacing: number) => painted(part('geo:frieze', 'set width 4', 'set height 0.4', 'set motif "diamonds"', `set spacing ${spacing}`, 'set motifColor "#ff0000"'), [1, 0, 0]);
+  // A diamond has four corners; there are as many as fit.
+  expect(count(0.5)).toBe(8 * 4);
+  expect(count(1)).toBe(4 * 4);
+  for (const motif of ['plain', 'panels', 'discs', 'swags', 'dentils', 'scallops', 'diamonds']) {
+    const mesh = part('geo:frieze', 'set width 3', 'set height 0.5', `set motif "${motif}"`);
+    expect(extent(mesh, 0)).toEqual([0, 3]);
+    expect(extent(mesh, 1)).toEqual([0, 0.5]);
+  }
+  expect(partMessage('geo:frieze', 'set motif "roses"')).toContain('motif must be one of');
+});
+
+test('a balustrade has a post at each end and balusters between two rails', () => {
+  const mesh = part('geo:balustrade', 'set width 2', 'set height 0.9', 'set spacing 0.2', 'set color "#ff0000"', 'set railColor "#00ff00"');
+  const bare = part('geo:balustrade', 'set width 2', 'set height 0.9', 'set spacing 0.2', 'set posts 0');
+  const sparse = part('geo:balustrade', 'set width 2', 'set height 0.9', 'set spacing 0.4', 'set posts 0');
+  expect(extent(mesh, 0).map(x => Number(x.toFixed(2)))).toEqual([-0.04, 2.04]);
+  expect(triangles(bare)).toBeLessThan(triangles(mesh));
+  expect(triangles(sparse)).toBeLessThan(triangles(bare));
+  // Square balusters are lighter than turned ones.
+  expect(triangles(part('geo:balustrade', 'set kind "square"'))).toBeLessThan(triangles(part('geo:balustrade')));
+  expect(partMessage('geo:balustrade', 'set kind "wavy"')).toContain('kind must be one of turned, square, spindle');
+});
+
+test('a column stands the height of its piece on a base and under a capital', () => {
+  for (const capital of ['plain', 'doric', 'ionic', 'corinthian']) {
+    const mesh = part('geo:column', 'set width 0.4', 'set height 3', `set capital "${capital}"`, 'set capitalColor "#ff0000"');
+    expect(extent(mesh, 1).map(round)).toEqual([0, 3]);
+    expect(painted(mesh, [1, 0, 0])).toBeGreaterThan(0);
+    // The base fills the piece's width, and the column stands clear of the wall.
+    expect(extent(mesh, 0).map(round)[0]).toBeLessThanOrEqual(0.001);
+    expect(extent(mesh, 2)[0]).toBeGreaterThanOrEqual(-0.2);
+  }
+  const plain = part('geo:column', 'set color "#808080"'), fluted = part('geo:column', 'set color "#808080"', 'set flutes 1');
+  // Flutes are stripes of shade.
+  expect(new Set(fluted.colors.map(c => c.toFixed(4))).size).toBeGreaterThan(new Set(plain.colors.map(c => c.toFixed(4))).size);
+  expect(partMessage('geo:column', 'set capital "tuscan"')).toContain('capital must be one of plain, doric, ionic, corinthian');
+});
+
+test('shingles come in rows of shaped butts, odd rows in a second colour', () => {
+  const mesh = part('geo:shingles', 'set width 2', 'set height 1', 'set size 0.2', 'set color "#ff0000"', 'set altColor "#00ff00"');
+  expect(extent(mesh, 0)).toEqual([0, 2]);
+  expect(extent(mesh, 1)).toEqual([0, 1]);
+  expect(painted(mesh, [1, 0, 0])).toBeGreaterThan(0);
+  expect(painted(mesh, [0, 1, 0])).toBeGreaterThan(0);
+  const size = (pattern: string) => triangles(part('geo:shingles', `set pattern "${pattern}"`));
+  expect(size('fishscale')).toBeGreaterThan(size('diamond'));
+  expect(size('diamond')).toBeGreaterThan(size('square'));
+  // A whole wall of them never runs away: the shingles are made bigger.
+  expect(triangles(part('geo:shingles', 'set width 60', 'set height 40', 'set size 0.1'))).toBeLessThan(40000);
+  expect(partMessage('geo:shingles', 'set pattern "feather"')).toContain('pattern must be one of fishscale, diamond, square, sawtooth, hexagon');
+});
+
+test('a pediment is as high as its pitch makes it, with a sunburst, a window and a finial as asked', () => {
+  const plain = ['set width 6', 'set pitch 45', 'set finial 0', 'set barge 0', 'set sunburst 0', 'set window 0'];
+  const bare = part('geo:pediment', ...plain, 'set field "plain"');
+  // 6 wide at 45 degrees: 3 high.
+  expect(extent(bare, 1).map(round)).toEqual([0, 3]);
+  expect(triangles(bare)).toBe(1);
+  expect(triangles(part('geo:pediment', ...plain))).toBeGreaterThan(100);
+  const sun = part('geo:pediment', ...plain.filter(line => !line.includes('sunburst')), 'set field "plain"', 'set sunburst 0.5', 'set sunColor "#ff0000"', 'set sunAltColor "#0000ff"');
+  expect(painted(sun, [1, 0, 0])).toBe(6 * 3);
+  expect(painted(sun, [0, 0, 1])).toBe(6 * 3);
+  const spiked = part('geo:pediment', ...plain.filter(line => !line.includes('finial')), 'set field "plain"', 'set finial 1');
+  expect(extent(spiked, 1)[1]).toBeGreaterThan(3.9);
+  // Boards along the slopes reach past the wall each side, by the eave.
+  const boarded = part('geo:pediment', ...plain.filter(line => !line.includes('barge')), 'set field "plain"', 'set eave 0.5', 'set scrolls 0');
+  expect(extent(boarded, 0).map(round)).toEqual([-0.5, 6.5]);
+  // The window has glass, which comes out on its own.
+  const outputs = value(evaluate('node /geo/p geo:pediment\nset width 7\nset glassColor "#0000ff"')).contexts.geo[0].outputs;
+  expect((outputs.glass as unknown as Mesh).indices.length).toBeGreaterThan(0);
+  // Too narrow a gable for its window has none.
+  const narrow = value(evaluate('node /geo/p geo:pediment\nset width 2')).contexts.geo[0].outputs;
+  expect((narrow.glass as unknown as Mesh).indices).toHaveLength(0);
+  expect(partMessage('geo:pediment', 'set field "tiles"')).toContain('field must be one of shingles, boards, plain');
+});
+
+test('a turret is a round drum under a pointed roof, with windows facing out', () => {
+  const outputs = value(evaluate('node /geo/p geo:turret\nset width 2\nset height 6\nset cone 3\nset finial 0')).contexts.geo[0].outputs;
+  const mesh = outputs.geometry as unknown as Mesh, glass = outputs.glass as unknown as Mesh;
+  expect(extent(mesh, 1).map(round)).toEqual([0, 9]);
+  // Its roof flares past the drum.
+  expect(extent(mesh, 0)[0]).toBeLessThan(0);
+  // Two storeys of three windows, each two triangles, all facing out of the wall.
+  expect(glass.indices).toHaveLength(2 * 3 * 2 * 3);
+  expect(glass.normals.filter((_, i) => i % 3 === 2).every(z => z > 0)).toBe(true);
+  expect(triangles(part('geo:turret', 'set windows 0', 'set bands 0'))).toBeLessThan(triangles(part('geo:turret')));
+});
+
+test('a window takes sashes of their own colour, a keystone, slim columns, and a casing that follows its arch', () => {
+  const size = (...props: string[]) => triangles(part('geo:window', ...props));
+  expect(size('set keystone 0.2')).toBeGreaterThan(size());
+  expect(size('set colonnettes 0.1')).toBeGreaterThan(size());
+  expect(size('set hood 0.2', 'set scroll 1')).toBeGreaterThan(size('set hood 0.2'));
+  const sashed = part('geo:window', 'set sashColor "#ff0000"', 'set frameColor "#ffffff"');
+  expect(painted(sashed, [1, 0, 0])).toBeGreaterThan(0);
+  expect(painted(part('geo:window', 'set frameColor "#ffffff"'), [1, 0, 0])).toBe(0);
+  // Over an arch the casing rises with it: above the top of the opening by the casing's width.
+  const arched = part('geo:window', 'set width 1', 'set height 2', 'set arch 1', 'set trim 0.1', 'set sill 0');
+  expect(round(extent(arched, 1)[1])).toBe(2.1);
+});
+
+test('a panel takes a motif, steps take balusters, and a porch an arch, round columns or a balustrade', () => {
+  const size = (type: string, ...props: string[]) => triangles(part(type, ...props));
+  for (const motif of ['diamond', 'sunburst', 'disc', 'cross']) {
+    expect(painted(part('geo:panel', `set motif "${motif}"`, 'set motifColor "#ff0000"'), [1, 0, 0])).toBeGreaterThan(0);
+  }
+  expect(partMessage('geo:panel', 'set motif "star"')).toContain('motif must be one of plain, diamond, sunburst, disc, cross');
+  expect(size('geo:stairs', 'set balusters 1')).toBeGreaterThan(size('geo:stairs') * 2);
+  expect(size('geo:portico', 'set arch 1')).toBeGreaterThan(size('geo:portico'));
+  expect(size('geo:portico', 'set round 1')).toBeGreaterThan(size('geo:portico'));
+  expect(size('geo:portico', 'set spindles 0.3')).toBeGreaterThan(size('geo:portico'));
+  // A balustrade stands on a flat top only, above the porch.
+  const flat = part('geo:portico', 'set height 3', 'set pediment 0'), railed = part('geo:portico', 'set height 3', 'set pediment 0', 'set balcony 0.8');
+  expect(round(extent(flat, 1)[1])).toBe(3);
+  expect(extent(railed, 1)[1]).toBeGreaterThan(3.8);
+  expect(size('geo:portico', 'set balcony 0.8')).toBe(size('geo:portico'));
+});
+
+test('a building is painted by name, and any part of it can be changed', () => {
+  // linear value of an 8-bit channel
+  const linear = (hex: string) => [1, 3, 5].map(at => { const c = parseInt(hex.slice(at, at + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const teal = build('set kind victorian', 'set seed 3', 'set paint "teal"'), plum = build('set kind victorian', 'set seed 3', 'set paint "plum"');
+  expect(painted(teal.mesh, linear('#2f6b73'))).toBeGreaterThan(0);
+  expect(painted(plum.mesh, linear('#2f6b73'))).toBe(0);
+  expect(painted(plum.mesh, linear('#6a4a5e'))).toBeGreaterThan(0);
+  // The paint changes nothing else: the same pieces in the same places.
+  expect(teal.points).toEqual(plum.points);
+  // One colour of a scheme can still be changed.
+  expect(painted(build('set kind victorian', 'set seed 3', 'set paint "teal"', 'set colors {"Wall": "#ff0000"}').mesh, [1, 0, 0])).toBeGreaterThan(0);
+  const fails = (...props: string[]) => {
+    const result = evaluate(['node /geo/b geo:building', ...props].join('\n'));
+    return 'diagnostics' in result ? result.diagnostics[0].message : '';
+  };
+  expect(fails('set kind victorian', 'set paint "tartan"')).toContain('paint must be one of teal, sage, terracotta');
+  // A part's numbers and colours are changed a part at a time; the rest of the part stays.
+  const paired = build('set kind italianate', 'set seed 2', 'set params {"pairs": 0}', 'set parts {"Cornice": {"pairs": 1}}');
+  const single = build('set kind italianate', 'set seed 2', 'set params {"pairs": 0}');
+  expect(triangles(paired.mesh)).toBeGreaterThan(triangles(single.mesh));
+  expect(paired.points).toEqual(single.points);
+  expect(fails('set kind italianate', 'set parts {"Cornice": {"pairs": "$twins"}}')).toContain('parts.Cornice.pairs names $twins, which is not a number of the building');
+  expect(fails('set kind italianate', 'set parts {"Cornice": {"color": "@Tartan"}}')).toContain('which is not a colour of the building');
+});
+
+test('the San Francisco kinds take their ornament as options', () => {
+  const options = (kind: string, params: string) => build(`set kind ${kind}`, 'set seed 4', `set params ${params}`);
+  // A Queen Anne with a turret at its corner, or without.
+  const towered = options('queenanne', '{"turret": 1}'), plain = options('queenanne', '{"turret": 0}');
+  expect(triangles(towered.mesh)).toBeGreaterThan(triangles(plain.mesh) + 100);
+  expect(towered.points.some(point => point.symbol === 'Turret')).toBe(true);
+  expect(plain.points.some(point => point.symbol === 'Turret')).toBe(false);
+  expect(triangles(options('queenanne', '{"turret": 0, "truss": 1}').mesh)).toBeGreaterThan(triangles(options('queenanne', '{"turret": 0, "truss": 0}').mesh));
+  // A Stick house with a small gable over its bay.
+  expect(options('victorian', '{"gablet": 1}').points.some(point => point.symbol === 'Gablet')).toBe(true);
+  expect(options('victorian', '{"gablet": 0}').points.some(point => point.symbol === 'Gablet')).toBe(false);
+  // An Italianate with blocks up its corners, paired brackets, and no garage.
+  expect(options('italianate', '{"quoins": 1}').points.filter(point => point.symbol === 'Trim').length)
+    .toBeGreaterThan(options('italianate', '{"quoins": 0}').points.filter(point => point.symbol === 'Trim').length);
+  expect(triangles(options('italianate', '{"pairs": 1}').mesh)).toBeGreaterThan(triangles(options('italianate', '{"pairs": 0}').mesh));
+  expect(options('italianate', '{"garage": 0}').points.some(point => point.symbol === 'Garage')).toBe(false);
+  expect(options('italianate', '{"garage": 1}').points.some(point => point.symbol === 'Garage')).toBe(true);
+  // Steps with balusters or with plain walls.
+  expect(triangles(options('victorian', '{"balusters": 1, "gablet": 0}').mesh)).toBeGreaterThan(triangles(options('victorian', '{"balusters": 0, "gablet": 0}').mesh));
+  // An Edwardian with garlands in its cornice.
+  expect(options('edwardian', '{"garlands": 1}').points.some(point => point.symbol === 'Garlands')).toBe(true);
+  expect(options('edwardian', '{"garlands": 0}').points.some(point => point.symbol === 'Cornice')).toBe(true);
 });

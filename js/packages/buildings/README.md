@@ -17,10 +17,10 @@ set kind victorian
 set seed 7
 ```
 
-- `geo:building`: one building of a kind (`victorian`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse`, `tower`), varied by `seed`. `detail` (`full`, `panels`, `mass`) makes it lighter for far away.
+- `geo:building`: one building of a kind (`italianate`, `victorian`, `queenanne`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse`, `tower`), varied by `seed`. `paint` names a colour scheme (`teal`, `terracotta`, `butter` and more for the San Francisco kinds), `params` holds a kind's options (`{"turret": 1}`), and `parts` changes any number or colour of any part. `detail` (`full`, `panels`, `mass`) makes it lighter for far away.
 - `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`, `bay`.
 - Both have a `glass` output beside `geometry`: connect it to an object with low `roughness` for windows that reflect.
-- `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`: the parts, each a node of its own.
+- `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`: the parts, each a node of its own.
 
 Pass kinds of your own with `buildings([], { kinds })`.
 

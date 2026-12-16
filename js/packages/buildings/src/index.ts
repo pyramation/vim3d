@@ -1,16 +1,26 @@
 import { type ContextValue, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
+import { gableDefaults, gableMesh, turretDefaults, turretMesh } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
+import { glassOf, type PartMesh } from './mesh.js';
 import {
-  chimneyDefaults, chimneyMesh, corniceDefaults, corniceMesh, doorDefaults, doorMesh, glassOf, panelDefaults, panelMesh, type PartMesh, porticoDefaults, porticoMesh,
+  balustradeDefaults, balustradeMesh, bracketDefaults, bracketMesh, columnDefaults, columnMesh, corniceDefaults, corniceMesh, friezeDefaults, friezeMesh,
+  shinglesDefaults, shinglesMesh,
+} from './ornament.js';
+import {
+  chimneyDefaults, chimneyMesh, doorDefaults, doorMesh, panelDefaults, panelMesh, porticoDefaults, porticoMesh,
   roofDefaults, roofMesh, sidingDefaults, sidingMesh, stairsDefaults, stairsMesh, windowDefaults, windowMesh,
 } from './parts.js';
 
 export const name = '@vim3d/buildings';
+export { gableFields, gableMesh, turretMesh } from './crown.js';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
 export { type BuildingKind, buildingKinds } from './kinds.js';
-export { doorMesh, type PartMesh, roofKinds, roofMesh, sidingMesh, windowMesh } from './parts.js';
+export { partMakers } from './makers.js';
+export type { PartMesh } from './mesh.js';
+export { balusterKinds, capitals, corniceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
+export { doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, windowMesh } from './parts.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
   .map(([name, value]) => ({ name, type: 'number', default: value }));
@@ -30,7 +40,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       props: [
         { name: 'kind', type: 'string' }, { name: 'definition', type: 'object' }, { name: 'floors', type: 'number' },
         { name: 'width', type: 'number' }, { name: 'depth', type: 'number' }, { name: 'params', type: 'object' },
-        { name: 'colors', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
+        { name: 'colors', type: 'object' }, { name: 'paint', type: 'string' }, { name: 'parts', type: 'object' }, { name: 'seed', type: 'number', default: 1 },
         { name: 'detail', type: 'string', default: 'full' }, { name: 'distance', type: 'number' },
         { name: 'near', type: 'number' }, { name: 'far', type: 'number' },
       ],
@@ -50,7 +60,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
     },
     {
       type: 'geo:window', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
-      props: [...numeric(windowDefaults), ...strings('frameColor', 'glassColor', 'trimColor', 'sillColor', 'wallColor')],
+      props: [...numeric(windowDefaults), ...strings('frameColor', 'glassColor', 'trimColor', 'sillColor', 'wallColor', 'sashColor', 'keyColor', 'capitalColor')],
       evaluate: ({ path, props }) => split(windowMesh(props, path)),
     },
     {
@@ -59,15 +69,34 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       evaluate: ({ path, props }) => split(doorMesh(props, path)),
     },
     ...([
-      ['geo:cornice', corniceDefaults, corniceMesh, ['color', 'accentColor']],
-      ['geo:panel', panelDefaults, panelMesh, ['color', 'frameColor']],
-      ['geo:stairs', stairsDefaults, stairsMesh, ['color', 'wallColor', 'trimColor']],
-      ['geo:portico', porticoDefaults, porticoMesh, ['color']],
+      ['geo:cornice', corniceDefaults, corniceMesh, ['frieze', 'color', 'accentColor', 'bracketColor', 'dentilColor', 'friezeColor', 'crownColor']],
+      ['geo:panel', panelDefaults, panelMesh, ['motif', 'color', 'frameColor', 'motifColor']],
+      ['geo:stairs', stairsDefaults, stairsMesh, ['kind', 'color', 'wallColor', 'trimColor', 'balusterColor', 'postColor', 'accentColor']],
+      ['geo:portico', porticoDefaults, porticoMesh, ['capital', 'color', 'accentColor', 'capitalColor', 'balusterColor']],
       ['geo:chimney', chimneyDefaults, chimneyMesh, ['color', 'potColor']],
+      ['geo:bracket', bracketDefaults, bracketMesh, ['color']],
+      ['geo:frieze', friezeDefaults, friezeMesh, ['motif', 'color', 'motifColor', 'mouldColor']],
+      ['geo:balustrade', balustradeDefaults, balustradeMesh, ['kind', 'color', 'railColor', 'postColor', 'accentColor']],
+      ['geo:shingles', shinglesDefaults, shinglesMesh, ['pattern', 'color', 'altColor', 'lineColor']],
     ] as const).map(([type, defaults, make, colours]): ExtensionNodeType => ({
       type, inputs: [], outputs: geometry, props: [...numeric(defaults), ...strings(...colours)],
       evaluate: ({ path, props }) => ({ geometry: split(make(props, path)).geometry }),
     })),
+    {
+      type: 'geo:column', inputs: [], outputs: geometry,
+      props: [...numeric(columnDefaults), { name: 'out', type: 'number' }, ...strings('capital', 'color', 'capitalColor')],
+      evaluate: ({ path, props }) => ({ geometry: split(columnMesh(props, path)).geometry }),
+    },
+    {
+      type: 'geo:pediment', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
+      props: [...numeric(gableDefaults), ...strings('field', 'pattern', 'color', 'altColor', 'lineColor', 'trimColor', 'bargeColor', 'sunColor', 'sunAltColor', 'finialColor', 'glassColor', 'sashColor')],
+      evaluate: ({ path, props }) => split(gableMesh(props, path)),
+    },
+    {
+      type: 'geo:turret', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
+      props: [...numeric(turretDefaults), { name: 'out', type: 'number' }, ...strings('color', 'bandColor', 'roofColor', 'trimColor', 'glassColor', 'finialColor')],
+      evaluate: ({ path, props }) => split(turretMesh(props, path)),
+    },
     {
       type: 'geo:siding', inputs: [], outputs: geometry,
       props: [...numeric(sidingDefaults), ...strings('color', 'lineColor')],

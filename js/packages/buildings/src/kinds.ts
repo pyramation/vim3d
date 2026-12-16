@@ -11,7 +11,8 @@ export interface BuildingKind {
   readonly floors: number | readonly [number, number];
   readonly params: Readonly<Record<string, number | readonly [number, number]>>;
   readonly rules: readonly string[];
-  readonly palettes: readonly Readonly<Record<string, string>>[];
+  /** Sets of colours that go together, each with a name. The seed picks one; a building's `paint` names one. */
+  readonly palettes: Readonly<Record<string, Readonly<Record<string, string>>>> | readonly Readonly<Record<string, string>>[];
   readonly parts: Readonly<Record<string, Readonly<Record<string, string | number>>>>;
 }
 
@@ -20,109 +21,262 @@ const hole = (name: string, part: string, width: number, sill: number, height: n
   `${name} = split(x) { ~1: Wall | ${width}: ${name}Up | ~1: Wall }`,
   `${name}Up = split(y) { ${sill}: Wall | ${height}: ${part} | ~1: Wall }`,
 ];
-export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
-  // A San Francisco row house of the 1880s: narrow, tall, a bay window the full height, a bracketed cornice.
-  victorian: {
-    width: [7.4, 8.4], depth: [14, 18], floors: [2, 2],
-    params: { base: [2.5, 2.9], storey: [3.5, 3.9], bay: [3.2, 3.6], out: [0.7, 0.85], cant: [0.75, 0.9], crown: [0.42, 0.52] },
+/** What every painted house has besides its paint. */
+const common = { Glass: '#566b78', Tile: '#4a4540', Brick: '#8a4f3d', Step: '#b3aea4' };
+const painted = (paint: Record<string, string>): Record<string, string> => ({ ...common, Side: paint.Wall, Shingle: paint.Wall, ...paint });
+
+/**
+ * Paint schemes for San Francisco's wooden houses, after the "painted ladies": a body colour (`Wall`), a trim, two
+ * accents that pick out panels and brackets, the sashes, and gold for the small things: capitals, finials, discs.
+ */
+export const paintedLadies: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  teal: painted({ Wall: '#2f6b73', Trim: '#efe6cf', Accent: '#1f4a57', Accent2: '#2e5fa3', Sash: '#7b2d3a', Gold: '#d9a441', Door: '#3a3352', Base: '#2a5a62' }),
+  sage: painted({ Wall: '#9aa88a', Trim: '#f1ead6', Accent: '#b5483c', Accent2: '#3f6f7a', Sash: '#5a2a2a', Gold: '#d6a03c', Door: '#6b2f2a', Base: '#8a977c' }),
+  terracotta: painted({ Wall: '#b5533c', Trim: '#4a5b7a', Accent: '#c9a24a', Accent2: '#8a9a5b', Sash: '#7a2a2a', Gold: '#d9b25a', Door: '#2f3a4f', Base: '#7a3a2e', Shingle: '#b85f45' }),
+  cream: painted({ Wall: '#d9d3a6', Trim: '#f3ecd2', Accent: '#e8dfbd', Accent2: '#c9c08f', Sash: '#3a2a2a', Gold: '#d4af37', Door: '#3a2f2a', Base: '#cfc89b' }),
+  dove: painted({ Wall: '#e6e6e2', Trim: '#7d8794', Accent: '#b84a4f', Accent2: '#4f6f9a', Sash: '#b84a4f', Gold: '#b84a4f', Door: '#5f6a78', Base: '#8a929c' }),
+  lavender: painted({ Wall: '#b8a5c2', Trim: '#f4f0f2', Accent: '#7a5a8c', Accent2: '#d9b8c9', Sash: '#5c3a6e', Gold: '#e3c56a', Door: '#4a3458', Base: '#a593b0' }),
+  olive: painted({ Wall: '#a3a58c', Trim: '#f0ecdd', Accent: '#8a8c74', Accent2: '#6f7a5a', Sash: '#2f2a26', Gold: '#c9b36a', Door: '#3a332c', Base: '#93957e' }),
+  butter: painted({ Wall: '#e6cf7a', Trim: '#f7f2e2', Accent: '#b5483c', Accent2: '#7a8a5a', Sash: '#5a2a2a', Gold: '#d9a441', Door: '#2f4a3a', Base: '#b9a765' }),
+  sky: painted({ Wall: '#9db7cf', Trim: '#f5f3ec', Accent: '#3f5f8a', Accent2: '#c9d6e3', Sash: '#2f3f5a', Gold: '#d9b25a', Door: '#7a2f2f', Base: '#8a9db0' }),
+  plum: painted({ Wall: '#6a4a5e', Trim: '#e9dcc8', Accent: '#a8552f', Accent2: '#3f6f6a', Sash: '#2a1f2a', Gold: '#d9a441', Door: '#2f3f3a', Base: '#573d4d' }),
+  midnight: painted({ Wall: '#2f3a52', Trim: '#e8e2d0', Accent: '#8a2f3a', Accent2: '#c9a24a', Sash: '#1f1f26', Gold: '#d9b25a', Door: '#8a2f3a', Base: '#283247' }),
+  rose: painted({ Wall: '#c98a8a', Trim: '#f6efe6', Accent: '#7a3a4a', Accent2: '#8fa9a0', Sash: '#4a2a32', Gold: '#e0bf6a', Door: '#3a3352', Base: '#b07a7a' }),
+};
+
+/** The quieter paint of the houses built after 1906: a body, a pale trim and one accent. */
+export const edwardianPaints: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ivory: painted({ Wall: '#e3d9c3', Trim: '#f7f3ea', Accent: '#cfc3a8', Accent2: '#b9ad92', Sash: '#3f3a36', Gold: '#cfc3a8', Door: '#3f3a36', Base: '#b9b2a2' }),
+  fog: painted({ Wall: '#c3cbc0', Trim: '#f4f2ea', Accent: '#a9b4a6', Accent2: '#8f9a8c', Sash: '#2f3a34', Gold: '#a9b4a6', Door: '#5a2f2a', Base: '#9da39a' }),
+  sand: painted({ Wall: '#d5bfa8', Trim: '#f6efe4', Accent: '#bfa58a', Accent2: '#8a5a44', Sash: '#5a2f2a', Gold: '#bfa58a', Door: '#2f3f4a', Base: '#a99a88' }),
+  slate: painted({ Wall: '#8f9db0', Trim: '#f3f3ee', Accent: '#6f7d92', Accent2: '#c9a24a', Sash: '#1f2a3a', Gold: '#c9a24a', Door: '#3a2f2f', Base: '#7a8696' }),
+  mint: painted({ Wall: '#bcd2c0', Trim: '#fbf9f2', Accent: '#8a9a8c', Accent2: '#5f7f6a', Sash: '#274a3a', Gold: '#8a9a8c', Door: '#274a3a', Base: '#a3b5a6' }),
+  brick: painted({ Wall: '#a65f4a', Trim: '#f1e9d8', Accent: '#8a4a3a', Accent2: '#d9c9a8', Sash: '#2a2422', Gold: '#d9c9a8', Door: '#2a2422', Base: '#8a4f3d' }),
+  white: painted({ Wall: '#eeeae0', Trim: '#fbf9f4', Accent: '#dcd6c8', Accent2: '#b5b0a4', Sash: '#26282c', Gold: '#dcd6c8', Door: '#26282c', Base: '#cfcabd' }),
+};
+
+/** The rules the three Victorian kinds share: the stoop and the door behind a porch, the garage under the bay. */
+const stoop = (sideFloor = 'split(y) { 0.18: Belt | ~1: SideHole }') => [
+  'Belt = extrude(0.07) Trim',
+  'EntrySide = split(y) { base: Stoop | storey: EntryFloor | ~storey: SideFloor * | crown: Crown }',
+  'Stoop = split(x) { ~1: Base | 1.9: Stairs | ~1: Base }',
+  'EntryFloor = split(y) { 0.18: Belt | ~1: EntryWall }',
+  'EntryWall = split(x) { ~1: Wall | 1.9: EntryBay | ~1: Wall }',
+  'EntryBay = split(y) { 3.15: Porch | ~1: Wall }',
+  'Porch = Portico split(x) { 0.32: Wall | ~1: DoorUp | 0.32: Wall }',
+  'DoorUp = split(y) { 2.75: Door | ~1: Wall }',
+  'SideFloor = ' + sideFloor,
+  // Under the bay, a garage door, or where there is none a small window.
+  'GarageWall ? garage > 0.5 = split(x) { ~1: Base | 2.5: GarageUp | ~1: Base }',
+  'GarageWall = split(x) { ~1: Base | 1: CellarUp | ~1: Base }',
+  'GarageUp = split(y) { 2.1: Garage | ~1: Base }',
+  'CellarUp = split(y) { 1: Base | 0.9: Cellar | ~1: Base }',
+];
+/** The parts they share. */
+const ladyParts = {
+  Wall: { type: 'geo:siding', board: 0.15, color: '@Wall' },
+  Panel: { type: 'geo:panel', color: '@Accent', frameColor: '@Trim', motifColor: '@Accent2' },
+  Stairs: { type: 'geo:stairs', balusters: '$balusters', color: '@Step', wallColor: '@Base', trimColor: '@Trim', balusterColor: '@Trim', postColor: '@Trim', accentColor: '@Accent' },
+  Garage: { type: 'geo:door', panels: 3, columns: 4, trim: 0.09, frame: 0.05, color: '@Accent', wallColor: '@Base', frameColor: '@Trim' },
+  Cellar: { type: 'geo:window', rows: 1, columns: 2, trim: 0.08, sill: 0.06, glassColor: '@Glass', wallColor: '@Base', frameColor: '@Trim', sashColor: '@Sash' },
+  Chimney: { type: 'geo:chimney', height: 2.6, color: '@Brick' },
+  FlatRoof: { type: 'geo:roof', kind: 'flat', parapet: 0.2, color: '@Tile', wallColor: '@Wall' },
+} as const;
+
+export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
+  // San Francisco, the 1870s. A flat false front under a deep cornice on scrolled brackets; a slanted bay the full
+  // height, its tall windows arched, with slim columns between them; an arched window with a hood and a keystone
+  // over the door; a porch on fluted columns; blocks or a panelled board up each corner.
+  italianate: {
+    width: [7.4, 8.2], depth: [14, 18], floors: [2, 2],
+    params: {
+      base: [2.4, 2.8], storey: [3.7, 4], bay: [3.3, 3.6], out: [0.7, 0.85], cant: [0.8, 0.9], crown: [1.3, 1.5], edge: 0.36,
+      quoins: [0, 1], pairs: [0, 1.4], balusters: [0.2, 1], garage: [0.2, 1],
+    },
     rules: [
-      'Lot = extrude(base + floors * storey + 1.15) Mass',
-      'Mass = comp { front: Front | side: Wall | top: Top }',
-      // Boards up both corners, and between them the stair side and the bay side, either way round.
-      'Front = split(x) { 0.18: Corner | ~1: StairSide | bay: BaySide | 0.18: Corner }',
-      'Front = split(x) { 0.18: Corner | bay: BaySide | ~1: StairSide | 0.18: Corner }',
-      'Corner = split(y) { base: Base | ~1: extrude(0.05) Trim }',
-      'StairSide = split(y) { base: Stoop | 0.16: extrude(0.07) Trim | storey - 0.16: EntryFloor | ~storey: SideFloor * | 1.15: Cornice }',
-      'Stoop = split(x) { ~1: Base | 1.7: Stairs | ~1: Base }',
-      'EntryFloor = split(x) { ~1: Wall | 1.7: EntryBay | ~1: Wall }',
-      'EntryBay = split(y) { 3.05: Porch | ~1: Wall }',
-      'Porch = Portico split(x) { 0.28: Wall | ~1: DoorUp | 0.28: Wall }',
-      'DoorUp = split(y) { 2.62: Door | ~1: Wall }',
-      'SideFloor = split(y) { 0.16: extrude(0.07) Trim | ~1: SideHole }',
-      ...hole('SideHole', 'Window', 0.95, 0.72, 2.05),
+      'Lot = extrude(base + floors * storey + crown) Mass',
+      'Mass = comp { front: Front | side: Side | top: Top }',
+      'Front = split(x) { edge: Corner | ~1: EntrySide | bay: BaySide | edge: Corner }',
+      'Front = split(x) { edge: Corner | bay: BaySide | ~1: EntrySide | edge: Corner }',
+      'Corner ? quoins > 0.5 = split(y) { base: Base | ~0.4: Quoin * | crown: Crown }',
+      'Corner = split(y) { base: Base | ~1: extrude(0.05) Trim [ move(0.09, 0.3, 0.056) size(w - 0.18, h - 0.6, 0) Accent ] | crown: Crown }',
+      'Quoin ? index % 2 == 1 = extrude(0.07) Trim',
+      'Quoin = split(x) { 0.05: Wall | ~1: extrude(0.04) Trim | 0.05: Wall }',
+      'Crown = Cornice',
+      ...stoop(),
+      ...hole('SideHole', 'Window', 0.95, 0.7, 2.25),
       'BaySide = split(y) { base: GarageWall | ~1: BayUp }',
-      'GarageWall = split(x) { ~1: Base | 2.5: GarageUp | ~1: Base }',
-      'GarageUp = split(y) { 2.1: Garage | ~1: Base }',
       'BayUp = bay(out, cant) { front: BayFace | side: BayFace | top: Trim | bottom: Trim }',
-      'BayFace = split(y) { ~storey: BayFloor * | 1.15: Cornice }',
-      'BayFloor = split(y) { 0.16: extrude(0.07) Trim | 0.68: Apron | ~1: BayWin | 0.34: Wall }',
-      'Apron = split(x) { 0.1: Wall | ~1: Panel | 0.1: Wall }',
-      'BayWin = split(x) { 0.13: extrude(0.08) Trim | ~1: BayWindow | 0.13: extrude(0.08) Trim }',
-      'Top = FlatRoof [ move(w * 0.62, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ] : 0.5',
-      'Top = GableRoof [ move(w * 0.12, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ] : 0.5',
+      'BayFace = split(y) { ~storey: BayFloor * | crown: Crown }',
+      'BayFloor = split(y) { 0.18: Belt | 0.66: Apron | ~1: BayWin | 0.3: BayHead }',
+      'Apron = split(x) { 0.08: Trim | ~1: Panel | 0.08: Trim }',
+      'BayWin = split(x) { 0.14: Trim | ~1: BayWindow | 0.14: Trim }',
+      'Top = FlatRoof [ move(w * 0.6, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ]',
     ],
-    palettes: [
-      { Wall: '#7f9bb0', Trim: '#f3efe4', Accent: '#3f5a72', Glass: '#566b78', Door: '#7a2f2f', Base: '#8c8a84', Tile: '#4a4540', Brick: '#8a4f3d' },
-      { Wall: '#d6bc6a', Trim: '#f6f1e3', Accent: '#a8552f', Glass: '#566b78', Door: '#2f4a3a', Base: '#938c80', Tile: '#57493f', Brick: '#8a4f3d' },
-      { Wall: '#b3848a', Trim: '#f4ece2', Accent: '#6a3a4a', Glass: '#566b78', Door: '#3a3352', Base: '#8f8884', Tile: '#4c4444', Brick: '#7f4a3a' },
-      { Wall: '#86a488', Trim: '#f2eedd', Accent: '#3f5f48', Glass: '#566b78', Door: '#6b3a2a', Base: '#8a8a82', Tile: '#4a4a44', Brick: '#8a4f3d' },
-      { Wall: '#6d7ea6', Trim: '#efe9da', Accent: '#c9a24a', Glass: '#566b78', Door: '#a8442f', Base: '#86888c', Tile: '#3f3f45', Brick: '#7a4636' },
-      { Wall: '#e3d8c4', Trim: '#fbf8f0', Accent: '#5f7f86', Glass: '#566b78', Door: '#27455a', Base: '#9a958c', Tile: '#55504a', Brick: '#8a4f3d' },
-    ],
+    palettes: paintedLadies,
     parts: {
-      Window: { type: 'geo:window', hood: 0.24, pediment: 1, trim: 0.13, sill: 0.11, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', trimColor: '@Trim' },
-      BayWindow: { type: 'geo:window', trim: 0, sill: 0.07, depth: 0.1, frame: 0.07, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', sillColor: '@Trim', trimColor: '@Trim' },
-      Panel: { type: 'geo:panel', color: '@Accent', frameColor: '@Trim' },
-      Cornice: { type: 'geo:cornice', out: 0.46, color: '@Trim', accentColor: '@Accent' },
-      Stairs: { type: 'geo:stairs', color: '#b3aea4', wallColor: '@Base', trimColor: '@Trim' },
-      Portico: { type: 'geo:portico', out: 0.95, color: '@Trim' },
-      Door: { type: 'geo:door', transom: 0.2, panels: 3, trim: 0.1, depth: 0.2, color: '@Door', wallColor: '@Wall', frameColor: '@Trim' },
-      Garage: { type: 'geo:door', panels: 3, columns: 4, trim: 0.09, frame: 0.05, color: '@Accent', wallColor: '@Base', frameColor: '@Trim' },
-      Chimney: { type: 'geo:chimney', height: 2.6, color: '@Brick' },
-      FlatRoof: { type: 'geo:roof', kind: 'flat', parapet: 0.2, color: '@Tile', wallColor: '@Wall' },
-      GableRoof: { type: 'geo:roof', kind: 'gable', ridge: 'y', pitch: 40, overhang: 0.3, color: '@Tile', wallColor: '@Wall', gableColor: '@Accent', trimColor: '@Trim' },
+      ...ladyParts,
+      Window: { type: 'geo:window', arch: 0.5, hood: 0.22, keystone: 0.2, trim: 0.12, sill: 0.1, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', trimColor: '@Trim', sashColor: '@Sash', keyColor: '@Accent' },
+      BayWindow: { type: 'geo:window', arch: 0.4, trim: 0.03, sill: 0.07, depth: 0.1, frame: 0.07, colonnettes: 0.12, keystone: 0.15, glassColor: '@Glass', wallColor: '@Trim', frameColor: '@Trim', sashColor: '@Sash', keyColor: '@Accent', capitalColor: '@Gold' },
+      BayHead: { type: 'geo:frieze', motif: 'dentils', spacing: 0.13, color: '@Trim', motifColor: '@Accent' },
+      Cornice: { type: 'geo:cornice', out: 0.55, spacing: 0.72, pairs: '$pairs', scroll: 1, frieze: 'panels', color: '@Trim', accentColor: '@Accent', bracketColor: '@Trim', dentilColor: '@Accent2' },
+      Portico: { type: 'geo:portico', out: 1, column: 0.26, pediment: 0, round: 1, flutes: 1, capital: 'corinthian', dentils: 1, color: '@Trim', accentColor: '@Accent', capitalColor: '@Gold' },
+      Door: { type: 'geo:door', transom: 0.2, arch: 0.3, panels: 3, columns: 2, trim: 0.1, depth: 0.2, color: '@Door', glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
     },
   },
-  // The house that followed, about 1905: a flat, classical front. An angled bay over the garage with two windows
-  // on its face, the door set back behind two columns, a band over the ground floor, a deep cornice straight across.
-  edwardian: {
-    width: [7.6, 8.8], depth: [14, 18], floors: [2, 2],
-    params: { base: [2.9, 3.2], storey: [3.2, 3.5], wide: [3.9, 4.3], out: [0.6, 0.75], cut: [0.55, 0.7], crown: [0.5, 0.6] },
+  // San Francisco, the 1880s: the Stick house. A square bay the full height, with upright boards at its corners
+  // that run up into the brackets; panels with sunbursts under the windows and a band of discs over them; a porch
+  // on square posts with a row of spindles and a balustrade on top; and often a small gable standing over the bay.
+  victorian: {
+    width: [7.4, 8.4], depth: [14, 18], floors: [2, 2],
+    params: {
+      base: [2.5, 2.9], storey: [3.5, 3.9], bay: [2.7, 3], out: [0.55, 0.7], crown: [1.1, 1.25],
+      gablet: [0, 1.2], balusters: [0.2, 1], garage: [0.2, 1],
+    },
     rules: [
-      'Lot = extrude(base + 0.22 + floors * storey + 1) Mass',
-      'Mass = comp { front: Front | side: Wall | top: Roof }',
-      'Front = split(y) { ~1: Body | 1: Cornice }',
+      'Lot = extrude(base + floors * storey + crown) Mass',
+      'Mass = comp { front: Front | side: Side | top: Top }',
+      'Front = split(x) { 0.2: Corner | ~1: EntrySide | bay: BaySide | 0.2: Corner }',
+      'Front = split(x) { 0.2: Corner | bay: BaySide | ~1: EntrySide | 0.2: Corner }',
+      'Corner = split(y) { base: Base | ~1: extrude(0.06) Trim | crown: Crown }',
+      'Crown = Cornice',
+      ...stoop(),
+      ...hole('SideHole', 'Window', 0.95, 0.72, 2.05),
+      'BaySide = split(y) { base: GarageWall | ~1: BayUp }',
+      'BayUp = bay(out, 0) { front: BayFace | side: BayCheek | top: Trim | bottom: Trim }',
+      'BayFace = split(y) { ~storey: BayFloor * | crown: BayCrown }',
+      // A small gable standing over the bay, on some.
+      'BayCrown ? gablet > 0.5 = Cornice [ move(0, h, 0.02) size(w, 2, 0) Gablet ]',
+      'BayCrown = Cornice',
+      'BayFloor = split(y) { 0.18: Belt | 0.7: Apron | ~1: BayWin | 0.36: BayHead }',
+      'Stick = extrude(0.07) Trim',
+      'Apron = split(x) { 0.14: Stick | ~1: Panel | 0.12: Stick | ~1: Panel | 0.14: Stick }',
+      'BayWin = split(x) { 0.14: Stick | ~1: BayWindow | 0.12: Stick | ~1: BayWindow | 0.14: Stick }',
+      'BayCheek = split(y) { ~storey: CheekFloor * | crown: Crown }',
+      'CheekFloor = split(y) { 0.18: Belt | ~1: Wall | 0.36: BayHead }',
+      'Top = FlatRoof [ move(w * 0.62, h * 0.3, 0) size(0.75, 0.6, 0) Chimney ]',
+    ],
+    palettes: paintedLadies,
+    parts: {
+      ...ladyParts,
+      Panel: { type: 'geo:panel', motif: 'sunburst', color: '@Accent', frameColor: '@Trim', motifColor: '@Gold' },
+      Window: { type: 'geo:window', hood: 0.24, scroll: 1, pediment: 0.8, trim: 0.13, sill: 0.11, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', trimColor: '@Trim', sashColor: '@Sash' },
+      BayWindow: { type: 'geo:window', trim: 0, sill: 0.07, depth: 0.1, frame: 0.07, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', sillColor: '@Trim', sashColor: '@Sash' },
+      BayHead: { type: 'geo:frieze', motif: 'discs', spacing: 0.4, color: '@Trim', motifColor: '@Accent2' },
+      Cornice: { type: 'geo:cornice', out: 0.46, spacing: 0.6, scroll: 1, frieze: 'panels', color: '@Trim', accentColor: '@Accent', bracketColor: '@Accent2', dentilColor: '@Accent' },
+      Gablet: { type: 'geo:pediment', pitch: 38, field: 'plain', sunburst: 1, window: 0, barge: 0.16, out: 0.22, eave: 0.12, finial: 0.55, color: '@Accent', sunColor: '@Gold', sunAltColor: '@Accent', trimColor: '@Trim', finialColor: '@Gold' },
+      Portico: { type: 'geo:portico', out: 0.95, column: 0.16, pediment: 0, spindles: 0.32, balcony: 0.8, color: '@Trim', accentColor: '@Accent', capitalColor: '@Accent2', balusterColor: '@Trim' },
+      Door: { type: 'geo:door', transom: 0.2, panels: 3, trim: 0.1, depth: 0.2, color: '@Door', glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
+    },
+  },
+  // San Francisco, the 1890s: the Queen Anne. A gable to the street, its field in fish-scale shingles under a
+  // sunburst, with boards along the slopes and a finial; a slanted bay under it; a band of shingles between the
+  // floors; an arched porch on round columns with a balustrade on top; and on some a round turret at the corner.
+  queenanne: {
+    width: [7.6, 8.6], depth: [14, 18], floors: [2, 2],
+    params: {
+      base: [2.5, 2.8], storey: [3.3, 3.6], bay: [3.3, 3.6], out: [0.65, 0.8], cant: [0.8, 0.9], crown: 0.5, pitch: [40, 46], sunburst: [0.3, 0.5],
+      turret: [0, 1], truss: [0, 1], balusters: [0.4, 1], garage: [0.2, 1],
+    },
+    rules: [
+      'Lot = extrude(base + floors * storey + crown) Mass',
+      'Mass = comp { front: Front | side: Side | top: Top }',
+      'Front = EntryLeft [ move(0, h, 0.02) size(w, 3, 0) Gable ]',
+      'Front = EntryRight [ move(0, h, 0.02) size(w, 3, 0) Gable ]',
+      'EntryLeft = split(x) { 0.2: Corner | ~1: EntrySide | bay: BaySide | 0.2: Corner } TowerLeft',
+      'EntryRight = split(x) { 0.2: Corner | bay: BaySide | ~1: EntrySide | 0.2: Corner } TowerRight',
+      'TowerLeft ? turret > 0.5 = move(0, base + storey, 0) size(2.1, h - base - storey + 0.7, 0) Turret',
+      'TowerRight ? turret > 0.5 = move(w - 2.1, base + storey, 0) size(2.1, h - base - storey + 0.7, 0) Turret',
+      'Corner = split(y) { base: Base | ~1: extrude(0.06) Trim | crown: Crown }',
+      'Crown = Eave',
+      ...stoop('split(y) { 0.8: Shingles | 0.1: Belt | ~1: SideHole }'),
+      ...hole('SideHole', 'Window', 1, 0.5, 1.9),
+      'BaySide = split(y) { base: GarageWall | ~1: BayUp | crown: Crown }',
+      'BayUp = bay(out, cant) { front: BayFace | side: BayFace | top: Trim | bottom: Trim }',
+      'BayFace = split(y) { ~storey: BayFloor * }',
+      'BayFloor ? index == 0 = split(y) { 0.18: Belt | 0.68: Apron | ~1: BayWin | 0.32: BayHead }',
+      'BayFloor = split(y) { 0.8: Shingles | 0.1: Belt | ~1: BayWin | 0.32: BayHead }',
+      'Apron = split(x) { 0.08: Trim | ~1: Panel | 0.08: Trim }',
+      'BayWin = split(x) { 0.12: extrude(0.07) Trim | ~1: BayWindow | 0.12: extrude(0.07) Trim }',
+      'Top = Roof [ move(w * 0.14, h * 0.55, 0) size(0.75, 0.6, 0) Chimney ]',
+    ],
+    palettes: paintedLadies,
+    parts: {
+      ...ladyParts,
+      Window: { type: 'geo:window', hood: 0.18, scroll: 1, trim: 0.12, sill: 0.1, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', trimColor: '@Trim', sashColor: '@Sash' },
+      BayWindow: { type: 'geo:window', trim: 0, sill: 0.07, depth: 0.1, frame: 0.07, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', sillColor: '@Trim', sashColor: '@Sash' },
+      BayHead: { type: 'geo:frieze', motif: 'dentils', spacing: 0.12, color: '@Trim', motifColor: '@Accent' },
+      Eave: { type: 'geo:frieze', motif: 'dentils', spacing: 0.16, mould: 0.08, out: 0.12, color: '@Trim', motifColor: '@Accent2' },
+      Shingles: { type: 'geo:shingles', pattern: 'fishscale', size: 0.17, color: '@Shingle', altColor: '@Shingle' },
+      Gable: { type: 'geo:pediment', pitch: '$pitch', sunburst: '$sunburst', truss: '$truss', window: 0.9, windowHeight: 1.15, color: '@Shingle', sunColor: '@Gold', sunAltColor: '@Accent', trimColor: '@Trim', bargeColor: '@Trim', finialColor: '@Gold', glassColor: '@Glass', sashColor: '@Sash' },
+      Turret: { type: 'geo:turret', cone: 2.9, bands: 2, windows: 3, color: '@Wall', bandColor: '@Accent', roofColor: '@Tile', trimColor: '@Trim', glassColor: '@Glass', finialColor: '@Gold' },
+      Portico: { type: 'geo:portico', out: 1, column: 0.24, pediment: 0, round: 1, capital: 'doric', arch: 0.9, balcony: 0.8, color: '@Trim', accentColor: '@Accent', capitalColor: '@Gold', balusterColor: '@Trim' },
+      Door: { type: 'geo:door', glazed: 0.34, panels: 3, trim: 0.1, depth: 0.2, color: '@Door', glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
+      Roof: { type: 'geo:roof', kind: 'gable', ridge: 'y', pitch: '$pitch', overhang: 0.3, color: '@Tile', wallColor: '@Wall', gableColor: '@Shingle' },
+    },
+  },
+  // San Francisco after 1906: the Edwardian. A flat, classical front in two or three colours. A slanted bay over
+  // the garage with two windows on its face; the door set back behind two round columns; a band of small blocks
+  // over the ground floor; a deep cornice straight across on plain blocks, with garlands in its frieze on some.
+  edwardian: {
+    width: [7.6, 8.8], depth: [14, 18], floors: [2, 3],
+    params: {
+      base: [2.9, 3.2], storey: [3.2, 3.5], wide: [3.9, 4.3], out: [0.6, 0.75], cut: [0.55, 0.7], crown: [1, 1.15],
+      garlands: [0, 1], garage: [0.5, 1],
+    },
+    rules: [
+      'Lot = extrude(base + 0.3 + floors * storey + crown) Mass',
+      'Mass = comp { front: Front | side: Side | top: Roof }',
+      'Front = split(y) { ~1: Body | crown: Crown }',
+      'Crown ? garlands > 0.5 = Garlands',
+      'Crown = Cornice',
       'Body = split(x) { 0.28: Corner | ~1: EntrySide | wide: BaySide | 0.28: Corner }',
       'Body = split(x) { 0.28: Corner | wide: BaySide | ~1: EntrySide | 0.28: Corner }',
       'Corner = split(y) { base: Base | ~1: extrude(0.06) Trim }',
-      'EntrySide = split(y) { base: EntryGround | 0.22: extrude(0.1) Trim | ~storey: SideFloor * }',
-      'EntryGround = split(x) { ~1: Base | 1.8: Porch | ~1: Base }',
-      'Porch = Portico [ size(w, 0.36, 0) Steps ] split(x) { 0.32: Base | ~1: DoorUp | 0.32: Base }',
+      'EntrySide = split(y) { base: EntryGround | 0.3: Band | ~storey: SideFloor * }',
+      'EntryGround = split(x) { ~1: Base | 1.9: Porch | ~1: Base }',
+      'Porch = Portico [ size(w, 0.36, 0) Steps ] split(x) { 0.34: Base | ~1: DoorUp | 0.34: Base }',
       'DoorUp = split(y) { 0.36: Base | 2.3: Door | ~1: Base }',
       'SideFloor = SideHole',
       ...hole('SideHole', 'Window', 1.05, 0.8, 1.85),
-      'BaySide = split(y) { base: GarageGround | 0.22: extrude(0.1) Trim | ~1: BayUp }',
-      'GarageGround = split(x) { ~1: Base | 2.6: GarageUp | ~1: Base }',
+      'BaySide = split(y) { base: GarageGround | 0.3: Band | ~1: BayUp }',
+      'GarageGround ? garage > 0.5 = split(x) { ~1: Base | 2.6: GarageUp | ~1: Base }',
+      'GarageGround = split(x) { ~1: Base | 1.6: ShopUp | ~1: Base }',
       'GarageUp = split(y) { 2.2: Garage | ~1: Base }',
+      'ShopUp = split(y) { 0.9: Base | 1.5: Window | ~1: Base }',
       'BayUp = bay(out, cut) { front: BayFront | side: BayCheek | top: Trim | bottom: Trim }',
       'BayFront = split(y) { ~storey: BayFloor * }',
       'BayFloor = split(y) { 0.72: Apron | ~1: BayPair | 0.42: BayHead }',
       'Apron = split(x) { 0.1: Wall | ~1: Panel * | 0.1: Wall }',
       'BayPair = split(x) { 0.14: extrude(0.07) Trim | ~1: BayWindow | 0.14: extrude(0.07) Trim | ~1: BayWindow | 0.14: extrude(0.07) Trim }',
-      'BayHead = split(y) { ~1: Wall | 0.12: extrude(0.08) Trim }',
       'BayCheek = split(y) { ~storey: CheekFloor * }',
       'CheekFloor = split(y) { 0.72: Wall | ~1: CheekPair | 0.42: BayHead }',
       'CheekPair = split(x) { 0.1: extrude(0.07) Trim | ~1: BayWindow | 0.1: extrude(0.07) Trim }',
     ],
-    palettes: [
-      { Wall: '#e3d9c3', Trim: '#f7f3ea', Accent: '#cfc3a8', Door: '#3f3a36', Base: '#b9b2a2', Glass: '#566b78', Tile: '#55504a' },
-      { Wall: '#c3cbc0', Trim: '#f4f2ea', Accent: '#a9b4a6', Door: '#5a2f2a', Base: '#9da39a', Glass: '#566b78', Tile: '#4d4d4a' },
-      { Wall: '#d5bfa8', Trim: '#f6efe4', Accent: '#bfa58a', Door: '#2f3f4a', Base: '#a99a88', Glass: '#566b78', Tile: '#504740' },
-      { Wall: '#b9c2cf', Trim: '#f3f3ee', Accent: '#9aa5b5', Door: '#3a2f2f', Base: '#959ca6', Glass: '#566b78', Tile: '#474a50' },
-      { Wall: '#e9e4d8', Trim: '#fbf9f2', Accent: '#8a9a8c', Door: '#274a3a', Base: '#b5b0a4', Glass: '#566b78', Tile: '#55524c' },
-    ],
+    palettes: edwardianPaints,
     parts: {
-      Window: { type: 'geo:window', hood: 0.16, trim: 0.11, sill: 0.1, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
-      BayWindow: { type: 'geo:window', trim: 0, sill: 0.07, depth: 0.1, frame: 0.07, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
+      Wall: { type: 'geo:siding', board: 0.15, color: '@Wall' },
+      Window: { type: 'geo:window', hood: 0.16, keystone: 0.16, trim: 0.11, sill: 0.1, depth: 0.14, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', sashColor: '@Sash', keyColor: '@Accent' },
+      BayWindow: { type: 'geo:window', trim: 0, sill: 0.07, depth: 0.1, frame: 0.07, glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim', sashColor: '@Sash' },
       Panel: { type: 'geo:panel', color: '@Accent', frameColor: '@Trim' },
-      Cornice: { type: 'geo:cornice', out: 0.55, spacing: 0.9, color: '@Trim', accentColor: '@Accent' },
-      Portico: { type: 'geo:portico', out: 0.5, column: 0.2, pediment: 0, color: '@Trim' },
-      Steps: { type: 'geo:stairs', landing: 0.5, tread: 0.3, wall: 0, color: '#b3aea4' },
+      Band: { type: 'geo:frieze', motif: 'dentils', spacing: 0.15, mould: 0.07, out: 0.1, color: '@Trim', motifColor: '@Accent' },
+      BayHead: { type: 'geo:frieze', motif: 'plain', mould: 0.08, out: 0.08, color: '@Trim' },
+      Cornice: { type: 'geo:cornice', out: 0.6, spacing: 0.45, scroll: 0, frieze: 'plain', color: '@Trim', accentColor: '@Accent', bracketColor: '@Trim', dentilColor: '@Accent' },
+      Garlands: { type: 'geo:cornice', out: 0.6, spacing: 1.3, scroll: 1, frieze: 'swags', color: '@Trim', accentColor: '@Accent2', bracketColor: '@Trim', dentilColor: '@Accent' },
+      Portico: { type: 'geo:portico', out: 0.5, column: 0.24, pediment: 0, round: 1, capital: 'ionic', dentils: 1, color: '@Trim', accentColor: '@Accent', capitalColor: '@Trim' },
+      Steps: { type: 'geo:stairs', landing: 0.5, tread: 0.3, wall: 0, color: '#d8d4cc' },
       Door: { type: 'geo:door', glazed: 0.34, panels: 3, columns: 1, trim: 0.08, depth: 0.5, glassColor: '@Glass', color: '@Door', wallColor: '@Base', frameColor: '@Trim' },
       Garage: { type: 'geo:door', panels: 4, columns: 4, trim: 0.08, frame: 0.05, depth: 0.2, color: '@Accent', wallColor: '@Base', frameColor: '@Trim' },
       Roof: { type: 'geo:roof', kind: 'flat', parapet: 0.3, color: '@Tile', wallColor: '@Wall' },
     },
   },
+};
+
+export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
+  italianate: sanFrancisco.italianate,
+  victorian: sanFrancisco.victorian,
+  queenanne: sanFrancisco.queenanne,
+  edwardian: sanFrancisco.edwardian,
   // A Georgian house: brick laid in courses, an odd number of even bays of twelve-paned windows with shutters, the
   // door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the
   // floors, a cornice under the eaves, a hipped roof with a chimney at each end.

@@ -7,92 +7,10 @@ import { fail } from '@vim3d/core';
  * out of the wall, with the opening's lower left corner at the origin. A roof covers a rectangle: x and y along its
  * two sides and z up.
  */
-type Vec3 = [number, number, number];
-type Rgb = [number, number, number];
-type Invalid = (message: string) => never;
-/** `glass` lists the triangles that are glass, as indices like `indices`; they are not in `indices`. */
-export type PartMesh = { primitive: 'mesh'; positions: number[]; indices: number[]; normals: number[]; colors: number[]; glass: number[] };
+import { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
+import { balusterKinds, balusterRun, capitals, consoleBracket, friezeBand, newelPost, roundColumn } from './ornament.js';
 
-/** The glass triangles of a mesh as a mesh of their own, with only the corners they use. */
-export function glassOf(mesh: PartMesh): Omit<PartMesh, 'glass'> {
-  const seen = new Map<number, number>(), out = { primitive: 'mesh' as const, positions: [] as number[], indices: [] as number[], normals: [] as number[], colors: [] as number[] };
-  for (const index of mesh.glass) {
-    let at = seen.get(index);
-    if (at === undefined) {
-      seen.set(index, at = out.positions.length / 3);
-      for (const key of ['positions', 'normals', 'colors'] as const) out[key].push(mesh[key][index * 3], mesh[key][index * 3 + 1], mesh[key][index * 3 + 2]);
-    }
-    out.indices.push(at);
-  }
-  return out;
-}
-type Props = Readonly<Record<string, unknown>>;
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
-class Mesh {
-  readonly positions: number[] = [];
-  readonly normals: number[] = [];
-  readonly colors: number[] = [];
-  readonly indices: number[] = [];
-
-  /** A flat face through the corners given in order round it, facing the way `toward` points. */
-  readonly glass: number[] = [];
-
-  face(corners: readonly Vec3[], color: Rgb, toward: Vec3, glass = false): void {
-    let normal: Vec3 = [0, 0, 0];
-    for (let i = 1; i < corners.length - 1 && Math.hypot(...normal) < 1e-12; i++) normal = cross(sub(corners[i], corners[0]), sub(corners[i + 1], corners[0]));
-    const size = Math.hypot(...normal);
-    if (size < 1e-12) return;
-    const flip = dot(normal, toward) < 0;
-    normal = normal.map(c => (flip ? -c : c) / size || 0) as Vec3;
-    const first = this.positions.length / 3;
-    for (const corner of corners) {
-      this.positions.push(...corner);
-      this.normals.push(...normal);
-      this.colors.push(...color);
-    }
-    for (let i = 1; i < corners.length - 1; i++) (glass ? this.glass : this.indices).push(first, first + (flip ? i + 1 : i), first + (flip ? i : i + 1));
-  }
-
-  box([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3, color: Rgb, glass = false): void {
-    if (!(x1 - x0 > 1e-9 && y1 - y0 > 1e-9 && z1 - z0 > 1e-9)) return;
-    this.face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], color, [0, 0, 1], glass);
-    this.face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], color, [0, 0, -1]);
-    this.face([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], color, [1, 0, 0]);
-    this.face([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], color, [-1, 0, 0]);
-    this.face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color, [0, 1, 0]);
-    this.face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], color, [0, -1, 0]);
-  }
-
-  get mesh(): PartMesh {
-    return { primitive: 'mesh', positions: this.positions, indices: this.indices, normals: this.normals, colors: this.colors, glass: this.glass };
-  }
-}
-
-/** `#rrggbb` as linear red, green and blue. */
-function colorOf(props: Props, name: string, otherwise: string, invalid: Invalid): Rgb {
-  const value = props[name] ?? otherwise;
-  if (typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value)) return invalid(name + ' must be a colour such as "#a0522d"');
-  return [1, 3, 5].map(at => {
-    const c = parseInt(value.slice(at, at + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as Rgb;
-}
-
-function reader(props: Props, defaults: Readonly<Record<string, number>>, invalid: Invalid) {
-  return (name: string, low = 0, high = Infinity): number => {
-    const value = props[name] ?? defaults[name];
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < low || value > high) {
-      return invalid(`${name} must be a number from ${low}${high === Infinity ? ' up' : ' to ' + high}`);
-    }
-    return value;
-  };
-}
-
-const shade = (color: Rgb, by: number): Rgb => [color[0] * by, color[1] * by, color[2] * by];
+export { glassOf, type PartMesh } from './mesh.js';
 
 /** The opening cut back into the wall: its sides, and the wall left above an arched top. Returns the arch's points. */
 function opening(mesh: Mesh, w: number, h: number, depth: number, arch: number, wall: Rgb, inside: Rgb): Vec3[] {
@@ -116,29 +34,71 @@ function opening(mesh: Mesh, w: number, h: number, depth: number, arch: number, 
   return top.map(([x, y]) => [x, y, -depth]);
 }
 
-/** The casing round an opening, a sill under it and a hood over it, standing out from the wall. */
-function surround(mesh: Mesh, w: number, h: number, arch: number, trim: number, sill: number, hood: number, color: Rgb, sillColor: Rgb): void {
-  const stand = 0.04, top = arch > 0 ? h - Math.min(arch * w / 2, h * 0.6) : h;
+/** A band that follows an arch over an opening `w` wide: from `inner` to `outer` beyond the opening's edge, standing `depth` out. */
+function archBand(mesh: Mesh, w: number, spring: number, rise: number, inner: number, outer: number, depth: number, color: Rgb): void {
+  const steps = 10, at = (i: number, by: number): [number, number] => {
+    const a = Math.PI * i / steps;
+    return [w / 2 - (w / 2 + by) * Math.cos(a), spring + (rise + by) * Math.sin(a)];
+  };
+  for (let i = 0; i < steps; i++) {
+    const [ax, ay] = at(i, inner), [bx, by] = at(i + 1, inner), [cx, cy] = at(i + 1, outer), [dx, dy] = at(i, outer);
+    mesh.face([[ax, ay, depth], [bx, by, depth], [cx, cy, depth], [dx, dy, depth]], color, [0, 0, 1]);
+    mesh.face([[dx, dy, 0], [cx, cy, 0], [cx, cy, depth], [dx, dy, depth]], color, [(cx + dx) / 2 - w / 2, 1, 0]);
+    if (inner > 1e-9) mesh.face([[ax, ay, 0], [bx, by, 0], [bx, by, depth], [ax, ay, depth]], shade(color, 0.85), [w / 2 - (ax + bx) / 2, -1, 0]);
+  }
+}
+
+interface Surround {
+  arch: number; trim: number; sill: number; hood: number; color: Rgb; sillColor: Rgb;
+  scroll?: boolean; keystone?: number; keyColor?: Rgb; colonnettes?: number; capitalColor?: Rgb;
+}
+
+/**
+ * The casing round an opening, a sill under it and a hood over it, standing out from the wall. Over an arch the
+ * casing and the hood follow the arch. A keystone sits at the top, and a slim column can stand at each side.
+ */
+function surround(mesh: Mesh, w: number, h: number, { arch, trim, sill, hood, color, sillColor, scroll = false, keystone = 0, keyColor = color, colonnettes = 0, capitalColor = color }: Surround): void {
+  const stand = 0.04, rise = arch > 0 ? Math.min(arch * w / 2, h * 0.6) : 0, top = h - rise;
   if (trim > 0) {
     mesh.box([-trim, 0, 0], [0, top, stand], color);
     mesh.box([w, 0, 0], [w + trim, top, stand], color);
-    if (!(arch > 0)) mesh.box([-trim, h, 0], [w + trim, h + trim, stand], color);
+    if (rise > 0) archBand(mesh, w, top, rise, 0, trim, stand, color);
+    else mesh.box([-trim, h, 0], [w + trim, h + trim, stand], color);
   }
   if (sill > 0) mesh.box([-trim - 0.04, -0.07, 0], [w + trim + 0.04, 0, sill], sillColor);
-  if (hood > 0) {
-    const base = h + (arch > 0 ? 0 : trim);
+  if (hood > 0 && rise > 0) {
+    // A hood that follows the arch, further out than the casing, coming down on a block each side.
+    archBand(mesh, w, top, rise, trim, trim + 0.08, hood * 0.6, color);
+    for (const x of [-trim - 0.09, w + trim - 0.01]) mesh.box([x, top - 0.16, 0], [x + 0.1, top, hood * 0.7], color);
+  } else if (hood > 0) {
+    const base = h + trim;
     mesh.box([-trim - hood * 0.6, base, 0], [w + trim + hood * 0.6, base + 0.09, hood], color);
     // Two brackets carry the hood.
-    mesh.box([-trim, base - 0.16, 0], [-trim + 0.08, base, hood * 0.7], color);
-    mesh.box([w + trim - 0.08, base - 0.16, 0], [w + trim, base, hood * 0.7], color);
+    consoleBracket(mesh, -trim, -trim + 0.08, base, scroll ? 0.3 : 0.16, hood * 0.7, scroll, color);
+    consoleBracket(mesh, w + trim - 0.08, w + trim, base, scroll ? 0.3 : 0.16, hood * 0.7, scroll, color);
+  }
+  if (keystone > 0) {
+    const low = h + (rise > 0 ? -0.02 : trim * 0.15), high = h + trim + (hood > 0 ? 0.09 : 0) + keystone * 0.5, z = stand + (hood > 0 ? hood * 0.6 : 0) + 0.025;
+    mesh.face([[w / 2 - keystone * 0.36, low, z], [w / 2 + keystone * 0.36, low, z], [w / 2 + keystone * 0.5, high, z], [w / 2 - keystone * 0.5, high, z]], keyColor, [0, 0, 1]);
+    mesh.box([w / 2 - keystone * 0.36, low, 0], [w / 2 + keystone * 0.36, high, z - 0.001], shade(keyColor, 0.85));
+  }
+  if (colonnettes > 0) {
+    const radius = colonnettes / 2;
+    for (const x of [-Math.max(trim, colonnettes) / 2, w + Math.max(trim, colonnettes) / 2]) {
+      roundColumn(mesh, x, stand + radius, 0, top, radius / 1.36, { sides: 8, capital: 'corinthian', color, capitalColor });
+    }
   }
 }
 
 export const windowDefaults = {
-  width: 1.1, height: 1.5, depth: 0.12, frame: 0.06, columns: 1, rows: 2, arch: 0, trim: 0.1, sill: 0.08, hood: 0, pediment: 0,
+  width: 1.1, height: 1.5, depth: 0.12, frame: 0.06, columns: 1, rows: 2, arch: 0, trim: 0.1, sill: 0.08, hood: 0, pediment: 0, scroll: 0, keystone: 0,
+  colonnettes: 0,
 };
 
-/** A window: the opening set back into the wall, glass, a frame with glazing bars, and its surround. */
+/**
+ * A window: the opening set back into the wall, glass, a frame with glazing bars, and its surround. The sashes can be
+ * painted their own colour (`sashColor`), as can a keystone (`keyColor`) and the heads of the slim columns beside it.
+ */
 export function windowMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, windowDefaults, invalid);
@@ -159,19 +119,32 @@ export function windowMesh(props: Props, node: string): PartMesh {
   mesh.box([w - frame, 0, -depth], [w, spring, front], frameColor);
   mesh.box([frame, 0, -depth], [w - frame, frame, front], frameColor);
   mesh.box([frame, spring - frame, -depth], [w - frame, spring, front], frameColor);
+  const sash = props.sashColor === undefined ? frameColor : colorOf(props, 'sashColor', '', invalid);
+  if (props.sashColor !== undefined) {
+    // The sash inside the frame, in its own colour.
+    const edge = frame * 0.6, proud = front - 0.008;
+    mesh.box([frame, frame, -depth], [frame + edge, spring - frame, proud], sash);
+    mesh.box([w - frame - edge, frame, -depth], [w - frame, spring - frame, proud], sash);
+    mesh.box([frame + edge, frame, -depth], [w - frame - edge, frame + edge, proud], sash);
+    mesh.box([frame + edge, spring - frame - edge, -depth], [w - frame - edge, spring - frame, proud], sash);
+  }
   for (let i = 1; i < columns; i++) {
     const x = frame + (w - 2 * frame) * i / columns;
-    mesh.box([x - bar / 2, frame, -depth], [x + bar / 2, spring - frame, front], frameColor);
+    mesh.box([x - bar / 2, frame, -depth], [x + bar / 2, spring - frame, front], sash);
   }
   for (let i = 1; i < rows; i++) {
     const y = frame + (spring - 2 * frame) * i / rows;
     // The middle bar of a sash window is the meeting rail, heavier than the rest.
     const thick = rows === 2 ? frame * 0.8 : bar;
-    mesh.box([frame, y - thick / 2, -depth], [w - frame, y + thick / 2, front + (rows === 2 ? 0.015 : 0)], frameColor);
+    mesh.box([frame, y - thick / 2, -depth], [w - frame, y + thick / 2, front + (rows === 2 ? 0.015 : 0)], sash);
   }
   const trim = read('trim', 0, 1), hood = read('hood', 0, 1), pediment = read('pediment', 0, 1);
-  surround(mesh, w, h, arch, trim, read('sill', 0, 1), hood, trimColor, sillColor);
-  if (pediment > 0 && hood > 0) gablet(mesh, -trim - hood * 0.6, w + trim + hood * 0.6, h + (arch > 0 ? 0 : trim) + 0.09, pediment, hood, trimColor);
+  surround(mesh, w, h, {
+    arch, trim, sill: read('sill', 0, 1), hood, color: trimColor, sillColor, scroll: isOn(read('scroll')), keystone: read('keystone', 0, 1),
+    keyColor: props.keyColor === undefined ? trimColor : colorOf(props, 'keyColor', '', invalid), colonnettes: read('colonnettes', 0, 0.5),
+    capitalColor: props.capitalColor === undefined ? trimColor : colorOf(props, 'capitalColor', '', invalid),
+  });
+  if (pediment > 0 && hood > 0 && !(arch > 0)) gablet(mesh, -trim - hood * 0.6, w + trim + hood * 0.6, h + trim + 0.09, pediment, hood, trimColor);
   return mesh.mesh;
 }
 
@@ -229,7 +202,7 @@ export function doorMesh(props: Props, node: string): PartMesh {
   }
   // The handle.
   mesh.box([w - frame - 0.16, head * 0.45, -depth], [w - frame - 0.1, head * 0.45 + 0.14, -depth + 0.06], [0.6, 0.5, 0.2]);
-  surround(mesh, w, h, arch, read('trim', 0, 1), 0, read('hood', 0, 1), trimColor, trimColor);
+  surround(mesh, w, h, { arch, trim: read('trim', 0, 1), sill: 0, hood: read('hood', 0, 1), color: trimColor, sillColor: trimColor });
   return mesh.mesh;
 }
 
@@ -344,74 +317,68 @@ export function sidingMesh(props: Props, node: string): PartMesh {
   return mesh.mesh;
 }
 
-export const corniceDefaults = { width: 4, height: 1, out: 0.4, spacing: 0.62 };
+export const panelDefaults = { width: 1, height: 0.7, border: 0.08 };
+export const panelMotifs = ['plain', 'diamond', 'sunburst', 'disc', 'cross'] as const;
 
 /**
- * A cornice across the top of a wall: a frieze, brackets at even steps with a panel between each pair, and above
- * them mouldings that step out to the crown.
+ * A raised panel: a moulded frame round a field, as under a window. `motif` puts a figure on the field: a diamond,
+ * a sunburst (rays fanning up from the middle of the lower edge), a disc, or a cross of two boards.
  */
-export function corniceMesh(props: Props, node: string): PartMesh {
-  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
-  const read = reader(props, corniceDefaults, invalid);
-  const w = read('width', 0.01), h = read('height', 0.05), out = read('out', 0, 3), spacing = read('spacing', 0.1);
-  const color = colorOf(props, 'color', '#f2efe6', invalid);
-  const accent = props.accentColor === undefined ? shade(color, 0.85) : colorOf(props, 'accentColor', '', invalid);
-  const mesh = new Mesh();
-  const frieze = h * 0.58;
-  mesh.face([[0, 0, 0], [w, 0, 0], [w, frieze, 0], [0, frieze, 0]], color, [0, 0, 1]);
-  mesh.box([0, 0, 0], [w, h * 0.07, 0.05], color);
-  // Mouldings, each standing out further than the one below.
-  mesh.box([0, frieze, 0], [w, h * 0.7, out * 0.4], color);
-  mesh.box([0, h * 0.7, 0], [w, h * 0.86, out], color);
-  mesh.box([0, h * 0.86, 0], [w, h, out * 1.12], shade(color, 1.04));
-  // A row of small blocks under the crown.
-  const teeth = Math.max(1, Math.round(w / 0.16));
-  for (let i = 0; i < teeth; i++) {
-    const x = (i + 0.25) * w / teeth;
-    mesh.box([x, h * 0.62, out * 0.4], [x + w / teeth * 0.5, h * 0.7, out * 0.55], color);
-  }
-  const count = Math.max(2, Math.round(w / spacing) + 1), thick = Math.min(0.11, w / count / 3);
-  for (let i = 0; i < count; i++) {
-    const x = count === 1 ? 0 : (w - thick) * i / (count - 1);
-    // A bracket: deep at the top, shallow at the foot.
-    mesh.box([x, h * 0.36, 0], [x + thick, h * 0.7, out * 0.85], color);
-    mesh.box([x, h * 0.12, 0], [x + thick, h * 0.36, out * 0.4], color);
-    if (i < count - 1) {
-      const next = (w - thick) * (i + 1) / (count - 1), gap = (next - x - thick) * 0.14;
-      mesh.box([x + thick + gap, h * 0.16, 0], [next - gap, frieze - h * 0.08, 0.025], accent);
-    }
-  }
-  return mesh.mesh;
-}
-
-export const panelDefaults = { width: 1, height: 0.7, border: 0.08 };
-
-/** A raised panel: a moulded frame round a field, as under a window. */
 export function panelMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, panelDefaults, invalid);
   const w = read('width', 0.01), h = read('height', 0.01), b = Math.min(read('border', 0, 1), w / 4, h / 4);
   const color = colorOf(props, 'color', '#8fa9b8', invalid), frame = colorOf(props, 'frameColor', '#f2efe6', invalid);
+  const motif = oneOf(props, 'motif', panelMotifs, 'plain', invalid);
+  const tone = props.motifColor === undefined ? shade(color, 1.12) : colorOf(props, 'motifColor', '', invalid);
   const mesh = new Mesh();
   mesh.face([[0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0]], color, [0, 0, 1]);
   mesh.box([0, 0, 0], [w, b, 0.035], frame);
   mesh.box([0, h - b, 0], [w, h, 0.035], frame);
   mesh.box([0, b, 0], [b, h - b, 0.035], frame);
   mesh.box([w - b, b, 0], [w, h - b, 0.035], frame);
-  mesh.box([b * 1.9, b * 1.9, 0], [w - b * 1.9, h - b * 1.9, 0.02], shade(color, 1.12));
+  const x0 = b * 1.9, x1 = w - b * 1.9, y0 = b * 1.9, y1 = h - b * 1.9, mid = w / 2, half = h / 2, z = 0.02;
+  if (!(x1 > x0 && y1 > y0)) return mesh.mesh;
+  if (motif === 'plain') mesh.box([x0, y0, 0], [x1, y1, z], tone);
+  else if (motif === 'diamond') mesh.face([[x0, half, z], [mid, y0, z], [x1, half, z], [mid, y1, z]], tone, [0, 0, 1]);
+  else if (motif === 'disc') {
+    const radius = Math.min(x1 - x0, y1 - y0) * 0.46;
+    mesh.disc(mid, half, radius, z, 12, tone);
+    mesh.disc(mid, half, radius * 0.4, z + 0.015, 8, shade(tone, 0.7));
+  } else if (motif === 'cross') {
+    const t = Math.min(x1 - x0, y1 - y0) * 0.09;
+    mesh.face([[x0, y0, z], [x0 + t * 2, y0, z], [x1, y1, z], [x1 - t * 2, y1, z]], tone, [0, 0, 1]);
+    mesh.face([[x1, y0, z], [x1 - t * 2, y0, z], [x0, y1, z], [x0 + t * 2, y1, z]], tone, [0, 0, 1]);
+  } else {
+    // Rays from the middle of the lower edge out to half an ellipse, every other one left as field.
+    const rays = 14, rx = (x1 - x0) / 2, ry = y1 - y0;
+    for (let i = 0; i < rays; i += 2) {
+      const a0 = Math.PI * i / rays, a1 = Math.PI * (i + 1) / rays;
+      mesh.face([[mid, y0, z], [mid + rx * Math.cos(a0), y0 + ry * Math.sin(a0), z], [mid + rx * Math.cos(a1), y0 + ry * Math.sin(a1), z]], tone, [0, 0, 1]);
+    }
+    const hub: Vec3[] = [];
+    for (let i = 0; i <= 6; i++) hub.push([mid + rx * 0.22 * Math.cos(Math.PI * i / 6), y0 + ry * 0.22 * Math.sin(Math.PI * i / 6), z + 0.012]);
+    mesh.face(hub, shade(tone, 0.75), [0, 0, 1]);
+  }
   return mesh.mesh;
 }
 
-export const stairsDefaults = { width: 1.6, height: 2.6, tread: 0.28, landing: 1, wall: 0.16 };
+export const stairsDefaults = { width: 1.6, height: 2.6, tread: 0.28, landing: 1, wall: 0.16, balusters: 0, spacing: 0.15 };
 
-/** Steps down from a door to the ground, out from the wall, with a low wall each side and a post at the foot. */
+/**
+ * Steps down from a door to the ground, out from the wall. Each side has a low wall, or with `balusters` a rail on
+ * turned balusters over a low string; a post with a ball on it stands at the foot of each.
+ */
 export function stairsMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, stairsDefaults, invalid);
   const w = read('width', 0.3), h = read('height', 0.05), tread = read('tread', 0.1, 1), landing = read('landing', 0, 5);
-  const side = Math.min(read('wall', 0, 1), w / 4);
+  const side = Math.min(read('wall', 0, 1), w / 4), open = isOn(read('balusters'));
   const color = colorOf(props, 'color', '#b9b4aa', invalid), wall = colorOf(props, 'wallColor', '#c9b79a', invalid);
   const cap = props.trimColor === undefined ? wall : colorOf(props, 'trimColor', '', invalid);
+  const baluster = props.balusterColor === undefined ? cap : colorOf(props, 'balusterColor', '', invalid);
+  const post = props.postColor === undefined ? wall : colorOf(props, 'postColor', '', invalid);
+  const kind = oneOf(props, 'kind', balusterKinds, 'turned', invalid);
   const mesh = new Mesh();
   const steps = Math.max(1, Math.round(h / 0.18)), riser = h / steps;
   let z = 0;
@@ -421,8 +388,9 @@ export function stairsMesh(props: Props, node: string): PartMesh {
     z += run;
   }
   if (side > 0) {
-    // A wall each side: level beside the landing, then sloping down with the steps.
-    const rail = 0.8, foot = Math.max(rail, riser + rail);
+    // A wall each side: level beside the landing, then sloping down with the steps. With balusters it is a low
+    // string, and the rail stands on that.
+    const rail = open ? 0.2 : 0.8, foot = Math.max(rail, riser + rail), high = 0.72;
     for (const x of [0, w - side]) {
       mesh.box([x, 0, 0], [x + side, h + rail, landing], wall);
       const a: Vec3[] = [[x, 0, landing], [x, h + rail, landing], [x, foot, z], [x, 0, z]];
@@ -431,40 +399,77 @@ export function stairsMesh(props: Props, node: string): PartMesh {
       mesh.face(b, wall, [1, 0, 0]);
       mesh.face([a[1], b[1], b[2], a[2]], cap, [0, 1, 1]);
       mesh.face([a[2], b[2], b[3], a[3]], wall, [0, 0, 1]);
-    }
-  }
-  if (side > 0) {
-    // A post at the foot of each wall.
-    for (const x of [-0.04, w - side - 0.04]) {
-      mesh.box([x, 0, z], [x + side + 0.08, 1.15, z + side + 0.08], wall);
-      mesh.box([x - 0.04, 1.15, z - 0.04], [x + side + 0.12, 1.22, z + side + 0.12], cap);
+      if (open) {
+        const mid = x + side / 2, spacing = read('spacing', 0.03);
+        if (landing > 0.2) balusterRun(mesh, [mid, h + rail, 0.02], [mid, h + rail, landing], high, spacing, kind, side * 0.55, 0.06, baluster, cap);
+        balusterRun(mesh, [mid, h + rail, landing], [mid, foot, z], high, spacing, kind, side * 0.55, 0.06, baluster, cap);
+      }
+      newelPost(mesh, x + side / 2, 0, z + side / 2 + 0.04, side + 0.08, (open ? foot + high : 1.15) + 0.06, post, cap, props.accentColor === undefined ? undefined : colorOf(props, 'accentColor', '', invalid));
     }
   }
   return mesh.mesh;
 }
 
-export const porticoDefaults = { width: 1.7, height: 3, out: 0.9, column: 0.17, pediment: 1 };
+export const porticoDefaults = {
+  width: 1.7, height: 3, out: 0.9, column: 0.17, pediment: 1, round: 0, flutes: 0, arch: 0, spindles: 0, balcony: 0, dentils: 0,
+};
 
-/** A porch over a door: two columns and two flat ones against the wall, a beam across them, and a small gable. */
+/**
+ * A porch over a door: two columns (square, or `round` with a `capital`) and two flat ones against the wall, a beam
+ * across them, and a small gable. Between the columns under the beam there can be an arch (`arch`, 1 for a half
+ * circle) or a row of spindles (`spindles`, its height); on a flat top, a balustrade (`balcony`, its height).
+ */
 export function porticoMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, porticoDefaults, invalid);
   const w = read('width', 0.3), h = read('height', 0.5), out = read('out', 0.1, 5), c = Math.min(read('column', 0.03, 1), w / 5);
-  const pediment = read('pediment', 0, 2);
+  const pediment = read('pediment', 0, 2), round = isOn(read('round')), arch = read('arch', 0, 1), spindles = read('spindles', 0, 2), balcony = read('balcony', 0, 3);
   const color = colorOf(props, 'color', '#f2efe6', invalid);
+  const tone = (name: string, otherwise: Rgb) => (props[name] === undefined ? otherwise : colorOf(props, name, '', invalid));
+  const accent = tone('accentColor', color), capitalColor = tone('capitalColor', color), baluster = tone('balusterColor', color);
+  const capital = oneOf(props, 'capital', capitals, 'doric', invalid);
   const mesh = new Mesh();
   const beam = Math.min(0.42, h * 0.16), top = h - beam;
   for (const x of [0, w - c]) {
     for (const [z0, z1] of [[out - c, out], [0, c * 0.4]]) {
+      if (round && z0 > 0) {
+        roundColumn(mesh, x + c / 2, out - c / 2, 0, top, c / 2, { flutes: isOn(read('flutes')), capital, color, capitalColor });
+        continue;
+      }
       mesh.box([x, 0.14, z0], [x + c, top - 0.1, z1], color);
       // A base and a head, wider than the shaft.
       mesh.box([x - 0.04, 0, z0 - (z0 ? 0.04 : 0)], [x + c + 0.04, 0.14, z1 + 0.04], color);
-      mesh.box([x - 0.04, top - 0.1, z0 - (z0 ? 0.04 : 0)], [x + c + 0.04, top, z1 + 0.04], color);
+      mesh.box([x - 0.04, top - 0.1, z0 - (z0 ? 0.04 : 0)], [x + c + 0.04, top, z1 + 0.04], capitalColor);
     }
   }
   mesh.box([-0.06, top, 0], [w + 0.06, h - beam * 0.3, out + 0.06], color);
   mesh.box([-0.14, h - beam * 0.3, 0], [w + 0.14, h, out + 0.14], shade(color, 1.04));
+  if (isOn(read('dentils'))) friezeBand(mesh, -0.06, w + 0.06, h - beam * 0.52, h - beam * 0.3, 'dentils', 0.11, accent, out + 0.06);
+  const span = w - 2 * c;
+  if (arch > 0 && span > 0.2) {
+    // The wall between the beam and an arch that springs from the columns.
+    const rise = Math.min(arch * span / 2, top * 0.6), z0 = out - c * 0.8, z1 = out - c * 0.2, steps = 10;
+    const at = (i: number): [number, number] => [c + span / 2 - span / 2 * Math.cos(Math.PI * i / steps), top - rise + rise * Math.sin(Math.PI * i / steps)];
+    for (let i = 0; i < steps; i++) {
+      const [ax, ay] = at(i), [bx, by] = at(i + 1);
+      for (const z of [z0, z1]) mesh.face([[ax, ay, z], [bx, by, z], [bx, top, z], [ax, top, z]], color, [0, 0, z === z1 ? 1 : -1]);
+      mesh.face([[ax, ay, z0], [bx, by, z0], [bx, by, z1], [ax, ay, z1]], accent, [span / 2 + c - (ax + bx) / 2, -1, 0]);
+    }
+    mesh.disc(c + span * 0.1, top - rise * 0.2, Math.min(span * 0.07, rise * 0.16), z1 + 0.012, 10, accent);
+    mesh.disc(w - c - span * 0.1, top - rise * 0.2, Math.min(span * 0.07, rise * 0.16), z1 + 0.012, 10, accent);
+  } else if (spindles > 0 && span > 0.2) {
+    balusterRun(mesh, [c, top - spindles - 0.05, out - c / 2], [w - c, top - spindles - 0.05, out - c / 2], spindles + 0.05, 0.1, 'spindle', 0.05, 0.045, baluster, color);
+  }
   if (pediment > 0) gablet(mesh, -0.14, w + 0.14, h, pediment, out + 0.14, color);
+  else if (balcony > 0) {
+    // A balustrade round the flat top: across the front and back along each side.
+    const edge = 0.08, front = out + 0.04, post = 0.13;
+    balusterRun(mesh, [-edge + post, h, front], [w + edge - post, h, front], balcony, 0.13, 'turned', 0.07, 0.06, baluster, color);
+    for (const x of [-edge, w + edge]) {
+      balusterRun(mesh, [x, h, 0.04], [x, h, front - post / 2], balcony, 0.13, 'turned', 0.07, 0.06, baluster, color);
+      newelPost(mesh, x, h, front, post, balcony + 0.06, color, color);
+    }
+  }
   return mesh.mesh;
 }
 
@@ -483,9 +488,3 @@ export function chimneyMesh(props: Props, node: string): PartMesh {
   for (const x of [w * 0.2, w * 0.6]) mesh.box([x, d * 0.3, h], [x + w * 0.2, d * 0.7, h + 0.3], pot);
   return mesh.mesh;
 }
-
-/** The part nodes by type, for a grammar to put at its final pieces. */
-export const partMakers: Readonly<Record<string, (props: Props, node: string) => PartMesh>> = {
-  'geo:window': windowMesh, 'geo:door': doorMesh, 'geo:roof': roofMesh, 'geo:siding': sidingMesh,
-  'geo:cornice': corniceMesh, 'geo:panel': panelMesh, 'geo:stairs': stairsMesh, 'geo:portico': porticoMesh, 'geo:chimney': chimneyMesh,
-};
