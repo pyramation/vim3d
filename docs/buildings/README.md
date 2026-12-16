@@ -447,6 +447,10 @@ As it comes: the painted houses of San Francisco: `count 7`, `seed 4`.
 
 One kind, eight different houses of it: `kinds ["edwardian"]`, `count 7`, `seed 2`.
 
+![a street of shops: a shop front and an awning under every bay, the flats over it](images/row-shops.jpg)
+
+A street of shops: a shop front and an awning under every bay, the flats over it: `kinds ["edwardian"]`, `count 7`, `seed 5`, `params {"shop":1,"awning":1.1}`.
+
 ![a terrace: wider lots, shallow houses](images/row-georgian.jpg)
 
 A terrace: wider lots, shallow houses: `kinds ["georgian"]`, `count 5`, `lot 12.5`, `depth 10`, `variety 5`.

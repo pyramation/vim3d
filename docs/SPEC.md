@@ -2936,7 +2936,9 @@ leaves. Its front wall stands `setback` behind the front of the lot;
 with −1 that is as far as the longest steps among the row's buildings
 reach, so the walls are in one line and no step is on the sidewalk.
 `params`, `parts`, `colors`, `paint` and `floors` are given to every
-building as `geo:building` takes them.
+building as `geo:building` takes them: `kinds ["edwardian"]` with
+`params {"shop": 1, "awning": 1.1}` is a street of shops, a shop front
+and an awning under every bay and the flats over it.
 
 Each different building is one `instances` value in `geometry` and one
 in `glass`, drawn at every lot it was given. With `detail lod` each has

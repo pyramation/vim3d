@@ -361,6 +361,7 @@ export function buildingCatalog(kinds: Readonly<Record<string, BuildingKind>> = 
   const rows: [string, string, Values][] = [
     ['row', 'as it comes: the painted houses of San Francisco', { count: 7, seed: 4 }],
     ['row-edwardian', 'one kind, eight different houses of it', { kinds: ['edwardian'], count: 7, seed: 2 }],
+    ['row-shops', 'a street of shops: a shop front and an awning under every bay, the flats over it', { kinds: ['edwardian'], count: 7, seed: 5, params: { shop: 1, awning: 1.1 } }],
     ['row-georgian', 'a terrace: wider lots, shallow houses', { kinds: ['georgian'], count: 5, lot: 12.5, depth: 10, variety: 5 }],
     ['row-modern', 'wide lots and two kinds by turns', { kinds: ['modern', 'edwardian'], count: 6, lot: 10.5, depth: 13 }],
     ['row-warehouse', 'a street of warehouses', { kinds: ['warehouse'], count: 4, lot: 18, depth: 20, variety: 4 }],
