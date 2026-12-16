@@ -51,6 +51,8 @@ zoom, or right-drag to pan.
   that `@vim3d/buildings` makes, pictured, with its numbers and choices.
 - [Plants: the catalogue](docs/plants/README.md): every kind of plant and part that
   `@vim3d/plants` grows, pictured, with its numbers and choices.
+- [Patterns: the catalogue](docs/patterns/README.md): every texture `@vim3d/patterns` knows
+  by name, pictured, with its numbers, colours and the expressions it is written in.
 
 ## JavaScript data plugins
 

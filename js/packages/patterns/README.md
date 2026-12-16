@@ -1,0 +1,74 @@
+# @vim3d/patterns
+
+Textures for [Vim3D](https://github.com/pyramation/vim3d) scenes, written as expressions: brick, stone, wood, marble and your own.
+
+A pattern is a few expressions over a place on a surface that give its colour there, its height (for relief) and
+its roughness. The package bakes one to images, the same on every machine and in every renderer, and puts it on a
+mesh.
+
+```
+node /geo/wall geo:box
+set width 6
+set height 3
+set depth 0.3
+node /geo/brick geo:pattern
+set kind brick
+connect /geo/wall/geometry /geo/brick/geometry
+add geo
+connect /geo/brick/geometry /obj/geo/geometry
+```
+
+The kinds are `brick`, `stone`, `concrete`, `plaster`, `wood`, `marble`, `tiles`, `shingles`, `asphalt`, `sand`,
+`grass`, `rust`, `fabric` and `checker`. Each is pictured, with its numbers and colours, in
+[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md); `patternsCatalog()`
+gives the same as data.
+
+A kind's numbers and colours are changed by name, and `seed` gives another of the same:
+
+```
+set kind brick
+set params {"across": 4, "mortar": 0.02}
+set colors {"brick": "#8a7a5c", "mortar": "#e6e0d2"}
+set seed 7
+```
+
+## Writing a pattern
+
+A scene can write its own, as a definition:
+
+```
+node /geo/veined geo:pattern
+set definition {"size": 2, "let": {"w": "fbm(@u * 3, @v * 3, 5, 0.55, 0, 3)", "vein": "pow(abs(sin((@u * 2 + @v + @w) * $PI)), 0.35)"}, "color": {"ramp": "@vein", "stops": [[0, "#4c4b55"], [0.55, "#cdc8c0"], [1, "#f1eee7"]]}, "roughness": "0.12 + 0.25 * (1 - @vein)"}
+```
+
+An expression is Vim3D's own, with the functions for patterns (`noise2`, `fbm`, `ridged`, `billow`, `worley`,
+`worley2`, `cell`, `checker`, `brick`, `brickid`, `fract`, `step`, `mix`, `bias`, `gain`). It reads `@u`, `@v`
+(0 to 1 across a tile), `@x`, `@y` (the same in scene units), `@size`, `@seed`, `@t`, each of the pattern's
+`params` and each value named in `let`. A colour is `"#rrggbb"`, `"@name"` for one of the pattern's `colors`, a
+`ramp` over an expression, a `mix` of two colours by an expression, or `r`, `g` and `b`. A definition is described
+in full under "Patterns" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC-2.md).
+
+For the image to repeat with no seam, give each noise the number of units a tile holds as its period:
+`fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`.
+
+## Installing the node
+
+Pass `patterns()` as the `contexts` of whatever compiles the scene:
+
+```ts
+import { compileScene } from '@vim3d/core';
+import { patterns } from '@vim3d/patterns';
+
+const scene = compileScene({ path: 'wall.vim3d', text }, { contexts: patterns() });
+```
+
+A host with extension contexts of its own passes them in: `patterns(otherContexts)`. The Vim3D command line
+installs the node for every scene. A host can add patterns of its own by name:
+`patterns([], { kinds: { slate: { color: ..., height: ... } } })`. `bakePattern(definition, options)` makes the
+images with no scene at all.
+
+## What the node needs from a renderer
+
+The node makes ordinary meshes that carry their images (`image`, and where the pattern has them `normalImage` and
+`roughnessImage`: each `{ width, height, pixels }`, RGBA bytes row by row from the bottom, repeating). `@vim3d/threejs`
+draws all three.

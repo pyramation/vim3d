@@ -70,4 +70,8 @@ test('a showcase can turn its things, rest them on the ground, and be taken from
   // Taken from above.
   const [camera] = frame.cameras.map(entry => entry.worldMatrix);
   expect(-camera[9]).toBeLessThan(-0.9);
+  // The time of day is 10:30 unless another is given, and anything that is not a time is left out.
+  expect(scene).toContain('world datetime 2026-06-18T10:30:00-07:00');
+  expect(showcase('planks', ['one'], [plank], 0.5, { at: '13:00' }).scene).toContain('world datetime 2026-06-18T13:00:00-07:00');
+  expect(showcase('planks', ['one'], [plank], 0.5, { at: 'noon\nadd box' }).scene).toContain('world datetime 2026-06-18T10:30:00-07:00');
 });

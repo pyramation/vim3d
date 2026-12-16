@@ -87,31 +87,48 @@ export const EXTRUDE_TILE = 4;
 const imageTextures = new WeakMap<object, DataTexture>();
 const imageMaterials = new WeakMap<object, WeakMap<Material, Material>>();
 
+const isImage = (image: unknown): image is { width: number; height: number; pixels: number[]; repeat?: unknown } => {
+  if (image === null || typeof image !== 'object') return false;
+  const { width, height, pixels } = image as Record<string, unknown>;
+  return typeof width === 'number' && typeof height === 'number' && Array.isArray(pixels) && pixels.length === width * height * 4;
+};
+/** The texture of an image a mesh carries: colours, or with `data` numbers (relief, roughness) that are not colours. */
+function imageTexture(image: { width: number; height: number; pixels: number[]; repeat?: unknown }, data = false): DataTexture {
+  let texture = imageTextures.get(image);
+  if (!texture) {
+    texture = new DataTexture(Uint8Array.from(image.pixels), image.width, image.height);
+    if (!data) texture.colorSpace = SRGBColorSpace;
+    texture.generateMipmaps = true;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.magFilter = LinearFilter;
+    if (image.repeat === true) texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.needsUpdate = true;
+    imageTextures.set(image, texture);
+  }
+  return texture;
+}
+
 /**
  * A mesh can carry an image made by the scene itself (`{ width, height, pixels }`, RGBA bytes): its colours, and where
- * it is see-through. The image multiplies the mesh's colours; both faces are drawn.
+ * it is see-through. The image multiplies the mesh's colours; both faces are drawn. With it can come `normalImage`
+ * (its relief) and `roughnessImage`, laid the same way.
  */
-function withImage<T extends Material>(material: T, image: unknown): T {
-  if (image === null || typeof image !== 'object') return material;
-  const { width, height, pixels } = image as Record<string, unknown>;
-  if (typeof width !== 'number' || typeof height !== 'number' || !Array.isArray(pixels) || pixels.length !== width * height * 4) return material;
+function withImage<T extends Material>(material: T, part: unknown): T {
+  const { image, normalImage, roughnessImage } = (part ?? {}) as Record<string, unknown>;
+  if (!isImage(image)) return material;
   let made = imageMaterials.get(image);
   if (!made) imageMaterials.set(image, made = new WeakMap());
   let own = made.get(material);
   if (!own) {
-    let texture = imageTextures.get(image);
-    if (!texture) {
-      texture = new DataTexture(Uint8Array.from(pixels as number[]), width, height);
-      texture.colorSpace = SRGBColorSpace;
-      texture.generateMipmaps = true;
-      texture.minFilter = LinearMipmapLinearFilter;
-      texture.magFilter = LinearFilter;
-      if ((image as { repeat?: unknown }).repeat === true) texture.wrapS = texture.wrapT = RepeatWrapping;
-      texture.needsUpdate = true;
-      imageTextures.set(image, texture);
-    }
     own = material.clone();
-    (own as Material & { map: DataTexture | null }).map = texture;
+    (own as Material & { map: DataTexture | null }).map = imageTexture(image);
+    if (isImage(normalImage) && 'normalMap' in own) (own as Material & { normalMap: DataTexture | null }).normalMap = imageTexture(normalImage, true);
+    if (isImage(roughnessImage) && 'roughnessMap' in own) {
+      // The image is the roughness: the material's own number only scales it.
+      const rough = own as unknown as { roughnessMap: DataTexture | null; roughness: number };
+      rough.roughnessMap = imageTexture(roughnessImage, true);
+      rough.roughness = 1;
+    }
     own.alphaTest = 0.5;
     own.side = DoubleSide;
     made.set(material, own);
@@ -321,7 +338,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
       if (previous instanceof InstancedMesh && previous.userData.instancesOf === geometry && sameNumbers(previous.userData.key, matrices)) {
         // The same part at the same places: only its material is brought up to date, as a mesh's is.
         const part = geometry as { primitive?: unknown; colors?: unknown; image?: unknown } | null;
-        previous.material = part?.primitive === 'mesh' && Array.isArray(part.colors) ? withImage(materials.color(), part.image) : material;
+        previous.material = part?.primitive === 'mesh' && Array.isArray(part.colors) ? withImage(materials.color(), part) : material;
         return previous;
       }
       ancestors.add(value);
@@ -436,7 +453,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
           && sameNumbers(previous.userData.key, key)) {
         previous.material = primitive === 'extrude'
           ? [material, roofMaterial(typeof roof === 'string' ? roof : undefined)]
-          : (Array.isArray(colors) ? withImage(materials.color(), image) : material);
+          : (Array.isArray(colors) ? withImage(materials.color(), value) : material);
         return previous;
       }
       if (primitive === 'extrude' && Array.isArray(footprint) && typeof height === 'number') {
@@ -449,7 +466,7 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
         const vertexColors = Array.isArray(colors) ? colors : undefined;
         const mesh = shadowed(new Mesh(createMeshGeometry(positions, Array.isArray(indices) ? indices : undefined,
           Array.isArray(uvs) ? uvs : undefined, Array.isArray(normals) ? normals : undefined, smooth === true, vertexColors),
-        vertexColors ? withImage(materials.color(), image) : material));
+        vertexColors ? withImage(materials.color(), value) : material));
         mesh.userData = { primitive, key, flags };
         return mesh;
       }

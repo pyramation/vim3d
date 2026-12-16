@@ -4,21 +4,24 @@
  * renderer. Each noise takes a `seed`, and a `period`: above 0, the noise repeats every that many units, so an image
  * of it can be laid edge to edge. A second period, where given, is the one along y, for a pattern stretched one way.
  */
+
+// Held once: looked up for every pixel, the global is many times slower where globals are wrapped, as under a test runner.
+const math = Math;
 const hash = (x: number, y: number, seed: number): number => {
-  let bits = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(seed | 0, 0x9e3779b1);
-  bits = Math.imul(bits ^ (bits >>> 15), 0x85ebca6b);
-  bits = Math.imul(bits ^ (bits >>> 13), 0xc2b2ae35);
+  let bits = math.imul(x | 0, 0x27d4eb2d) ^ math.imul(y | 0, 0x165667b1) ^ math.imul(seed | 0, 0x9e3779b1);
+  bits = math.imul(bits ^ (bits >>> 15), 0x85ebca6b);
+  bits = math.imul(bits ^ (bits >>> 13), 0xc2b2ae35);
   return (bits ^ (bits >>> 16)) >>> 0;
 };
 const wrap = (n: number, period: number): number => (period > 0 ? ((n % period) + period) % period : n);
 const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
-const slant = Math.SQRT1_2;
+const slant = math.SQRT1_2;
 const gradients = [1, 0, -1, 0, 0, 1, 0, -1, slant, slant, -slant, slant, slant, -slant, -slant, -slant];
-const whole = (period: number): number => (period > 0 ? Math.max(1, Math.round(period)) : 0);
+const whole = (period: number): number => (period > 0 ? math.max(1, math.round(period)) : 0);
 
 /** Gradient noise over a plane, from -1 to 1, 0 at every whole-numbered point. */
 export function noise2(x: number, y: number, seed = 0, period = 0, periodY = period): number {
-  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, p = whole(period), q = whole(periodY);
+  const x0 = math.floor(x), y0 = math.floor(y), fx = x - x0, fy = y - y0, p = whole(period), q = whole(periodY);
   if (!Number.isFinite(fx + fy)) return NaN;
   const corner = (i: number, j: number): number => {
     const g = (hash(wrap(x0 + i, p), wrap(y0 + j, q), seed) & 7) * 2;
@@ -26,11 +29,11 @@ export function noise2(x: number, y: number, seed = 0, period = 0, periodY = per
   };
   const u = fade(fx), v = fade(fy);
   const low = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * u, high = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * u;
-  return Math.max(-1, Math.min(1, (low + (high - low) * v) * Math.SQRT2));
+  return math.max(-1, math.min(1, (low + (high - low) * v) * math.SQRT2));
 }
 
 const summed = (shape: (n: number) => number) => (x: number, y: number, octaves = 4, gain = 0.5, seed = 0, period = 0, periodY = period): number => {
-  const count = Math.max(1, Math.min(12, Math.round(octaves))), p = whole(period), q = whole(periodY);
+  const count = math.max(1, math.min(12, math.round(octaves))), p = whole(period), q = whole(periodY);
   if (!Number.isFinite(count)) return NaN;
   let sum = 0, weight = 0, strength = 1, scale = 1;
   for (let o = 0; o < count; o++) {
@@ -44,13 +47,13 @@ const summed = (shape: (n: number) => number) => (x: number, y: number, octaves 
 /** Noise summed over `octaves` scales, each twice as fine and `gain` as strong as the last: from -1 to 1. */
 export const fbm = summed(n => n);
 /** The same sum of ridges, sharp where the noise crosses 0: from 0 to 1. */
-export const ridged = summed(n => 1 - Math.abs(n));
+export const ridged = summed(n => 1 - math.abs(n));
 /** The same sum of rounded billows: from 0 to 1. */
-export const billow = summed(n => Math.abs(n));
+export const billow = summed(n => math.abs(n));
 
 /** The nearest and second nearest of the points scattered one to a unit square, and which square the nearest is in. */
 function cells(x: number, y: number, seed: number, period: number, periodY: number): [number, number, number] {
-  const cx = Math.floor(x), cy = Math.floor(y), p = whole(period), q = whole(periodY);
+  const cx = math.floor(x), cy = math.floor(y), p = whole(period), q = whole(periodY);
   let nearest = Infinity, next = Infinity, id = 0;
   for (let j = -1; j <= 1; j++) {
     for (let i = -1; i <= 1; i++) {
@@ -59,7 +62,7 @@ function cells(x: number, y: number, seed: number, period: number, periodY: numb
       if (d < nearest) { next = nearest; nearest = d; id = bits; } else if (d < next) next = d;
     }
   }
-  return [Math.sqrt(nearest), Math.sqrt(next), id];
+  return [math.sqrt(nearest), math.sqrt(next), id];
 }
 /** Cell noise: how far the nearest scattered point is, from 0 at a point to about 1. */
 export const worley = (x: number, y: number, seed = 0, period = 0, periodY = period): number => cells(x, y, seed, period, periodY)[0];
@@ -69,9 +72,9 @@ export const worley2 = (x: number, y: number, seed = 0, period = 0, periodY = pe
 export const cell = (x: number, y: number, seed = 0, period = 0, periodY = period): number => hash(cells(x, y, seed, period, periodY)[2], 7, seed) / 0x100000000;
 
 /** 0 or 1, in squares one unit across. */
-export const checker = (x: number, y: number): number => (Math.floor(x) + Math.floor(y)) & 1;
+export const checker = (x: number, y: number): number => (math.floor(x) + math.floor(y)) & 1;
 const course = (x: number, y: number, length: number, height: number): [number, number, number, number] => {
-  const row = Math.floor(y / height), along = x + (row & 1 ? length / 2 : 0), column = Math.floor(along / length);
+  const row = math.floor(y / height), along = x + (row & 1 ? length / 2 : 0), column = math.floor(along / length);
   return [along - column * length, y - row * height, column, row];
 };
 /**
@@ -81,7 +84,7 @@ const course = (x: number, y: number, length: number, height: number): [number, 
 export function brick(x: number, y: number, length: number, height: number, mortar = 0): number {
   if (!(length > 0 && height > 0 && mortar >= 0)) return NaN;
   const [bx, by] = course(x, y, length, height);
-  return Math.max(0, Math.min(bx, length - bx, by, height - by) - mortar / 2);
+  return math.max(0, math.min(bx, length - bx, by, height - by) - mortar / 2);
 }
 /**
  * A fixed number from 0 to 1 for the brick a place is in, so that each brick can be its own shade. With `columns`

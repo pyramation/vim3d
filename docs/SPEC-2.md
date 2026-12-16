@@ -1280,6 +1280,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -1894,6 +1895,87 @@ See [the leaves example](examples/leaves.vim3d) for seven leaves drawn
 from images, and [the plants example](examples/plants.vim3d): the built-in kinds, a
 fern defined in the scene whose fronds are plants, the same pieces
 wired by hand, and a row with bark, hanging withes, blossom and fruit.
+
+#### Patterns
+
+The pattern node (`geo:pattern`) is not built into `@vim3d/core`: the
+`@vim3d/patterns` package installs it, and `vim3d` commands install it
+for every scene. Every kind it knows is pictured, with its numbers,
+colours and definition, in [the catalogue](patterns/README.md).
+
+A pattern is a texture written as expressions: a few of them, over a
+place on a surface, that give its colour there and, where wanted, its
+height, its roughness and how solid it is. The node bakes a pattern to
+images. The same definition, seed and resolution give the same bytes on
+every machine, so every renderer draws the same surface.
+
+    node /geo/wall geo:box
+    set width 6
+    set height 3
+    set depth 0.3
+    node /geo/brick geo:pattern
+    set kind brick
+    connect /geo/wall/geometry /geo/brick/geometry
+    add geo
+    connect /geo/brick/geometry /obj/geo/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` | A built-in pattern: `brick`, `stone`, `concrete`, `plaster`, `wood`, `marble`, `tiles`, `shingles`, `asphalt`, `sand`, `grass`, `rust`, `fabric`, `checker`, or one a host has added. |
+| `definition` | A pattern written in the scene, as below. It is used instead of `kind`. |
+| `params`, `colors` | Objects that change the pattern's numbers and colours by name. A number outside the range its pattern gives is brought to the nearest end. A name the pattern does not have is an error that lists those it has. |
+| `seed` (0) | A whole number: another of the same pattern. It is `@seed`, and is added to the seed of every noise. |
+| `resolution` (128) | The images are this many pixels each way: a whole number from 4 to 1024. |
+| `size` | How far one tile of the image reaches, in scene units, in place of the pattern's own. |
+| `time` (0) | `@t`, for a pattern that changes. |
+| `width` (2), `depth` (2), `lie` (`flat`) | With nothing connected: the piece of surface the node makes, lying on the ground about the origin (`flat`) or standing on it facing +z (`upright`). |
+
+Its outputs are `image` (colours), `normal` (relief) and `roughness`,
+each `{ width, height, pixels, repeat: true }` with RGBA bytes row by row
+from the bottom, and `geometry`. A pattern with no `height` gives a level
+`normal`, and one with no `roughness` a white one, each a single pixel.
+
+`geometry` is the geometry connected to the node's `geometry` input,
+wearing the pattern: a mesh, a box, or a merge, transform, instances or
+levels of detail of those. Anything else is an error that names it. Each
+triangle is laid on the image from the side it most nearly faces (above
+or below, front or back, left or right), one image tile to `size` scene
+units, with up the surface up the image, so that courses run level round
+a corner and a brick is the same size on every wall. Corners are no
+longer shared between triangles. The mesh keeps its colours, which tint
+the image, or is white. It carries `image` and, where the pattern has
+them, `normalImage` and `roughnessImage`, which a renderer lays by the
+same `uvs`.
+
+A definition is an object:
+
+| Member | Meaning |
+| --- | --- |
+| `color` | Required. `"#rrggbb"`; `"@name"`, one of `colors`; `{ "ramp": EXPR, "stops": [[value, colour], ...] }`, the colour for each value of an expression, mixed between two stops and held past the ends; `{ "mix": [colour, colour], "by": EXPR }`, all the first at 0 and all the second at 1; or `{ "r": EXPR, "g": EXPR, "b": EXPR }`, each from 0 to 1. A colour inside a `mix` is any of these. |
+| `height` | An expression: how high the surface stands, in scene units. Its slopes, taken across neighbouring pixels with the image repeating, become `normal`; `relief` (1) multiplies them. |
+| `roughness` | An expression from 0 (a mirror) to 1. |
+| `alpha` | An expression from 0 (nothing there) to 1. |
+| `size` (1) | How far one tile reaches, in scene units. |
+| `params` | Its numbers by name: each a number, or `{ "default", "min", "max" }`. |
+| `colors` | Its colours by name, each `"#rrggbb"`. |
+| `let` | Values by name, each an expression, worked out in the order written. One can read those before it. |
+| `about`, `notes` | What it is and what each number changes, for a catalogue. |
+
+An expression is as in section 3, with point attributes for names. It
+reads `@u` and `@v` (the place, from 0 to 1 across a tile, at the middle
+of a pixel), `@x` and `@y` (the same in scene units: `@u` and `@v` times
+`@size`), `@size`, `@seed`, `@t`, each of `params` and each of `let`. It
+reads no channel, and none of `$F`, `$FPS` or `$NFRAMES`. A value that is
+not a finite number at some pixel is an error that names the place.
+
+For the image to repeat with no seam, a noise is given its period: the
+number of its units one tile holds. `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`
+repeats; `fbm(@u * 8, @v * 8, 5)` does not. `brickid` takes the number of
+bricks and courses a tile holds the same way.
+
+A host adds patterns of its own by name with
+`patterns(contexts, { kinds })`, and `bakePattern(definition, options)`
+makes the images with no scene.
 
 #### Buildings
 

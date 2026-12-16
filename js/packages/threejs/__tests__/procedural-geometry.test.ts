@@ -360,6 +360,41 @@ test('renders a noise-displaced mesh with normals recomputed from the displaced 
   adapter.dispose();
 });
 
+test('a mesh that carries images is drawn with them: its colours, its relief and its roughness', () => {
+  const { DataTexture, DoubleSide, NoColorSpace, RepeatWrapping, SRGBColorSpace } = jest.requireActual('three') as typeof import('three');
+  const adapter = new Vim3DThreeScene();
+  const regular = value(evaluateFrame(compiled('add cube\nroughness 0.4'), 0));
+  const apply = (proceduralGeometry: unknown) => adapter.applyFrameSnapshot({
+    ...regular, objects: regular.objects.map(object => object.path === path ? { ...object, proceduralGeometry: proceduralGeometry as ContextValue } : object),
+  });
+  const image = (r: number, g: number, b: number) => ({ width: 2, height: 2, pixels: Array.from({ length: 4 }, () => [r, g, b, 255]).flat(), repeat: true });
+  const mesh = {
+    primitive: 'mesh', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], colors: [1, 1, 1, 1, 1, 1, 1, 1, 1], uvs: [0, 0, 3, 0, 0, 3],
+    image: image(200, 100, 50), normalImage: image(128, 128, 255), roughnessImage: image(64, 64, 64),
+  };
+  type Drawn = { map: InstanceType<typeof DataTexture>; normalMap: InstanceType<typeof DataTexture> | null; roughnessMap: InstanceType<typeof DataTexture> | null; roughness: number; side: number };
+  const material = () => (adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material as unknown as Drawn;
+  apply(mesh);
+  const drawn = material();
+  expect(drawn.map).toBeInstanceOf(DataTexture);
+  expect([drawn.map.colorSpace, drawn.map.wrapS, drawn.side]).toEqual([SRGBColorSpace, RepeatWrapping, DoubleSide]);
+  // Relief and roughness are numbers, not colours, and repeat as the colours do.
+  expect([drawn.normalMap!.colorSpace, drawn.normalMap!.wrapT, drawn.roughnessMap!.colorSpace]).toEqual([NoColorSpace, RepeatWrapping, NoColorSpace]);
+  expect(Array.from(drawn.roughnessMap!.image.data as Uint8Array).slice(0, 4)).toEqual([64, 64, 64, 255]);
+  // The image is the roughness: the object's own number does not scale it.
+  expect(drawn.roughness).toBe(1);
+  // The same images again are the same textures; a mesh with colours alone has none of them.
+  apply({ ...mesh, positions: [0, 0, 0, 2, 0, 0, 0, 2, 0] });
+  expect([material().map, material().normalMap, material().roughnessMap]).toEqual([drawn.map, drawn.normalMap, drawn.roughnessMap]);
+  apply({ ...mesh, normalImage: undefined, roughnessImage: undefined, image: image(1, 2, 3) });
+  expect([material().normalMap, material().roughnessMap, material().roughness]).toEqual([null, null, 0.4]);
+  // An image of the wrong size is left out, and the rest is drawn.
+  apply({ ...mesh, image: image(9, 9, 9), normalImage: { width: 3, height: 3, pixels: [0, 0, 0, 0] } });
+  expect(material().normalMap).toBeNull();
+  expect(material().roughnessMap).not.toBeNull();
+  adapter.dispose();
+});
+
 test('draws one mesh at many places, and changes level of detail with distance', () => {
   const { InstancedMesh, LOD, Matrix4, PerspectiveCamera } = jest.requireActual('three') as typeof import('three');
   const adapter = new Vim3DThreeScene();
