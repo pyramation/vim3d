@@ -12,6 +12,7 @@ import {
   chimneyDefaults, chimneyMesh, deckDefaults, deckMesh, doorDefaults, doorMesh, panelDefaults, panelMesh, porticoDefaults, porticoMesh,
   roofDefaults, roofMesh, sidingDefaults, sidingMesh, stairsDefaults, stairsMesh, storefrontDefaults, storefrontMesh, windowDefaults, windowMesh,
 } from './parts.js';
+import { evaluateRow, rowChoices, rowDefaults } from './row.js';
 
 export const name = '@vim3d/buildings';
 export { buildingCatalog, type Catalog, type CatalogKind, catalogMarkdown, type CatalogPaints, type CatalogPart, type Picture, type Shown, type Weight } from './catalog.js';
@@ -23,6 +24,7 @@ export { partMakers } from './makers.js';
 export { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
 export { balusterKinds, capitals, corniceMesh, fenceKinds, fenceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
 export { deckMesh, deckStairs, doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
+export { evaluateRow, rowChoices, rowDefaults, rowKinds, rowMost, rowNotes } from './row.js';
 export { type RoofFace, type Skeleton, skeleton, type SkeletonOptions, tidy, triangulate } from './skeleton.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
@@ -53,6 +55,15 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'footprint', type: 'object' }, { name: 'fronts', type: 'string', default: 'facing' },
       ],
       evaluate: ({ path, props, inputs }) => evaluateBuilding({ path, props: withFootprint(props, inputs) }, kinds),
+    },
+    {
+      type: 'geo:row', inputs: [{ name: 'points', type: 'object' as const }], outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }],
+      props: [
+        { name: 'points', type: 'object' }, { name: 'kinds', type: 'object' }, ...numeric(rowDefaults),
+        ...Object.entries(rowChoices).map(([name, [first]]) => ({ name, type: 'string' as const, default: first })),
+        { name: 'params', type: 'object' }, { name: 'parts', type: 'object' }, { name: 'colors', type: 'object' }, { name: 'paint', type: 'string' }, { name: 'floors', type: 'number' },
+      ],
+      evaluate: ({ path, props, inputs }) => evaluateRow({ path, props, inputs }, kinds),
     },
     {
       type: 'geo:grammar', inputs: wired, outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }, { name: 'points', type: 'object' }],

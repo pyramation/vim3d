@@ -427,6 +427,57 @@ export function updateProceduralGeometry(root: Group, descriptor: unknown, mater
     if (kind === 'instances') {
       // One mesh drawn at many places: `matrices` holds sixteen numbers for each place, a column at a time.
       if (!Array.isArray(matrices) || !matrices.length || matrices.length % 16 || !matrices.every(Number.isFinite)) return;
+      if (Array.isArray(levels)) {
+        // With levels of its own: the places are grouped by squares of ground, and each group shows the level for
+        // its distance from the camera. Each level's mesh is one geometry, however many groups draw it.
+        const steps = (levels as unknown[]).filter((level): level is { distance: number; geometry?: unknown } =>
+          level !== null && typeof level === 'object' && Number.isFinite((level as { distance?: unknown }).distance));
+        if (!steps.length) return;
+        const size = (value as { cell?: unknown }).cell, cell = typeof size === 'number' && size > 0 ? size : 64;
+        if (previous instanceof Group && previous.userData.primitive === 'instances-lod' && previous.userData.cell === cell
+          && sameNumbers(previous.userData.key, matrices) && sameNumbers(previous.userData.distances, steps.map(step => step.distance))
+          && steps.every((step, i) => previous.userData.levelsOf[i] === step.geometry)) return previous;
+        ancestors.add(value);
+        const meshes = steps.map(step => {
+          const one = step.geometry === null || step.geometry === undefined ? undefined : update(undefined, step.geometry, closeStack);
+          if (one && (!(one instanceof Mesh) || one instanceof InstancedMesh)) disposeProceduralGeometry(one);
+          return one instanceof Mesh && !(one instanceof InstancedMesh) ? one : undefined;
+        });
+        ancestors.delete(value);
+        const cells = new Map<string, number[]>(), places = matrices as number[];
+        for (let i = 0; i < places.length; i += 16) {
+          const key = Math.floor(places[i + 12] / cell) + ' ' + Math.floor(places[i + 14] / cell);
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key)!.push(i);
+        }
+        const all = new Group(), matrix = new Matrix4();
+        for (const members of cells.values()) {
+          // A group is as far off as the middle of its places.
+          const middle = [0, 0, 0];
+          for (const i of members) for (let k = 0; k < 3; k++) middle[k] += places[i + 12 + k] / members.length;
+          const lod = new LOD();
+          lod.position.fromArray(middle);
+          steps.forEach((step, level) => {
+            const one = meshes[level];
+            if (!one) return void lod.addLevel(new Group(), step.distance);
+            const mesh = shadowed(new InstancedMesh(one.geometry as BufferGeometry, one.material as Material, members.length));
+            members.forEach((i, n) => {
+              matrix.fromArray(places, i);
+              matrix.elements[12] -= middle[0];
+              matrix.elements[13] -= middle[1];
+              matrix.elements[14] -= middle[2];
+              mesh.setMatrixAt(n, matrix);
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.computeBoundingSphere();
+            mesh.userData = { primitive: 'instances' };
+            lod.addLevel(mesh, step.distance);
+          });
+          all.add(lod);
+        }
+        all.userData = { primitive: 'instances-lod', key: matrices, cell, distances: steps.map(step => step.distance), levelsOf: steps.map(step => step.geometry) };
+        return all;
+      }
       if (previous instanceof InstancedMesh && previous.userData.instancesOf === geometry && sameNumbers(previous.userData.key, matrices)) {
         // The same part at the same places: only its material is brought up to date, as a mesh's is.
         const part = geometry as { primitive?: unknown; colors?: unknown; image?: unknown } | null;

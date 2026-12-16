@@ -13,7 +13,7 @@ export interface CatalogPart {
   readonly type: string;
   readonly about: string;
   /** Its kinds, each with what it is and the numbers and colours it comes with. None: the part has no kinds. */
-  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
+  readonly kinds: readonly { readonly name: string; readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors: Readonly<Record<string, string>>; readonly choices: Readonly<Record<string, string>>; readonly words: Readonly<Record<string, string>>; readonly section?: readonly string[] }[];
   /** Its numbers: what each means, and what it is as it comes where the part has no kinds. */
   readonly numbers: readonly { readonly name: string; readonly value?: number; readonly note: string }[];
   readonly choices: readonly { readonly name: string; readonly from: readonly string[] }[];
@@ -91,6 +91,8 @@ connect /geo/ground/geometry /obj/ground/geometry
 interface View {
   gap: number; eye: readonly number[]; look: readonly number[]; fovy: number; turn?: number; per?: number; ground?: string; size?: readonly [number, number];
   set?: string; sets?: Readonly<Record<string, string>>;
+  /** For a row that has this kind in it, what differs. */
+  rows?: Readonly<Record<string, Partial<View>>>;
 }
 const across = 'set width 2.6\n', yellow = 'set color yellow\n';
 const views: Readonly<Record<string, View>> = {
@@ -117,13 +119,26 @@ const views: Readonly<Record<string, View>> = {
   'geo:bike-rack': { gap: 2.6, eye: [1, 1.7, 6.2], look: [0, 0.4, 0], fovy: 26, turn: -25 },
   'geo:planter': { gap: 2.8, eye: [0.8, 2.6, 8.6], look: [0, 0.2, 0], fovy: 28, turn: -15 },
   'geo:meter': { gap: 1.2, eye: [0.4, 1.3, 3.8], look: [0, 0.72, 0], fovy: 28, turn: 15 },
-  'geo:sign': { gap: 2.2, eye: [0.5, 1.8, 9], look: [0, 1.7, 0], fovy: 26, turn: 12 },
   'geo:mailbox': { gap: 1.5, eye: [1.2, 1.4, 3.6], look: [0, 0.62, 0], fovy: 30, turn: 20 },
   'geo:tree-grate': { gap: 2, eye: [0.8, 1.6, 2.6], look: [0, 0, 0], fovy: 34 },
+  'geo:sign': { gap: 1.5, eye: [0.2, 2.5, 8.2], look: [0, 2.45, 0], fovy: 22, turn: 8, per: 5, size: [1200, 330] },
+  'geo:shelter': { gap: 6, eye: [1, 2.6, 13], look: [0, 1.3, 0], fovy: 30, turn: 22 },
+  'geo:pole': { gap: 9, eye: [3, 6, 34], look: [0, 5.6, 0], fovy: 26, turn: 62, size: [1200, 520], set: 'set span 8\n' },
+  'geo:cone': { gap: 1.3, eye: [0.4, 1.1, 4.6], look: [0, 0.45, 0], fovy: 28, turn: 20, ground: 'asphalt' },
+  'geo:barrier': { gap: 4.2, eye: [1, 2.4, 13.5], look: [0, 0.75, 0], fovy: 30, turn: 24, ground: 'asphalt' },
+  'geo:newsbox': { gap: 2.1, eye: [0.5, 1.3, 5.2], look: [0, 0.62, 0], fovy: 30, turn: 18 },
+  'geo:tram': { gap: 1, eye: [0, 4.4, 25], look: [0, 1.7, 0], fovy: 26, turn: -32, per: 1, ground: 'asphalt', size: [1200, 380] },
+  'geo:motorcycle': { gap: 3.2, eye: [0, 1.7, 8], look: [0, 0.6, 0], fovy: 26, turn: -36, ground: 'asphalt', size: [1200, 340] },
+  // Cars are shown the way they are best looked at: near, on a pale floor, their glass clear so that the seats show.
+  'geo:car': {
+    gap: 6.6, eye: [0, 2.5, 15.5], look: [0, 0.65, 0], fovy: 21, turn: -38, per: 3, ground: 'concrete', size: [1200, 340], set: 'set glass clear\n',
+    // The long ones stand further apart and are seen from further off.
+    rows: { bus: { gap: 13.5, eye: [1.5, 3.2, 22.5], look: [1.5, 1, 0] } },
+  },
 };
 
 /** A row of one node, once for each of a few settings of it, from left to right. */
-function row(name: string, type: string, view: View, labels: readonly string[], setting: (label: string) => string, note: string, lit = false): StreetPicture {
+function row(name: string, type: string, view: View, labels: readonly string[], setting: (label: string) => string, note: string, lit = false, glazed = false): StreetPicture {
   const span = (labels.length - 1) * view.gap, turned = view.turn ? `rotate ${view.turn} 0 1 0\n` : '';
   let scene = header('15:30', view.eye, view.look, view.fovy, view.ground ?? 'concrete', `${note}: ${labels.join(', ')}, from left to right.`);
   labels.forEach((label, i) => {
@@ -131,6 +146,8 @@ function row(name: string, type: string, view: View, labels: readonly string[], 
     const at = `position ${+((i * view.gap - span / 2) * (view.eye[2] < 0 ? -1 : 1)).toFixed(3)} 0 0\n${turned}`, node = `${type.slice(4)}-${label}`;
     scene += `\nnode /geo/${node} ${type}\n${setting(label)}${view.set ?? ''}${view.sets?.[label] ?? ''}add geo\nname ${node}\n${at}connect /geo/${node}/geometry /obj/${node}/geometry\n`;
     if (lit) scene += `add geo\nname ${node}-light\n${at}emission 2.4 2.1 1.4 1\nconnect /geo/${node}/lantern /obj/${node}-light/geometry\n`;
+    // Glass a scene can see through is an object of its own, a quarter solid.
+    if (glazed) scene += `add geo\nname ${node}-glass\n${at}diffuse 1 1 1 0.25\nroughness 0.2\nconnect /geo/${node}/glass /obj/${node}-glass/geometry\n`;
   });
   return { name, labels, scene, size: view.size ?? [1200, 420] };
 }
@@ -142,7 +159,14 @@ function partPictures(part: StreetPart): StreetPicture[] {
   const name = part.type.slice(4), lit = Boolean(part.gives && 'lantern' in part.gives);
   if (part.kinds) {
     const view = views[part.type] ?? { gap: 2, eye: [0, 1.5, 6], look: [0, 0.5, 0], fovy: 30 };
-    return rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, view, labels, kind => `set kind ${kind}\n`, part.type, lit));
+    const pictures = rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, { ...view, ...labels.map(label => view.rows?.[label]).find(Boolean) }, labels, kind => `set kind ${kind}\n`, part.type, lit, part.type === 'geo:car'));
+    if (part.type === 'geo:car') {
+      // What is painted on a car, and a few of them with glass to see through.
+      const near: View = { ...view, gap: 5, eye: [0, 3, 19], look: [0, 0.7, 0], size: [1200, 340] }, dark: View = { ...near, gap: 7.2, eye: [0, 3, 17.5], set: '' };
+      pictures.push(row(`${name}-livery`, part.type, near, part.choices?.livery ?? [], livery => `set livery ${livery}\nset color "#a8352b"\nset bandColor "#efe9da"\n`, `${part.type}, a sedan by livery`, false, true));
+      pictures.push(row(`${name}-tinted`, part.type, dark, ['sedan', 'crossover', 'cargo-van', 'shuttle'], kind => `set kind ${kind}\n`, `${part.type} as it comes, its glass tinted and nothing drawn behind it`));
+    }
+    return pictures;
   }
   // The ground parts: a short length of each, seen from the road side.
   const more = part.type === 'geo:sidewalk' ? 'set length 24\nset pits 8\nset drives [-7]\nset zones [[-1, 5, "red"], [5, 10, "yellow"]]\n' : 'set length 24\n';
@@ -207,19 +231,15 @@ const triangles = (value: unknown): { made: number; drawn: number; things: numbe
 const shown = (name: string, at = ''): string => `add geo\nname ${name}\n${at}connect /geo/${name}/geometry /obj/${name}/geometry\nadd geo\nname ${name}-lit\n${at}emission 1.6 1.5 1.2 1\nconnect /geo/${name}/lanterns /obj/${name}-lit/geometry\n`;
 const crossroads = 'node /geo/corner geo:junction\nset street main\nset cross residential\nset length 30\nset control signals\n';
 const town = 'node /geo/town geo:grid\nset columns 3\nset rows 2\nset width 96\nset depth 60\nset control stop\n';
-const houses = `node /geo/house geo:building
-set kind italianate
-set seed 3
-set width 7.6
-set depth 14
-set detail panels
-node /geo/houses geo:copy
-set orient horizontal
+const houses = `node /geo/houses geo:row
 connect /geo/town/lots /geo/houses/points
-connect /geo/house/geometry /geo/houses/geometry
 add geo
 name houses
 connect /geo/houses/geometry /obj/houses/geometry
+add geo
+name glass
+roughness 0.08
+connect /geo/houses/glass /obj/glass/geometry
 node /geo/tree geo:plant
 set kind tree
 set height 7
@@ -247,7 +267,7 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
   ];
   const said = {
     crossing: 'The crossings over each way in.', control: 'What stops traffic: a stop sign on each way in, or signals, green along x and red along z.',
-    edges: 'Whether the streets run on past the outermost junctions, or stop at them.', ground: 'Whether the ground of each block is drawn, level with the sidewalks.',
+    edges: 'Whether the streets run on past the outermost junctions, or stop at them.', fronts: 'Which streets the lots of a block face: `all`, with the lots at its two ends turned to the cross streets, or only those `along` x.', ground: 'Whether the ground of each block is drawn, level with the sidewalks.',
   };
   const kindly = Object.keys(junctionKinds);
   return [{
@@ -267,6 +287,10 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
     pictures: [
       { name: 'junction', labels: ['a main street crossed by a residential one, with signals'], size: [1200, 560], scene: `${header('15:30', [-30, 17, 26], [0, 0, 1], 40, 'concrete', 'geo:junction.')}\n${crossroads}${shown('corner')}` },
       {
+        name: 'junction-rails', labels: ['a streetcar street crossed by a cable car line: the rails of each run on across'], size: [1200, 560],
+        scene: `${header('15:30', [-26, 15, 23], [0, 0, 1], 40, 'concrete', 'geo:junction: rails.')}\nnode /geo/corner geo:junction\nset street streetcar\nset cross cable\nset length 30\nset control signals\nset traffic 1\n${shown('corner')}`,
+      },
+      {
         name: 'junction-kinds', labels: kindly, size: [1200, 400],
         scene: header('15:30', [0, 84, 70], [0, 0, 2], 30, 'concrete', `geo:junction: ${kindly.join(', ')}, from left to right.`)
           + kindly.map((kind, i) => `\nnode /geo/${kind} geo:junction\nset kind ${kind}\nset length 16\nset control stop\n${shown(kind, `position ${(i - (kindly.length - 1) / 2) * 54} 0 0\n`)}`).join(''),
@@ -279,12 +303,13 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
     settings: settings(gridDefaults, gridNotes, gridChoices, said),
     kinds: [],
     gives: [
-      { name: 'lots', note: 'Places to build: the middle of each lot along the streets that run along x, each with `side`, the way its front looks. `geo:copy` with `orient horizontal` stands a building on each, facing its street.' },
+      { name: 'lots', note: 'Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each.' },
       { name: 'blocks', note: 'The middle of each block.' }, { name: 'lanterns', note: 'The lit part of every lamp and signal.' },
       { name: 'trees', note: 'A place for a tree in every pit.' }, { name: 'lamps', note: 'Where every light is, with its colour.' },
     ],
     weight: weigh(gridOf({ columns: 3, rows: 2, width: 96, depth: 60, control: 'stop' }, 'catalog', kinds, parts)),
-    pictures: [{ name: 'grid', labels: ['three blocks by two, with a house on every lot'], size: [1200, 620], scene: `${header('15:30', [-170, 120, 215], [-6, 0, 18], 36, 'concrete', 'geo:grid.')}\n${town}${shown('town')}${houses}` }],
+    pictures: [{ name: 'grid', labels: ['three blocks by two, with a row of houses on its lots'], size: [1200, 620], scene: `${header('15:30', [-170, 120, 215], [-6, 0, 18], 36, 'concrete', 'geo:grid.')}\n${town}${shown('town')}${houses}` },
+      { name: 'grid-street', labels: ['the same grid from one of its streets'], size: [1200, 560], scene: `${header('16:40', [-23.5, 2.6, 2.6], [4, 6.4, -14], 58, 'concrete', 'geo:grid, from the street.')}\n${town}${shown('town')}${houses}` }],
   }];
 }
 
@@ -294,7 +319,7 @@ export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly 
     parts: parts.map((part): CatalogPart => ({
       ...(pictures => ({ picture: pictures[0], pictures }))(partPictures(part)),
       type: part.type, about: part.about, group: part.group,
-      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
+      kinds: Object.entries(part.kinds ?? {}).map(([name, kind]) => ({ name, about: kind.about, numbers: kind.numbers, colors: kind.colors ?? {}, choices: kind.choices ?? {}, words: (kind as { words?: Readonly<Record<string, string>> }).words ?? {}, ...('section' in kind && { section: (kind as { section?: readonly string[] }).section }) })),
       words: Object.entries(part.words ?? {}).map(([name, value]) => ({ name, value })),
       tables: (part.tables ?? []).map(table => ({ title: table.title, about: table.about, rows: Object.entries(table.rows).map(([name, about]) => ({ name, about })) })),
       numbers: partNumbers(part).map(name => ({ name, ...(part.numbers && { value: part.numbers[name] }), note: partNotes[part.type]?.[name] ?? '' })),
@@ -383,7 +408,8 @@ A setting of the road or the sidewalk is laid over the kind's own:
 A street of your own is a \`definition\`: a \`road\`, a \`walk\` (left out: no sidewalk), a \`median\`, \`grates\`, and
 \`furniture\`, a list. Each thing in the list is a part and where it stands: \`type\`, its \`props\`, how far apart
 (\`every\`), how far along the first is (\`start\`), which \`sides\` (\`both\`, \`left\`, \`right\`, \`alternate\`, \`middle\`),
-how far \`back\` from the face of the curb, and which way it faces (\`road\`, \`walk\`, \`along\`).
+how far \`back\` from the face of the curb, and which way it faces (\`road\`, \`walk\`, \`along\`, or \`traffic\`: toward
+those who drive on its side). \`from end\` measures \`start\` from the end traffic on its side leaves by: a stop sign.
 
     node /geo/street geo:street
     set length 40
@@ -479,7 +505,16 @@ given them as its \`points\`, shines at every one:
         + part.lists.map(one => `| \`${one.name}\` | | ${one.note} |\n`).join('') + '\n';
     } else {
       if (part.choices.length) text += part.choices.map(choice => `\`${choice.name}\` is one of ${list(choice.from)}.`).join(' ') + '\n\n';
-      if (part.words.length) text += part.words.map(word => `\`${word.name}\` is written as it is to be painted: \`${word.value}\` unless told.`).join(' ') + '\n\n';
+      // A kind may come with choices of its own.
+      const chosen = part.kinds.filter(kind => Object.keys(kind.choices).length);
+      if (chosen.length) text += `Each is the first of these unless the kind has its own: ${chosen.map(kind => `\`${kind.name}\` ${Object.entries(kind.choices).map(([name, value]) => `${name} \`${value}\``).join(', ')}`).join('; ')}.\n\n`;
+      if (part.words.length && part.group === 'paint') text += part.words.map(word => `\`${word.name}\` is written as it is to be painted: \`${word.value}\` unless told.`).join(' ') + '\n\n';
+      else if (part.words.length) {
+        // What stands has its words by kind, or one for them all.
+        const own = part.kinds.filter(kind => Object.keys(kind.words).length);
+        text += `${list(part.words.map(word => word.name))} ${part.words.length > 1 ? 'are' : 'is'} what is written on it, in capital letters, figures and hyphens; a \`/\` starts a new line.`
+          + (own.length ? ` As they come: ${own.map(kind => `\`${kind.name}\` ${Object.entries(kind.words).map(([name, value]) => `${Object.keys(kind.words).length > 1 ? name + ' ' : ''}\`${value}\``).join(', ')}`).join('; ')}.` : ` As it comes: ${part.words.map(word => `\`${word.value}\``).join(', ')}.`) + '\n\n';
+      }
       if (part.lists.length) text += part.lists.map(one => `\`${one.name}\`: ${one.note}`).join(' ') + '\n\n';
     }
     for (const table of part.tables) {

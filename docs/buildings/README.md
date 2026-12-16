@@ -9,6 +9,7 @@ number means, and the rules themselves, are in the specification under [Building
 
 - [Kinds](#kinds): [`italianate`](#italianate), [`victorian`](#victorian), [`queenanne`](#queenanne), [`edwardian`](#edwardian), [`georgian`](#georgian), [`modern`](#modern), [`contemporary`](#contemporary), [`warehouse`](#warehouse), [`tower`](#tower)
 - [Paints](#paints)
+- [Rows](#rows): a different building on every lot
 - [Parts](#parts): [`geo:window`](#geowindow), [`geo:door`](#geodoor), [`geo:roof`](#georoof), [`geo:siding`](#geosiding), [`geo:cornice`](#geocornice), [`geo:frieze`](#geofrieze), [`geo:bracket`](#geobracket), [`geo:panel`](#geopanel), [`geo:fence`](#geofence), [`geo:deck`](#geodeck), [`geo:stairs`](#geostairs), [`geo:balustrade`](#geobalustrade), [`geo:portico`](#geoportico), [`geo:column`](#geocolumn), [`geo:shingles`](#geoshingles), [`geo:pediment`](#geopediment), [`geo:turret`](#geoturret), [`geo:chimney`](#geochimney), [`geo:storefront`](#geostorefront)
 - [What every building takes](#what-every-building-takes)
 - [How heavy each kind is](#how-heavy-each-kind-is)
@@ -420,6 +421,70 @@ Left to right:
 2. sandstone: `seed 2`, `paint "sandstone"`
 3. verdigris: `seed 2`, `paint "verdigris"`
 4. granite: `seed 2`, `paint "granite"`
+
+## Rows
+
+`geo:row` stands a building on every lot, each lot's front to its street and no two neighbours alike. It makes a few
+different buildings (`variety`), each a kind and a seed of its own, and draws each at every lot it is given to: a
+street of two hundred houses stores eight.
+
+    node /geo/row geo:row
+    set count 7
+    set seed 4
+    add geo
+    name row
+    connect /geo/row/geometry /obj/row/geometry
+    add geo
+    name glass
+    roughness 0.08
+    connect /geo/row/glass /obj/glass/geometry
+
+![as it comes: the painted houses of San Francisco](images/row.jpg)
+
+As it comes: the painted houses of San Francisco: `count 7`, `seed 4`.
+
+![one kind, eight different houses of it](images/row-edwardian.jpg)
+
+One kind, eight different houses of it: `kinds ["edwardian"]`, `count 7`, `seed 2`.
+
+![a street of shops: a shop front and an awning under every bay, the flats over it](images/row-shops.jpg)
+
+A street of shops: a shop front and an awning under every bay, the flats over it: `kinds ["edwardian"]`, `count 7`, `seed 5`, `params {"shop":1,"awning":1.1}`.
+
+![a terrace: wider lots, shallow houses](images/row-georgian.jpg)
+
+A terrace: wider lots, shallow houses: `kinds ["georgian"]`, `count 5`, `lot 12.5`, `depth 10`, `variety 5`.
+
+![wide lots and two kinds by turns](images/row-modern.jpg)
+
+Wide lots and two kinds by turns: `kinds ["modern","edwardian"]`, `count 6`, `lot 10.5`, `depth 13`.
+
+![a street of warehouses](images/row-warehouse.jpg)
+
+A street of warehouses: `kinds ["warehouse"]`, `count 4`, `lot 18`, `depth 20`, `variety 4`.
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `points` |  | The lots, wired in or written: each a place, or an object with a `position`, `side` (the way its front looks, +z left out) and `lot` (its width and depth). A grid of streets gives them as `lots`. Left out: a row of `count` lots along x, their fronts on the x axis, looking toward +z. |
+| `kinds` | `italianate`, `victorian`, `queenanne`, `edwardian` | The kinds of building in the row, taken by turns as the different buildings are made. |
+| `count` | 6 | Without `points`: how many lots there are, side by side along x. |
+| `lot` | 8 | The width of each lot, where a point does not give its own. |
+| `depth` | 14 | How deep each building is, front wall to back. A shallow lot leaves less. |
+| `gap` | 0.3 | The slot left between two neighbours. |
+| `setback` | -1 | How far the front wall stands back from the front of the lot, for the steps. -1: as far as the longest steps of the row reach, so that no step is on the sidewalk. |
+| `variety` | 8 | How many different buildings are made. Each is drawn on every lot it is given to, and no two neighbours are the same one. |
+| `near` | 120 | With `detail lod`: from here, a group of buildings is drawn as flat panels. |
+| `far` | 420 | With `detail lod`: from here, as plain boxes. |
+| `cell` | 64 | With `detail lod`: buildings are grouped by squares of ground this wide, and each group changes its level by its own distance. |
+| `seed` | 1 | Another row: other buildings, in another order. |
+| `detail` | `lod` | `lod`, `full`, `panels`, `mass`. With `lod` every building has its three levels and each group of them shows the one for its distance. |
+| `surfaces` | `mesh` | `mesh`, `image`, as a building takes it. |
+| `params`, `parts`, `colors`, `paint`, `floors` |  | Given to every building of the row, as `geo:building` takes them. |
+
+The buildings stand in one line: with `setback -1` their front walls are as far back from the front of the lots as
+the longest steps among them reach. From `near` a group of them is drawn as flat panels and from `far` as boxes;
+the groups are squares of ground `cell` wide, so the houses at the far end of a long street are light while the
+near ones are whole.
 
 ## Parts
 

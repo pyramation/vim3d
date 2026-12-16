@@ -18,7 +18,7 @@ export function measureGeometry(value: unknown, box: Bounds = [Infinity, Infinit
     if (at === null || typeof at !== 'object') return;
     const { kind, positions, indices, geometries, geometry, matrices, levels } = at as Record<string, unknown>;
     if (kind === 'merge' && Array.isArray(geometries)) for (const each of geometries) walk(each, places);
-    else if (kind === 'instances' && Array.isArray(matrices)) walk(geometry, matrices as number[]);
+    else if (kind === 'instances' && Array.isArray(matrices)) walk(Array.isArray(levels) ? (levels[0] as { geometry?: unknown } | undefined)?.geometry : geometry, matrices as number[]);
     else if (kind === 'lod' && Array.isArray(levels)) walk((levels[0] as { geometry?: unknown }).geometry, places);
     else if (Array.isArray(positions) && Array.isArray(indices)) {
       const count = places ? places.length / 16 : 1;

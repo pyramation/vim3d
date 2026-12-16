@@ -1,7 +1,7 @@
 import { fail } from '@vim3d/core';
 
 import type { PartKind } from './furniture.js';
-import { colorOf, type Invalid, type Made, made, Mesh, type Props, reader, type Rgb } from './kit.js';
+import { colorOf, type Invalid, type Made, made, Mesh, type Props, reader, type Rgb, type Vec3 } from './kit.js';
 
 /** A place on the ground: x and z. */
 export type Flat = readonly [number, number];
@@ -158,6 +158,34 @@ export function lettering(text: string): { strokes: Flat[][]; wide: number } {
     wide += glyphWidths[letter] ?? 4;
   }
   return { strokes, wide };
+}
+
+const plus = (a: Vec3, b: Vec3, by: number): Vec3 => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
+
+/**
+ * Lettering on a flat face: lines of it one under another about a middle, each letter `tall`, made narrower where a
+ * line would be wider than `most`. `right` and `up` are the directions of the face; it is read from the side they
+ * turn toward. A `/` in the text starts a new line.
+ */
+export function written(mesh: Mesh, text: string, middle: Vec3, right: Vec3, up: Vec3, tall: number, color: Rgb, most = Infinity, weight = 0.15): void {
+  const lines = text.split('/').map(line => line.trim()), pitch = tall * 1.45;
+  const toward: Vec3 = [right[1] * up[2] - right[2] * up[1] + 0, right[2] * up[0] - right[0] * up[2] + 0, right[0] * up[1] - right[1] * up[0] + 0];
+  lines.forEach((line, row) => {
+    const { strokes, wide } = lettering(line);
+    if (!strokes.length) return;
+    const unit = tall / 6, across = wide > 0 ? Math.min(unit, most / wide) : unit, half = tall * weight / 2;
+    const foot = (lines.length - 1) / 2 * pitch - row * pitch - tall / 2;
+    const at = ([x, y]: readonly number[], dx = 0, dy = 0): Vec3 => plus(plus(middle, right, (x - wide / 2) * across + dx), up, foot + y * unit + dy);
+    for (const run of strokes) {
+      for (let i = 0; i < run.length - 1; i++) {
+        const a = run[i], b = run[i + 1], x = (b[0] - a[0]) * across, y = (b[1] - a[1]) * unit, size = Math.hypot(x, y);
+        if (!(size > 0)) continue;
+        // Each stroke is a little longer than its line, so that two that meet at a corner close it.
+        const ux = x / size * half, uy = y / size * half;
+        mesh.face([at(a, -ux + uy, -uy - ux), at(b, ux + uy, uy - ux), at(b, ux - uy, uy + ux), at(a, -ux - uy, -uy + ux)], color, toward);
+      }
+    }
+  });
 }
 
 /**

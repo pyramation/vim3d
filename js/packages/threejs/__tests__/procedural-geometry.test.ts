@@ -480,6 +480,38 @@ test('draws one mesh at many places, and changes level of detail with distance',
   apply({ kind: 'merge', geometries: [{ kind: 'instances', geometry: triangle, matrices: [1, 2, 3] }, { primitive: 'box', args: [1, 1, 1] }] } as unknown as ContextValue);
   expect(adapter.getObject(path).children[0].children).toHaveLength(1);
 
+  // Instances with levels of their own: the places are grouped by squares of ground `cell` wide, each group
+  // changes level by its own distance, and every group draws the one geometry of a level.
+  const small = { primitive: 'mesh', positions: [0, 0, 0, 0.5, 0, 0, 0, 0.5, 0], indices: [0, 1, 2], colors: [0, 1, 0, 0, 1, 0, 0, 1, 0] };
+  const leveled = {
+    kind: 'instances', cell: 10, matrices: [...at(1), ...at(5), ...at(42)],
+    levels: [{ distance: 0, geometry: triangle }, { distance: 50, geometry: small }, { distance: 200, geometry: null }],
+  } as unknown as ContextValue;
+  apply(leveled);
+  const grouped = adapter.getObject(path).children[0];
+  expect(grouped.children).toHaveLength(2);
+  const [here, there] = grouped.children as InstanceType<typeof LOD>[];
+  expect([here, there].every(group => group instanceof LOD)).toBe(true);
+  // A group stands at the middle of its places, and its places are written from there.
+  expect([here.position.x, there.position.x]).toEqual([3, 42]);
+  const whole = here.levels[0].object as InstanceType<typeof InstancedMesh>;
+  expect([whole.count, (there.levels[0].object as InstanceType<typeof InstancedMesh>).count]).toEqual([2, 1]);
+  whole.getMatrixAt(1, matrix);
+  expect(matrix.elements[12]).toBe(2);
+  expect((there.levels[0].object as InstanceType<typeof InstancedMesh>).geometry).toBe(whole.geometry);
+  expect((there.levels[1].object as InstanceType<typeof InstancedMesh>).geometry).toBe((here.levels[1].object as InstanceType<typeof InstancedMesh>).geometry);
+  expect(here.levels.map(level => level.distance)).toEqual([0, 50, 200]);
+  expect(here.levels[2].object.children).toHaveLength(0);
+  // Seen from x = 0, the near group is whole and the group 60 off is at its second level.
+  const eye = new PerspectiveCamera();
+  eye.position.set(-18, 0, 0);
+  eye.updateMatrixWorld();
+  grouped.updateMatrixWorld(true);
+  for (const group of [here, there]) group.update(eye);
+  expect([here, there].map(group => group.levels.findIndex(level => level.object.visible))).toEqual([0, 1]);
+  apply(leveled);
+  expect(adapter.getObject(path).children[0]).toBe(grouped);
+
   apply({ kind: 'lod', levels: [
     { distance: 0, geometry: { primitive: 'box', args: [1, 1, 1] } }, { distance: 50, geometry: { primitive: 'sphere', args: [1, 1, 8] } }, { distance: 200, geometry: null },
   ] } as unknown as ContextValue);

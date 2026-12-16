@@ -13,7 +13,7 @@ const flat = (mesh: Mesh, x0: number, x1: number, z0: number, z1: number, y: num
 
 /** What a lane of a road can be: what it is for, how wide it comes, and its kinds (the first is the one it is unless told). */
 export const laneTypes: Readonly<Record<string, { readonly about: string; readonly width: number; readonly kinds: readonly string[] }>> = {
-  drive: { about: 'A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles.', width: 3.3, kinds: ['plain', 'straight', 'left', 'right', 'left-straight', 'straight-right', 'sharrow'] },
+  drive: { about: 'A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles; `tracks` lays rails in it for a streetcar, and `cable` rails with the slot of a cable between them.', width: 3.3, kinds: ['plain', 'straight', 'left', 'right', 'left-straight', 'straight-right', 'sharrow', 'tracks', 'cable'] },
   parking: { about: 'Standing cars: `parallel` to the curb with a tick at each space, at an `angle`, or `unmarked`.', width: 2.4, kinds: ['parallel', 'angle', 'unmarked'] },
   bike: { about: 'A lane for bicycles, with a bicycle and an arrow painted along it: `painted` between white lines, or `green` all over.', width: 1.6, kinds: ['painted', 'green'] },
   bus: { about: 'A lane for buses, lettered BUS ONLY: `red` all over, or `painted` with the words alone.', width: 3.5, kinds: ['red', 'painted'] },
@@ -75,6 +75,8 @@ export const roadKinds: Readonly<Record<string, RoadKind>> = {
   protected: { about: 'Green lanes for bicycles along each curb, kept from the traffic by a low curb and a row of parked cars.', numbers: {}, section: ['bike green 1.8', 'buffer curb', 'parking', 'drive', 'drive', 'parking', 'buffer curb', 'bike green 1.8'] },
   transit: { about: 'A red lane for buses each way, beside a lane of traffic.', numbers: {}, section: ['parking', 'bus red', 'drive', 'drive', 'bus red', 'parking'] },
   boulevard: { about: 'Two lanes each way, either side of a planted island.', numbers: {}, section: ['parking', 'drive', 'drive', 'median planted 3', 'drive', 'drive', 'parking'] },
+  cable: { about: 'A cable car line each way, its rails and slot in the lanes the traffic shares, between parked cars.', numbers: {}, section: ['parking', 'drive cable', 'drive cable', 'parking'] },
+  streetcar: { about: 'Streetcar tracks down the two middle lanes, with a lane of traffic outside each.', numbers: {}, section: ['parking', 'drive', 'drive tracks', 'drive tracks', 'drive', 'parking'] },
 };
 
 export const roadDefaults = { length: 40, width: 11, lanes: 2, parking: 2.2, line: 0.12, dash: 3, gap: 6, stall: 6, crosswalk: 3, symbols: 30, covers: 0, drains: 0, wear: 0, seed: 0 };
@@ -84,7 +86,7 @@ export const roadChoices = {
 } as const;
 export const roadColors = {
   color: '#3b3d40', lineColor: '#e4e2d8', centreColor: '#d6ad36', crossingColor: '#e4e2d8', bikeColor: '#4f9a4c', busColor: '#a53a2d',
-  curbColor: '#b3b0a8', plantedColor: '#4f6f37', coverColor: '#4d4a46',
+  curbColor: '#b3b0a8', plantedColor: '#4f6f37', coverColor: '#4d4a46', railColor: '#8e9398', bedColor: '#4a4c4f',
 };
 
 /** The lanes of a road as asked for, each with where it lies across the road, and the road's whole width. */
@@ -125,6 +127,42 @@ function laidOut(props: Props, node: string) {
 
 /** How wide a road with these settings is, from curb to curb. */
 export const roadWidth = (props: Props, node: string): number => laidOut(props, node).width;
+
+/**
+ * The rails of a lane of the kind `tracks` or `cable`, from one place along it to another. They are set flush in a
+ * strip of concrete; a cable line has a slot between them, and a hatch over the cable now and then. `quad` paints a
+ * length of the lane, from so far to so far across it, counted from its middle.
+ */
+export function railsInto(kind: string, quad: (a0: number, a1: number, c0: number, c1: number, y: number, color: Rgb) => void, from: number, to: number, rail: Rgb, bed: Rgb, iron: Rgb): void {
+  const gauge = kind === 'cable' ? 1.07 : 1.435;
+  quad(from, to, -gauge / 2 - 0.35, gauge / 2 + 0.35, layer.wear + 0.002, bed);
+  for (const side of [-1, 1]) quad(from, to, side * gauge / 2 - 0.035, side * gauge / 2 + 0.035, layer.fill, rail);
+  if (kind !== 'cable') return;
+  for (const side of [-1, 1]) quad(from, to, side * 0.04 - 0.03, side * 0.04 + 0.03, layer.fill, shade(rail, 0.8));
+  quad(from, to, -0.012, 0.012, layer.fill + 0.001, [0.004, 0.004, 0.005]);
+  for (let x = from + 6; x < to - 1; x += 9) quad(x - 0.45, x + 0.45, -0.3, 0.3, layer.fill + 0.002, shade(iron, 0.9));
+}
+
+/** A lane as traffic sees it: what it is, where it lies across the road, and the way it runs (1 toward +x, -1 back, 0 both). */
+export interface RoadLane { type: string; kind: string; way: number; z0: number; z1: number }
+/**
+ * Where vehicles go on a road: its lanes; the spaces along its curbs, each with its middle and the way a car in it
+ * faces; and the stretch of it between its crossings and stop lines.
+ */
+export function roadTraffic(props: Props, node: string): { lanes: RoadLane[]; stalls: { x: number; z: number; way: number }[]; from: number; to: number } {
+  const { lanes, read, choice } = laidOut(props, node);
+  const length = read('length', 0.5, 5000), stall = read('stall', 2, 20), crosswalk = read('crosswalk', 0.5, 10);
+  const walks = choice(roadChoices.crosswalks, 'crosswalks'), stops = choice(roadChoices.stops, 'stops'), keep = choice(roadChoices.traffic, 'traffic') === 'left' ? -1 : 1;
+  const clear = (end: string): number => (walks === end || walks === 'both' ? 0.6 + crosswalk + 1.2 : stops === end || stops === 'both' ? 1.2 : 0);
+  const from = -length / 2 + clear('start'), to = length / 2 - clear('end'), stalls: { x: number; z: number; way: number }[] = [];
+  const all = lanes.map((lane): RoadLane => ({ type: lane.type, kind: lane.kind, z0: lane.z0, z1: lane.z1, way: lane.way ?? ((lane.z0 + lane.z1) / 2 < 0 ? -keep : keep) }));
+  for (const lane of all) {
+    // A space lies between two ticks: the first tick is half a space in.
+    if (lane.type !== 'parking' || lane.kind === 'angle' || lane.z1 - lane.z0 < 1.7) continue;
+    for (let x = from + stall; x + stall / 2 < to - 0.2; x += stall) stalls.push({ x, z: (lane.z0 + lane.z1) / 2, way: lane.way || 1 });
+  }
+  return { lanes: all, stalls, from, to };
+}
 
 /**
  * A road: a run of asphalt along x, from curb to curb about z = 0, with its paint. It is a `kind`, or a `section`:
@@ -192,6 +230,8 @@ export function roadMesh(props: Props, node: string): Made {
       if (!painted) continue;
       if (type === 'bike') { const size = Math.min(1, wide * 0.62); for (const x of every(4, symbols, 4.4 * size)) mark('bike-lane', x, size, 4.4 * size); }
       else for (const x of every(6, symbols * 1.5, 5.4)) mark('word', x, wide * 0.6, 5.4, way, 'BUS ONLY');
+    } else if (type === 'drive' && (kind === 'tracks' || kind === 'cable')) {
+      railsInto(kind, (a0, a1, c0, c1, y, color) => flat(mesh, a0, a1, mid + c0, mid + c1, y, color), x0, x1, tone('railColor'), tone('bedColor'), iron);
     } else if (type === 'drive' && painted) {
       if (kind === 'sharrow') for (const x of every(8, symbols, 2.8)) mark('sharrow', x, 1, 2.8);
       else if (kind !== 'plain') {

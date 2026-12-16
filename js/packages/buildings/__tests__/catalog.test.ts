@@ -12,7 +12,7 @@ function value<T>(result: Result<T>): T {
 }
 const docs = resolve(__dirname, '../../../../docs/buildings');
 const catalog = buildingCatalog();
-const pictures = [...catalog.kinds, ...catalog.paints, ...catalog.parts].flatMap(entry => entry.pictures).concat(catalog.options);
+const pictures = [...catalog.kinds, ...catalog.paints, ...catalog.parts].flatMap(entry => entry.pictures).concat(catalog.options, catalog.row.pictures);
 
 test('the catalogue page and the paint charts are what the package writes', () => {
   // Out of step? `node scripts/catalog.mjs` writes them again.
@@ -47,7 +47,7 @@ test('every kind is described: what it is, each number, each paint by name', () 
 });
 
 test('every part node is in the catalogue with the numbers, choices and colours the node takes', () => {
-  const nodes = buildingNodeTypes().filter(node => node.type !== 'geo:building' && node.type !== 'geo:grammar');
+  const nodes = buildingNodeTypes().filter(node => node.type !== 'geo:building' && node.type !== 'geo:grammar' && node.type !== 'geo:row');
   expect(catalog.parts.map(part => part.type).sort()).toEqual(nodes.map(node => node.type).sort());
   for (const part of catalog.parts) {
     const node = nodes.find(one => one.type === part.type)!, props = node.props ?? [];
@@ -69,11 +69,20 @@ test('every picture is a scene that builds, with one thing for each label', () =
     const frame = value(evaluateFrame(value(compileScene({ path: picture.name + '.vim3d', text: picture.scene }, { contexts })), 0));
     const shown = frame.contexts.geo.filter(entry => entry.type !== 'geo:box');
     expect(shown).toHaveLength(picture.labels.length);
-    for (const entry of shown) expect((entry.outputs.geometry as unknown as { indices: number[] }).indices.length).toBeGreaterThan(0);
+    // A building or a part is a mesh; a row is a list of them, each drawn at its lots.
+    for (const entry of shown) expect(((entry.outputs.geometry as unknown as { indices?: number[]; geometries?: unknown[] }).indices ?? (entry.outputs.geometry as unknown as { geometries: unknown[] }).geometries).length).toBeGreaterThan(0);
     expect(picture.size[0]).toBe(1200);
     expect(picture.size[1]).toBeGreaterThanOrEqual(300);
     expect(picture.size[1]).toBeLessThanOrEqual(960);
   }
+});
+
+test('a row is in the catalogue with every setting its node takes', () => {
+  const node = buildingNodeTypes().find(one => one.type === 'geo:row')!;
+  const named = catalog.row.settings.flatMap(setting => setting.name.split('`, `'));
+  expect(named.sort()).toEqual(node.props!.map(prop => prop.name).sort());
+  expect(catalog.row.settings.filter(setting => setting.note.length < 20).map(setting => setting.name)).toEqual([]);
+  expect(catalog.row.pictures.length).toBeGreaterThanOrEqual(4);
 });
 
 test('every picture the page shows is there', () => {

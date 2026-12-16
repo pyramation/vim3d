@@ -343,10 +343,38 @@ test('a mesh drawn at many places is sent once, with where each stands', () => {
   expect(lantern.emission?.slice(0, 3)).toEqual([4, 3, 2]);
 });
 
+test('instances with levels of their own: each group of places sends the level for its distance, and one mesh is sent once', () => {
+  const sent = (far: number) => {
+    const compiled = compileScene({ path: 'scene.vim3d', text: camera + 'add cube\nname box' });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    const triangle = (size: number) => ({ primitive: 'mesh', positions: [0, 0, 0, size, 0, 0, 0, size, 0], indices: [0, 1, 2], colors: [1, 0, 0, 1, 0, 0, 1, 0, 0] });
+    const at = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
+    const proceduralGeometry = {
+      kind: 'instances', cell: 10, matrices: [...at(1), ...at(5), ...at(12), ...at(far)],
+      levels: [{ distance: 0, geometry: triangle(1) }, { distance: 50, geometry: triangle(0.5) }, { distance: 200, geometry: null }],
+    };
+    const objects = snapshot.value.objects.map(object => (object.path === '/obj/box' ? { ...object, proceduralGeometry } : object));
+    return toRenderScene(compiled.value, { ...snapshot.value, objects } as typeof snapshot.value).meshes.filter(mesh => mesh.name.startsWith('/obj/box'));
+  };
+  // Three groups of places, all near: the whole mesh once, with all four places.
+  const near = sent(25);
+  expect(near.map(mesh => mesh.instances!.length / 16)).toEqual([4]);
+  const across = near[0].positions.filter((_, i) => i % 3 === 0);
+  expect(Math.max(...across) - Math.min(...across)).toBeCloseTo(1, 6);
+  // Each place takes the mesh as it was sent (at the first group's first place) to where one stands.
+  const xs = [0, 16, 32, 48].map(from => +(near[0].instances![from + 12] + near[0].positions[0]).toFixed(6));
+  expect(xs).toEqual([1, 5, 12, 25]);
+  // One group further than 50: its place is sent with the smaller mesh. Further than 200: not at all.
+  expect(sent(100).map(mesh => [mesh.instances!.length / 16, +Math.max(...mesh.positions.filter((_, i) => i % 3 === 1)).toFixed(6)])).toEqual([[3, 1], [1, 0.5]]);
+  expect(sent(400).map(mesh => mesh.instances!.length / 16)).toEqual([3]);
+});
+
 test('of a thing with levels of detail, the level for the camera\'s distance is sent, and only that one', () => {
   const sent = (eye: string) => {
     const text = ['vim3d 2', 'add camera', 'name eye', `position ${eye}`, 'camera lookat 0 0 0', 'view camera eye',
-      'node /geo/s geo:street', 'set length 24', 'set trees 0', 'set far 50',
+      'node /geo/s geo:street', 'set length 24', 'set trees 0', 'set cars 0', 'set far 50',
       'set furniture [{"type": "geo:bench", "every": 10, "start": 2, "sides": "right", "back": 1}, {"type": "geo:lamp", "every": 10, "start": 4, "sides": "right"}]',
       'add geo', 'name street', 'connect /geo/s/geometry /obj/street/geometry'].join('\n');
     const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: streets() });

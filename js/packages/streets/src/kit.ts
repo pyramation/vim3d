@@ -5,8 +5,8 @@ export { colorOf, type Invalid, Mesh, oneOf, type Props, reader, type Rgb, shade
 /** What a part of a street is made as: a mesh with a colour at every corner. Lengths are in scene units. */
 export type Made = { primitive: 'mesh'; positions: number[]; indices: number[]; normals: number[]; colors: number[] };
 /** Places to put things: plants on a planter, lights in a lamp, trees along a street. `geo:copy` takes them. */
-/** Places: each a position; for a light its colour (linear) and, where it is not the scene's light's own, how bright; for a lot the way its front looks (`side`). */
-export type Places = { points: { position: Vec3; tangent?: Vec3; side?: Vec3; color?: Vec3; intensity?: number }[] };
+/** Places: each a position; for a light its colour (linear) and, where it is not the scene's light's own, how bright; for a lot the way its front looks (`side`) and its width and depth (`lot`). */
+export type Places = { points: { position: Vec3; tangent?: Vec3; side?: Vec3; lot?: [number, number]; color?: Vec3; intensity?: number }[] };
 
 export const made = (mesh: Mesh): Made => ({ primitive: 'mesh', positions: mesh.positions, indices: mesh.indices, normals: mesh.normals, colors: mesh.colors });
 
