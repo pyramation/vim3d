@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
@@ -74,6 +74,13 @@ test('every picture is a scene that builds, with one thing for each label', () =
     expect(picture.size[1]).toBeGreaterThanOrEqual(300);
     expect(picture.size[1]).toBeLessThanOrEqual(960);
   }
+});
+
+test('every picture the page shows is there', () => {
+  const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
+  const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
+  expect(shown.length).toBe(pictures.length + catalog.paints.length);
+  expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
 });
 
 test('every paint of every kind can be named, and a paint changes only the colours', () => {
