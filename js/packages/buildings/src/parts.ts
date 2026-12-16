@@ -291,9 +291,14 @@ function outlineRoof(mesh: Mesh, kind: string, points: Pt[], holes: Pt[][], read
     let low = 0;
     points.forEach((_, i) => { if (out(i)[1] < out(low)[1] - 1e-9) low = i; });
     const [ox, oy] = out(low), base = Math.max(...points.map(p => p[0] * ox + p[1] * oy));
-    const lifted = (p: Pt) => (base - (p[0] * ox + p[1] * oy)) * tan;
+    const over = read('overhang', 0, 5), lifted = (p: Pt) => (base + over - (p[0] * ox + p[1] * oy)) * tan;
     cap(points, holes, lifted, color, [ox, oy, 1]);
     walls(lifted);
+    // The eaves: the same plane carried on past every wall, and into a courtyard, by the overhang. Its low edge is
+    // level with the wall top, as it is on a rectangular roof.
+    if (over > 0) {
+      for (const face of skeleton(loops, { from: -over, until: 0 }).faces) mesh.face(face.corners.map(([x, y]) => [x, y, lifted([x, y])] as Vec3), color, [ox, oy, 1]);
+    }
     return;
   }
   const over = read('overhang', 0, 5), stands = kind === 'gable' ? gableEnds(points, ridge) : points.map(() => false);

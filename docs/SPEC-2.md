@@ -2203,7 +2203,7 @@ outline in two, each half then shrinking by itself.
 | `gable` | The same with some edges standing still: such an edge's face is an upright wall (Held and Palfrader 2016). They are the short ends of the outline's wings: an edge shorter than both its neighbours with a square corner or sharper at each end. With none (a square), or with `ridge` given, the edges that run across the ridge. |
 | `mansard` | The skeleton at 70 degrees, stopped at `rise`, with what is left of the outline as a flat top. |
 | `flat` | The outline, with the `parapet` round its edge: a wall 0.22 thick whose top is the strip the outline sweeps in moving in that far. |
-| `shed` | One plane over the whole outline, climbing from its furthest point forward, with each wall carried up to meet it. No overhang. |
+| `shed` | One plane over the whole outline, climbing from its furthest point forward, with each wall carried up to meet it. `overhang` carries the plane on that far past every wall, and into a courtyard; its low edge is level with the wall top. |
 
 Round a courtyard every roof does the same from both sides: a hip or a
 gable slopes down to eaves round the court as well, a mansard is steep

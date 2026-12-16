@@ -1281,6 +1281,36 @@ test('a footprint can have courtyards: walls that face into each, and a top that
   expect(wrong([[6, 6], [14, 6], [10, 6]])).toContain('a courtyard of the footprint encloses no area');
 });
 
+test('a shed roof over an outline hangs past the walls, and into a courtyard, by its overhang', () => {
+  const roof = (loops: Pt[][], over: number) => value(evaluate(['node /geo/p geo:roof', 'set kind shed', 'set pitch 20', 'set color "#ff0000"',
+    'set footprint ' + JSON.stringify(loops), 'set overhang ' + over].join('\n'))).contexts.geo[0].outputs.geometry as unknown as Mesh;
+  const ell: Pt[] = [[0, 0], [10, 0], [10, 6], [6, 6], [6, 10], [0, 10]], yard: Pt[][] = [[[0, 0], [12, 0], [12, 10], [0, 10]], [[4, 3], [4, 7], [8, 7], [8, 3]]];
+  const around = (loop: Pt[]) => loop.reduce((sum, a, i) => sum + Math.hypot(loop[(i + 1) % loop.length][0] - a[0], loop[(i + 1) % loop.length][1] - a[1]), 0);
+  const tan = Math.tan(20 * Math.PI / 180);
+  for (const loops of [[ell], yard]) {
+    for (const over of [0, 0.4]) {
+      const mesh = roof(loops, over);
+      let covered = 0, low = Infinity;
+      for (let i = 0; i < mesh.indices.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+        if (mesh.colors[mesh.indices[i] * 3] < 0.99 || mesh.colors[mesh.indices[i] * 3 + 1] > 0.01) continue;
+        covered += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+        // Every corner of the roof is on the one plane, which climbs from the front edge of the eaves.
+        for (const corner of [a, b, c]) { expect(corner[2]).toBeCloseTo((corner[1] + over) * tan, 6); low = Math.min(low, corner[2]); }
+      }
+      // Square corners: the outline grown by the overhang covers its own area and a strip along every wall, and a
+      // courtyard loses a strip along each of its walls.
+      expect(covered).toBeCloseTo(openArea(loops) + over * loops.reduce((sum, loop) => sum + around(loop), 0) + (loops.length > 1 ? 0 : 4 * over * over), 6);
+      expect(low).toBeCloseTo(0, 6);
+      // The walls go up to the roof and no further: the front wall by what the eaves climb before reaching it.
+      const walls: number[] = [];
+      for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.colors[i + 1] > 0.01) walls.push(mesh.positions[i + 2] - (mesh.positions[i + 1] + over) * tan);
+      expect(Math.max(...walls)).toBeCloseTo(0, 6);
+      expect(facesOut(mesh)).toBe(true);
+    }
+  }
+});
+
 test('a roof leaves a courtyard open, and a building of any kind stands round one', () => {
   const roof = (loops: Pt[][], ...props: string[]) => value(evaluate(['node /geo/p geo:roof', 'set footprint ' + JSON.stringify(loops), 'set overhang 0', ...props].join('\n')))
     .contexts.geo[0].outputs.geometry as unknown as Mesh;
