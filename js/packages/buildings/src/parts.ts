@@ -208,7 +208,7 @@ export function doorMesh(props: Props, node: string): PartMesh {
 }
 
 export const roofKinds = ['flat', 'hip', 'gable', 'shed', 'mansard'] as const;
-export const roofDefaults = { width: 8, depth: 10, pitch: 30, overhang: 0.3, parapet: 0.5, rise: 2.4 };
+export const roofDefaults = { width: 8, depth: 10, pitch: 30, overhang: 0.3, parapet: 0.5, rise: 2.4, dormers: 0, dormerWidth: 1.3, dormerHeight: 1.4 };
 
 /**
  * A roof over a rectangle `width` by `depth`.
@@ -219,6 +219,9 @@ export const roofDefaults = { width: 8, depth: 10, pitch: 30, overhang: 0.3, par
  * - `gable`: two slopes and an upright triangle of wall at each end. `ridge` (`x` or `y`) says which way it runs.
  * - `shed`: one slope, rising along y.
  * - `mansard`: steep slopes `rise` high, then a flat top.
+ *
+ * `dormers` puts that many windows in small gabled boxes along each of the two slopes beside the ridge of a hip or
+ * a gable, or along the front and back of a mansard.
  */
 export function roofMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
@@ -286,6 +289,45 @@ export function roofMesh(props: Props, node: string): PartMesh {
       face([[x0, y1, drop], [x1, y1, drop], [r1, mid, top], [r0, mid, top]], color, [0, 1, 1]);
       face([[x0, y0, drop], [x0, y1, drop], [r0, mid, top]], color, [-1, 0, 1]);
       face([[x1, y0, drop], [x1, y1, drop], [r1, mid, top]], color, [1, 0, 1]);
+    }
+  }
+  const count = Math.round(read('dormers', 0, 40));
+  if (count > 0 && (kind === 'hip' || kind === 'gable' || kind === 'mansard')) {
+    // Each dormer: a wall with a window standing on the slope, a triangle of wall each side back to the slope,
+    // and a small roof of two slopes running back into it.
+    const wd = read('dormerWidth', 0.3), hd = read('dormerHeight', 0.3);
+    const steep = kind === 'mansard' ? Math.tan(70 * Math.PI / 180) : tan;
+    const limit = kind === 'mansard' ? read('rise', 0.05) : mid * steep;
+    const foot = kind === 'mansard' ? limit * 0.12 : Math.max(0.35, limit * 0.14), eave = foot + hd, peak = Math.min(eave + wd * 0.32, limit * 0.98);
+    // A hip's ends lean in, so its dormers keep clear of them at the height of their own ridge.
+    const room = kind === 'gable' ? long - wd - 0.6 : long - 2 * (peak / steep) - wd - 0.3;
+    if (steep > 0.05 && eave < limit * 0.92 && room >= 0) {
+      const fit = Math.min(count, Math.max(1, Math.floor(room / (wd * 1.6)) + 1));
+      const paneWide = wd * 0.62, yf = foot / steep, ye = eave / steep, yr = peak / steep;
+      const pane = windowMesh({
+        width: paneWide, height: hd * 0.74, depth: 0, trim: 0.07, sill: 0.05, rows: 2, columns: 1, wallColor: props.wallColor ?? '#c9b79a',
+        ...(props.glassColor !== undefined && { glassColor: props.glassColor }), ...(props.trimColor !== undefined && { frameColor: props.trimColor, trimColor: props.trimColor }),
+      }, node);
+      for (const side of [0, 1]) {
+        // Along the slope that faces y = 0, and the same mirrored for the one that faces the other way.
+        const to = (x: number, y: number, z: number): [number, number, number] => [x, side ? short - y : y, z];
+        const flip = side ? -1 : 1;
+        for (let i = 0; i < fit; i++) {
+          const xc = long / 2 + (fit > 1 ? (i / (fit - 1) - 0.5) * room : 0), xa = xc - wd / 2, xb = xc + wd / 2;
+          face([to(xa, yf, foot), to(xb, yf, foot), to(xb, yf, eave), to(xa, yf, eave)], wall, [0, -flip, 0]);
+          face([to(xa, yf, eave), to(xb, yf, eave), to(xc, yf, peak)], gableColor, [0, -flip, 0]);
+          for (const [x, way] of [[xa, -1], [xb, 1]] as const) {
+            face([to(x, yf, foot), to(x, yf, eave), to(x, ye, eave)], wall, [way, 0, 0]);
+            face([to(x - way * 0.06, yf - 0.1, eave - 0.03), to(xc, yf - 0.1, peak), to(xc, yr, peak), to(x - way * 0.06, ye, eave - 0.03)], color, [way, 0, 1]);
+            if (rakeColor) face([to(x - way * 0.06, yf - 0.1, eave - 0.03), to(xc, yf - 0.1, peak), to(xc, yf - 0.1, peak - 0.1), to(x - way * 0.06, yf - 0.1, eave - 0.13)], rakeColor, [0, -flip, 0]);
+          }
+          // The window stands a little proud of the dormer's wall. A frame turned with the ridge is a mirror
+          // image, so there the window is set from its other edge to keep its faces the right way out.
+          let origin = at(...to(xc - flip * paneWide / 2, yf - 0.02, foot + hd * 0.13)), across = at(flip, 0, 0);
+          if (turned) [origin, across] = [[origin[0] + across[0] * paneWide, origin[1] + across[1] * paneWide, origin[2]], [-across[0], -across[1], 0]];
+          mesh.place(pane, origin, across, [0, 0, 1], at(0, -flip, 0));
+        }
+      }
     }
   }
   return mesh.mesh;
@@ -487,6 +529,83 @@ export function porticoMesh(props: Props, node: string): PartMesh {
       balusterRun(mesh, [x, h, 0.04], [x, h, front - post / 2], balcony, 0.13, 'turned', 0.07, 0.06, baluster, color);
       newelPost(mesh, x, h, front, post, balcony + 0.06, color, color);
     }
+  }
+  return mesh.mesh;
+}
+
+export const storefrontDefaults = {
+  width: 5, height: 3.4, bulkhead: 0.5, transom: 0.55, fascia: 0.5, pier: 0.22, bays: 2, door: 1.05, doorAt: 0.5, recess: 0.9, awning: 0,
+};
+
+/**
+ * A shop front: a pier each end, a sign band across the top, and between them show windows over a low solid base
+ * with a row of small lights above. A door `door` wide is set back `recess` into the front, `doorAt` of the way
+ * along (0 at the left, 1 at the right; a `door` of 0 is none). `bays` is the panes in each show window.
+ * `awning` is how far a striped awning reaches out.
+ */
+export function storefrontMesh(props: Props, node: string): PartMesh {
+  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
+  const read = reader(props, storefrontDefaults, invalid);
+  const w = read('width', 0.5), h = read('height', 1), pier = Math.min(read('pier', 0, 2), w / 6);
+  const fascia = Math.min(read('fascia', 0, 3), h * 0.3), top = h - fascia;
+  const bulkhead = Math.min(read('bulkhead', 0, 2), top * 0.4), transom = Math.min(read('transom', 0, 2), top * 0.3);
+  const door = Math.min(read('door', 0, 5), w - 2 * pier - 0.4), recess = door > 0 ? read('recess', 0, 4) : 0, bays = Math.round(read('bays', 1, 24));
+  const color = colorOf(props, 'color', '#2f3a34', invalid);
+  const tone = (name: string, otherwise: Rgb) => (props[name] === undefined ? otherwise : colorOf(props, name, '', invalid));
+  const base = tone('bulkheadColor', shade(color, 0.8)), glass = tone('glassColor', [0.02, 0.04, 0.07]), sign = tone('fasciaColor', color);
+  const wall = tone('wallColor', [0.6, 0.5, 0.35]), stripe = tone('awningColor', [0.45, 0.05, 0.05]), stripeAlt = tone('awningAltColor', [0.9, 0.87, 0.8]);
+  const mesh = new Mesh();
+  // What is behind everything: the wall, seen only round the edges.
+  mesh.face([[0, top, 0], [w, top, 0], [w, h, 0], [0, h, 0]], wall, [0, 0, 1]);
+  for (const x of [0, w - pier]) mesh.box([x, 0, 0], [x + pier, top, 0.07], color, false, 'b');
+  mesh.box([0, top, 0], [w, h - 0.07, 0.1], sign, false, 'b');
+  mesh.box([0, h - 0.07, 0], [w, h, 0.17], shade(sign, 1.1), false, 'b');
+  const from = pier + (w - 2 * pier - door) * read('doorAt', 0, 1), light = top - transom, bar = 0.05, set = -0.06;
+  // A show window from `a` to `b`: the base, the glass in panes, a bar, and the small lights over it.
+  const show = (a: number, b: number) => {
+    if (b - a < 0.15) return;
+    mesh.box([a, 0, set], [b, bulkhead, 0.03], base, false, 'bd');
+    mesh.box([a + 0.08, bulkhead * 0.18, 0.03], [b - 0.08, bulkhead * 0.82, 0.045], shade(base, 1.2), false, 'b');
+    mesh.face([[a, bulkhead, set], [b, bulkhead, set], [b, top, set], [a, top, set]], glass, [0, 0, 1], true);
+    mesh.box([a, bulkhead, set], [b, bulkhead + bar, 0.02], color, false, 'b');
+    mesh.box([a, light - bar / 2, set], [b, light + bar / 2, 0.02], color, false, 'b');
+    const panes = Math.max(1, Math.min(bays, Math.round((b - a) / 0.5))), small = Math.max(1, Math.round((b - a) / 0.42));
+    for (let i = 0; i <= panes; i++) {
+      const x = a + (b - a - bar) * i / panes;
+      mesh.box([x, bulkhead + bar, set], [x + bar, light - bar / 2, 0.02], color, false, 'btd');
+    }
+    for (let i = 0; i <= small; i++) {
+      const x = a + (b - a - bar * 0.7) * i / small;
+      mesh.box([x, light + bar / 2, set], [x + bar * 0.7, top, 0.01], color, false, 'btd');
+    }
+  };
+  show(pier, door > 0 ? from : w - pier);
+  if (door > 0) {
+    show(from + door, w - pier);
+    // The way in: a floor, a ceiling, a glazed return each side, and the door at the back.
+    const back = -recess;
+    mesh.face([[from, 0.02, back], [from + door, 0.02, back], [from + door, 0.02, 0], [from, 0.02, 0]], shade(base, 1.3), [0, 1, 0]);
+    mesh.face([[from, top, back], [from + door, top, back], [from + door, top, 0], [from, top, 0]], shade(sign, 0.8), [0, -1, 0]);
+    for (const [x, way] of [[from, 1], [from + door, -1]] as const) {
+      mesh.face([[x, 0, back], [x, 0, set], [x, bulkhead, set], [x, bulkhead, back]], base, [way, 0, 0]);
+      mesh.face([[x, bulkhead, back], [x, bulkhead, set], [x, top, set], [x, top, back]], glass, [way, 0, 0], true);
+    }
+    const tall = Math.min(2.25, light);
+    mesh.place(doorMesh({
+      width: door, height: top, depth: 0, glazed: 0.67, panels: 3, columns: 1, trim: 0, frame: 0.06, transom: 1 - tall / top,
+      color: props.doorColor ?? '#2f3a34', frameColor: props.color ?? '#2f3a34', ...(props.glassColor !== undefined && { glassColor: props.glassColor }),
+    }, node), [from, 0, back], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+  }
+  const reach = read('awning', 0, 6);
+  if (reach > 0) {
+    // An awning in stripes: from the sign band down and out, with a short hanging edge.
+    const drop = Math.min(reach * 0.55, top * 0.3), stripes = Math.max(2, Math.round(w / 0.45)), hang = 0.2;
+    for (let i = 0; i < stripes; i++) {
+      const a = w * i / stripes, b = w * (i + 1) / stripes, paint = i % 2 ? stripeAlt : stripe;
+      mesh.face([[a, top - drop, reach], [b, top - drop, reach], [b, top, 0.1], [a, top, 0.1]], paint, [0, 1, 1]);
+      mesh.face([[a, top - drop - hang, reach], [b, top - drop - hang, reach], [b, top - drop, reach], [a, top - drop, reach]], paint, [0, 0, 1]);
+    }
+    for (const [x, way] of [[0, -1], [w, 1]] as const) mesh.face([[x, top, 0.1], [x, top - drop, reach], [x, top - drop, 0.1]], stripe, [way, 0, 0]);
   }
   return mesh.mesh;
 }

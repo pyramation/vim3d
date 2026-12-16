@@ -808,3 +808,119 @@ test('detail lod gives every level, each from its distance', () => {
   const bad = evaluate('node /geo/b geo:building\nset detail lod\nset near 100\nset far 50');
   expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('near must be more than 0 and far more than near');
 });
+
+/** True when every triangle of a mesh is wound the way its corners' normals face. */
+const facesOut = (mesh: Mesh) => {
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+    const u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const given = mesh.normals.slice(mesh.indices[i] * 3, mesh.indices[i] * 3 + 3);
+    if (Math.hypot(...n) > 1e-9 && n[0] * given[0] + n[1] * given[1] + n[2] * given[2] <= 0) return false;
+  }
+  return true;
+};
+
+test('slope tilts the top of a solid', () => {
+  const lot = ['set width 4', 'set depth 2'];
+  const flat = grow(['Lot = extrude(3) Block'], ...lot).mesh;
+  // One metre higher at the far side across x: the top runs from 3 up to 4, on six faces still.
+  const across = grow(['Lot = extrude(3) slope(1) Block'], ...lot).mesh;
+  expect(across.indices).toHaveLength(flat.indices.length);
+  expect(extent(across, 1).map(round)).toEqual([0, 4]);
+  const high = (mesh: Mesh, where: (x: number, z: number) => boolean) => Math.max(...mesh.positions.flatMap((y, i) => (i % 3 === 1 && where(mesh.positions[i - 1], mesh.positions[i + 1]) ? [y] : [])));
+  expect(round(high(across, x => x < 0))).toBe(3);
+  expect(round(high(across, x => x > 0))).toBe(4);
+  // Along z as well, and down: lower at the front, and the footprint is the same.
+  const down = grow(['Lot = extrude(3) slope(0, 0 - 1) Block'], ...lot).mesh;
+  expect(extent(down, 1).map(round)).toEqual([0, 3]);
+  expect(round(high(down, (x, z) => z > 0))).toBe(2);
+  expect(extent(down, 0).map(round)).toEqual(extent(flat, 0).map(round));
+  expect(facesOut(across) && facesOut(down)).toBe(true);
+  // A slope steeper than the solid is tall stops at the ground, and no slope at all is the plain box.
+  expect(extent(grow(['Lot = extrude(3) slope(0 - 9) Block'], ...lot).mesh, 1)[0]).toBeCloseTo(0);
+  expect(grow(['Lot = extrude(3) slope(0, 0) Block'], ...lot).mesh).toEqual(flat);
+  expect(message(['Lot = slope(1) Block'], ...lot)).toContain('slope needs a solid shape');
+  expect(message(['Lot = extrude(3) slope(1, 2, 3) Block'], ...lot)).toContain('slope takes one or two lengths');
+  // It comes last: a sloped shape is not cut up.
+  expect(message(['Lot = extrude(3) slope(1) Block', 'Block = split(x) { ~1: A | ~1: B }'], ...lot)).toContain('a shape with a slope cannot be split');
+  expect(message(['Lot = extrude(3) slope(1) Block', 'Block = comp { side: A }'], ...lot)).toContain('a shape with a slope cannot be taken apart');
+});
+
+test('a roof takes dormers: windows in small gabled boxes on its slopes', () => {
+  const roof = (...props: string[]) => {
+    const outputs = value(evaluate(['node /geo/p geo:roof', 'set width 18', 'set depth 9', ...props].join('\n'))).contexts.geo[0].outputs;
+    return { mesh: outputs.geometry as unknown as Mesh, glass: outputs.glass as unknown as Mesh };
+  };
+  for (const kind of ['hip', 'gable', 'mansard']) {
+    const plain = roof('set kind ' + kind), two = roof('set kind ' + kind, 'set dormers 2'), three = roof('set kind ' + kind, 'set dormers 3');
+    expect(plain.glass.indices).toHaveLength(0);
+    // The same on each of the two long slopes, so twice as many as asked for; glass in every one.
+    expect(triangles(two.mesh) - triangles(plain.mesh)).toBeGreaterThan(0);
+    expect((triangles(three.mesh) - triangles(plain.mesh)) / 3).toBe((triangles(two.mesh) - triangles(plain.mesh)) / 2);
+    expect(three.glass.indices.length / 3).toBe(two.glass.indices.length / 2);
+    // They stay over the building and under the top of the roof.
+    expect(extent(two.mesh, 0)).toEqual(extent(plain.mesh, 0));
+    expect(extent(two.mesh, 2)[1]).toBeCloseTo(extent(plain.mesh, 2)[1]);
+    expect(facesOut(two.mesh) && facesOut(two.glass)).toBe(true);
+  }
+  // Turned to run front to back, they are still the right way out.
+  const turned = roof('set kind gable', 'set ridge y', 'set dormers 2');
+  expect(turned.glass.indices.length).toBeGreaterThan(0);
+  expect(facesOut(turned.mesh) && facesOut(turned.glass)).toBe(true);
+  // As many as fit: a short roof holds fewer than asked for, and one too low holds none.
+  expect(triangles(roof('set kind hip', 'set dormers 40').mesh)).toBe(triangles(roof('set kind hip', 'set dormers 20').mesh));
+  expect(roof('set kind hip', 'set pitch 8', 'set dormers 2').mesh).toEqual(roof('set kind hip', 'set pitch 8').mesh);
+  // The other kinds of roof have none.
+  expect(roof('set kind flat', 'set dormers 2').mesh).toEqual(roof('set kind flat').mesh);
+  const bad = evaluate('node /geo/p geo:roof\nset dormers -1');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('dormers must be a number from 0 to 40');
+});
+
+test('a storefront has show windows, a set-back door and an awning', () => {
+  const shop = (...props: string[]) => {
+    const outputs = value(evaluate(['node /geo/p geo:storefront', ...props].join('\n'))).contexts.geo[0].outputs;
+    return { mesh: outputs.geometry as unknown as Mesh, glass: outputs.glass as unknown as Mesh };
+  };
+  const plain = shop();
+  expect(extent(plain.mesh, 0).map(round)).toEqual([0, 5]);
+  expect(extent(plain.mesh, 1).map(round)).toEqual([0, 3.4]);
+  // The door is set back by `recess`; with no door nothing is.
+  expect(round(extent(plain.mesh, 2)[0])).toBe(-0.9);
+  expect(round(extent(shop('set recess 1.5').mesh, 2)[0])).toBe(-1.5);
+  expect(round(extent(shop('set door 0').mesh, 2)[0])).toBe(-0.06);
+  // Glass: a show window each side of the door, the two returns beside it and the door's own.
+  expect(plain.glass.indices.length).toBeGreaterThan(shop('set door 0').glass.indices.length);
+  expect(shop('set door 0').glass.indices).toHaveLength(2 * 3);
+  expect(facesOut(plain.mesh) && facesOut(plain.glass)).toBe(true);
+  // The door moves along the front, and stays between the piers.
+  const doorAt = (at: number) => Math.min(...shop('set doorAt ' + at).mesh.positions.flatMap((z, i, all) => (i % 3 === 2 && z < -0.5 ? [all[i - 2]] : [])));
+  expect(doorAt(0)).toBeLessThan(doorAt(1));
+  expect(doorAt(0)).toBeGreaterThanOrEqual(0.22 - 1e-9);
+  // An awning reaches out over the pavement.
+  expect(round(extent(shop('set awning 1.2').mesh, 2)[1])).toBe(1.2);
+  expect(triangles(shop('set bays 4').mesh)).toBeGreaterThan(triangles(shop('set bays 1').mesh));
+  const bad = evaluate('node /geo/p geo:storefront\nset color "nope"');
+  expect('diagnostics' in bad).toBe(true);
+});
+
+test('kinds take the new parts as options: a shop, dormers, raked fins', () => {
+  const made = (kind: string, params: Record<string, number>) => {
+    const outputs = value(evaluate(['node /geo/b geo:building', 'set kind ' + kind, 'set seed 3', 'set params ' + JSON.stringify(params)].join('\n'))).contexts.geo[0].outputs;
+    return { mesh: outputs.geometry as unknown as Mesh, glass: outputs.glass as unknown as Mesh, points: outputs.points as unknown as Point[] };
+  };
+  // A shop takes the place of the garage, and its awning reaches further out than the bay does.
+  const flats = made('edwardian', {}), shop = made('edwardian', { shop: 1 }), shaded = made('edwardian', { shop: 1, awning: 1.5 });
+  expect(flats.points.some(point => point.symbol === 'Shop')).toBe(false);
+  expect(shop.points.filter(point => point.symbol === 'Shop')).toHaveLength(1);
+  expect(shop.points.some(point => point.symbol === 'Garage')).toBe(false);
+  expect(extent(shaded.mesh, 2)[1]).toBeGreaterThan(extent(shop.mesh, 2)[1]);
+  // Dormers on the roof, more glass with more of them, and none when turned off.
+  expect(made('georgian', { dormers: 0 }).glass.indices.length).toBeLessThan(made('georgian', {}).glass.indices.length);
+  expect(made('queenanne', { dormers: 2 }).glass.indices.length).toBeGreaterThan(made('queenanne', {}).glass.indices.length);
+  // A fin's top is cut on a slope: with no rake it is the same building with level tops.
+  const raked = made('contemporary', {}), level = made('contemporary', { rake: 0 });
+  expect(triangles(raked.mesh)).toBe(triangles(level.mesh));
+  expect(raked.mesh.positions).not.toEqual(level.mesh.positions);
+  expect(extent(raked.mesh, 1)).toEqual(extent(level.mesh, 1));
+});

@@ -10,7 +10,7 @@ import {
 } from './ornament.js';
 import {
   chimneyDefaults, chimneyMesh, doorDefaults, doorMesh, panelDefaults, panelMesh, porticoDefaults, porticoMesh,
-  roofDefaults, roofMesh, sidingDefaults, sidingMesh, stairsDefaults, stairsMesh, windowDefaults, windowMesh,
+  roofDefaults, roofMesh, sidingDefaults, sidingMesh, stairsDefaults, stairsMesh, storefrontDefaults, storefrontMesh, windowDefaults, windowMesh,
 } from './parts.js';
 
 export const name = '@vim3d/buildings';
@@ -20,7 +20,7 @@ export { type BuildingKind, buildingKinds } from './kinds.js';
 export { partMakers } from './makers.js';
 export type { PartMesh } from './mesh.js';
 export { balusterKinds, capitals, corniceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
-export { doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, windowMesh } from './parts.js';
+export { doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
   .map(([name, value]) => ({ name, type: 'number', default: value }));
@@ -103,9 +103,14 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       evaluate: ({ path, props }) => ({ geometry: split(sidingMesh(props, path)).geometry }),
     },
     {
-      type: 'geo:roof', inputs: [], outputs: geometry,
-      props: [...numeric(roofDefaults), { name: 'kind', type: 'string', default: 'hip' }, ...strings('ridge', 'color', 'wallColor', 'gableColor', 'trimColor')],
-      evaluate: ({ path, props }) => ({ geometry: split(roofMesh(props, path)).geometry }),
+      type: 'geo:roof', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
+      props: [...numeric(roofDefaults), { name: 'kind', type: 'string', default: 'hip' }, ...strings('ridge', 'color', 'wallColor', 'gableColor', 'trimColor', 'glassColor')],
+      evaluate: ({ path, props }) => split(roofMesh(props, path)),
+    },
+    {
+      type: 'geo:storefront', inputs: [], outputs: [...geometry, { name: 'glass', type: 'object' as const }],
+      props: [...numeric(storefrontDefaults), ...strings('color', 'bulkheadColor', 'fasciaColor', 'glassColor', 'wallColor', 'doorColor', 'awningColor', 'awningAltColor')],
+      evaluate: ({ path, props }) => split(storefrontMesh(props, path)),
     },
   ];
 }

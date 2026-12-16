@@ -26,6 +26,8 @@ export interface Scope {
   readonly size: Vec3;
   /** The corners of a flat piece that is not a rectangle, such as the top of an angled bay. */
   readonly shape?: readonly Vec3[];
+  /** A solid whose top is tilted: how much higher it is at its far side across x, and along z. */
+  readonly slope?: readonly [number, number];
   /** A solid pushed out of a wall and still standing against it: its back is never seen. */
   readonly backed?: boolean;
 }
@@ -38,6 +40,7 @@ type Item =
   | { op: 'comp'; faces: Map<string, Item[]> }
   | { op: 'bay'; out: Formula; cant: Formula; faces: Map<string, Item[]> }
   | { op: 'extrude'; by: Formula }
+  | { op: 'slope'; by: [Formula, Formula] }
   | { op: 'move' | 'size'; by: [Formula, Formula, Formula] };
 type Rule = { accepts?: Formula; condition: string; then: Item[]; weight: number };
 
@@ -171,6 +174,10 @@ function readRules(raw: readonly string[], names: Readonly<Record<string, number
           const inputs = inBrackets();
           if (inputs.length !== 1) return wrong('extrude takes one length');
           items.push({ op: 'extrude', by: read(inputs[0].trim()) });
+        } else if (word === 'slope' && body[at] === '(') {
+          const inputs = inBrackets();
+          if (inputs.length !== 1 && inputs.length !== 2) return wrong('slope takes one or two lengths');
+          items.push({ op: 'slope', by: [read(inputs[0].trim()), read((inputs[1] ?? '0').trim())] });
         } else if ((word === 'move' || word === 'size') && body[at] === '(') {
           const inputs = inBrackets();
           if (inputs.length !== 3) return wrong(word + ' takes three numbers');
@@ -280,6 +287,13 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size, backed: false };
         break;
       }
+      case 'slope': {
+        // The top of a solid tilted: so much higher at its far side across x, and so much at its far side along z.
+        if (!(scope.size[2] > 1e-9)) return invalid('slope needs a solid shape');
+        const by: [number, number] = [number(item.by[0](input), 'a slope'), number(item.by[1](input), 'a slope')];
+        scope = { ...scope, slope: by[0] || by[1] ? by : undefined };
+        break;
+      }
       case 'extrude': {
         const by = number(item.by(input), 'an extrusion');
         if (scope.size[2] > 1e-9) return invalid('extrude needs a flat shape, such as a face or a lot');
@@ -324,6 +338,7 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       }
       case 'comp': {
         if (!(scope.size[2] > 1e-9)) return invalid('comp needs a solid shape');
+        if (scope.slope) return invalid('a shape with a slope cannot be taken apart: slope it last');
         for (const [face, flat] of Object.entries(facesOf(scope))) {
           const then = item.faces.get(face) ?? (face !== 'top' && face !== 'bottom' ? item.faces.get('side') : undefined) ?? item.faces.get('all');
           if (then) run(then, flat, { index: 0, count: 1 }, depth);
@@ -331,6 +346,7 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
         break;
       }
       case 'split': {
+        if (scope.slope) return invalid('a shape with a slope cannot be split: slope it last');
         const length = scope.size[item.axis];
         const wanted = item.parts.map(part => {
           const size = number(part.size(input), 'a part size');
@@ -571,7 +587,29 @@ export function evaluateGrammar({ path, props: given }: { path: string; props: C
     if (!tone) tones.set(name, tone = colors[name] === undefined ? shadeOf(name) : linear(colors[name], 'colors.' + name, invalid));
     const glass = glazing.includes(name) || (part !== undefined && part.type === 'geo:window');
     if (sz <= 1e-9) quad(at.origin, scaled(at.x, sx), scaled(at.y, sy), at.z, tone, glass);
-    else {
+    else if (at.slope) {
+      // A solid with a tilted top: its sides are upright still, cut off at the top's height at each corner.
+      const [rx, rz] = at.slope;
+      const corner = (i: number, j: number, k: number): Vec3 => add(add(add(at.origin, at.x, i * sx), at.z, j * sz), at.y, k * Math.max(0, sy + i * rx + j * rz));
+      const sides: [string, Vec3[], Vec3][] = [
+        ['front', [corner(0, 1, 0), corner(1, 1, 0), corner(1, 1, 1), corner(0, 1, 1)], at.z],
+        ['back', [corner(1, 0, 0), corner(0, 0, 0), corner(0, 0, 1), corner(1, 0, 1)], negate(at.z)],
+        ['right', [corner(1, 1, 0), corner(1, 0, 0), corner(1, 0, 1), corner(1, 1, 1)], at.x],
+        ['left', [corner(0, 0, 0), corner(0, 1, 0), corner(0, 1, 1), corner(0, 0, 1)], negate(at.x)],
+        ['top', [corner(0, 1, 1), corner(1, 1, 1), corner(1, 0, 1), corner(0, 0, 1)], add(add(at.y, at.x, -rx / sx), at.z, -rz / sz)],
+        ['bottom', [corner(0, 0, 0), corner(1, 0, 0), corner(1, 1, 0), corner(0, 1, 0)], negate(at.y)],
+      ];
+      for (const [side, corners, toward] of sides) {
+        if (at.backed && side === 'back') continue;
+        const size = Math.hypot(...toward), first = positions.length / 3;
+        for (const point of corners) {
+          positions.push(...point);
+          normals.push(toward[0] / size, toward[1] / size, toward[2] / size);
+          colours.push(...tone);
+        }
+        indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+      }
+    } else {
       // A shape pushed out of a wall has its back against the wall, where nothing sees it.
       for (const [side, face] of Object.entries(facesOf(at))) if (!(at.backed && side === 'back')) quad(face.origin, scaled(face.x, face.size[0]), scaled(face.y, face.size[1]), face.z, tone);
     }
@@ -644,7 +682,7 @@ const results = new Map<string, ContextValues>();
 /** Parts that stand in front of a wall or above it: they have no flat stand-in, so lighter levels leave them out. */
 const standing = ['geo:portico', 'geo:chimney', 'geo:column', 'geo:balustrade', 'geo:bracket', 'geo:pediment', 'geo:turret'];
 /** Parts that need room: in a piece under 0.3 either way they are a plain panel. */
-const roomy = ['geo:window', 'geo:door', 'geo:stairs', 'geo:portico', 'geo:roof', 'geo:chimney', 'geo:turret'];
+const roomy = ['geo:window', 'geo:door', 'geo:stairs', 'geo:portico', 'geo:roof', 'geo:chimney', 'geo:turret', 'geo:storefront'];
 
 /** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
 export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {

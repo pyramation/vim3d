@@ -118,6 +118,20 @@ export class Mesh {
     this.face(corners, color, [0, 0, 1]);
   }
 
+  /** Another part's mesh, set in a frame: its x, y and z turned to the three directions given, at `origin`. */
+  place(part: PartMesh, origin: Vec3, x: Vec3, y: Vec3, z: Vec3): void {
+    const first = this.positions.length / 3;
+    for (let i = 0; i < part.positions.length; i += 3) {
+      for (let c = 0; c < 3; c++) {
+        this.positions.push(origin[c] + x[c] * part.positions[i] + y[c] * part.positions[i + 1] + z[c] * part.positions[i + 2]);
+        this.normals.push(x[c] * part.normals[i] + y[c] * part.normals[i + 1] + z[c] * part.normals[i + 2]);
+      }
+    }
+    this.colors.push(...part.colors);
+    for (const index of part.indices) this.indices.push(first + index);
+    for (const index of part.glass) this.glass.push(first + index);
+  }
+
   /** Another part's mesh, moved by `by`. */
   add(part: PartMesh, by: Vec3): void {
     const first = this.positions.length / 3;

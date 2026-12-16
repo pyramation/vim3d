@@ -176,7 +176,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
     width: [7.6, 8.6], depth: [14, 18], floors: [2, 2],
     params: {
       base: [2.5, 2.8], storey: [3.3, 3.6], bay: [3.3, 3.6], out: [0.65, 0.8], cant: [0.8, 0.9], crown: 0.5, pitch: [40, 46], sunburst: [0.3, 0.5],
-      turret: [0, 1], truss: [0, 1], balusters: [0.4, 1], garage: [0.2, 1],
+      turret: [0, 1], truss: [0, 1], balusters: [0.4, 1], garage: [0.2, 1], dormers: 0,
     },
     rules: [
       'Lot = extrude(base + floors * storey + crown) Mass',
@@ -212,7 +212,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       Turret: { type: 'geo:turret', cone: 2.9, bands: 2, windows: 3, color: '@Wall', bandColor: '@Accent', roofColor: '@Tile', trimColor: '@Trim', glassColor: '@Glass', finialColor: '@Gold' },
       Portico: { type: 'geo:portico', out: 1, column: 0.24, pediment: 0, round: 1, capital: 'doric', arch: 0.9, balcony: 0.8, color: '@Trim', accentColor: '@Accent', capitalColor: '@Gold', balusterColor: '@Trim' },
       Door: { type: 'geo:door', glazed: 0.34, panels: 3, trim: 0.1, depth: 0.2, color: '@Door', glassColor: '@Glass', wallColor: '@Wall', frameColor: '@Trim' },
-      Roof: { type: 'geo:roof', kind: 'gable', ridge: 'y', pitch: '$pitch', overhang: 0.3, color: '@Tile', wallColor: '@Wall', gableColor: '@Shingle' },
+      Roof: { type: 'geo:roof', kind: 'gable', ridge: 'y', pitch: '$pitch', overhang: 0.3, dormers: '$dormers', color: '@Tile', wallColor: '@Wall', gableColor: '@Shingle', glassColor: '@Glass' },
     },
   },
   // San Francisco after 1906: the Edwardian. A flat, classical front in two or three colours. A slanted bay over
@@ -222,7 +222,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
     width: [7.6, 8.8], depth: [14, 18], floors: [2, 3],
     params: {
       base: [2.9, 3.2], storey: [3.2, 3.5], wide: [3.9, 4.3], out: [0.6, 0.75], cut: [0.55, 0.7], crown: [1, 1.15],
-      garlands: [0, 1], garage: [0.5, 1],
+      garlands: [0, 1], garage: [0.5, 1], shop: 0, awning: 0,
     },
     rules: [
       'Lot = extrude(base + 0.3 + floors * storey + crown) Mass',
@@ -240,6 +240,8 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       'SideFloor = SideHole',
       ...hole('SideHole', 'Window', 1.05, 0.8, 1.85),
       'BaySide = split(y) { base: GarageGround | 0.3: Band | ~1: BayUp }',
+      // With a shop, the ground floor under the bay is a shop front; the flats keep their own door beside it.
+      'GarageGround ? shop > 0.5 = Shop',
       'GarageGround ? garage > 0.5 = split(x) { ~1: Base | 2.6: GarageUp | ~1: Base }',
       'GarageGround = split(x) { ~1: Base | 1.6: ShopUp | ~1: Base }',
       'GarageUp = split(y) { 2.2: Garage | ~1: Base }',
@@ -268,6 +270,7 @@ export const sanFrancisco: Readonly<Record<string, BuildingKind>> = {
       Door: { type: 'geo:door', glazed: 0.34, panels: 3, columns: 1, trim: 0.08, depth: 0.5, glassColor: '@Glass', color: '@Door', wallColor: '@Base', frameColor: '@Trim' },
       Garage: { type: 'geo:door', panels: 4, columns: 4, trim: 0.08, frame: 0.05, depth: 0.2, color: '@Accent', wallColor: '@Base', frameColor: '@Trim' },
       Roof: { type: 'geo:roof', kind: 'flat', parapet: 0.3, color: '@Tile', wallColor: '@Wall' },
+      Shop: { type: 'geo:storefront', awning: '$awning', bays: 3, color: '@Accent', fasciaColor: '@Trim', bulkheadColor: '@Accent', glassColor: '@Glass', wallColor: '@Base', doorColor: '@Door', awningColor: '@Accent', awningAltColor: '@Trim' },
     },
   },
 };
@@ -282,7 +285,7 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // floors, a cornice under the eaves, a hipped roof with a chimney at each end.
   georgian: {
     width: [11.5, 13.5], depth: [9, 11], floors: [1, 2],
-    params: { base: [3.5, 3.8], storey: [3.2, 3.5], bay: [2.2, 2.4], crown: [0.3, 0.4] },
+    params: { base: [3.5, 3.8], storey: [3.2, 3.5], bay: [2.2, 2.4], crown: [0.3, 0.4], dormers: 2 },
     rules: [
       'Lot = extrude(base + 0.22 + floors * storey + 0.6) Mass',
       'Mass = comp { front: Front | side: Flank | top: Top }',
@@ -325,7 +328,7 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       Steps: { type: 'geo:stairs', landing: 1.15, tread: 0.3, wall: 0, color: '@Stone' },
       Cornice: { type: 'geo:cornice', out: 0.35, spacing: 0.5, scroll: 0, frieze: 'plain', color: '@Trim', accentColor: '@Trim' },
       Chimney: { type: 'geo:chimney', height: 4.2, color: '@Brick' },
-      Roof: { type: 'geo:roof', kind: 'hip', pitch: 32, overhang: 0.35, color: '@Tile' },
+      Roof: { type: 'geo:roof', kind: 'hip', pitch: 32, overhang: 0.35, dormers: '$dormers', color: '@Tile', wallColor: '@Trim', trimColor: '@Trim', glassColor: '@Glass' },
     },
   },
   // A modern house: a rendered box that stands out over the ground floor with glass from floor to ceiling, beside it
@@ -377,7 +380,7 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
     width: [19, 23], depth: [18, 24], floors: [2, 3],
     params: {
       base: [3.3, 3.7], storey: [3.15, 3.35], top: [0.6, 0.75], low: [2.5, 2.9], high: [2.6, 3], out: [0.85, 1.05],
-      fin: [0.5, 0.65], band: [0.42, 0.5], tower: [2.5, 2.9],
+      fin: [0.5, 0.65], band: [0.42, 0.5], tower: [2.5, 2.9], rake: 0.55,
     },
     rules: [
       'Lot = extrude(base + floors * storey + top) Mass',
@@ -397,7 +400,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       'BayFloor = split(y) { band: [ move(-0.33, 0, 0 - out) size(w + 0.66, h, out + 0.33) Band ] | ~1: BayGlass }',
       'BayGlass = split(x) { 0.27: Dark | ~0.56: BayUp | 0.24: Dark | ~0.44: BayUp | 0.27: Dark }',
       'BayUp = split(y) { 0.14: Dark | ~1: BayWindow | 0.5: Dark }',
-      'FinPlace = [ size(w, h + 0.67, 0) extrude(out + 0.25) Fin ] Boards',
+      // A fin's top is cut on a slope, `rake` lower at its outer edge than at the wall.
+      'FinPlace = [ size(w, h + 0.67, 0) extrude(out + 0.25) slope(0, 0 - rake) Fin ] Boards',
       'Flat = split(y) { ~storey: FlatFloor * | top: Boards }',
       'FlatFloor ? index == count - 2 = split(x) { ~1: Boards | 1.1: FlatUp | ~0.9: Boards | 1.1: FlatUp | ~1.8: Boards | 1.1: FlatUp | ~0.4: Boards }',
       'FlatFloor = split(x) { ~1.4: Boards | 1.9: FlatUp | ~1: Boards } : 0.6',
@@ -406,8 +410,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       // The stair: a pale tower higher than the roof, between two fins of different heights, a slot of glass a floor.
       'Tower = [ size(w, h + 2.3, 0) TowerFace ]',
       'TowerFace = split(x) { 0.8: TowerFin | ~1: TowerSlot | 0.8: TowerFin }',
-      'TowerFin ? index == 0 = [ size(w, h - 0.6, 0) extrude(1.25) Fin ] Concrete',
-      'TowerFin = extrude(1.25) Fin',
+      'TowerFin ? index == 0 = [ size(w, h - 0.6, 0) extrude(1.25) slope(0, 0 - rake) Fin ] Concrete',
+      'TowerFin = extrude(1.25) slope(0, 0 - rake) Fin',
       'TowerSlot = split(y) { ~storey: SlotFloor * | 2.3: Concrete }',
       'SlotFloor = split(x) { ~1: Concrete | 0.42: SlotUp | ~1: Concrete }',
       'SlotUp = split(y) { 0.6: Concrete | 2: Slot | ~1: Concrete }',
