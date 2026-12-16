@@ -7,12 +7,12 @@ street makes each of its parts once and draws it at every place it stands.
 This page is written by `js/packages/streets/scripts/catalog.mjs` from the package's own data. Lengths are in
 scene units, which are metres.
 
-- [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`alley`](#alley), [`path`](#path)
+- [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`cable`](#cable), [`streetcar`](#streetcar), [`alley`](#alley), [`path`](#path)
 - [Changing a street](#changing-a-street), [a road by its lanes](#a-road-by-its-lanes), [lit lanterns](#lit-lanterns), [trees](#trees)
 - [Where streets meet](#where-streets-meet): [`geo:junction`](#geojunction), [`geo:grid`](#geogrid)
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
-- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox), [`geo:car`](#geocar)
+- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:shelter`](#geoshelter), [`geo:pole`](#geopole), [`geo:cone`](#geocone), [`geo:barrier`](#geobarrier), [`geo:newsbox`](#geonewsbox), [`geo:car`](#geocar), [`geo:motorcycle`](#geomotorcycle), [`geo:tram`](#geotram)
 
 ## A street in three lines
 
@@ -27,7 +27,7 @@ The street runs along x with the middle of its road at z = 0.
 
 | Setting | As it comes | Meaning |
 | --- | --- | --- |
-| `kind` | `residential` | `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`, or `definition` for a street of your own. |
+| `kind` | `residential` | `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`, or `definition` for a street of your own. |
 | `length` | 60 | How long it is. |
 | `trees` | the kind's own | How far apart its tree pits are. 0: none. |
 | `road`, `walk` | | Settings for its [`geo:road`](#georoad) and for the [`geo:sidewalk`](#geosidewalk) each side, laid over the kind's own. |
@@ -54,7 +54,7 @@ Road: `width` 11, `lanes` 2, `parking` 2.2, `centre` none, `covers` 45, `drains`
 | `geo:pole` | wood | 30 | 15 | left | 0.45 | road |
 | `geo:sign` | name | once | 0.8 | left | 0.5 | road |
 
-At 90 long it stands 31 things. It is made as 7,386 triangles, which draw as 13,982.
+At 90 long it stands 31 things. It is made as 19,738 triangles, which draw as 36,262.
 
 ### `main`
 
@@ -78,7 +78,7 @@ Road: `width` 14, `lanes` 2, `parking` 2.4, `centre` double, `crosswalks` both, 
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 107 things. It is made as 11,136 triangles, which draw as 41,674.
+At 90 long it stands 107 things. It is made as 24,780 triangles, which draw as 68,748.
 
 ### `avenue`
 
@@ -97,7 +97,7 @@ Road: `width` 21, `lanes` 4, `parking` 2.4, `centre` none, `covers` 40, `drains`
 | `geo:hydrant` |  | 100 | 33 | right | 0.6 | road |
 | `geo:sign` | speed | 120 | 24 | both | 0.5 | traffic |
 
-At 90 long it stands 55 things. It is made as 7,268 triangles, which draw as 19,934.
+At 90 long it stands 55 things. It is made as 26,864 triangles, which draw as 53,470.
 
 ### `bikeway`
 
@@ -116,7 +116,7 @@ Road: `kind` protected, `crosswalks` both, `stops` both, `covers` 40, `drains` 3
 | `geo:sign` | panel | 45 | 5 | both | 0.45 | traffic |
 | `geo:signal` | post | once | 0.9 | both | 0.6 | road |
 
-At 90 long it stands 71 things. It is made as 8,926 triangles, which draw as 24,780.
+At 90 long it stands 71 things. It is made as 24,082 triangles, which draw as 49,436.
 
 ### `transit`
 
@@ -136,7 +136,42 @@ Road: `kind` transit, `crosswalks` both, `crossing` ladder, `stops` both, `cover
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 64 things. It is made as 9,316 triangles, which draw as 20,982.
+At 90 long it stands 64 things. It is made as 24,364 triangles, which draw as 46,248.
+
+### `cable`
+
+![cable](images/street-cable.jpg)
+
+A street a cable car climbs: its rails and slot in the two lanes, cars parked each side, old lamps, and a stop marked by a sign.
+
+Road: `kind` cable, `covers` 40, `drains` 40, `wear` 0.3. Sidewalk: `width` 3.2, `pits` 12, `paving` scored. 
+
+| Along it | Kind | Every | From | Side | Behind the curb | Facing |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| `geo:lamp` | acorn | 24 | 6 | alternate | 0.55 | road |
+| `geo:sign` | bus | 80 | 9 | both | 0.45 | traffic |
+| `geo:hydrant` |  | 90 | 26 | right | 0.6 | road |
+| `geo:sign` | stop | once | 1.3 | right | 0.5 | traffic |
+
+At 90 long it stands 35 things. It is made as 22,464 triangles, which draw as 39,314.
+
+### `streetcar`
+
+![streetcar](images/street-streetcar.jpg)
+
+A wide street with streetcar tracks down its middle lanes, a lane of traffic and parked cars outside them, and a shelter at each stop.
+
+Road: `kind` streetcar, `crosswalks` both, `crossing` ladder, `stops` both, `covers` 35, `drains` 30, `wear` 0.2. Sidewalk: `width` 4, `pits` 10, `paving` scored. A grate in every tree pit.
+
+| Along it | Kind | Every | From | Side | Behind the curb | Facing |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| `geo:lamp` | twin | 24 | 10 | both | 0.5 | along |
+| `geo:shelter` | classic | 70 | 30 | both | 2.4 | road |
+| `geo:bin` | drum | 35 | 20 | both | 0.6 | walk |
+| `geo:newsbox` | box | 70 | 34.5 | both | 0.75 | walk |
+| `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
+
+At 90 long it stands 62 things. It is made as 24,846 triangles, which draw as 54,364.
 
 ### `alley`
 
@@ -265,6 +300,8 @@ given them as its `points`, shines at every one:
 
 ![a main street crossed by a residential one, with signals](images/junction.jpg)
 
+![a streetcar street crossed by a cable car line: the rails of each run on across](images/junction-rails.jpg)
+
 ![cross, tee, bend](images/junction-kinds.jpg)
 
 Where streets meet, about the origin: the asphalt where the roads cross, a sidewalk corner with a rounded curb between each two ways in, a crossing over each, and a pad of studs where a crossing meets a corner. With `length`, a street stands on each way in: `street` along x, `cross` along z.
@@ -286,7 +323,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 | --- | --- | --- |
 | `kind` | `cross` | `cross`, `tee`, `bend`. |
 | `arms` |  | Its ways in, in place of the kind's: a list of `east` (toward +x), `west`, `south` (toward +z), `north`. |
-| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`. |
 | `cross` | as `street` | The kind of street that runs along z. |
 | `length` | 0 | How long the street on each way in along x is. 0: the junction alone, for streets of the scene to meet at. |
 | `crossLength` | -1 | How long the street on each way in along z is. -1: as long as `length`. |
@@ -308,7 +345,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 
 Besides `geometry` it gives `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit of its streets. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 95 things. It is made as 12,708 triangles, which draw as 39,016.
+The one pictured first stands 95 things. It is made as 30,588 triangles, which draw as 66,018.
 
 ### `geo:grid`
 
@@ -355,7 +392,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 | Setting | As it comes | Meaning |
 | --- | --- | --- |
-| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley`, `path`. |
 | `cross` | as `street` | The kind of street that runs along z. |
 | `columns` | 2 | How many blocks there are along x. |
 | `rows` | 2 | How many blocks there are along z. |
@@ -378,7 +415,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 Besides `geometry` it gives `lots`: Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 495 things. It is made as 11,244 triangles, which draw as 203,638.
+The one pictured first stands 495 things. It is made as 32,840 triangles, which draw as 427,496.
 
 ## The ground
 
@@ -387,6 +424,8 @@ The one pictured first stands 495 things. It is made as 11,244 triangles, which 
 ![two-way, one-way, four-lane, turn-lane, country](images/road.jpg)
 
 ![bike-lanes, green-lanes, protected, transit, boulevard](images/road-2.jpg)
+
+![cable, streetcar](images/road-3.jpg)
 
 A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `kind`, or a `section` of your own: its lanes from the left curb to the right.
 
@@ -402,6 +441,8 @@ A road along x: asphalt from curb to curb about z = 0, with its paint. It is a `
 | `protected` | Green lanes for bicycles along each curb, kept from the traffic by a low curb and a row of parked cars. | `bike green 1.8` `buffer curb` `parking` `drive` `drive` `parking` `buffer curb` `bike green 1.8` |
 | `transit` | A red lane for buses each way, beside a lane of traffic. | `parking` `bus red` `drive` `drive` `bus red` `parking` |
 | `boulevard` | Two lanes each way, either side of a planted island. | `parking` `drive` `drive` `median planted 3` `drive` `drive` `parking` |
+| `cable` | A cable car line each way, its rails and slot in the lanes the traffic shares, between parked cars. | `parking` `drive cable` `drive cable` `parking` |
+| `streetcar` | Streetcar tracks down the two middle lanes, with a lane of traffic outside each. | `parking` `drive` `drive tracks` `drive tracks` `drive` `parking` |
 
 | Setting | As it comes | Meaning |
 | --- | ---: | --- |
@@ -431,7 +472,7 @@ What a lane of a `section` can be. The words after its name can be a width, a di
 
 | Lane | What it is |
 | --- | --- |
-| `drive` | A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles. 3.3 wide unless told. |
+| `drive` | A lane of traffic. `left`, `right`, `straight`, `left-straight` and `straight-right` paint an arrow where it ends; `sharrow` marks it as shared with bicycles; `tracks` lays rails in it for a streetcar, and `cable` rails with the slot of a cable between them. 3.3 wide unless told. |
 | `parking` | Standing cars: `parallel` to the curb with a tick at each space, at an `angle`, or `unmarked`. 2.4 wide unless told. |
 | `bike` | A lane for bicycles, with a bicycle and an arrow painted along it: `painted` between white lines, or `green` all over. 1.6 wide unless told. |
 | `bus` | A lane for buses, lettered BUS ONLY: `red` all over, or `painted` with the words alone. 3.5 wide unless told. |
@@ -440,7 +481,7 @@ What a lane of a `section` can be. The words after its name can be a width, a di
 | `median` | An island down the road: `planted`, `paved`, or only `painted`. 2 wide unless told. |
 | `shoulder` | Bare road outside the lanes, behind a white line. 1.5 wide unless told. |
 
-Colours: `color` #3b3d40, `lineColor` #e4e2d8, `centreColor` #d6ad36, `crossingColor` #e4e2d8, `bikeColor` #4f9a4c, `busColor` #a53a2d, `curbColor` #b3b0a8, `plantedColor` #4f6f37, `coverColor` #4d4a46.
+Colours: `color` #3b3d40, `lineColor` #e4e2d8, `centreColor` #d6ad36, `crossingColor` #e4e2d8, `bikeColor` #4f9a4c, `busColor` #a53a2d, `curbColor` #b3b0a8, `plantedColor` #4f6f37, `coverColor` #4d4a46, `railColor` #8e9398, `bedColor` #4a4c4f.
 
 ### `geo:curb`
 
@@ -925,22 +966,87 @@ Colours: `color` #2a5d9f, `color2` #c63a2e, `color3` #e0a62b, `glassColor` #b8c4
 
 ### `geo:car`
 
-![sedan, hatchback, suv, pickup](images/car.jpg)
+![sedan, taxi, hatchback](images/car.jpg)
 
-![van, taxi, bus](images/car-2.jpg)
+![suv, crossover, robotaxi](images/car-2.jpg)
 
-A vehicle, standing on the road with its front toward +x. A street parks them along its curbs and drives them in its lanes.
+![shuttle, convertible, lowrider](images/car-3.jpg)
 
-| Kind | What it is | `length` | `height` | `hood` | `deck` | `rake` | `rear` | `width` | `clearance` | `wheel` | `axleFront` | `axleBack` | `belt` | `drop` | `windows` | `glazed` | `glass` | `sign` | `bed` | `band` |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `sedan` | A saloon car: a bonnet, a cabin of four doors and a boot. | 4.6 | 1.44 | 1.2 | 0.95 | 0.75 | 0.85 | 1.8 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 0 | 0 | 0 |
-| `hatchback` | A small car with a short bonnet and a steep back. | 4.05 | 1.5 | 0.98 | 0.1 | 0.7 | 0.5 | 1.74 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 0 | 0 | 0 |
-| `suv` | A tall car on large wheels, its roof carried to the back. | 4.7 | 1.74 | 1.15 | 0.08 | 0.6 | 0.3 | 1.9 | 0.23 | 0.37 | 0.88 | 0.85 | 1.08 | 0.14 | 2 | 1 | 1 | 0 | 0 | 0 |
-| `pickup` | A pickup truck: a cab, and an open bed behind it. | 5.4 | 1.8 | 1.35 | 1.95 | 0.5 | 0.06 | 1.95 | 0.25 | 0.39 | 0.98 | 1.25 | 1.12 | 0.12 | 1 | 1 | 1 | 0 | 1 | 0 |
-| `van` | A delivery van: a short nose, glass for the driver only, and a tall box behind. | 5.1 | 2.05 | 0.6 | 0 | 0.55 | 0.05 | 1.95 | 0.17 | 0.35 | 0.95 | 1.1 | 1.05 | 0.3 | 1 | 0.3 | 1 | 0 | 0 | 0 |
-| `taxi` | A saloon car in a taxi's yellow, with a lit sign on its roof. | 4.7 | 1.46 | 1.2 | 0.98 | 0.75 | 0.85 | 1.8 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 1 | 0 | 0 |
-| `bus` | A city bus: a long box of windows on six wheels' worth of tyres, flat in front. | 12 | 3.05 | 0 | 0 | 0.12 | 0.04 | 2.55 | 0.3 | 0.5 | 2.6 | 3.3 | 1.15 | 0 | 8 | 1 | 0.6 | 0 | 0 | 1 |
+![muscle, pickup, van](images/car-4.jpg)
 
-`length`: From nose to tail. `height`: To its roof. `hood`: The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front. `deck`: The length of the boot, or of a pickup's bed, behind the cabin. `rake`: How far the windscreen leans back from its foot to the roof. `rear`: How far the back window leans forward. `width`: Across, without its mirrors. `clearance`: How far its floor is above the road. `wheel`: The radius of a wheel. `axleFront`: How far behind the nose the front wheels are. `axleBack`: How far ahead of the tail the back wheels are. `belt`: The height of the line where the body ends and the glass begins. `drop`: How far the nose is below the belt: the slope of the bonnet. `windows`: How many panes of glass each side has. `glazed`: The share of the cabin's length that has glass in its sides, from the front: 1 for a car, less for a van. `glass`: How far up the cabin the glass reaches: 1 to the roof, less for a band of windows. `sign`: From 0.5, a lit sign on the roof. `bed`: From 0.5, the deck is an open bed. `band`: From 0.5, a band of colour along each side under the windows.
+![cargo-van, bus](images/car-5.jpg)
 
-Colours: `color` #8b9299, `glassColor` #1a232d, `tyreColor` #151618, `hubColor` #a4a7ab, `trimColor` #1f2124, `lightColor` #f4f0dc, `tailColor` #a51f1b, `signColor` #f6e9a6, `bandColor` #b3382c. `taxi` comes with `color` #e3b524. `bus` comes with `color` #d6d9dc.
+![none, stripes, pinstripe, two-tone, checker, band](images/car-livery.jpg)
+
+![sedan, crossover, cargo-van, shuttle](images/car-tinted.jpg)
+
+A vehicle, standing on the road with its front toward +x: a car, a van or a bus. A street parks them along its curbs and drives them in its lanes.
+
+| Kind | What it is | `length` | `width` | `height` | `wheelbase` | `wheel` | `tyre` | `clearance` | `hood` | `belt` | `deck` | `cabinBack` | `roofBack` | `roofFront` | `cabinFront` | `nose` | `tail` | `roof` | `ride` | `steer` | `scoop` | `rearWheel` | `rim` | `noseLength` | `bed` | `board` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sedan` | A saloon car of four doors: a bonnet, a cabin and a boot, chrome bumpers and a grille between its lamps. | 4.7 | 1.82 | 1.42 | 2.75 | 0.33 | 0.23 | 0.2 | 0.92 | 0.98 | 0.96 | 0.2 | 0.31 | 0.6 | 0.71 | 0.9 | 0.92 | 0.8 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `taxi` | A saloon car in a cab's yellow, a band of checkers along each side and a lit sign on its roof. | 4.7 | 1.82 | 1.42 | 2.75 | 0.33 | 0.23 | 0.2 | 0.92 | 0.98 | 0.96 | 0.2 | 0.31 | 0.6 | 0.71 | 0.9 | 0.92 | 0.8 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `hatchback` | A small car with a short bonnet, its roof carried to an upright back. | 4.16 | 1.78 | 1.59 | 2.6 | 0.32 | 0.23 | 0.19 | 0.89 | 1.01 | 1.02 | 0.055 | 0.18 | 0.64 | 0.79 | 0.9 | 0.94 | 0.8 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `suv` | A tall car on large wheels, with a rack on its roof. | 4.75 | 1.9 | 1.72 | 2.85 | 0.37 | 0.25 | 0.24 | 1.04 | 1.1 | 1.1 | 0.03 | 0.09 | 0.62 | 0.75 | 0.92 | 0.96 | 0.84 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `crossover` | An electric car: a tall body on large wheels whose roof falls away to the tail, with a thin line of light for lamps. | 4.75 | 1.93 | 1.66 | 2.9 | 0.43 | 0.29 | 0.27 | 1 | 0.95 | 1.12 | 0.025 | 0.203 | 0.59 | 0.81 | 0.93 | 0.96 | 0.84 | 0 | 0 | 0 | 1 | 0.2794 | 0 | 0 | 0 |
+| `robotaxi` | An electric car that drives itself: a dome on its roof that turns to see, and smaller eyes at its nose, tail and sides. | 4.75 | 1.93 | 1.66 | 2.9 | 0.43 | 0.29 | 0.27 | 1 | 0.95 | 1.12 | 0.025 | 0.203 | 0.59 | 0.81 | 0.93 | 0.96 | 0.84 | 0 | 0 | 0 | 1 | 0.2794 | 0 | 0 | 0 |
+| `shuttle` | A small car that drives itself and has no front or back to speak of: a glass box in two colours, a pod at each corner of its roof to see with. | 3.63 | 1.91 | 1.94 | 2.52 | 0.31 | 0.24 | 0.18 | 0.99 | 1.01 | 0.99 | 0.025 | 0.1 | 0.9 | 0.975 | 0.93 | 0.93 | 0.94 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `convertible` | A long open car: two seats and a wheel in a tub, behind a windscreen in a chrome frame. | 5.25 | 1.98 | 1.43 | 3.03 | 0.32 | 0.23 | 0.18 | 0.87 | 0.92 | 0.94 | 0.28 | 0.36 | 0.59 | 0.67 | 0.94 | 0.97 | 0.88 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `lowrider` | A long low saloon near the road on wire wheels with white walls, pinstriped, its roof covered. | 5.45 | 1.98 | 1.3 | 3.02 | 0.3 | 0.2 | 0.11 | 0.84 | 0.88 | 0.86 | 0.27 | 0.35 | 0.56 | 0.64 | 0.96 | 0.97 | 0.8 | -0.03 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `muscle` | A two-door car with a long bonnet and a scoop on it, wide wheels behind, two stripes from nose to tail and a lip on its boot. | 4.85 | 1.94 | 1.31 | 2.8 | 0.35 | 0.28 | 0.19 | 0.88 | 0.95 | 0.99 | 0.13 | 0.3 | 0.5 | 0.61 | 0.93 | 0.95 | 0.78 | 0 | 0 | 1 | 1.07 | 0 | 0 | 0 | 0 |
+| `pickup` | A pickup truck: a cab, and an open bed behind it. | 5.4 | 1.98 | 1.8 | 3.4 | 0.38 | 0.26 | 0.26 | 1.1 | 1.16 | 1.08 | 0.4 | 0.43 | 0.6 | 0.72 | 0.94 | 0.98 | 0.86 | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 |
+| `van` | A van: a short nose, glass for the driver, a box behind with a band along it and a rack on its roof. | 4.95 | 1.96 | 2 | 3 | 0.35 | 0.24 | 0.26 | 1.08 | 1.18 | 1.18 | 0.012 | 0.03 | 0.74 | 0.86 | 0.93 | 0.97 | 0.9 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `cargo-van` | A tall delivery van, one hull from its wrapped nose to its doors, its windows cut out of it. | 6.95 | 2.05 | 2.65 | 4.32 | 0.36 | 0.24 | 0.25 | 1.2 | 1.25 | 1.25 | 0.01 | 0.025 | 0.77 | 0.88 | 0.89 | 0.98 | 0.94 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `bus` | A city bus: a long box with a row of windows and a band under them, flat in front. | 12 | 2.55 | 3.05 | 6.1 | 0.48 | 0.3 | 0.3 | 1.3 | 1.38 | 1.38 | 0.004 | 0.012 | 0.965 | 0.978 | 0.97 | 0.98 | 0.95 | 0 | 0 | 0 | 1 | 0 | 0.2 | 0 | 0 |
+
+`length`: From bumper to bumper. `width`: Across, without its mirrors. `height`: To its roof. `wheelbase`: From the front axle to the back one. `wheel`: The radius of a wheel. `tyre`: The width of a wheel. `clearance`: How far its floor is above the road. `hood`: The height of the bonnet. `belt`: The height of the line where the body ends and the glass begins. `deck`: The height of the boot, or of the floor of a pickup's bed. `cabinBack`: Where the cabin begins, as a share of the length from the back bumper. `roofBack`: Where the roof begins, likewise: the back window leans from `cabinBack` to here. `roofFront`: Where the roof ends: the windscreen leans from here to `cabinFront`. `cabinFront`: Where the cabin ends, at the foot of the windscreen. `nose`: How wide the front is, as a share of the width: less than 1 and the body narrows to its nose. `tail`: How wide the back is, likewise. `roof`: How wide the roof is, as a share of the width at the belt. `ride`: Raises the body on its wheels, or with less than 0 lowers it. `steer`: How far the front wheels are turned, in degrees: to the left with more than 0. `scoop`: From 0.5, a scoop on the bonnet. `rearWheel`: How much larger the back wheels are than the front. `rim`: The radius of the rim of a wheel. 0: as its `wheels` have it. `noseLength`: How long the nose is ahead of the bonnet. 0: 6% of the length; a bus has a short one for a flat front. `bed`: From 0.5, the deck behind the cabin is an open bed. `board`: From 0.5, an open car carries a surfboard in its other seat.
+
+`body` is one of `car`, `open`, `fastback`, `cargo`. `windows` is one of `full`, `coupe`, `panel`, `row`, `one`. `wheels` is one of `steel`, `wire`, `mag`, `whitewall`, `turbine`. `livery` is one of `none`, `stripes`, `pinstripe`, `two-tone`, `checker`, `band`. `top` is one of `none`, `sign`, `rack`, `vinyl`. `spoiler` is one of `none`, `ducktail`, `wing`. `sensors` is one of `none`, `dome`, `pods`, `bar`. `glass` is one of `tinted`, `clear`.
+
+Each is the first of these unless the kind has its own: `taxi` livery `checker`, top `sign`; `hatchback` wheels `mag`; `suv` wheels `mag`, top `rack`; `crossover` body `fastback`, wheels `mag`; `robotaxi` body `fastback`, wheels `mag`, top `vinyl`, sensors `dome`; `shuttle` livery `two-tone`, sensors `pods`; `convertible` body `open`, wheels `mag`; `lowrider` wheels `wire`, livery `pinstripe`, top `vinyl`; `muscle` windows `coupe`, wheels `mag`, livery `stripes`, spoiler `ducktail`; `pickup` windows `one`; `van` windows `panel`, livery `band`, top `rack`; `cargo-van` body `cargo`, livery `two-tone`, top `rack`; `bus` windows `row`, livery `band`.
+
+Colours: `color` #6f8291, `bandColor` #3d4852, `trimColor` #2b2e33, `chromeColor` #a9adb2, `glassColor` #1a232d, `clearColor` #73869b, `tyreColor` #19191c, `hubColor` #9a9ea3, `whitewallColor` #d9d4c7, `lightColor` #f0e9c4, `tailColor` #a8261f, `signalColor` #d98628, `plateColor` #e3dfd2, `interiorColor` #4a4a4e, `seatColor` #5a5560, `signColor` #f0e3a0, `shadowColor` #1d1d21, `vinylColor` #e6dfcf, `sensorColor` #c7cfd1, `lensColor` #263741, `boardColor` #f0deb1. `taxi` comes with `color` #e3ad1f and `bandColor` #1f1f22 and `trimColor` #2a2a2e and `hubColor` #8f9398 and `whitewallColor` #e4dfd0 and `interiorColor` #3a3a3e and `signColor` #f4ecd0. `hatchback` comes with `color` #b9bcc0. `suv` comes with `color` #2d473a and `interiorColor` #3a3a3e. `crossover` comes with `color` #7d8a94 and `trimColor` #191a1c and `vinylColor` #22252d and `hubColor` #626268 and `tailColor` #ed4034 and `lightColor` #fff8e6. `robotaxi` comes with `color` #efe6d6 and `bandColor` #35d1b5 and `sensorColor` #252932 and `lensColor` #344d64 and `seatColor` #805083 and `trimColor` #191a1c and `vinylColor` #22252d and `hubColor` #626268 and `tailColor` #ed4034 and `lightColor` #fff8e6. `shuttle` comes with `color` #75cfc2 and `bandColor` #324855 and `sensorColor` #2a3e47 and `lensColor` #b1f1df. `convertible` comes with `color` #438cbb and `bandColor` #739cb1 and `trimColor` #2a3036 and `chromeColor` #b4bbbe and `tailColor` #bc2f25 and `interiorColor` #a2a5a0. `lowrider` comes with `color` #7a2a8c and `bandColor` #d9a441 and `trimColor` #2a2530 and `chromeColor` #b9bcc0 and `tyreColor` #18181b and `hubColor` #c9c4b4 and `whitewallColor` #e8e2d2 and `lightColor` #f2e8b8 and `tailColor` #b3261e and `signalColor` #e08a24 and `plateColor` #e6e1d3 and `interiorColor` #c9b89a. `muscle` comes with `color` #c2481f and `bandColor` #1e1d1f and `trimColor` #222225 and `chromeColor` #b4b7bb and `tyreColor` #161618 and `hubColor` #8d9197 and `lightColor` #f3ecc8 and `tailColor` #b0241c and `signalColor` #dc8a2a and `interiorColor` #2a2a2d. `pickup` comes with `color` #8a2727 and `interiorColor` #3a3a3e. `van` comes with `color` #d8d2c2 and `bandColor` #2f6e6a and `trimColor` #33363b and `chromeColor` #9da1a6 and `hubColor` #b9bbb8 and `interiorColor` #55504a. `bus` comes with `color` #d9d6cc and `bandColor` #b3382c and `interiorColor` #3d4a5c.
+
+Besides `geometry` it gives `glass`: With `glass clear`: its windows, as a mesh of their own, for a scene to draw so that the seats show through.
+
+### `geo:motorcycle`
+
+![cruiser, chopper, standard](images/motorcycle.jpg)
+
+A motorcycle, standing on its wheels with its front toward +x. A street parks one in a space now and then.
+
+| Kind | What it is | `wheelbase` | `wheel` | `tyre` | `rake` | `seat` | `bars` | `steer` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `cruiser` | A cruiser: a raked fork, a tank and a low seat over the engine, chrome pipes along each side. | 1.62 | 0.32 | 0.13 | 34 | 0.7 | 0.2 | 0 |
+| `chopper` | A chopper: its fork far out in front, its seat near the road, its bars high. | 1.85 | 0.33 | 0.12 | 44 | 0.62 | 0.38 | 0 |
+| `standard` | An upright motorcycle: a steep fork, a short wheelbase, low bars. | 1.45 | 0.31 | 0.12 | 26 | 0.78 | 0.1 | 0 |
+
+`wheelbase`: From the front axle to the back one. `wheel`: The radius of a wheel. `tyre`: The width of a wheel. `rake`: How far its fork leans back, in degrees. `seat`: The height of its seat. `bars`: How far its handlebars rise above the head of the fork. `steer`: How far the front wheel is turned, in degrees: to the left with more than 0.
+
+`wheels` is one of `wire`, `steel`, `mag`, `whitewall`, `turbine`. `livery` is one of `pinstripe`, `none`.
+
+Each is the first of these unless the kind has its own: `standard` wheels `mag`, livery `none`.
+
+Colours: `color` #1f4f8a, `bandColor` #d2a03a, `trimColor` #232428, `chromeColor` #b9bcc0, `tyreColor` #161618, `hubColor` #a6aaaf, `whitewallColor` #d9d4c7, `lightColor` #f3ecc8, `tailColor` #b0241c, `plateColor` #e3dfd2, `seatColor` #2b2622. `chopper` comes with `color` #1b1c1f and `bandColor` #b3261e. `standard` comes with `color` #a8261f.
+
+### `geo:tram`
+
+![cablecar](images/tram.jpg)
+
+![streetcar](images/tram-2.jpg)
+
+![tram](images/tram-3.jpg)
+
+A car that runs on rails in the street, its front toward +x. A street runs them in its lanes that have `tracks` or a `cable`.
+
+| Kind | What it is | `length` | `width` | `height` | `floor` | `open` | `windows` | `clerestory` | `pole` | `taper` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `cablecar` | A cable car: open at the front, with benches that face the street and a running board to stand on, a closed cabin behind, and a raised strip of small windows along its roof. | 8.4 | 2.4 | 3.2 | 0.75 | 0.48 | 4 | 1 | 0 | 0 |
+| `streetcar` | An old streetcar, closed from end to end and rounded at both: two colours of paint, a row of windows, a pole to the wire. | 14 | 2.6 | 3.1 | 0.85 | 0 | 11 | 0 | 1 | 1.3 |
+| `tram` | A modern tram: a long low car of glass, square at its ends, with an arm folded up to the wire. | 22 | 2.65 | 3.4 | 0.4 | 0 | 14 | 0 | 2 | 0.5 |
+
+`length`: From end to end. `width`: Across. `height`: To the top of its roof. `floor`: How high its floor is above the rails. `open`: The share of its length, at the front, that has no walls: posts, benches that face the street, and a board to stand on. `windows`: How many windows each side of its closed part has. `clerestory`: From 0.5, a raised strip with small windows along its roof. `pole`: What reaches the wire: 0 nothing, 1 a pole that trails behind, 2 an arm that folds. `taper`: How far from each end it begins to narrow: a rounded end. 0: square.
+
+`text` is what is written on it, in capital letters, figures and hyphens; a `/` starts a new line. As they come: `cablecar` `HILL ST`; `streetcar` `MARKET`; `tram` `CENTRAL`.
+
+Colours: `color` #7a1f24, `trimColor` #e9dfc4, `roofColor` #b9a98a, `glassColor` #1a232d, `frameColor` #26282b, `seatColor` #7b5433, `lightColor` #f4f0dc, `signColor` #17181a, `textColor` #f2e9c9. `streetcar` comes with `color` #2f6b4f and `trimColor` #e9dfc4 and `roofColor` #c9c6bd. `tram` comes with `color` #d9dcdf and `trimColor` #b3382c and `roofColor` #5c6166.
