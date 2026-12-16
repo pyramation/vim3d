@@ -2,6 +2,9 @@ import { type ContextValues, measureGeometry, sceneValue, showcase, type Showcas
 
 import { barkPatterns } from './bark-image.js';
 import { crownShapes } from './crown.js';
+import {
+  bedDefaults, type BedKind, bedKinds, hedgeDefaults, type HedgeKind, hedgeKinds, lawnDefaults, type LawnKind, lawnKinds,
+} from './grounds.js';
 import { venations } from './leaf-image.js';
 import { flowerDefaults, fruitDefaults, leafDefaults, leafShapes, type PlantKinds } from './plant.js';
 import { plantKinds } from './plant-kinds.js';
@@ -36,9 +39,31 @@ export interface CatalogPlantPart {
   readonly pictures: readonly PlantPicture[];
 }
 
+/** Planting that covers ground: a lawn, a hedge or a bed, with its kinds. */
+export interface CatalogPlanting {
+  readonly type: string;
+  readonly about: string;
+  /** Each kind: what it is, what it sets, and its triangles: as stored, and as drawn when each part stands at every place. */
+  readonly kinds: readonly { readonly name: string; readonly about: string; readonly sets: string; readonly weight: { readonly stored: number; readonly drawn: number } }[];
+  /** The node's numbers. -1 as it comes: the kind's own. */
+  readonly numbers: readonly { readonly name: string; readonly value: number; readonly note: string }[];
+  readonly others: readonly { readonly name: string; readonly note: string }[];
+  readonly colors: readonly string[];
+  readonly pictures: readonly PlantPicture[];
+}
+/** The kinds of lawn, hedge and bed a catalogue lists. */
+export interface PlantingKinds {
+  readonly lawns: Readonly<Record<string, LawnKind>>;
+  readonly hedges: Readonly<Record<string, HedgeKind>>;
+  readonly beds: Readonly<Record<string, BedKind>>;
+}
+
 export interface PlantCatalog {
   readonly kinds: readonly CatalogPlant[];
   readonly parts: readonly CatalogPlantPart[];
+  readonly plantings: readonly CatalogPlanting[];
+  /** A garden: a lawn, a hedge round it, beds and a tree, each a node. */
+  readonly garden: PlantPicture;
   /** Choices that belong to no one part: the bark a stem can have, and the shapes a grown crown can fill. */
   readonly lists: readonly { readonly name: string; readonly where: string; readonly values: readonly string[] }[];
 }
@@ -85,6 +110,113 @@ const partSpecs: Readonly<Record<string, PartSpec>> = {
 };
 
 type Evaluate = (type: string, props: Values) => ContextValues;
+
+const plantingNotes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'geo:lawn': {
+    width: 'How wide the ground is, along x, about the origin.', depth: 'How deep, along z.', height: 'How tall the grass stands.',
+    density: 'Tufts to a square unit of ground. 0: bare ground.', blades: 'Blades in a tuft.', stripes: 'The width of each mown stripe, on a rectangle. 0: none.',
+    flowers: 'Flowers to a square unit. 0: none.', far: 'From further off than this only the ground is drawn. 0: the grass always.', seed: 'Another scattering.',
+  },
+  'geo:hedge': {
+    length: 'How long it is, along x, about the origin.', height: 'How tall.', width: 'How wide.', round: 'How far its top edges are rounded off, from 0 (square) to 1.',
+    bumps: 'How far its surface swells and dips, as a share of its width.', leaf: 'How long each leaf is.', leaves: 'Sprays of leaves to a square unit of its surface. 0: none.',
+    far: 'From further off than this only its body is drawn. 0: its leaves always.', seed: 'Another shape and scattering.',
+  },
+  'geo:bed': {
+    width: 'How wide the bed is, along x, about the origin.', depth: 'How deep, along z.', spacing: 'How far apart its plants stand.', edge: 'How high the edging round it stands. 0: none.',
+    sorts: 'How many different plants of each kind are grown, from 1 to 8. Each is drawn at every place one of it stands.',
+    far: 'From further off than this only the soil and edging are drawn. 0: the plants always.', seed: 'Another planting.',
+  },
+};
+const plantingSpecs: readonly { type: string; about: string; defaults: Readonly<Record<string, number>>; from: keyof PlantingKinds; shown: Values; others: Readonly<Record<string, string>> }[] = [
+  {
+    type: 'geo:lawn', from: 'lawns', defaults: lawnDefaults, shown: { width: 3, depth: 3 },
+    about: 'Ground under grass. The ground is one sheet; the grass is four tufts, each drawn at thousands of places. A lawn that would be more than 60,000 tufts is thinned to that many.',
+    others: { outline: 'A list of corners, each `[x, z]`: ground of any shape, in place of `width` and `depth`.' },
+  },
+  {
+    type: 'geo:hedge', from: 'hedges', defaults: hedgeDefaults, shown: { length: 3 },
+    about: 'A hedge along a path. Its body is one mesh that swells and dips; its leaves are three sprays, each drawn all over it.',
+    others: { path: 'A list of places, each `[x, z]`, in place of `length`: the hedge runs through them, keeping its width round corners. A path that ends where it began is a ring.' },
+  },
+  {
+    type: 'geo:bed', from: 'beds', defaults: bedDefaults, shown: { width: 3, depth: 2 },
+    about: 'A planted bed: soil, an edging, and plants. Each kind of plant is grown a few times over and each is drawn wherever one stands. It also gives `points`: where each plant is, and its kind.',
+    others: {
+      outline: 'A list of corners, each `[x, z]`: a bed of any shape, in place of `width` and `depth`.',
+      plants: 'A list, in place of the kind\'s own: each a kind of plant, or `{ "kind", "share", "props" }` with how much of the bed is its and settings for its `geo:plant`.',
+      detail: '`mesh` or `image`, for every plant in it.',
+    },
+  },
+];
+const gardenScene = `vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T15:30:00-07:00
+world sky on
+world sky lighting on
+world sky intensity 0.7
+world sun on
+view transform agx
+display none
+
+# A garden: a lawn, a hedge round three sides, two beds and a tree.
+
+s Cam0
+position -7.5 4.6 11
+camera lookat 0.5 0.4 -1
+fovy 36
+
+node /geo/ground geo:box
+set width 60
+set height 0.1
+set depth 60
+add geo
+name ground
+position 0 -0.06 0
+diffuse 0.62 0.6 0.55 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/lawn geo:lawn
+set kind lawn
+set width 12
+set depth 8
+add geo
+name lawn
+connect /geo/lawn/geometry /obj/lawn/geometry
+
+node /geo/hedge geo:hedge
+set kind box
+set path [[-6.4, 4.2], [-6.4, -4.4], [6.4, -4.4], [6.4, 4.2]]
+add geo
+name hedge
+connect /geo/hedge/geometry /obj/hedge/geometry
+
+node /geo/border geo:bed
+set kind border
+set width 10
+set depth 1.4
+add geo
+name border
+position 0 0 -3.2
+connect /geo/border/geometry /obj/border/geometry
+
+node /geo/roses geo:bed
+set kind roses
+set outline [[3.2, 0.2], [5.6, 0.2], [5.6, 3.4], [4.4, 3.8], [3.2, 3]]
+add geo
+name roses
+connect /geo/roses/geometry /obj/roses/geometry
+
+node /geo/tree geo:plant
+set kind blossom
+set height 4.5
+set detail image
+add geo
+name tree
+position -3.6 0 0.6
+connect /geo/tree/geometry /obj/tree/geometry
+`;
 /** Pictures of a list of things, a few to a picture. */
 function pictures(name: string, shown: readonly PlantShown[], type: string, evaluate: Evaluate, each: number, gap: (box: readonly number[]) => number, options?: ShowcaseOptions): PlantPicture[] {
   const out: PlantPicture[] = [];
@@ -101,7 +233,9 @@ function pictures(name: string, shown: readonly PlantShown[], type: string, eval
  * Everything the package makes, described. `evaluate` builds a node of a type from its props: pass the `evaluate`
  * of the node types the package is installed with, as `scripts/catalog.mjs` does.
  */
-export function plantCatalog(evaluate: Evaluate, kinds: PlantKinds = plantKinds): PlantCatalog {
+export function plantCatalog(
+  evaluate: Evaluate, kinds: PlantKinds = plantKinds, grounds: PlantingKinds = { lawns: lawnKinds, hedges: hedgeKinds, beds: bedKinds },
+): PlantCatalog {
   const within = (value: number, { min, max }: { min: number; max: number }) => +Math.min(max, Math.max(min, value)).toPrecision(3);
   const entries = Object.entries(kinds).map(([name, kind]): CatalogPlant => {
     const params = Object.entries((kind.params ?? {}) as Record<string, { default: number; min: number; max: number }>);
@@ -127,8 +261,27 @@ export function plantCatalog(evaluate: Evaluate, kinds: PlantKinds = plantKinds)
     choices: Object.entries(spec.choices ?? {}).map(([name, values]) => ({ name, values })),
     pictures: pictures('part-' + type.slice(4), spec.shown.map(([label, props]) => ({ label, props })), type, evaluate, 6, ([wide]) => wide * (spec.view.turn ? 0.5 : 0.25), spec.view),
   }));
+  const plantings = plantingSpecs.map((spec): CatalogPlanting => {
+    const own = grounds[spec.from] as unknown as Readonly<Record<string, { about: string; colors: Readonly<Record<string, string>> } & Readonly<Record<string, unknown>>>>;
+    const shown = Object.keys(own).map(name => ({ label: name, props: { kind: name, ...spec.shown } }));
+    return {
+      type: spec.type, about: spec.about, colors: Object.keys(Object.values(own)[0].colors),
+      kinds: Object.entries(own).map(([name, kind]) => {
+        const { stored, drawn } = measureGeometry(evaluate(spec.type, { kind: name, ...spec.shown }).geometry);
+        const sets = Object.entries(kind).filter(([key]) => key !== 'about').map(([key, value]) => (key === 'colors'
+          ? Object.entries(value as Record<string, string>).map(([color, hex]) => `\`${color}\` ${hex}`).join(', ')
+          : key === 'plants' ? 'plants ' + (value as { kind: string; share?: number }[]).map(plant => `\`${plant.kind}\`${plant.share && plant.share !== 1 ? ' ×' + plant.share : ''}`).join(', ')
+            : `\`${key}\` ${String(value)}`)).join(', ');
+        return { name, about: kind.about, sets, weight: { stored, drawn } };
+      }),
+      numbers: Object.entries(spec.defaults).map(([name, value]) => ({ name, value, note: plantingNotes[spec.type][name] ?? '' })),
+      others: Object.entries(spec.others).map(([name, note]) => ({ name, note })),
+      pictures: pictures('planting-' + spec.type.slice(4), shown, spec.type, evaluate, 5, ([wide]) => wide * 0.12, { from: [-0.3, 0.42, 1], at: '15:00' }),
+    };
+  });
   return {
-    kinds: entries, parts,
+    kinds: entries, parts, plantings,
+    garden: { name: 'planting-garden', shown: [{ label: 'a garden', props: {} }], scene: gardenScene, size: [1200, 520] },
     lists: [
       { name: 'Bark', where: '`pattern` of `geo:tube`, and `stems.pattern` of a plant\'s definition', values: barkPatterns },
       { name: 'Crown shapes', where: '`skeleton.crown.shape` of a plant\'s definition, for a crown grown by competing for space', values: crownShapes },
@@ -158,6 +311,7 @@ is grown, and how to write one of your own, is in the specification under [Plant
 
 - [Kinds](#kinds): ${catalog.kinds.map(kind => `[\`${kind.name}\`](#${kind.name})`).join(', ')}
 - [Parts](#parts): ${catalog.parts.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
+- [Planting that covers ground](#planting-that-covers-ground): ${catalog.plantings.map(planting => `[\`${planting.type}\`](#${planting.type.replace(':', '')})`).join(', ')}
 - [How heavy each kind is](#how-heavy-each-kind-is)
 
 ## Kinds
@@ -189,6 +343,53 @@ Each part is a node of its own, and a plant puts one at every mark of its skelet
       + `| Colours | ${part.colors.map(color => '`' + color + '`').join(', ')} |\n\n`;
   }
   page += catalog.lists.map(list => `**${list.name}** (${list.where}): ${list.values.map(value => '`' + value + '`').join(', ')}.\n\n`).join('');
+  page += `## Planting that covers ground
+
+A lawn, a hedge and a bed are each one node. What repeats in them (a tuft of grass, a spray of leaves, a plant) is
+made a few times and drawn at every place it stands, so a lawn of a hundred thousand triangles is stored as a
+few hundred; and from further off than \`far\` only the ground or the body under it is drawn.
+
+![a garden](${images}/${catalog.garden.name}.jpg)
+
+That garden is a lawn, a hedge round three sides of it, two beds and a tree:
+
+    node /geo/lawn geo:lawn
+    set kind lawn
+    set width 12
+    set depth 8
+    add geo
+    name lawn
+    connect /geo/lawn/geometry /obj/lawn/geometry
+
+    node /geo/hedge geo:hedge
+    set kind box
+    set path [[-6.4, 4.2], [-6.4, -4.4], [6.4, -4.4], [6.4, 4.2]]
+    add geo
+    name hedge
+    connect /geo/hedge/geometry /obj/hedge/geometry
+
+    node /geo/roses geo:bed
+    set kind roses
+    set outline [[3.2, 0.2], [5.6, 0.2], [5.6, 3.4], [4.4, 3.8], [3.2, 3]]
+    add geo
+    name roses
+    connect /geo/roses/geometry /obj/roses/geometry
+
+A bush on its own is a plant (\`boxwood\`, \`lavender\`, \`hydrangea\`, \`rose\`, \`fern\`, \`agave\`, \`fountain\`, \`shrub\`),
+and many of one are \`geo:copy\` with \`instances "on"\`: the plant once, drawn at every point.
+
+`;
+  for (const planting of catalog.plantings) {
+    page += `### \`${planting.type}\`\n\n${planting.pictures.map(picture => shownAs(picture, images)).join('')}${planting.about}\n\n`
+      + '| Kind | What it is | It sets | Stored | Drawn |\n| --- | --- | --- | ---: | ---: |\n'
+      + planting.kinds.map(kind => `| \`${kind.name}\` | ${kind.about} | ${kind.sets} | ${count(kind.weight.stored)} | ${count(kind.weight.drawn)} |\n`).join('')
+      + '\nStored and drawn are triangles, for the one pictured.\n\n'
+      + '| Setting | As it comes | Meaning |\n| --- | ---: | --- |\n'
+      + `| \`kind\` | \`${planting.kinds[0].name}\` | ${planting.kinds.map(kind => '`' + kind.name + '`').join(', ')}. |\n`
+      + planting.numbers.map(number => `| \`${number.name}\` | ${number.value === -1 ? 'the kind\'s' : number.value} | ${number.note} |\n`).join('')
+      + planting.others.map(other => `| \`${other.name}\` | | ${other.note} |\n`).join('')
+      + `| ${planting.colors.map(color => '`' + color + '`').join(', ')} | the kind's | Colours, such as \`"#3f7a2c"\`. |\n\n`;
+  }
   page += `## How heavy each kind is
 
 Triangles for seed 1. With \`detail "image"\` each leaf is a short strip with the leaf drawn on it, and bark is

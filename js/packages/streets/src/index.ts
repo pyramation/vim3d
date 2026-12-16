@@ -1,15 +1,21 @@
 import { type ContextValues, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
+import { gridChoices, gridDefaults, gridOf, junctionChoices, junctionDefaults, junctionOf } from './junction.js';
 import { partColors, partNumbers, type StreetPart, streetParts } from './parts.js';
 import { type StreetKinds, streetKinds, streetOf } from './street.js';
 
 export const name = '@vim3d/streets';
 export { type CatalogPart, type StreetCatalog, streetCatalog, streetCatalogMarkdown, type StreetPicture, type StreetWeight } from './catalog.js';
 export { type PartKind, type PartKinds } from './furniture.js';
+export { curbPaints, type PavingKind, pavingKinds, pavingMost } from './ground.js';
+export { type Arm, armNames, gridChoices, gridDefaults, gridMost, gridNotes, gridOf, junctionChoices, junctionDefaults, junctionKinds, junctionNotes, junctionOf, type Network } from './junction.js';
 export { arc, type Made, type Places, tube } from './kit.js';
 export { lampKinds, signalKinds } from './lights.js';
+export { aside, type Flat, lettering, type LineKind, lineKinds, type MarkingKind, markingKinds, paints, stroke } from './paint.js';
 export { partColors, partNotes, partNumbers, type StreetPart, streetParts } from './parts.js';
-export { type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
+export { laneTypes, type RoadKind, roadKinds, roadWidth } from './road.js';
+export { type BuiltStreet, type Drawn, streetBuilt, type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
+export { coverKinds, patchKinds } from './wear.js';
 
 export interface StreetsOptions {
   /** Streets to add to the built-in kinds of street, by name. */
@@ -25,8 +31,10 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
     const props: ExtensionPropDefinition[] = [
       ...(part.kinds ? [{ name: 'kind', type: 'string' as const, default: Object.keys(part.kinds)[0] }] : []),
       // A part with kinds has no numbers of its own: each kind comes with its own, and a number set is used in their place.
-      ...partNumbers(part).map(number => ({ name: number, type: 'number' as const, ...(part.numbers && { default: part.numbers[number] }) })),
-      ...Object.entries(part.choices ?? {}).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
+      ...partNumbers(part).map(number => ({ name: number, type: 'number' as const, ...(part.numbers && !part.kinds && { default: part.numbers[number] }) })),
+      // A choice of a part that has kinds and settings both is left for the kind to make.
+      ...Object.entries(part.choices ?? {}).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, ...(!(part.kinds && part.numbers) && { default: first }) })),
+      ...Object.keys(part.words ?? {}).map(word => ({ name: word, type: 'string' as const })),
       ...partColors(part).map(color => ({ name: color, type: 'string' as const })),
       ...Object.keys(part.lists ?? {}).map(list => ({ name: list, type: 'object' as const })),
     ];
@@ -43,6 +51,22 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       { name: 'road', type: 'object' }, { name: 'walk', type: 'object' }, { name: 'furniture', type: 'object' },
     ],
     evaluate: ({ path, props }) => freeze(streetOf(props, path, kinds)) as unknown as ContextValues,
+  }, {
+    type: 'geo:junction', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
+    props: [
+      { name: 'kind', type: 'string', default: 'cross' }, { name: 'arms', type: 'object' }, { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
+      ...Object.entries(junctionDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
+      ...Object.entries(junctionChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
+    ],
+    evaluate: ({ path, props }) => freeze(junctionOf(props, path, kinds)) as unknown as ContextValues,
+  }, {
+    type: 'geo:grid', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps', 'lots', 'blocks']),
+    props: [
+      { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
+      ...Object.entries(gridDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
+      ...Object.entries(gridChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
+    ],
+    evaluate: ({ path, props }) => freeze(gridOf(props, path, kinds)) as unknown as ContextValues,
   }];
 }
 

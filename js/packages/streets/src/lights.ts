@@ -22,7 +22,8 @@ export function lampParts(props: Props, node: string): { geometry: Made; lantern
   const { kind, read, tone, mesh } = setUp(props, node, lampKinds, lampColors);
   const height = read('height', 0.3, 30), arm = read('arm', 0, 10), arms = Math.round(read('arms', 1, 4)), base = read('base', 0.03, 1);
   const post = tone('color'), light = tone('lightColor'), glow = new Mesh(), points: Places = { points: [] };
-  const lit = (at: Vec3): void => { points.points.push({ position: at }); };
+  // A light there takes the lantern's colour, no brighter than 1 in any part.
+  const most = Math.max(1, ...light), lit = (at: Vec3): void => { points.points.push({ position: at, color: [light[0] / most, light[1] / most, light[2] / most] }); };
   // An old iron post: a fluted foot, a slender shaft, and a collar at its top.
   const iron = (top: number): void => mesh.lathe(0, 0, [[0, base], [0.12, base], [0.2, base * 0.75], [Math.min(0.7, top * 0.25), base * 0.55], [Math.min(0.85, top * 0.3), base * 0.42],
     [Math.min(0.95, top * 0.34), 0.075], [top - 0.07, 0.055], [top - 0.04, 0.1], [top, 0.1], [top, 0]], 12, post);
@@ -134,7 +135,8 @@ export function signalParts(props: Props, node: string): { geometry: Made; lante
       (shown ? lamp : box).face(corners, shown ? color : shade(color, 0.07), [0, 0, 1]);
       // A hood over each light keeps the sun off it.
       if (!walk) box.box([-radius - 0.02, y + radius, 0.1], [radius + 0.02, y + radius + 0.015, 0.24], shade(housing, 0.5));
-      if (shown) points.points.push({ position: [at[0] + 0.12, at[1] + y, at[2]] });
+      // A signal's light is its own colour, and faint beside a street lamp's.
+      if (shown) points.points.push({ position: [at[0] + 0.12, at[1] + y, at[2]], color: color.map(part => part / Math.max(1, ...color)) as Vec3, intensity: 1.5 });
     });
     for (const [part, into] of [[box, mesh], [lamp, glow]] as const) into.place({ ...made(part), glass: [] }, at, [0, 0, -1], [0, 1, 0], [1, 0, 0]);
   };
