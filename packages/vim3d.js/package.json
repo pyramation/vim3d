@@ -3,7 +3,7 @@
   "version": "0.4.3",
   "description": "Vim3D in the browser: the vi-style 3D modeler and scene viewer built with Emscripten, mounted on a canvas",
   "author": "Dan Lynch <pyramation@gmail.com>",
-  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/vim3d.js",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/vim3d.js",
   "license": "BSD-3-Clause",
   "type": "module",
   "main": "index.js",
@@ -25,10 +25,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pyramation/vim3d"
+    "url": "https://github.com/vim3d/vim3d"
   },
   "bugs": {
-    "url": "https://github.com/pyramation/vim3d/issues"
+    "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
     "build": "./scripts/build-wasm.sh && makage assets && cp src/index.js src/files.js src/index.d.ts dist/ && node scripts/files.mjs",

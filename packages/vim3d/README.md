@@ -1,6 +1,6 @@
 # vim3d
 
-[Vim3D](https://github.com/pyramation/vim3d) is a vi-style 3D modeling, animation and scene viewer written in C++ and OpenGL.
+[Vim3D](https://github.com/vim3d/vim3d) is a vi-style 3D modeling, animation and scene viewer written in C++ and OpenGL.
 
 This package re-exports [`vim3d.js`](https://www.npmjs.com/package/vim3d.js), the Emscripten build that runs Vim3D on a canvas in the browser.
 
@@ -10,4 +10,4 @@ import { mount } from 'vim3d';
 const vim3d = await mount(document.querySelector('canvas'));
 ```
 
-See the [vim3d.js README](https://github.com/pyramation/vim3d/tree/master/packages/vim3d.js) for the options and the API.
+See the [vim3d.js README](https://github.com/vim3d/vim3d/tree/master/packages/vim3d.js) for the options and the API.

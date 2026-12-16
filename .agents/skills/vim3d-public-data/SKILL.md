@@ -10,7 +10,7 @@ at runtime; don't commit downloaded datasets, caches, derived tiles, or baked
 scenes containing those datasets. Public access is not a license to reuse:
 check the provider's terms and show the required attribution.
 
-Use the [Vim3D specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md)
+Use the [Vim3D specification](https://github.com/vim3d/vim3d/blob/master/docs/SPEC.md)
 for the scene's coordinate conventions and geometry graph.
 
 ## Describe and verify sources
@@ -35,11 +35,11 @@ than URLs that only work via redirects or a provider's download UI.
 
 | Published data | Runtime path |
 | --- | --- |
-| GeoJSON API | In [`@vim3d/tiles`](https://github.com/pyramation/vim3d/blob/master/packages/tiles/README.md#standard-sources-without-a-tileset-manifest), use `ogcApiFeatures(itemsUrl)` for OGC API Features or `socrataGeoJSON(resourceUrl)` for a supported spatial Socrata `.geojson` resource. Set `idField` if IDs are stored in properties, and `geomField` for Socrata if needed. For another API, implement its server-side bbox or equivalent filter in the host. |
-| GeoJSON file or tile | Use [`loadGeoJSON`](https://github.com/pyramation/vim3d/blob/master/packages/geojson/README.md) for a small asset or already scoped response; simplification is after download, not a network filter. For large data prefer the publisher's spatial API, tiles, or indexed archive over a bulk file. |
+| GeoJSON API | In [`@vim3d/tiles`](https://github.com/vim3d/vim3d/blob/master/packages/tiles/README.md#standard-sources-without-a-tileset-manifest), use `ogcApiFeatures(itemsUrl)` for OGC API Features or `socrataGeoJSON(resourceUrl)` for a supported spatial Socrata `.geojson` resource. Set `idField` if IDs are stored in properties, and `geomField` for Socrata if needed. For another API, implement its server-side bbox or equivalent filter in the host. |
+| GeoJSON file or tile | Use [`loadGeoJSON`](https://github.com/vim3d/vim3d/blob/master/packages/geojson/README.md) for a small asset or already scoped response; simplification is after download, not a network filter. For large data prefer the publisher's spatial API, tiles, or indexed archive over a bulk file. |
 | Indexed vectors | Use `flatGeobuf(url)` for indexed WGS84 FlatGeobuf or `pmTiles(url)` for an archive of MVT vector tiles. Use only overlapping ranges or tiles. The readers require HTTP 206 and `Content-Range`, including CORS exposure in the browser; they don't fall back to a whole-file download. |
-| Vim3D v1 tileset | Use `TileLoader.open(manifestUrl, options)` for the [Vim3D v1 manifest](https://github.com/pyramation/vim3d/blob/master/packages/tiles/TILESET.md). Supply a host decoder for custom payloads. A Cesium 3D Tiles tileset is not this format and needs a separate compatible loader. |
-| Terrain | Use [`readTerrarium(config, { signal })`](https://github.com/pyramation/vim3d/blob/master/packages/tiles/README.md#terrarium-elevation) for an HTTPS Terrarium XYZ PNG template, bounded bbox or metric extent, zoom, origin, and tile budget. Do not assume another DEM encoding or tile scheme is interchangeable. |
+| Vim3D v1 tileset | Use `TileLoader.open(manifestUrl, options)` for the [Vim3D v1 manifest](https://github.com/vim3d/vim3d/blob/master/packages/tiles/TILESET.md). Supply a host decoder for custom payloads. A Cesium 3D Tiles tileset is not this format and needs a separate compatible loader. |
+| Terrain | Use [`readTerrarium(config, { signal })`](https://github.com/vim3d/vim3d/blob/master/packages/tiles/README.md#terrarium-elevation) for an HTTPS Terrarium XYZ PNG template, bounded bbox or metric extent, zoom, origin, and tile budget. Do not assume another DEM encoding or tile scheme is interchangeable. |
 | Other public data | Use a host adapter for the provider's format (for example, a bounded table query joined by ID or a small referenced model needed by the view). Don't assume a generic importer or download a large unfiltered dataset just to clip it locally. |
 
 ## Bound work to the view
@@ -61,4 +61,4 @@ than URLs that only work via redirects or a provider's download UI.
   bbox, range and budget limits there.
 
 To project and render city layers, use the
-[`vim3d-city-gis` skill](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md).
+[`vim3d-city-gis` skill](https://github.com/vim3d/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md).

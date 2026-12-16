@@ -18,7 +18,7 @@ Use Node.js 22 or newer and pnpm. The asset packages are not on npm yet, so for 
 checkout of the Vim3D repository:
 
 ```sh
-git clone https://github.com/pyramation/vim3d.git
+git clone https://github.com/vim3d/vim3d.git
 cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter "@vim3d/cli..." -r build

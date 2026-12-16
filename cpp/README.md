@@ -1,6 +1,6 @@
 # Vim3D: the original C++ app
 
-[![CI](https://github.com/pyramation/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/pyramation/vim3d/actions/workflows/ci.yml)
+[![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
 
 Vim3D is a vi-style 3D modeling, animation, and scene viewer written in C++ and
 OpenGL. Use the command line inside the window to build a scene interactively, or

@@ -15,7 +15,7 @@ Use Node.js 22+, pnpm 10.12.2, and, for the final render, Blender 4.2 LTS or
 newer. Build from the checkout so the CLI and data plugins match this guide.
 
 ~~~sh
-git clone git@github.com:pyramation/vim3d.git
+git clone git@github.com:vim3d/vim3d.git
 cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter @vim3d/cli... --filter @vim3d/blender... -r build
@@ -272,8 +272,8 @@ Keep the generated scene and fetched data out of git.
 
 ## Ready-to-paste agent brief
 
-> Use the [Vim3D city GIS skill](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md)
-> and [San Francisco guide](https://github.com/pyramation/vim3d/blob/master/docs/sf-city.md)
+> Use the [Vim3D city GIS skill](https://github.com/vim3d/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md)
+> and [San Francisco guide](https://github.com/vim3d/vim3d/blob/master/docs/sf-city.md)
 > to build me a small interactive 3D San Francisco app. Start at Civic Center
 > and fetch only the current view: AWS Terrarium elevation and DataSF building
 > footprints, street trees, parks, and analysis neighborhoods. Use one local

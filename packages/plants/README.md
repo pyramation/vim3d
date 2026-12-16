@@ -1,6 +1,6 @@
 # @vim3d/plants
 
-Plants for [Vim3D](https://github.com/pyramation/vim3d) scenes: trees, leaves, bark, flowers and fruit, grown from a few numbers.
+Plants for [Vim3D](https://github.com/vim3d/vim3d) scenes: trees, leaves, bark, flowers and fruit, grown from a few numbers.
 
 The package installs nine geometry nodes:
 
@@ -14,7 +14,7 @@ The package installs nine geometry nodes:
 | `geo:hedge` | A hedge along a path: `box`, `low`, `round`, `tall`, `loose`. |
 | `geo:bed` | A planted bed with soil and an edging: `border`, `roses`, `shade`, `dry`, `flowers`, or your own list of plants. |
 
-Every kind and part is pictured, with its numbers and choices, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/plants/README.md).
+Every kind and part is pictured, with its numbers and choices, in [the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/plants/README.md).
 `plantsCatalog()` gives the same as data, for a host that lists them.
 
 ```
@@ -47,7 +47,7 @@ A host can add plants of its own by name:
 plants([], { kinds: { reed: { params: { ... }, skeleton: { ... }, stems: { ... }, leaves: { ... } } } })
 ```
 
-A definition is described under "Plants" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).
+A definition is described under "Plants" in the [specification](https://github.com/vim3d/vim3d/blob/master/docs/SPEC.md).
 
 ## What the nodes need from a renderer
 

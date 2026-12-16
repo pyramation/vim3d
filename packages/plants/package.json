@@ -3,7 +3,7 @@
   "version": "0.21.1",
   "description": "Plants for Vim3D scenes: trees, leaves, bark and flowers grown from a few numbers.",
   "author": "Dan Lynch <pyramation@gmail.com>",
-  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/plants",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/plants",
   "license": "BSD-3-Clause",
   "main": "index.js",
   "module": "esm/index.js",
@@ -15,10 +15,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pyramation/vim3d"
+    "url": "https://github.com/vim3d/vim3d"
   },
   "bugs": {
-    "url": "https://github.com/pyramation/vim3d/issues"
+    "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
     "clean": "makage clean",

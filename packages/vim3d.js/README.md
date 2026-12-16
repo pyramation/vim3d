@@ -1,6 +1,6 @@
 # vim3d.js
 
-[Vim3D](https://github.com/pyramation/vim3d), the vi-style 3D modeler and scene viewer, built for the browser with Emscripten. It mounts on a `<canvas>` and runs the same scenes and commands as the desktop app.
+[Vim3D](https://github.com/vim3d/vim3d), the vi-style 3D modeler and scene viewer, built for the browser with Emscripten. It mounts on a `<canvas>` and runs the same scenes and commands as the desktop app.
 
 ```sh
 npm install vim3d.js

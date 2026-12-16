@@ -3,7 +3,7 @@
   "version": "0.11.3",
   "description": "Fetch GeoJSON at load time and resample it for Vim3D scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
-  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/geojson",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/geojson",
   "license": "BSD-3-Clause",
   "main": "index.js",
   "module": "esm/index.js",
@@ -15,10 +15,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pyramation/vim3d"
+    "url": "https://github.com/vim3d/vim3d"
   },
   "bugs": {
-    "url": "https://github.com/pyramation/vim3d/issues"
+    "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
     "clean": "makage clean",

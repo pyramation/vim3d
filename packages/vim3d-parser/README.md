@@ -1,6 +1,6 @@
 # @vim3d/parser
 
-A Peggy-based parser for [Vim3D](https://github.com/pyramation/vim3d) scene files. It splits lines into words, expands versioned scenes with `include`, `repeat`, and `define`, and checks command syntax without loading geometry or rendering.
+A Peggy-based parser for [Vim3D](https://github.com/vim3d/vim3d) scene files. It splits lines into words, expands versioned scenes with `include`, `repeat`, and `define`, and checks command syntax without loading geometry or rendering.
 
 ```ts
 import { check, expand, formatCheck } from '@vim3d/parser';

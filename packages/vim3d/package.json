@@ -3,7 +3,7 @@
   "version": "0.4.2",
   "description": "Vim3D, the vi-style 3D modeler and scene viewer; in JavaScript this is vim3d.js",
   "author": "Dan Lynch <pyramation@gmail.com>",
-  "homepage": "https://github.com/pyramation/vim3d",
+  "homepage": "https://github.com/vim3d/vim3d",
   "license": "BSD-3-Clause",
   "type": "module",
   "main": "index.js",
@@ -22,10 +22,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pyramation/vim3d"
+    "url": "https://github.com/vim3d/vim3d"
   },
   "bugs": {
-    "url": "https://github.com/pyramation/vim3d/issues"
+    "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
     "build": "makage assets && cp src/index.js src/index.d.ts dist/",

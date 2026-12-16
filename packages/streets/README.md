@@ -1,6 +1,6 @@
 # @vim3d/streets
 
-The ground between buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, whole streets by kind, the junctions where they meet, and grids of blocks.
+The ground between buildings for [Vim3D](https://github.com/vim3d/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, whole streets by kind, the junctions where they meet, and grids of blocks.
 
 Nothing here is a stored model. Each thing is a node that builds itself from a few numbers when the scene is read, and a street makes each of its parts once and draws it at every place it stands.
 
@@ -15,7 +15,7 @@ name street
 connect /geo/street/geometry /obj/street/geometry
 ```
 
-The kinds are `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, `cars` how many of its parking spaces are taken and `traffic` how busy its lanes are (each from 0 to 1), and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/streets/README.md).
+The kinds are `residential`, `main`, `avenue`, `bikeway`, `transit`, `cable`, `streetcar`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, `cars` how many of its parking spaces are taken and `traffic` how busy its lanes are (each from 0 to 1), and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/streets/README.md).
 
 Besides `geometry` a street gives `lanterns` (the lit part of every lamp and signal, to make glow), `trees` (a place for a tree in every pit) and `lamps` (where every light is).
 

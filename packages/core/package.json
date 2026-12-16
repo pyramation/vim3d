@@ -3,7 +3,7 @@
   "version": "0.23.0",
   "description": "A shared scene model for Vim3D.",
   "author": "Dan Lynch <pyramation@gmail.com>",
-  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/core",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/core",
   "license": "BSD-3-Clause",
   "main": "index.js",
   "module": "esm/index.js",
@@ -15,10 +15,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/pyramation/vim3d"
+    "url": "https://github.com/vim3d/vim3d"
   },
   "bugs": {
-    "url": "https://github.com/pyramation/vim3d/issues"
+    "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
     "clean": "makage clean",

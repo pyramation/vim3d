@@ -1,6 +1,6 @@
 # Vim3D 2
 
-[![CI](https://github.com/pyramation/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/pyramation/vim3d/actions/workflows/ci.yml)
+[![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
 
 Vim3D 2 is a JavaScript and TypeScript toolkit for building and animating 3D
 scenes from plain text. Use procedural assets to build a street or a garden from
@@ -20,7 +20,7 @@ With Node.js 22+ and pnpm, build the CLI from the checkout and open one of the
 starter's nine scenes:
 
 ```sh
-git clone https://github.com/pyramation/vim3d.git
+git clone https://github.com/vim3d/vim3d.git
 cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter "@vim3d/cli..." -r build

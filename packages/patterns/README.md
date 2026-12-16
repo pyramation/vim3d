@@ -1,6 +1,6 @@
 # @vim3d/patterns
 
-Textures, clouds, water and skies for [Vim3D](https://github.com/pyramation/vim3d) scenes, written as expressions: brick, stone, wood, marble, a sky of cumulus, a harbour, and your own.
+Textures, clouds, water and skies for [Vim3D](https://github.com/vim3d/vim3d) scenes, written as expressions: brick, stone, wood, marble, a sky of cumulus, a harbour, and your own.
 
 A pattern is a few expressions over a place on a surface that give its colour there, its height (for relief) and
 its roughness. The package bakes one to images, the same on every machine and in every renderer, and puts it on a
@@ -21,7 +21,7 @@ connect /geo/brick/geometry /obj/wall/geometry
 
 The kinds are `brick`, `stone`, `concrete`, `plaster`, `wood`, `marble`, `tiles`, `shingles`, `asphalt`, `sand`,
 `grass`, `rust`, `fabric` and `checker`. Each is pictured, with its numbers and colours, in
-[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md); `patternsCatalog()`
+[the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md); `patternsCatalog()`
 gives the same as data.
 
 A kind's numbers and colours are changed by name, and `seed` gives another of the same:
@@ -47,7 +47,7 @@ An expression is Vim3D's own, with the functions for patterns (`noise2`, `fbm`, 
 (0 to 1 across a tile), `@x`, `@y` (the same in scene units), `@size`, `@seed`, `@t`, each of the pattern's
 `params` and each value named in `let`. A colour is `"#rrggbb"`, `"@name"` for one of the pattern's `colors`, a
 `ramp` over an expression, a `mix` of two colours by an expression, or `r`, `g` and `b`. A definition is described
-in full under "Patterns" in the [specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).
+in full under "Patterns" in the [specification](https://github.com/vim3d/vim3d/blob/master/docs/SPEC.md).
 
 For the image to repeat with no seam, give each noise the number of units a tile holds as its period:
 `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`.
@@ -70,7 +70,7 @@ The kinds are `cumulus`, `stratocumulus`, `altocumulus`, `cirrus`, `stratus` and
 `horizon` says how much of it holds to the horizon (all of it, for `stratus` and `overcast`).
 The layer is drawn in the sky: behind everything, lit by the time of day (white at noon, pink at dusk, dark at
 night), casting no shadow. Each kind is pictured in
-[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md#clouds).
+[the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md#clouds).
 
 ## Water
 
@@ -89,7 +89,7 @@ connect /geo/bay/geometry /obj/bay/geometry
 The kinds are `pond`, `pool`, `lake`, `river`, `harbour` and `sea`. `calm` scales the waves, `wind` turns them,
 `level` is where the surface lies, and `colors` changes `deep` and `shallow`. The waves run with the node's `time`
 input. The water mirrors the sky; Cycles mirrors everything else in it too. Each kind is pictured in
-[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md#water).
+[the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md#water).
 
 ## Skies
 
@@ -104,7 +104,7 @@ include skies/overcast.vim3d
 
 There are eight: `clear`, `fair`, `hazy`, `mackerel`, `broken`, `overcast`, `mist` and `storm`. The time of day
 stays the scene's own. Each is a small scene file of `world` lines and `geo:clouds` nodes, pictured and listed in
-[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md#skies); lines after the
+[the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md#skies); lines after the
 include change it, and a copy beside the scene (`skies/overcast.vim3d`) is used in place of the built-in one.
 
 The `vim3d` and `vim3d-blender` commands know the skies. A host of its own lets a scene include them by reading
