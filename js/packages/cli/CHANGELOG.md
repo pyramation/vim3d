@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.18.3...@vim3d/cli@0.19.0) (2026-12-16)
+
+### Features
+
+* Build in every asset package through `@vim3d/assets`: streets, vehicles, people, buildings, plants and patterns ([#207](https://github.com/pyramation/vim3d/pull/207)), ([#208](https://github.com/pyramation/vim3d/pull/208)).
+* `render` takes `--size`.
+
 ## [0.18.3](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.18.2...@vim3d/cli@0.18.3) (2026-12-14)
 
 * Rebuild the bundled viewer with Three.js 0.25.0 for section-cut, outline and studio-lighting render plugins and `createFrameRenderer` ([#181](https://github.com/pyramation/vim3d/pull/181)).

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.12.4](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.12.3...@vim3d/react@0.12.4) (2026-12-16)
+
+* Follow `@vim3d/core` 0.22.0 and `@vim3d/threejs` 0.26.0.
+
 ## [0.12.3](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.12.2...@vim3d/react@0.12.3) (2026-12-14)
 
 * Update the Three.js dependency to `^0.25.0` ([#181](https://github.com/pyramation/vim3d/pull/181)).
