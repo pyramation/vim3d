@@ -89,6 +89,8 @@ jobs:
       - name: Build with Emscripten (emscripten/emsdk in Docker)
         run: pnpm build
       - run: pnpm test
+      - name: Every scene of the starter compiles
+        run: node ../starter/vim3d.mjs check
       - name: Pack the npm packages
         run: |
           for p in vim3d.js vim3d @vim3d/parser @vim3d/core @vim3d/threejs @vim3d/cli @vim3d/react @vim3d/geojson @vim3d/tiles @vim3d/plants @vim3d/patterns @vim3d/streets @vim3d/buildings; do

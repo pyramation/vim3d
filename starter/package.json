@@ -1,0 +1,14 @@
+{
+  "name": "vim3d-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A place to start with Vim3D: scenes of a few lines each, built from its packages of digital assets.",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "scenes": "node vim3d.mjs list",
+    "check": "node vim3d.mjs check",
+    "view": "node vim3d.mjs view",
+    "render": "node vim3d.mjs render"
+  }
+}

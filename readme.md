@@ -10,6 +10,15 @@ put the same commands in a text file and run them without keyboard input.
 
 ## Start here
 
+There are two Vim3Ds in this repository. The newer one is in [`js/`](js): scenes written as text and built from
+packages of digital assets (streets, buildings, plants, cars, skies), drawn in a browser or rendered in Blender.
+**[The starter](starter/README.md) is the quickest way in**: eight scenes of a few lines each, and commands to
+look at and render them.
+
+<a href="starter/README.md"><img width="420" alt="A neighbourhood from the starter" src="starter/images/neighbourhood.jpg"></a>
+
+The original is the C++ program described below.
+
 On Ubuntu, install the build dependencies, then run these commands from the
 repository root:
 
