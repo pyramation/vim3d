@@ -1,0 +1,17 @@
+vim3d 2
+# broken: More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out.
+world sky on
+world sky lighting on
+world sun on
+world sun intensity 0.55
+world sky intensity 0.95
+world haze density 0
+world haze height 0
+world haze color 1 1 1
+
+node /geo/sky-broken geo:clouds
+set kind stratocumulus
+set coverage 0.7
+add geo
+name sky-broken
+connect /geo/sky-broken/geometry /obj/sky-broken/geometry

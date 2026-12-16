@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-export function sceneReader(scene: string, onRead?: (path: string) => void): (file: string) => Buffer | null {
+import { withSkies } from '@vim3d/patterns';
+
+/** Reads a scene's files from beside it. A sky it includes by name (`skies/NAME.vim3d`) and does not have is the built-in one. */
+export function sceneReader(scene: string, onRead?: (path: string) => void): (file: string) => Buffer | string | null {
   const directory = dirname(scene);
-  return file => {
+  return withSkies(file => {
     const path = resolve(directory, file);
     onRead?.(path);
     try {
@@ -13,5 +16,5 @@ export function sceneReader(scene: string, onRead?: (path: string) => void): (fi
       if (code === 'ENOENT' || code === 'ENOTDIR') return null;
       throw error;
     }
-  };
+  });
 }

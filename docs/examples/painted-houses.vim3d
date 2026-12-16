@@ -1,0 +1,266 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T10:30:00-07:00
+world sky on
+world sky lighting on
+world sky intensity 0.7
+world sun on
+view transform agx
+display none
+
+# A row of San Francisco's painted wooden houses, in the order they were built: Italianate (the 1870s), Stick (the
+# 1880s, `victorian`), Queen Anne (the 1890s) and Edwardian (after 1906). Each is one node: a kind, a seed, a paint
+# scheme by name, and its ornament as options in `params`. `parts` changes any number or colour of any part.
+
+s Cam0
+position -10 7 98
+camera lookat 0 5.5 0
+fovy 36
+
+node /geo/ground geo:box
+set width 180
+set height 0.1
+set depth 160
+add geo
+name ground
+position 0 -0.05 0
+diffuse 0.62 0.6 0.55 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/b0 geo:building
+set kind italianate
+set seed 1
+set width 8
+set paint "cream"
+set params {"quoins": 1, "pairs": 1}
+add geo
+name b0
+position -52.2 0 0
+roughness 0.85
+connect /geo/b0/geometry /obj/b0/geometry
+add geo
+name g0
+position -52.2 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b0/glass /obj/g0/geometry
+
+node /geo/b1 geo:building
+set kind italianate
+set seed 2
+set width 8
+set paint "dove"
+set params {"quoins": 0, "pairs": 0}
+add geo
+name b1
+position -43.5 0 0
+roughness 0.85
+connect /geo/b1/geometry /obj/b1/geometry
+add geo
+name g1
+position -43.5 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b1/glass /obj/g1/geometry
+
+node /geo/b2 geo:building
+set kind italianate
+set seed 3
+set width 8
+set paint "olive"
+set params {"pairs": 1, "garage": 0}
+add geo
+name b2
+position -34.8 0 0
+roughness 0.85
+connect /geo/b2/geometry /obj/b2/geometry
+add geo
+name g2
+position -34.8 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b2/glass /obj/g2/geometry
+
+node /geo/b3 geo:building
+set kind victorian
+set seed 4
+set width 8
+set paint "teal"
+set params {"gablet": 1}
+add geo
+name b3
+position -26.1 0 0
+roughness 0.85
+connect /geo/b3/geometry /obj/b3/geometry
+add geo
+name g3
+position -26.1 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b3/glass /obj/g3/geometry
+
+node /geo/b4 geo:building
+set kind victorian
+set seed 5
+set width 8
+set paint "sage"
+set params {"gablet": 0}
+set parts {"Panel": {"motif": "diamond"}, "BayHead": {"motif": "scallops"}}
+add geo
+name b4
+position -17.4 0 0
+roughness 0.85
+connect /geo/b4/geometry /obj/b4/geometry
+add geo
+name g4
+position -17.4 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b4/glass /obj/g4/geometry
+
+node /geo/b5 geo:building
+set kind victorian
+set seed 6
+set width 8
+set paint "midnight"
+set params {"gablet": 1, "balusters": 1}
+add geo
+name b5
+position -8.7 0 0
+roughness 0.85
+connect /geo/b5/geometry /obj/b5/geometry
+add geo
+name g5
+position -8.7 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b5/glass /obj/g5/geometry
+
+node /geo/b6 geo:building
+set kind queenanne
+set seed 4
+set width 8
+set paint "terracotta"
+set params {"turret": 1, "truss": 1}
+add geo
+name b6
+position 0.0 0 0
+roughness 0.85
+connect /geo/b6/geometry /obj/b6/geometry
+add geo
+name g6
+position 0.0 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b6/glass /obj/g6/geometry
+
+node /geo/b7 geo:building
+set kind queenanne
+set seed 5
+set width 8
+set paint "butter"
+set params {"turret": 0}
+set parts {"Gable": {"pattern": "diamond"}, "Shingles": {"pattern": "diamond"}}
+add geo
+name b7
+position 8.7 0 0
+roughness 0.85
+connect /geo/b7/geometry /obj/b7/geometry
+add geo
+name g7
+position 8.7 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b7/glass /obj/g7/geometry
+
+node /geo/b8 geo:building
+set kind queenanne
+set seed 6
+set width 8
+set paint "plum"
+set params {"turret": 1}
+add geo
+name b8
+position 17.4 0 0
+roughness 0.85
+connect /geo/b8/geometry /obj/b8/geometry
+add geo
+name g8
+position 17.4 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b8/glass /obj/g8/geometry
+
+node /geo/b9 geo:building
+set kind queenanne
+set seed 7
+set width 8
+set paint "sky"
+set params {"turret": 0, "truss": 1}
+set parts {"Portico": {"arch": 0, "spindles": 0.3}}
+add geo
+name b9
+position 26.1 0 0
+roughness 0.85
+connect /geo/b9/geometry /obj/b9/geometry
+add geo
+name g9
+position 26.1 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b9/glass /obj/g9/geometry
+
+node /geo/b10 geo:building
+set kind edwardian
+set seed 1
+set width 8
+set paint "ivory"
+set params {"garlands": 1}
+add geo
+name b10
+position 34.8 0 0
+roughness 0.85
+connect /geo/b10/geometry /obj/b10/geometry
+add geo
+name g10
+position 34.8 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b10/glass /obj/g10/geometry
+
+node /geo/b11 geo:building
+set kind edwardian
+set seed 2
+set width 8
+set paint "slate"
+set params {"garlands": 0}
+add geo
+name b11
+position 43.5 0 0
+roughness 0.85
+connect /geo/b11/geometry /obj/b11/geometry
+add geo
+name g11
+position 43.5 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b11/glass /obj/g11/geometry
+
+node /geo/b12 geo:building
+set kind edwardian
+set seed 3
+set width 8
+set paint "brick"
+set params {"garlands": 1}
+add geo
+name b12
+position 52.2 0 0
+roughness 0.85
+connect /geo/b12/geometry /obj/b12/geometry
+add geo
+name g12
+position 52.2 0 0
+roughness 0.08
+metalness 0.35
+connect /geo/b12/glass /obj/g12/geometry

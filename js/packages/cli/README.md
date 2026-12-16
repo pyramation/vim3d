@@ -147,7 +147,7 @@ geometry, not later styling such as extrusion or widened roads.
 
 ## render
 
-`render` writes 960 × 540 PNGs under `--out` using the scene's `view camera`
+`render` writes PNGs, 960 × 540 or the `--size WIDTHxHEIGHT` given, under `--out` using the scene's `view camera`
 (or `Cam0` if unset); pass `--camera NAME` to override it. Choose one mode:
 
 - `--frames START-END[:STEP]` captures a sequence for video assembly. Frame

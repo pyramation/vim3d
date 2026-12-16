@@ -73,6 +73,14 @@ export function placement(point: unknown, orient: Orient, invalid: Invalid): Pla
   return { translate, scale, rotate: xyz(cross(yHint, z), yHint, z) };
 }
 
+/** A placement as a matrix, sixteen numbers a column at a time: scaled, turned about x, then y, then z, then moved. */
+function matrix({ translate, scale, rotate = [0, 0, 0] }: Placement): number[] {
+  const [x, y, z] = rotate.map(angle => angle / degrees);
+  const a = Math.cos(x), b = Math.sin(x), c = Math.cos(y), d = Math.sin(y), e = Math.cos(z), f = Math.sin(z);
+  const columns = [[c * e, a * f + b * e * d, b * f - a * e * d], [-c * f, a * e - b * f * d, b * e + a * f * d], [d, -b * c, a * c]];
+  return [...columns.flatMap((column, i) => [...column.map(v => v * scale[i]), 0]), ...translate, 1];
+}
+
 export function evaluatePlace({ path, props, inputs }: ExtensionNodeEvalContext): ContextValue {
   const invalid = (message: string): never => fail('invalid-place', path + ': ' + message);
   const { orient } = props;
@@ -93,7 +101,16 @@ export function evaluateCopy({ path, props, inputs }: ExtensionNodeEvalContext):
   const points = inputs.points ?? props.points;
   const samples = isRecord(points) ? points.points ?? points.samples : points;
   if (!Array.isArray(samples)) return invalid('points must be an array or a wrapper with a points or samples array');
-  return { kind: 'merge', geometries: samples.map((point, index) => ({
-    kind: 'transform', geometry, ...placement(point, orient, message => invalid(`point ${index}: ${message}`)),
-  })) };
+  const placed = samples.map((point, index) => placement(point, orient, message => invalid(`point ${index}: ${message}`)));
+  if (props.instances !== undefined && props.instances !== 'off' && props.instances !== 'on') return invalid('instances must be off or on');
+  if (props.instances !== 'on') return { kind: 'merge', geometries: placed.map(place => ({ kind: 'transform', geometry, ...place })) };
+  // Each mesh once, and where it stands: the places are the same for every mesh of the geometry.
+  const matrices = placed.flatMap(matrix), meshes: ContextValue[] = [];
+  const gather = (value: unknown): void => {
+    if (isRecord(value) && value.kind === 'merge' && Array.isArray(value.geometries)) value.geometries.forEach(gather);
+    else if (isRecord(value) && value.kind === undefined) meshes.push(value as ContextValue);
+    else invalid('with instances on, geometry must be a mesh or a merge of meshes');
+  };
+  gather(geometry);
+  return { kind: 'merge', geometries: matrices.length ? meshes.map(mesh => ({ kind: 'instances', geometry: mesh, matrices })) : [] };
 }

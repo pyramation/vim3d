@@ -1,0 +1,16 @@
+vim3d 2
+# overcast: Grey from edge to edge: flat, even light with barely a shadow.
+world sky on
+world sky lighting on
+world sun on
+world sun intensity 0.12
+world sky intensity 0.85
+world haze density 0.0004
+world haze height 600
+world haze color 0.38 0.4 0.42
+
+node /geo/sky-overcast geo:clouds
+set kind overcast
+add geo
+name sky-overcast
+connect /geo/sky-overcast/geometry /obj/sky-overcast/geometry

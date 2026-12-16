@@ -1,0 +1,10 @@
+vim3d 2
+# clear: Not a cloud: a strong sun, hard shadows and clear air to the horizon.
+world sky on
+world sky lighting on
+world sun on
+world sun intensity 1
+world sky intensity 1
+world haze density 0
+world haze height 0
+world haze color 1 1 1

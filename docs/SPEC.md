@@ -643,6 +643,37 @@ no host-language coercion is allowed.
 | `pow(x,y)`, `sqrt(x)`, `exp(x)`, `log(x)` | Real power, nonnegative square root, base-e exponent and natural log (positive argument). |
 | `noise(x[,seed])` | Deterministic one-dimensional value noise, defined below. |
 
+`@vim3d/core` also has the functions below, for patterns: values over a
+plane, from which textures, clouds and water are made. They are part of
+the JavaScript implementation and are defined by its
+`pattern-noise.ts`; the native application does not have them yet. Each
+is a pure function of its numbers on an integer hash, so a pattern is the
+same on every machine. A `seed` is a whole number (0 where left out). A
+`period` above 0 makes the noise repeat every that many units both ways,
+so that an image of it can be laid edge to edge; a second period after
+it, where given, is the one along y.
+
+| Names | Result |
+| --- | --- |
+| `noise2(x,y[,seed[,period[,periody]]])` | Gradient noise over a plane, from −1 to 1, 0 at every whole-numbered point. |
+| `fbm(x,y[,octaves[,gain[,seed[,period[,periody]]]]])` | `noise2` summed over `octaves` scales (4; 1 to 12), each twice as fine and `gain` (0.5) as strong as the last, divided by the sum of the strengths: from −1 to 1. |
+| `ridged(...)`, `billow(...)` | The same sum, of `1 − |noise2|` (sharp ridges) or of `|noise2|` (rounded billows): from 0 to 1. Arguments as `fbm`. |
+| `worley(x,y[,seed[,period]])` | Cell noise: one point is scattered in each unit square, and this is the distance to the nearest. |
+| `worley2(x,y[,seed[,period]])` | The distance to the second nearest point less the distance to the nearest: 0 along the lines where two cells meet. |
+| `cell(x,y[,seed[,period]])` | A fixed number in [0, 1) for the cell a place is in, the same all over the cell. |
+| `checker(x,y)` | 0 or 1, in squares one unit across. |
+| `brick(x,y,length,height[,mortar])` | Bricks in courses, each half a brick along from the one below: how far a place is into its brick from the joint round it, 0 anywhere in a joint `mortar` wide. |
+| `brickid(x,y,length,height[,seed[,columns[,rows]]])` | A fixed number in [0, 1) for the brick a place is in. With `columns` and `rows` the numbers repeat every that many bricks along and courses up. |
+| `fract(x)`, `step(edge,x)`, `mix(a,b,u)`, `hypot(x,y)` | `x − floor(x)`; 0 below the edge and 1 from it; the same as `lerp`; `sqrt(x² + y²)`. |
+| `bias(x,b)`, `gain(x,g)` | `x` in [0, 1] bent toward 0 or 1 (`b` below or above 0.5), or toward the ends or the middle (`g` below or above 0.5), keeping 0 and 1 (and for `gain` 0.5) where they are. `b` and `g` lie strictly between 0 and 1. |
+
+A host evaluates an expression many times, once for each pixel of an
+image, by compiling it:
+`compileExpression(parseExpression(text, source, { attributes: true }), names, { seed })`
+gives a function of the values of `names` (such as `['@x', '@y', '$T']`),
+in that order. It reads no channels. `seed` is added to the seed of
+every noise in the expression, so one number varies a whole pattern.
+
 For `noise`, let `i = floor(x)`, `u = x-i`, and `s` be the seed (default
 0). Require `i`, `i+1`, and `s` to be safe integers. Compute a lattice
 value `h(j)` in [−1, 1]: start with `n = uint32(j) XOR uint32(s)`; then
@@ -1346,13 +1377,33 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:sphere` | `radius` (1), `segments` (32) | — | `geometry` (object) |
 | `geo:transform` | — | `geometry` (object), `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (0 each), `sx`, `sy`, `sz` (1 each) | `geometry` (object) |
 | `geo:merge` | — | `a`, `b` (objects), `items` (array of geometries) | `geometry` (object) |
-| `geo:copy` | `points` (object), `orient` (`full`) | `points` (object, overrides prop), `geometry` (object, required) | `geometry` (object) |
+| `geo:copy` | `points` (object), `orient` (`full`), `instances` (`off`) | `points` (object, overrides prop), `geometry` (object, required) | `geometry` (object) |
 | `geo:difference` | — | `base`, `cutters` (objects, both required) | `geometry` (object) |
 | `geo:openings` | `floors`, `floor_height`, `width`, `height`, `sill`, `spacing`, `margin`, `min_facet_width`, `depth`, `mode` (see below) | `base` (object, required), `cutters` (object, optional) | `geometry` (object) |
 | `geo:footprint` | `plan` (`rect`), `width`, `depth` (1 each), `wingWidth`, `wingDepth` (see below) | — | `geometry`, `footprint` (objects) |
 | `geo:extrude` | `footprint` (object), `height` (1), `base` (0), `roof` (string) | `footprint` (object), `base` (override props) | `geometry` (object) |
 | `geo:stack` | `footprint` (object), `storeys` (object, required), `base` (0), `roof` (string) | `footprint` (object, overrides prop), `base` (number, overrides prop) | `geometry` (object) |
-| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1) | — | `geometry`, `polylines`, `polygons`, `footprint` (objects) |
+| `geo:lsystem` | `axiom` (string, required), `rules` (array of strings, empty), `seed` (integer, required), `generations` (1), `angle` (90°), `step` (1), `marks` (string, empty), `tropism` (`[0, -1, 0]`), `bend` (0°) | — | `geometry`, `polylines`, `polygons`, `footprint`, `points` (objects) |
+| `geo:tube` | `paths` (object), `radius` (1), `sides` (6), `bark` (0), `ridges` (0), `detail` (`mesh`), `pattern` (`furrowed`), `color`, `barkColor` (`#rrggbb` strings), `seed` (0) | `paths` (object, overrides prop) | `geometry` (object) |
+| `geo:leaf` | `length` (1), `width` (0.25), `arch` (30°), `fold` (0.2), `twist` (0°), `segments` (5), `stalk` (0), `shade` (1), `lobes` (0), `lobeDepth` (0.5), `wave` (0), `veins` (0), `shape` (`lance`), `color`, `tipColor`, `ribColor`, `edgeColor`, `veinColor` (`#rrggbb` strings), `detail` (`mesh`), and for `detail image`: `venation` (`pinnate`), `teeth` (0), `toothDepth` (0.15), `holes` (0), `resolution` (128), `seed` (0); for `shape taper`: `baseTaper` (0.6), `tipTaper` (1) | — | `geometry` (object) |
+| `geo:flower` | `petals` (5), `length` (0.1), `width` (0.05), `open` (65°), `curl` (25°), `layers` (1), `center` (0.02), `fold` (0.15), `shade` (1), `shape` (`spoon`), `color`, `tipColor`, `edgeColor`, `centerColor` | — | `geometry` (object) |
+| `geo:fruit` | `size` (0.08), `length` (1), `stalk` (0.02), `sides` (8), `shade` (1), `color`, `tipColor` | — | `geometry` (object) |
+| `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
+| `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
+| `geo:lawn`, `geo:hedge`, `geo:bed` | `kind` (string), numbers that are the kind's when -1, colours (strings), `seed` (0), `far`; `outline` (object) on a lawn and a bed, `path` (object) on a hedge, `plants` (object) and `detail` (string) on a bed. From `@vim3d/plants`: see "Planting that covers ground" under Plants. | | `geometry` (object); `geo:bed` also `points` |
+| `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
+| `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
+| `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
+| `geo:junction` | `kind` (`cross`; `tee`, `bend`) or `arms` (a list of `east`, `west`, `south`, `north`), `street` (`residential`), `cross` (as `street`), `length` (0), `crossLength` (−1: as `length`), `corner` (1.5), `crosswalk` (3), `crossing` (`zebra`), `control` (`none`; `stop`, `signals`), `trees` (−1), `far` (0), `seed` (0). See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
+| `geo:grid` | `columns` (2), `rows` (2), `width` (100), `depth` (60), `street`, `cross`, `lot` (8), `lotDepth` (16), `edges` (`open`; `closed`), `ground` (`paved`; `none`), and `corner`, `crosswalk`, `crossing`, `control`, `trees`, `far`, `seed` as a junction has them. See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps`, `lots`, `blocks` (objects) |
+| `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
+| `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
+| `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
+| `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
+| `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
+| `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
 | `geo:mesh` | `positions` (object, required), `indices`, `uvs`, `normals`, `colors` (objects), `smooth` (boolean) | — | `geometry` (object) |
 | `geo:terraform` | `grid` (object), `edits` (array, defaults to `[]`) | `grid`, `edits` (override props) | `grid` (object) |
 | `geo:heightfield` | `grid` (object) | `grid` (object, overrides prop) | `heightfield`, `geometry` (objects) |
@@ -1387,6 +1438,21 @@ descriptor as `proceduralGeometry` and its own object transforms.
 `geo:merge` accepts a geometry array on `items`, including nested arrays.
 It flattens the arrays in list order after any connected `a` and `b`
 inputs. Empty arrays contribute no geometry.
+
+Two more geometry values are made by nodes and drawn by a renderer:
+
+- `{ "kind": "instances", "geometry": <one mesh>, "matrices": [...] }`:
+  the mesh drawn at many places. `matrices` holds sixteen numbers for
+  each place, a column at a time (the x, y and z directions it is
+  turned to, each followed by 0, then its position followed by 1).
+- `{ "kind": "lod", "levels": [{ "distance": 0, "geometry": ... }, ...] }`:
+  the same thing at several levels of detail. Each level is drawn from
+  its `distance` from the camera, in scene metres, out to the next
+  level's; a level whose `geometry` is `null` draws nothing.
+
+`@vim3d/threejs` draws both, changing the level as the camera moves.
+Other renderers and exporters do not, so a node gives them only when
+asked.
 
 `geo:difference` removes one or more closed, consistently outward-wound
 solids from one base solid. For multiple cutters, wire a `geo:merge` (which
@@ -1563,6 +1629,17 @@ default) and the per-item `seed` graph input, then end the subnet in
 The result is `{kind: "merge", geometries: [...]}`, with one transform per
 point in input order. Empty points produce an empty `geometries` array.
 
+`instances "on"` gives the same picture as one mesh drawn at every
+point, in place of a copy for each: a tree in every pit of a street, a
+post all along a fence. The geometry must then be a mesh or a merge of
+meshes (merges inside merges are taken apart), and the result is a merge
+with one `instances` value for each of those meshes, in order, each with
+a matrix for each point in input order. A point's matrix scales, then
+turns about x, y and z by the rotation its frame comes to, then moves to
+its position. Any other geometry is an `invalid-copy` error, as is an
+`instances` that is neither `off` nor `on`. Empty points give an empty
+`geometries` array.
+
 ```text
 add geo
 name posts
@@ -1618,13 +1695,17 @@ range from 0 (disabled) to 1 (the default). Choices are made in authored
 order. The explicit safe integer `seed` initializes a fresh seeded random
 stream for each evaluation, shared by rewrite choices and random turns.
 
-A symbol can carry one finite numeric argument, for example `F(8)`.
-Its rule binds the argument to a name, as in
-`"F(len) ? len > 2 = F(len/2)+(90)F(len/2)"`. The optional guard compares
-the parameter with a numeric literal using `<`, `<=`, `>`, `>=`, `==`,
-or `!=`. In replacements, arguments can be numeric literals, the
-parameter, or the parameter followed by one of `+`, `-`, `*`, `/` and a
-numeric literal. Rules with and without a parameter match separately.
+A symbol can carry finite numeric arguments, for example `F(8)` or
+`A(1.4, 0.16)`. Its rule gives each a name, as in
+`"A(l, w) ? l > 0.1 && w > 0.002 = !(w)F(l)[&(45)A(l*0.6, w*0.707)]/(137.5)A(l*0.9, w*0.707)"`.
+The optional condition after `?` and every argument in the replacement
+are arithmetic over those names: numbers, `+ - * / % ^`, brackets, `pi`,
+and `min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`,
+`pow`, `exp`, `log`, `clamp`. A condition also has `<`, `<=`, `>`, `>=`,
+`==`, `!=`, `&&` and `||`, and holds when it is not zero. Arguments in
+the axiom are arithmetic over numbers alone. A rule matches a symbol
+with the same count of arguments, so `A`, `A(n)` and `A(l, w)` are three
+different things. The turtle reads a symbol's first argument.
 
 The turtle starts at the origin, facing +X with +Y up. It interprets the
 final string as follows (other letters are ignored):
@@ -1635,7 +1716,10 @@ final string as follows (other letters are ignored):
 | `+`, `-` | Turn left or right about local up. From the initial heading a left turn is toward −Z. |
 | `&`, `^` | Pitch down or up. |
 | `~` | Turn by a uniformly drawn angle between minus and plus the turn angle. |
-| `[`, `]` | Save or restore position and orientation, ending the current polyline. |
+| `/`, `\` | Roll about the heading, so the next branch leaves the stem on another side. In `rules`, a JSON array, write the backslash twice. |
+| `$` | Roll until local up is as near to straight up as the heading allows, so the branches that follow spread level. Nothing happens when heading straight up or down. |
+| `!` | Set the radius the next stretch is drawn to; it needs an argument, as in `!(0.05)`. |
+| `[`, `]` | Save or restore position, orientation and radius, ending the current polyline. |
 | `{`, `.`, `}` | Start a polygon, record the current position, and close the polygon. Use `f` between vertices to avoid drawing the edges twice. |
 
 Turns take an argument in degrees or use the `angle` prop. A pen-up move
@@ -1653,8 +1737,1226 @@ generation is capped at 100,000 symbols, and at most 64 alternatives are
 allowed per predecessor and arity. Invalid rules, limit violations, and
 unbalanced turtle delimiters report `invalid-geometry`.
 
+Once a scene uses `!`, every polyline also carries `radii`, one per
+vertex. A stretch tapers from the radius where it starts to the one set
+for it. A branch that sets its radius before drawing starts at that
+radius, not its parent's. Without `!` there are no `radii`.
+
+`bend` turns the turtle toward `tropism` after every move, by `bend`
+degrees when it faces straight across that direction and by nothing
+when it already faces along it. With the default pull, straight down,
+a shoot of many short steps hangs under its own weight; a negative
+`bend` makes it reach up.
+
+`marks` names letters that leave a point where the turtle stands. Each
+point on the `points` output is `{ position, tangent, up, symbol, value,
+radius }`: the turtle's position, heading and up, the letter, its
+first argument if it has one (and `values`, all of them, when it has
+more than one), and the radius there. This is what `geo:copy`
+and `geo:stamp` take as points, so a mark is somewhere to put a leaf.
+
 See [the L-system example](examples/lsystem.vim3d) for a Koch curve and
 a three-facet bay footprint wired into an extrusion.
+
+#### Plants
+
+The nodes of this section (`geo:tube`, `geo:leaf`, `geo:flower`,
+`geo:fruit`, `geo:stamp` and `geo:plant`) are not built into
+`@vim3d/core`. They come from the package `@vim3d/plants`, which a host
+installs through the context registry (§7):
+`compileScene(source, { contexts: plants() })`. The Vim3D command line
+and the Blender exporter install them for every scene. A scene that uses
+one where they are not installed is rejected as naming an unknown node
+type. `geo:lsystem`, with its marks, radii and `points` output, is built
+in.
+
+Every kind and part is shown, with its numbers and choices, in
+[the catalogue](plants/README.md). The package writes that page from its
+own data: `plantsCatalog()` gives each kind's numbers with their limits
+and what they change, each part's numbers and choices, how many
+triangles a kind makes with its leaves built and with them drawn, and
+scenes that show it. A host that adds kinds of its own gets them in its
+catalogue: `plantsCatalog({ kinds })`. A definition may say what the
+plant is in `about`, which nothing reads but the catalogue.
+
+The scenes of a catalogue are written by `showcase()` of `@vim3d/core`:
+given the things to show, it stands them in a row on the ground and
+sets a camera back so that the row just fills the picture, and gives the
+size to render the picture at (`vim3d render --size`). It can turn the
+things, rest them on the ground, and be taken from another side.
+`measureGeometry()` gives the box round any geometry value and its
+triangles, as drawn and as stored.
+
+A plant is three things: a skeleton (an L-system), stems (tubes round
+the skeleton's lines), and leaves (a shape made at each of the
+skeleton's marks). Each is a node, and `geo:plant` is the three of them
+behind a few numbers. The result is grown when the scene is evaluated,
+so a scene holds the recipe and not the triangles.
+
+`geo:tube` wraps a tube with `sides` sides round each curve of `paths`
+(one curve, a list, or a merge of them, such as `geo:lsystem.polylines`).
+A curve with `radii` is drawn at those radii times `radius`; one without
+is drawn at `radius`. The far end of each tube is closed. `bark` (0 to 1)
+cuts furrows that deep, as a share of the radius; `ridges` is how many
+run round the stem, or 0 for plain roughness. The mesh carries texture
+coordinates: once round the stem, and distance along it.
+
+With `detail image` and `bark` above 0 the bark is drawn into an image
+instead, and the tube stays plain: it is not cut into short rings, so it
+has fewer triangles. The mesh carries the image as `image: { width,
+height, pixels, repeat: true }`, 128 by 256 RGBA bytes in sRGB that
+repeat in both directions, to be multiplied by the mesh's colours: near
+white on the ridges, and in the cracks `barkColor` as a share of
+`color`. Across the image is once round the stem. Along it, the texture
+coordinate counts turns round the stem, not distance (a stretch of
+length `l` and mean radius `r` adds `l / (4 pi r)`), so the bark keeps
+its proportions as the stem narrows. `pattern` is one of:
+
+- `furrowed`: long ridges with cracks between, `ridges` of them round
+  the stem. The cracks are the lines where two cells of a scattered
+  grid meet (the second-nearest point's distance less the nearest's),
+  with the grid pushed about by noise and a finer set of cracks inside.
+- `plates`: the same with cells nearer square, as on a pine.
+- `bands`: rings round the stem, as on a palm or bamboo.
+- `smooth`: plain bark with short marks across it, as on a birch or
+  cherry.
+
+`bark` sets how dark and wide the cracks are. `seed` changes the image.
+
+`geo:leaf` makes one leaf as a mesh with a colour at every corner. It
+grows from the origin along +X, lies across Z, and bends toward −Y.
+`length` and `width` are in scene units. `arch` is how far it bends over
+by its tip and `twist` how far it turns about its midrib, in degrees.
+`fold` lifts the edges into a V (0 is flat). `shape` is the outline:
+`strap`, `sword`, `lance`, `ovate`, `heart`, `round`, `needle` or
+`spoon`. `stalk` adds a bare stalk before the blade. `lobes` cuts that
+many slits into each edge, `lobeDepth` of the way to the midrib, for a
+split leaf. `wave` ruffles the edges. `color` runs to `tipColor` along
+the leaf, `edgeColor` tints the edges, `ribColor` tints the midrib and,
+with `veins`, that many side veins. `shade` multiplies them all. Both
+faces are drawn, and the mesh carries texture coordinates: across the
+blade, and along it.
+
+`shape taper` gives the outline as two numbers instead of a name: the
+half-width along the leaf is `t^baseTaper * (1 - t)^tipTaper`. Equal
+values put the widest point in the middle; a larger `baseTaper` moves it
+toward the tip, and larger values make the ends more pointed.
+
+With `detail image` the leaf's outline, veins and colours are drawn
+into an image that the node makes from its own numbers, and the mesh is
+a plain strip as wide as the blade's widest point (four triangles a
+segment) that the image is cut out of. The mesh carries the image as
+`image: { width, height, pixels }`: `resolution` pixels across and twice
+as many along, RGBA bytes with the stalk in the first row, colours in
+sRGB, and alpha 255 inside the blade and 0 outside. A renderer draws the
+mesh with the image multiplied by the mesh's colours, discards what is
+see-through, and draws both faces. Leaves with the same numbers share
+one image.
+
+- `venation` is how the veins run. `pinnate`: a midrib with `veins` side
+  veins on each side that curve toward the tip. `palmate`: main veins
+  fanning from the stalk, with a hand-shaped outline of `lobes` points
+  cut `lobeDepth` deep between them. `parallel`: `veins` veins on each
+  side running from stalk to tip. `open`: veins that only fork, grown
+  from the stalk. `none`: no veins.
+- Between the main veins of a pinnate, palmate or open leaf, fine veins
+  are grown: sources are scattered in the blade, each pulls on the
+  nearest vein, a pulled vein grows a step toward the average of its
+  sources, and a source is used up when a vein comes close. `seed`
+  scatters the sources. A vein's thickness is the cube root of the sum
+  of the cubes of the veins it feeds.
+- `teeth` cuts that many saw teeth into each edge, `toothDepth` deep.
+- `holes` (0 to 1) opens holes midway between the main veins.
+- `veinColor` is the veins' colour (default: `ribColor`, or a paler
+  shade of `color`).
+
+`geo:flower` makes a flower at the end of a stem that runs along +X:
+`petals` petals in each of `layers` rings round a centre of radius
+`center`. `open` is how far the petals lean away from the stem's line
+(90° is flat), and `curl` bends them back. A petal is a leaf, so `shape`,
+`fold` and the colours mean what they do there; `centerColor` is the
+middle.
+
+`geo:fruit` makes a rounded fruit `size` across and `length` times as
+long, hanging from the origin toward −Y on a stalk `stalk` long. `color`
+runs to `tipColor` at its lower end.
+
+`geo:stamp` makes a node of `type` at every point and moves it there, as
+`geo:copy` moves a finished geometry. The difference is that each point
+can set the node's parameters. `props` are the parameters every copy
+shares. `bind` maps a parameter to a field of the point, read from the
+point itself and then from its `attributes`: `{"length": "value"}`, or
+`{"length": {"from": "value", "scale": 0.1, "offset": 0.3}}`. Points
+that give the same values share one copy. When the node gives meshes the
+result is one mesh, so a thousand leaves are one object to draw. `orient`
+is as for `geo:copy`. A stamp cannot stamp `geo:stamp` or `geo:plant`.
+
+```
+node /geo/shoots geo:lsystem
+set axiom "^(90)!(0.06)A(6)"
+set rules ["A(n) ? n > 0 = F(0.45)!(n*0.008)[+(48)F(0.3)K(n)]/(137.5)A(n-1)"]
+set generations 7
+set marks K
+set seed 1
+node /geo/wood geo:tube
+connect /geo/shoots/polylines /geo/wood/paths
+node /geo/foliage geo:stamp
+set type geo:leaf
+set bind {"length": {"from": "value", "scale": 0.16, "offset": 0.3}}
+connect /geo/shoots/points /geo/foliage/points
+```
+
+`geo:plant` grows a whole plant from a definition:
+
+```
+node /geo/oak geo:plant
+set kind tree
+set height 9
+set spread 8
+set age 7
+set thickness 0.34
+set seed 11
+```
+
+`kind` names a built-in definition: `tree`, `oak`, `conifer`, `palm`, `shrub`,
+`willow`, `blossom`, `citrus`, `flower`, `grass`, `tropical`, `bamboo`,
+`boxwood`, `lavender`, `hydrangea`, `fern`, `agave`, `rose` or `fountain`. `definition` gives one in the scene instead. `height`, `spread`,
+`age` and `thickness` set the parameters of those names; `params` sets
+any others the definition has. A parameter the definition lacks reports
+`invalid-plant`, and a value outside a parameter's limits is held to
+them. The same definition, parameters and `seed` always give the same
+plant.
+
+A definition is an object:
+
+| Key | Meaning |
+| --- | --- |
+| `params` | The numbers that can be set: `{"height": {"default": 6, "min": 0.5, "max": 40}}`, or just a number. |
+| `derive` | Numbers worked out from the parameters, in order: `{"leaf": "clamp(height*0.05, 0.03, 0.5)"}`. |
+| `skeleton` | `axiom`, `rules`, `generations`, `angle`, `step`, as on `geo:lsystem`, and `gravity` (its `bend`, pulling down), `sag` and `stiffness` (below). `${...}` in the axiom and rules is replaced by its value. |
+| `stems` | `radius` (multiplies the skeleton's radii), `sides`, `color`, and `thinColor` for stems thinner than `thin`. `bark`, `ridges` and `barkColor` (the furrows) apply to the thicker stems; `flare` widens the first stem where it meets the ground. `exponent`, `base` and `tip` set the widths by one law (below). |
+| `leaves` | One entry per marked letter, holding `geo:leaf`'s parameters. |
+| `fit` | `true` (the default) stretches the skeleton to stand `height` tall and `spread` wide when the definition has both parameters. |
+
+Numbers in `derive`, `skeleton`, `stems` and a leaf entry can be given as
+arithmetic over the parameters and earlier derived values: `+ - * / % ^`,
+parentheses, `pi`, and `min`, `max`, `clamp`, `abs`, `round`, `floor`,
+`ceil`, `sqrt`, `sin`, `cos`, `pow`. The plant's `seed` is available as
+`seed`.
+
+In a leaf entry, a mark's argument multiplies the leaf's `length`, so a
+rule can write `L(0.6)` for a smaller leaf. `vary` gives each leaf its
+own share of chance, drawn from the plant's seed: `{"length": 0.25}`
+varies length by up to a quarter either way, and `twist` takes degrees.
+`droop` (true by default) bends leaves toward the ground whichever way
+their stem has rolled.
+
+A leaf entry with a `type` puts that node at each mark in place of a
+leaf: `geo:flower`, `geo:fruit`, or any geometry node that gives
+coloured meshes, another `geo:plant` included. Its numbers can be
+arithmetic too, and a mark's argument scales it. Fruit hangs straight
+down; `droop` turns that on or off for any type. A frond or a flower is then a plant of its own, with its own
+skeleton and leaves. `bind` works as on `geo:stamp`, with `index` (the
+mark's number) as one more field, so `{"seed": "index"}` makes every
+frond different.
+
+**A crown grown by competing for space.** In place of an axiom and
+rules, `skeleton.crown` grows the skeleton into a shape (after Runions,
+Lane and Prusinkiewicz, 2007). Points are scattered through the shape.
+Each pulls on the nearest twig within `reach`; a twig with points
+pulling on it grows one `step` toward their average direction; a point
+is used up when a twig comes within `clear` of it. Growth stops when no
+point is left in reach. The branches fill the shape evenly and do not
+cross. The definition needs `height` and `spread` parameters and
+`stems.exponent`, since widths can only come from the law.
+
+| `crown` field | Meaning |
+| --- | --- |
+| `shape` | `round` (the default), `dome`, `cone`, `column`, `vase` or `weeping`: the outline the crown fills, `spread` wide, from the top of the bare trunk to `height`. |
+| `trunk` | How far up the bare trunk runs, as a share of the height (0.3). |
+| `points` | How many points are scattered, 1 to 5000 (400). More make a denser, twiggier crown. |
+| `step` | The length of each piece of stem (`height*0.035`). |
+| `reach` | How far a point pulls from (six steps). |
+| `clear` | How near a twig comes before a point is used up (two steps). |
+| `lift` | Added to the upward pull at every step: above 0 the shoots reach up, below 0 they droop (0). |
+| `leaf` | The letter of the leaf entry put on the twigs (the first entry). |
+
+Leaves stand in pairs along the last pieces of each twig that forks no
+further, each pair turned on from the last by 137.5 degrees. The plant's
+`seed` scatters the points. At most 6000 pieces of stem are grown.
+
+Two laws can stand in for numbers written into the rules.
+
+**Widths.** With `stems.exponent` (n, from 1 to 4; trees measure between
+2 and 3) the `!` widths in the rules are ignored, and where a stem forks
+its width follows Leonardo's rule: `r^n` of the stem is the sum of `r^n`
+of the stems it forks into. `stems.tip` is the width of an end shoot and
+`stems.base` the width of the thickest stem at the ground (default: the
+plant's `thickness`). With only one of them, every end shoot is alike
+and the whole is scaled to fit. With both, a stem also thickens steadily
+toward the ground, as if every stretch carried its share of leaves:
+`r^n = e * tip^n + k * l`, where `e` is the number of end shoots above
+the point, `l` the length of stem above it, and `k` is chosen so the
+ground comes to `base`.
+
+**Sag.** `skeleton.sag` (degrees) bends the grown skeleton under its own
+weight, after the widths are set. Each piece of stem turns toward
+straight down by
+
+    sag * (piece length / plant height) * sin(angle from vertical)
+        * (length of plant it carries / all of it)
+        * (thickest stem's radius / its radius) ^ stiffness
+
+and everything beyond it turns with it. `stiffness` is 3 unless given
+(0 to 4; a solid beam's law is 4). A thin shoot hangs, a bough hardly
+moves, and an upright stem does not bend. Leaves, flowers and fruit move
+and turn with the stem they stand on. `gravity` bends each shoot as it
+is drawn, whatever its width; `sag` knows the width and the load.
+
+`detail image` on the plant draws the bark from an image when `stems`
+has `bark` (its `pattern` picks which), and draws every leaf entry that does not say
+otherwise from an image, which cuts a tree's leaf triangles by about six
+times. All leaves of one entry share one image, whatever their size.
+
+The outputs are `geometry` (stems and leaves merged), `stems` and
+`leaves` (one mesh each, or for leaves one mesh for each image they are
+drawn with), and the
+fitted skeleton's `points` and `polylines`.
+
+See [the leaves example](examples/leaves.vim3d) for seven leaves drawn
+from images, and [the plants example](examples/plants.vim3d): the built-in kinds, a
+fern defined in the scene whose fronds are plants, the same pieces
+wired by hand, and a row with bark, hanging withes, blossom and fruit.
+
+**Planting that covers ground.** `geo:lawn`, `geo:hedge` and `geo:bed`,
+also from `@vim3d/plants`, are each one node. What repeats in them is
+made a few times and is an `instances` value, drawn at every place it
+stands. Each kind is pictured, with what it sets, in
+[the catalogue](plants/README.md#planting-that-covers-ground).
+
+    node /geo/lawn geo:lawn
+    set kind meadow
+    set width 12
+    set depth 8
+    add geo
+    name lawn
+    connect /geo/lawn/geometry /obj/lawn/geometry
+
+All three take `kind`; numbers that are -1 as they come and are then
+the kind's; colours; `seed`; and `far`. Above 0, `far` makes the
+geometry levels of detail: everything, and from that distance only the
+ground or body. A lawn and a bed cover a rectangle `width` by `depth`
+about the origin, or the ground inside `outline`, a list of 3 to 256
+corners `[x, z]` given either way round, which must not cross itself.
+
+| Node | Its kinds | Its settings |
+| --- | --- | --- |
+| `geo:lawn` | `lawn`, `rough`, `meadow`, `dry`, `clover` | `height` of the grass, `density` (tufts to a square unit), `blades` in a tuft, `stripes` (the width of a mown stripe, on a rectangle), `flowers` to a square unit, `far` (60). Colours `color`, `tipColor`, `ground`, `flowerColor`. |
+| `geo:hedge` | `box`, `low`, `round`, `tall`, `loose` | `length` (6) along x, or `path`, a list of 2 to 512 places `[x, z]`; `height`, `width`, `round` (0 to 1: how far its top is rounded), `bumps` (how far it swells and dips, as a share of its width), `leaf` (the length of a leaf), `leaves` (sprays to a square unit of its surface), `far` (40). Colours `color`, `tipColor`. |
+| `geo:bed` | `border`, `roses`, `shade`, `dry`, `flowers` | `spacing` of its plants, `edge` (the height of its edging; 0: none), `sorts` (2: how many different plants of each kind are grown), `plants`, `detail` (`mesh` or `image`, for every plant), `far` (0). Colours `soil`, `edgeColor`. |
+
+A lawn's geometry is its ground, a sheet at y = 0.012 so that it can lie
+on other ground, and up to four tufts and two flowers, each an
+`instances` value. The places are one to each square of a grid of side
+1 / √`density`, moved about inside its square by the seed, kept where
+they fall inside the outline. A lawn that would be more than 60,000
+tufts is thinned to that many.
+
+A hedge's `path` is followed at its middle; at a corner the hedge keeps
+its width, and a path whose last place is its first is a ring with no
+ends. Its geometry is its body, one mesh standing on y = 0, and three
+sprays of leaves, each an `instances` value set on the body's surface.
+
+A bed's `plants` is a list, each a kind of plant by name or
+`{ "kind", "share", "props" }`: `share` (1) is how much of the bed is
+that plant's, and `props` are settings of its `geo:plant`. Each plant
+is grown `sorts` times, with seeds that follow from `seed`, and each
+mesh of each is an `instances` value. A bed of more than 5,000 plants
+is an error. It also gives `points`, a `{ "points": [...] }` of
+`{ "position", "kind" }`, one for each plant.
+
+A blade of grass and a leaf of a hedge are sent without normals, as the
+leaves of a plant are: each face is lit as the side it is.
+
+A setting out of its range, a kind there is none of, or an outline or
+path that is not a list of places, is an `invalid-planting` error that
+names the node and the setting.
+
+#### Patterns
+
+The pattern node (`geo:pattern`) is not built into `@vim3d/core`: the
+`@vim3d/patterns` package installs it, and `vim3d` commands install it
+for every scene. Every kind it knows is pictured, with its numbers,
+colours and definition, in [the catalogue](patterns/README.md).
+
+A pattern is a texture written as expressions: a few of them, over a
+place on a surface, that give its colour there and, where wanted, its
+height, its roughness and how solid it is. The node bakes a pattern to
+images. The same definition, seed and resolution give the same bytes on
+every machine, so every renderer draws the same surface.
+
+    node /geo/wall geo:box
+    set width 6
+    set height 3
+    set depth 0.3
+    node /geo/brick geo:pattern
+    set kind brick
+    connect /geo/wall/geometry /geo/brick/geometry
+    add geo
+    name wall
+    connect /geo/brick/geometry /obj/wall/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` | A built-in pattern: `brick`, `stone`, `concrete`, `plaster`, `wood`, `marble`, `tiles`, `shingles`, `asphalt`, `sand`, `grass`, `rust`, `fabric`, `checker`, or one a host has added. |
+| `definition` | A pattern written in the scene, as below. It is used instead of `kind`. |
+| `params`, `colors` | Objects that change the pattern's numbers and colours by name. A number outside the range its pattern gives is brought to the nearest end. A name the pattern does not have is an error that lists those it has. |
+| `seed` (0) | A whole number: another of the same pattern. It is `@seed`, and is added to the seed of every noise. |
+| `resolution` (128) | The images are this many pixels each way: a whole number from 4 to 1024. |
+| `size` | How far one tile of the image reaches, in scene units, in place of the pattern's own. |
+| `time` (0) | `@t`, for a pattern that changes. |
+| `width` (2), `depth` (2), `lie` (`flat`) | With nothing connected: the piece of surface the node makes, lying on the ground about the origin (`flat`) or standing on it facing +z (`upright`). |
+
+Its outputs are `image` (colours), `normal` (relief) and `roughness`,
+each `{ width, height, pixels, repeat: true }` with RGBA bytes row by row
+from the bottom, and `geometry`. A pattern with no `height` gives a level
+`normal`, and one with no `roughness` a white one, each a single pixel.
+
+`geometry` is the geometry connected to the node's `geometry` input,
+wearing the pattern: a mesh, a box, or a merge, transform, instances or
+levels of detail of those. Anything else is an error that names it. Each
+triangle is laid on the image from the side it most nearly faces (above
+or below, front or back, left or right), one image tile to `size` scene
+units, with up the surface up the image, so that courses run level round
+a corner and a brick is the same size on every wall. Corners are no
+longer shared between triangles. The mesh keeps its colours, which tint
+the image, or is white. It carries `image` and, where the pattern has
+them, `normalImage` and `roughnessImage`, which a renderer lays by the
+same `uvs`. `@vim3d/threejs` draws the relief on any object, and the
+roughness on one drawn with its physical material: an object that sets
+`roughness`, `metalness`, `transmission` or `ior`, or any geometry under
+sky lighting or an environment. The roughness image is then the
+roughness, and the object's own number does not scale it. The Blender
+exporter sends each image once (`images` of the render scene; a texture
+names one as `image:N`), so Cycles draws the same pixels.
+
+A definition is an object:
+
+| Member | Meaning |
+| --- | --- |
+| `color` | Required. `"#rrggbb"`; `"@name"`, one of `colors`; `{ "ramp": EXPR, "stops": [[value, colour], ...] }`, the colour for each value of an expression, mixed between two stops and held past the ends; `{ "mix": [colour, colour], "by": EXPR }`, all the first at 0 and all the second at 1; or `{ "r": EXPR, "g": EXPR, "b": EXPR }`, each from 0 to 1. A colour inside a `mix` is any of these. |
+| `height` | An expression: how high the surface stands, in scene units. Its slopes, taken across neighbouring pixels with the image repeating, become `normal`; `relief` (1) multiplies them. |
+| `roughness` | An expression from 0 (a mirror) to 1. |
+| `alpha` | An expression from 0 (nothing there) to 1. |
+| `size` (1) | How far one tile reaches, in scene units. |
+| `params` | Its numbers by name: each a number, or `{ "default", "min", "max" }`. |
+| `colors` | Its colours by name, each `"#rrggbb"`. |
+| `let` | Values by name, each an expression, worked out in the order written. One can read those before it. |
+| `about`, `notes` | What it is and what each number changes, for a catalogue. |
+
+An expression is as in section 3, with point attributes for names. It
+reads `@u` and `@v` (the place, from 0 to 1 across a tile, at the middle
+of a pixel), `@x` and `@y` (the same in scene units: `@u` and `@v` times
+`@size`), `@size`, `@seed`, `@t`, each of `params` and each of `let`. It
+reads no channel, and none of `$F`, `$FPS` or `$NFRAMES`. A value that is
+not a finite number at some pixel is an error that names the place.
+
+For the image to repeat with no seam, a noise is given its period: the
+number of its units one tile holds. `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`
+repeats; `fbm(@u * 8, @v * 8, 5)` does not. `brickid` takes the number of
+bricks and courses a tile holds the same way.
+
+A host adds patterns of its own by name with
+`patterns(contexts, { kinds })`, and `bakePattern(definition, options)`
+makes the images with no scene.
+
+#### Clouds
+
+`geo:clouds`, also from `@vim3d/patterns`, is a layer of cloud. A kind
+of cloud is a pattern, as a texture is: its `alpha` is where there is
+cloud, and its colour how bright the cloud is there seen from below.
+Every kind is pictured in [the catalogue](patterns/README.md#clouds).
+
+    node /geo/sky geo:clouds
+    set kind cumulus
+    set coverage 0.5
+    add geo
+    name clouds
+    connect /geo/sky/geometry /obj/clouds/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`cumulus`) | `cumulus`, `stratocumulus`, `altocumulus`, `cirrus`, `stratus`, `overcast`, or one a host has added. |
+| `definition` | A pattern with an `alpha`, used instead of `kind`. |
+| `coverage`, `softness` | From 0 to 1: how much of the sky the cloud fills, and how far its edges fade. Each sets the pattern's number of that name, where it has one. Left out (or −1), the kind's own stands. |
+| `height` | How high the layer floats, in scene units, from 1 to 100000. Left out (or −1), the kind's own: cumulus 1500, stratocumulus 1800, altocumulus 4500, cirrus 9000, stratus 700, overcast 1200, and 1500 for a definition. |
+| `scale` (1) | Multiplies the size of a tile of the pattern, from 0.05 to 20. |
+| `reach` (14) | The layer is a level square about the origin reaching this many heights each way, from 1 to 60. |
+| `wind` (270), `speed` (0) | The compass bearing the wind blows from, in degrees (north is −z, east is +x), and its speed in scene units a second. The image is laid `speed × time` further downwind, where `time` is the node's number input (0 with nothing connected). The image itself does not change. |
+| `opacity` (1) | From 0 to 1: multiplies how solid the cloud is. |
+| `horizon` | From 0 to 1: how much of the layer holds to the horizon. Left out (or −1), the kind's own: 1 for stratus and overcast, 0 for the rest and for a definition. |
+| `seed` (0), `resolution` (256), `params`, `colors` | As for `geo:pattern`. A kind's colours are `lit` and `base`. |
+
+Its outputs are `image` and `geometry`. The geometry is a mesh of 24 by
+24 squares at `height`, finer toward the middle, with `uvs` that lay one
+tile of the image to its size in scene units, the `image`, and
+`sky: true` (and `opacity` when it is under 1).
+
+With `horizon` above 0 the geometry also carries `horizon`, four numbers
+from 0 to 1: the colour of the image taken as a whole (each pixel
+weighted by its alpha) and the mean of its alpha times the setting. The
+sheet then goes on past its reach: four more rings of squares at
+`height`, at 1.6, 2.5, 12 and 150 times its reach, and a last ring under
+the outermost, below the level of the origin by 0.06 of its distance, so
+that the layer meets the horizon and passes under it.
+
+A mesh with `sky: true` and an `image` is drawn in the sky, not as a
+surface:
+
+- It is drawn where it is from the camera, with perspective, but behind
+  everything else, however far away that is, and in front of the sky and
+  its stars. A camera with no perspective does not draw it.
+- Its colour is the image's own bytes times the light of the time of
+  day: white in daylight, warm while the sun is near the horizon, dim and
+  blue at night. It takes no light from the scene's lights and casts and
+  receives no shadow.
+- It is as solid as the image's alpha times `opacity`, and thins to
+  nothing between 9 and 1 degrees above the horizon. A mesh that carries
+  `horizon` thins instead to that: with `f` the share of the image left
+  (1 at 9 degrees, 0 at 1), it is as solid as `alpha × f + horizon[3] ×
+  (1 − f)`, times `opacity`, and its colour is the image's and the
+  horizon's weighted by those two terms.
+
+A renderer that does not know `sky` draws the mesh as any other that
+carries an image. The Blender exporter sends such a mesh with each
+corner brought along its line of sight to nine tenths of the camera's
+far distance, which leaves it where it was in the picture, and Cycles
+draws it as light seen by the camera only. With no camera it is left
+out. Cloud does not dim the sun: a scene under an overcast sets its sun
+and sky to suit.
+
+#### Skies
+
+A sky by name is a scene file that sets the weather: `world` lines for
+the sun, the light of the sky and the haze, then a `geo:clouds` node and
+an object for each layer of cloud. A scene includes it:
+
+    vim3d 2
+    world origin 37.7749 -122.4194 10
+    world datetime 2026-06-18T16:30:00-07:00
+    include skies/broken.vim3d
+
+`@vim3d/patterns` has eight, as data (`skyKinds`): `clear`, `fair`,
+`hazy`, `mackerel`, `broken`, `overcast`, `mist` and `storm`. Each is
+pictured, with its file, in [the catalogue](patterns/README.md#skies).
+The time of day is not part of a sky: it is the scene's `world datetime`.
+
+A sky is `{ about, sun, light, haze, clouds }`: `sun` and `light` (1
+each) are written as `world sun intensity` and `world sky intensity`;
+`haze`, `{ density, height, color }`, as the three `world haze` lines,
+with density 0 where there is none; and each of `clouds`, a kind and any
+of `geo:clouds`' settings, as a node `/geo/sky-NAME` on an object
+`/obj/sky-NAME` (`-1`, `-2`, lowest first, where there are several).
+Every file also writes `world sky on`, `world sky lighting on` and
+`world sun on`, so a sky is the whole weather whatever came before it.
+`skyScene(name, sky)` gives the text.
+
+No file need be there. `withSkies(read)` wraps the function a host reads
+a scene's files with: a file the host does not have whose path ends in
+`skies/NAME.vim3d`, for a sky of that name, is that sky's text. A file
+that is there comes first, so a scene may keep and change its own copy.
+The `vim3d` and `vim3d-blender` commands read through it. Since `world`
+settings are last-one-wins, lines after the include change a sky.
+
+#### Water
+
+`geo:water`, also from `@vim3d/patterns`, is a surface of water. Every
+kind is pictured in [the catalogue](patterns/README.md#water).
+
+    node /geo/bay geo:water
+    set kind harbour
+    set width 200
+    set depth 120
+    add geo
+    name bay
+    connect /geo/bay/geometry /obj/bay/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`lake`) | `pond`, `pool`, `lake`, `river`, `harbour`, `sea`, or one a host has added. |
+| `definition` | Water written in the scene, as below, used instead of `kind`. |
+| `width` (40), `depth` (40), `level` (0) | A rectangle of water about the origin, with its surface at `level`. |
+| `calm` (1) | Multiplies the height of every wave, from 0 (level) to 10. |
+| `wind` (0) | Degrees added to the bearing of every wave and of the flow. |
+| `cuts` (64) | The surface is cut into this many squares along its longer side, from 1 to 256, and in proportion along the other. |
+| `seed` (0), `resolution` (256), `params`, `colors` | As for `geo:pattern`, for the water's surface. A kind's colours are `deep` and `shallow`. |
+
+A definition is an object: `surface`, required, a pattern (its colour is
+the water's, its `height` its ripples, and its `roughness` how sharply
+the water mirrors); `waves`, a list of `{ "length", "height", "toward" }`
+with optional `steep` (0.7) and `speed` (1); `flow`,
+`{ "speed", "toward" }`; and `about`. Lengths and heights are in scene
+units, and a bearing is a compass bearing in degrees: north is −z and
+east is +x.
+
+The surface is the sum of its waves (Gerstner waves). For a corner at
+rest at (x, z), a wave of length L, height A (above the level; the
+trough is as far below) and bearing unit vector d moves it, at the
+node's `time` input t (0 with nothing connected):
+
+    k = 2π / L        c = sqrt(9.81 / k) × speed        φ = k × (d · (x, z) − c × t)
+    up by A × sin φ,  along d by q × A × cos φ,  q = min(steep, 1 / (k × A × N))
+
+where N is the number of waves, so that the surface never folds over.
+Its normal is `(−Σ dx k A cos φ, 1 − Σ q k A sin φ, −Σ dz k A cos φ)`,
+normalized. The corners on the edge of the rectangle are not moved, so
+that the water meets its banks.
+
+Its outputs are `image`, `normal` and `geometry`: a mesh with those
+normals, `uvs` that lay one tile of the surface pattern to its size in
+scene units, slid `flow.speed × t` toward the flow's bearing, the
+pattern's `image` and `normalImage`, and two members of its own:
+`water: true`, and `roughness`, the pattern's roughness as one number
+(0.08 where it has none). A renderer uses a mesh's `roughness` in place
+of the object's own when it draws the mesh's image; the Blender exporter
+sends it the same way. The viewer mirrors the sky in the water; Cycles
+mirrors the scene. The water is opaque, and does not know the ground
+under it.
+
+#### Streets
+
+`@vim3d/streets` makes the ground between buildings: a whole street as
+one node, and each thing that stands in one as a node of its own. None
+is a stored model; each is built from its numbers. `vim3d` commands
+install the package. Every part and every kind is pictured, with its
+numbers, in [the catalogue](streets/README.md).
+
+    node /geo/street geo:street
+    set kind main
+    set length 90
+    add geo
+    name street
+    connect /geo/street/geometry /obj/street/geometry
+
+A street runs along x, `length` long about the origin, with the middle
+of its road at z = 0 and the road's surface at y = 0.
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`residential`) | `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`, or one a host has added. |
+| `definition` | A street written in the scene, as below, used instead of `kind`. |
+| `length` (60) | From 2 to 5000. |
+| `trees` (−1) | How far apart its tree pits are. 0: none. −1: as the kind has them. |
+| `road`, `walk` | Settings of `geo:road` and `geo:sidewalk`, laid over the kind's own. A `road` that has a `kind` or a `section` takes the place of the kind's lanes and width. |
+| `furniture` | A list, used in place of the kind's. |
+| `far` (0) | Above 0, the geometry is levels of detail: everything, and from this distance only the ground and its lamps, signals and signs. |
+| `seed` (0) | Another shading of the paving. |
+
+The sidewalks stand at the edges of the road, however wide its lanes make
+it.
+
+A definition is an object: `road`, settings for a `geo:road`; `walk`,
+settings for the `geo:sidewalk` on each side (left out: none, and what
+stands along the street stands on the ground); `median`, the width of an
+island down the middle of a road longer than 20; `grates`, `true` for a
+`geo:tree-grate` in every pit; `furniture`; and `about`.
+
+Each thing in `furniture` is an object:
+
+| Member | Meaning |
+| --- | --- |
+| `type` | A part's node type, such as `"geo:bench"`. Required. |
+| `props` | The part's settings, as the node takes them. |
+| `every` | How far apart they stand, from 0.5. Required. |
+| `start` (0) | How far along the first one is. |
+| `sides` (`both`) | `both`, `left` (z below 0), `right`, `alternate` (one side, then the other), or `middle` (on the line z = 0). |
+| `back` (0.6) | How far behind the face of the curb. |
+| `face` (`road`) | Which way its +z is turned: to the `road`, to the `walk`, or `along` the street. |
+
+The first on the right stands at x = `start` − `length` / 2 and the rest
+follow toward +x; the left side is the right side turned half way round
+about the origin. One that would stand in a tree pit is moved along to
+clear it.
+
+The outputs:
+
+| Output | What it is |
+| --- | --- |
+| `geometry` | A merge of the ground (one mesh: road, sidewalks, island) and, for each thing in `furniture` and for the grates, an `instances` geometry: the part's mesh once, and a matrix for each place. |
+| `lanterns` | The same for the `lantern` of every part that gives one, at the same places. An object given it with an `emission` is the street's lights lit. |
+| `trees` | Points: one for each tree pit, on the soil. |
+| `lamps` | Points: where each light of each lamp and signal is, each with the `color` of its lantern; a signal's also has an `intensity`, since it is fainter than a lamp. Connected to the `points` of a point light, they are a light at every lamp. |
+
+The parts are the nodes in the table above. Each stands at the origin
+with y = 0 as the ground it stands on. One with kinds takes `kind` and
+the numbers its kinds are written in; a number left unset is the
+kind's. The kinds and numbers of all of them are data, `streetParts`,
+which the catalogue lists.
+
+`geo:lamp` gives its post as `geometry`, the part that is lit as
+`lantern`, and `points`, one where each light is. Its numbers are
+`height`, `arm`, `arms` (1 to 4 lanterns or arms round the post) and
+`base`. `geo:signal` does the same; `lit` chooses which light is on
+(`red`, `amber`, `green`, `none`), and only that one is in `lantern`.
+
+`geo:sidewalk` has its curb's face at z = 0 and its paving toward +z.
+`strip` is the width of a planted strip behind the curb, `pits` how far
+apart tree pits are, and `drives` a list of places along x where a
+driveway crosses: there the curb drops and the paving ramps. It gives
+`trees`, a point for each pit or, with a strip, along the strip.
+
+`paving` names how it is paved: `slabs`, `scored`, `plain`, `tinted`,
+`brick`, `herringbone`, `basket`, `flags`, `setts` or `checker`. A
+paving is data (`pavingKinds`): how its pieces are laid, the size of
+one, the joint between them, how far their shade varies, and colours of
+its own. Every piece is two triangles with a colour, so nothing is
+textured. `slab` above 0 is the length of a piece, in place of the
+paving's own, and `joint` from 0 the width of a joint. A walk has at
+most 8,000 pieces: on a longer one they are made larger. `zones` is a
+list of lengths of curb that are painted, each `[from, to, paint]`.
+`geo:curb` takes `paint` for the whole of it: `none`, `red`, `yellow`,
+`white`, `green` or `blue`.
+
+**Roads.** `geo:road` is asphalt along x from curb to curb about z = 0,
+with its paint, and it is a `kind` or a `section`. A section is a list
+of lanes from the left curb (z below 0) to the right. Each lane is a
+string of words: what it is, then in any order its width, its direction
+and its kind.
+
+    node /geo/road geo:road
+    set section ["parking", "bike green", "buffer posts", "drive", "yellow solid-dashed", "drive", "bike", "parking angle 5"]
+
+| Lane | As wide as | Kinds (the first unless told) |
+| --- | ---: | --- |
+| `drive` | 3.3 | `plain`; `straight`, `left`, `right`, `left-straight`, `straight-right`: an arrow where the lane ends; `sharrow` |
+| `parking` | 2.4 | `parallel` (a tick at each space, every `stall`), `angle`, `unmarked` |
+| `bike` | 1.6 | `painted`, `green` (painted all over) |
+| `bus` | 3.5 | `red` (painted all over), `painted` |
+| `turn` | 3.3 | A middle lane for turning left out of either direction. |
+| `buffer` | 0.9 | `hatched`, `posts`, `curb` (a low island), `planted` |
+| `median` | 2 | `planted`, `paved`, `painted` |
+| `shoulder` | 1.5 | |
+
+A direction is `forward` (along +x), `back` or `both`. A lane with none
+goes the way of its side of the road: with `traffic` `right`, lanes at
+z above 0 go forward; with `ways` `one`, every lane does. A lane can
+also be an object: `type`, `kind`, `way`, `width`.
+
+The line between two lanes follows from them. Between lanes of traffic
+that go opposite ways it is yellow, of the kind `centre` names
+(`double`, `solid`, `dashed`, `solid-dashed`, `dashed-solid`, `none`);
+between lanes that go the same way, white dashes; beside a bike lane, a
+bus lane or a shoulder, an unbroken white line; each side of a `turn`
+lane, a yellow `solid-dashed` line with the dashes on the lane's own
+side. A buffer and a median paint their own edges. A string in the
+section that begins with a paint (`white`, `yellow`, `green`, `red`,
+`blue`, `black`) or is `none` names the line at that place instead: the
+paint, then the kind of line, then if wanted its width. One before the
+first lane or after the last runs along that edge of the road.
+
+A kind of road is a section by name (`roadKinds`): `two-way`,
+`one-way`, `four-lane`, `turn-lane`, `country`, `bike-lanes`,
+`green-lanes`, `protected`, `transit`, `boulevard`. `two-way` has no
+section: it is built from `width`, `lanes` (an odd count is one-way)
+and `parking`, the width of a parking lane along each curb. With a
+section the road is as wide as its lanes; a `width` set as well is made
+up by widening or narrowing the `drive` lanes, none below 2.
+
+`crosswalks` (`none`, `start`, `end`, `both`) paints a crossing of the
+kind `crossing` names (`zebra`, `ladder`, `lines`), `crosswalk` long,
+and `stops` a stop line across the lanes that come to that end. Other
+paint stops short of both. `symbols` is how far apart the bicycles of a
+bike lane and the arrows of a turn lane are painted. `covers` is how
+far apart manholes are, `drains` the storm drains in each gutter, and
+`wear` from 0 to 1 how much the road is mended, cracked, stained and
+holed; `seed` scatters them otherwise. A road is one mesh.
+
+**Paint, covers and wear, one at a time.** `geo:line` is a line of a
+kind (`lineKinds`: `solid`, `dashed`, `dotted`, `double`,
+`solid-dashed`, `dashed-solid`, `double-dashed`, `wide`) in a `color`
+that is a paint by name or any colour. It runs along x for its
+`length`, or through `path`, a list of 2 to 512 places `[x, z]`; at a
+corner it keeps its width, and a path that ends where it began goes all
+the way round. Each stripe of a kind lies so many line-widths to the
+right of the path, which for a path along +x is toward +z.
+`geo:marking` is a sign painted on the road for traffic that travels
+along +x, `length` from foot to head and `width` across
+(`markingKinds`): `arrow`, `left`, `right`, `left-straight`,
+`straight-right`, `bike`, `bike-lane`, `sharrow`, `diamond`,
+`stop-bar`, `yield`, `zebra`, `ladder`, `lines`, `hatch`, and `word`,
+which writes `text` in strokes, each word on a row of its own with the
+first nearest the reader. It has the letters A to Z, the digits and a
+hyphen; any other is left as a gap. `geo:cover` is iron in the ground:
+`manhole`, `drain`, `utility`, `valve`, `vault`. `geo:patch` is wear:
+`patch`, `trench`, `crack`, `pothole`, `stain`, each another shape for
+another `seed`. A pothole is drawn on the road and is not a hollow in
+it.
+
+Paint lies above the road in layers, so that no two surfaces share a
+height: wear at 0.004, a lane painted all over at 0.008, lines and
+markings at 0.012, covers at 0.016.
+
+**Where streets meet.** `geo:junction` is the ground where streets meet,
+about the origin. Its ways in are `east` (toward +x), `west`, `south`
+(toward +z) and `north`: all four for the kind `cross`, east, west and
+south for `tee`, east and south for `bend`, or the ones listed in
+`arms`. `street` is the kind of street that runs along x and `cross` the
+kind along z (the same, left out). The junction is the rectangle where
+the two streets would overlap, sidewalks included: asphalt in the middle,
+and in each of its four corners what the ways in on either side call
+for. Between two ways in there is a sidewalk corner whose curb turns with
+the radius `corner`, never more than the sidewalks leave room for; beside
+one way in only, the sidewalk is carried straight across; beside none, it
+goes round the outside of the bend. A street with no sidewalk leaves its
+side of a corner bare, so an alley opens onto a street as a mouth of
+asphalt. A crossing of the kind `crossing` (`zebra`, `ladder`, `lines`,
+`none`) lies over each way in, `crosswalk` long where the sidewalk beside
+it leaves room, with a pad of studs on the sidewalk at each end.
+
+With `length` above 0 a street of that length stands on each way in
+along x, and one `crossLength` long on each along z (−1: the same
+length). Each starts at the edge of the junction and runs outward. A
+street that comes to a junction paints no crossing of its own, and with
+`control` set it has a stop bar at the junction and none at its far end.
+`control stop` stands a stop sign on each way in; `control signals` a
+signal on a mast, green for the street along x and red for the one along
+z. Each stands on the corner to the right of those who arrive, facing
+them. With `length` 0 the junction is the middle alone, for streets of
+the scene to be brought to.
+
+`geo:grid` is blocks of streets about the origin: `columns` blocks along
+x and `rows` along z, the middles of its junctions `width` apart along x
+and `depth` apart along z, with a street of the kind `street` along x and
+`cross` along z between them. `edges open` runs the streets on half a
+block past the outermost junctions; `closed` stops them there, with bends
+at the corners of the grid and tees along its sides. `ground paved` draws
+the ground of each block, level with the sidewalks. A grid may have 400
+junctions.
+
+Both give `lanterns`, `trees` and `lamps` as a street does, for all their
+streets together. A grid also gives `blocks`, the middle of each block,
+and `lots`: places to build along the streets that run along x. The lots
+of a block are all one width, about `lot`, and fill its length; each
+point is the middle of a lot `lotDepth` deep (never more than half the
+block) whose front is at the back of the sidewalk, and carries `side`,
+the way its front looks. `geo:copy` with `orient horizontal` stands a
+building on each, its front to its street.
+
+    node /geo/town geo:grid
+    set columns 3
+    set rows 2
+    set control stop
+    node /geo/house geo:building
+    set kind italianate
+    set width 7.6
+    set depth 14
+    node /geo/houses geo:copy
+    set orient horizontal
+    connect /geo/town/lots /geo/houses/points
+    connect /geo/house/geometry /geo/houses/geometry
+
+Nothing is made twice. A junction is one mesh for each set of ways in,
+the street along x is one street and the street along z another, and
+each thing that stands along them is one mesh; all are drawn as
+instances at every place they stand. A grid of thirty-six blocks is made
+of exactly as many triangles as a grid of four. With `far`, both are
+levels of detail as a street is.
+
+A setting that is not a number in its range, a colour that is not a
+colour, a kind there is none of, or a part there is none of, is an
+`invalid-street` error that names the node and the setting.
+
+#### Buildings
+
+`geo:building`, `geo:grammar` and the part nodes (`geo:window`,
+`geo:door`, `geo:roof` and the rest) are not built into `@vim3d/core`. They come from the package
+`@vim3d/buildings`, installed through the context registry (§7):
+`compileScene(source, { contexts: buildings() })`. The Vim3D command
+line and the Blender exporter install them for every scene.
+
+Every kind, paint and part is shown, with its numbers and choices, in
+[the catalogue](buildings/README.md). The package writes that page from
+its own data: `buildingCatalog()` gives each kind's numbers with what
+they change, its paints with their colours, its parts, how many
+triangles it makes at each level of detail, and scenes that show it.
+
+Where `geo:lsystem` rewrites a string, `geo:grammar` rewrites a
+**shape**: a name and a box in space (an origin, three axes `x`, `y`,
+`z` and three sizes). A rule replaces a named shape by others, mostly by
+cutting its box into parts, and each part is rewritten in turn. A name
+with no rule is a final piece. So a building is a short list of rules,
+and the same rules on another lot give another building.
+
+| Prop | Meaning |
+| --- | --- |
+| `rules` | A list of rule strings (required). |
+| `start` | The name of the start shape (the first rule's). |
+| `width`, `depth` | The start shape's size along X and Z (10 each). |
+| `footprint` | The lot's outline in place of a rectangle: a list of `[x, z]` corners, in either order round, or a list of such lists, the outline and then its courtyards. Also an input, so it can be wired from `geo:footprint`. See "Lots of any shape" below. |
+| `fronts` | On a footprint, which walls `comp` calls `front`: `facing` (the default), `all` or `one`. |
+| `height` | Above 0, the start shape is a box that tall, standing on the ground and centred on the origin. At 0 (the default) it is a lot: a flat shape lying on the ground, to be extruded. |
+| `params` | Numbers the rules can name: `{"floors": 3}`. |
+| `colors` | The colour of final pieces by name: `{"Wall": "#c9b79a"}`. A name without one gets a grey fixed by the name. |
+| `parts` | A part to build at final pieces, by name: `{"Window": {"type": "geo:window", "arch": 1}}`. See "Parts" below. |
+| `glass` | Names of final pieces that are glass (`["Glass"]`). |
+| `seed` | Chooses between rules with weights (1). |
+
+A rule is `Name = successor`, `Name ? condition = successor`, and either
+with `: weight` at the end. The successor is a list of the following.
+
+| Written | Does |
+| --- | --- |
+| `Name` | Makes a shape of that name with the current box. |
+| `split(x) { size: successor \| ... }` | Cuts the box along `x`, `y` or `z` into parts, in order. |
+| `comp { face: successor \| ... }` | Replaces a solid by its faces: `front` (+z), `back`, `left`, `right`, `top`, `bottom`. `side` is every upright face without an entry of its own and `all` every face without one. A face with no entry is left out. A solid with an outline gives a wall for each of its edges, named by the way it faces, and for each edge of a courtyard a `court`. |
+| `inset(length)` | Draws a lot, a top or a solid in from its edges all round by that much, as its outline shrinks. If the outline comes apart the largest piece is kept, and if nothing is left the shape is gone. For a yard round a building, or a tower in tiers. |
+| `place(x, y, width, depth)` | On a flat shape, a rectangle `width` by `depth` with its corner `x` along and `y` up the shape: what `move(x, y, 0) size(width, depth, 0)` makes. On a shape with an outline it is moved to the nearest place where all of it is on the shape and clear of any courtyard, and made smaller, by three tenths up to four times, while there is no such place; then it is left out. The rectangle has no outline. It is how a chimney or a room on a roof stays on the roof, whatever the lot: `Top = Roof [ place(w * 0.6, h * 0.3, 0.75, 0.6) Chimney ]`. `extrude` then stands a mass on it. |
+| `bay(out, cut) { face: successor \| ... }` | Makes an angled bay on a face: a `front` standing `out` from the wall and narrower by `cut` at each end, a slanted `left` and `right` face joining it to the wall (`side` is both), and a `top` and `bottom` cap. With a `cut` of 0 the bay is square. The front and sides are faces like any other. A cap is a four-cornered piece: give it a name, not a rule that cuts it. |
+| `extrude(length)` | Gives a flat shape depth. A lot becomes a mass standing on it, with `y` up. Any other face is pushed out along the way it faces, or into the wall when the length is below 0. |
+| `slope(across, along)` | Tilts the top of a solid: `across` higher at its far side in `x` than at its near side, and `along` higher at its far side in `z` (0 when left out). Below 0 is lower. Its sides stay upright and its footprint the same; a slope steeper than the solid is tall stops at its base. For a fin or a wall cut on a rake. It comes last: a shape with a slope cannot be split or taken apart into faces. |
+| `move(x, y, z)`, `size(x, y, z)` | Moves the box along its own axes, or sets its three sizes. |
+| `[`, `]` | Remembers the box, and puts it back. |
+| `Nil` | Nothing. |
+
+**Sizes in a split.** A part's size is fixed (`1.2`) or flexible
+(`~1.2`). Fixed parts get their size. Flexible parts share what is left
+in proportion to their sizes: with length `L`, fixed sizes summing to
+`A` and flexible sizes `f_i`, part `i` is `f_i * (L - A) / sum(f)`.
+Fixed parts that do not fit all shrink alike.
+
+**Repeats.** A part followed by `*` is repeated. With `R` the sum of the
+repeated parts' sizes and `F` the sum of the other flexible sizes, there
+are `n = max(1, round((L - A - F) / R))` copies, and repeated parts are
+then flexible, so the row always fills the length exactly. Repeated
+parts that stand together repeat together: `~1: A * | ~3: B *` gives
+`A B A B`.
+
+**A face** from `comp` is a flat shape (its `z` size is 0) with `x`
+along it, `y` up it (on the top, toward the back) and `z` the way it
+faces, so `split(x)` on a facade cuts it into bays and `split(y)` into
+floors.
+
+**Arithmetic** in sizes and conditions is that of `geo:lsystem` rules.
+It can name the node's `params`, `width`, `height` and `depth`; the
+current box's sizes `w`, `h` and `d`; and `index` and `count`, the
+shape's place in the split that made it (from 0) and how many parts that
+split made.
+
+**Which rule.** Rules for a name are tried in the order written, and
+the first whose condition holds is used, so a rule with no condition
+after others says what happens otherwise. The rules straight after it
+with the same condition (or also none) are its alternatives: `seed`
+picks among them by weight (1 unless given). If no rule's condition
+holds the shape is dropped.
+
+The outputs are `geometry`, one mesh with a colour at every corner (a
+box for a solid piece, a rectangle for a flat one); `glass`, a second
+mesh holding the glass of every window and every piece named in `glass`,
+so a scene can connect it to an object with a shine the walls do not
+have (`roughness 0.08`, `metalness 0.35`); and `points`, one
+for each final piece: `{ position, tangent, up, normal, size, symbol,
+value, index, count }`: the box's origin, its `x`, `y` and `z` axes, its
+three sizes, its name, and its `x` size as `value`. These are what
+`geo:stamp` takes, so a final piece is somewhere to put a window. At
+most 100,000 pieces are made and rules nest at most 64 deep.
+
+```vim3d
+node /geo/house geo:grammar
+set rules ["Lot = extrude(floors * 3 + 0.6) Mass", "Mass = comp { front: Front | side: Wall | top: Roof }", "Front = split(y) { ~3: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~2.2: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }"]
+set width 9
+set depth 12
+set params {"floors": 3}
+```
+
+**Parts.** A window, a door, a roof, a wall of boards, a cornice, a panel, steps,
+a porch and a chimney are nodes of their own, each a
+function of a few numbers, with a `geometry` output. Lengths are in
+scene units and colours are `"#rrggbb"`.
+
+A window or a door fills an opening: it is built with x across the
+opening, y up it and z out of the wall, the opening's lower left corner
+at the origin and the wall face at z = 0. The opening is cut back
+`depth` into the wall, so the part carries its own reveal.
+
+| Node | Props |
+| --- | --- |
+| `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. Also `scroll` (0): the hood's two brackets scrolled. `keystone` (0): the size of a keystone at the head, in `keyColor`. `colonnettes` (0): the thickness of a slim round column each side, with a head in `capitalColor`. `sashColor`: the sashes and glazing bars in a colour of their own. Over an arch the casing and the hood follow the arch. |
+| `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
+| `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `surface` (`mesh`): `mesh` makes a strip for every board and every line; `image` makes one flat piece with `uvs` and an `image` that repeats. `bond` (0): with an image, a brick's length, which makes the wall brick: courses `board` high with upright joints, each course half a brick along from the one below, each brick a little lighter or darker than the next. `color`, `lineColor`. |
+| `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. `dormers` (0): that many dormers along each of the two slopes beside the ridge of a hip or a gable, or along the front and back of a mansard. Each is a window in a small gabled box `dormerWidth` (1.3) wide with walls `dormerHeight` (1.4) high, in `wallColor` with `trimColor` round its window and `glassColor` in it. As many are made as fit, and none on a roof too low to hold one. Has a `glass` output. `footprint`: an outline to cover in place of the rectangle, as `[x, y]` corners, or the outline and then its courtyards; see "Lots of any shape". |
+| `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a motif between each two, a row of small blocks, and mouldings stepping out to the crown. `brackets` (1), `dentils` (1): 0 leaves the brackets or the small blocks out. `pairs` (0): 1 sets the brackets in pairs. `scroll` (1): scrolled brackets, or with 0 plain blocks. `frieze` (`panels`): the motif between brackets, one of a frieze's. `color`, `accentColor` (the motif), `bracketColor`, `dentilColor`, `friezeColor`, `crownColor`. |
+| `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `motif` (`plain`): a figure on its field: `diamond`, `sunburst` (rays fanning up from the middle of the lower edge), `disc` or `cross`. `color`, `frameColor`, `motifColor`. |
+| `geo:stairs` | `width` (1.6), `height` (2.6): steps down from a door, out from the wall, a riser about every 0.18. `tread` (0.28), `landing` (1): the depth of a step and of the top. `wall` (0.16): the thickness of the wall each side, which slopes with the steps and ends in a post with a ball on it. `balusters` (0): 1 makes each side a rail on balusters over a low string; `kind` (`turned`) and `spacing` (0.15) as for a balustrade. `color`, `wallColor`, `trimColor`, `balusterColor`, `postColor`, `accentColor` (a panel on each post). |
+| `geo:deck` | `width` (4), `out` (2.6): a deck against a wall, that wide and that far out. `height` (2.6): its floor above the ground. `board` (0.14): the width of a floor board. `rail` (1): the height of the railing round its three open sides, 0 for none; `kind` (`square`) and `spacing` (0.12) are its balusters. `posts` (0.14): the size of a post, and `bay` (2.4) the most two posts stand apart; a deck high enough to see under stands on them. `stairs`: `none`, `front`, `left` or `right`, a flight `steps` (1.1) wide with treads `tread` (0.28) deep, down to the ground from that edge, with a gap in the railing for it. `skirt` (0): 1 closes in under the floor with upright boards. `color` (the boards), `frameColor`, `postColor`, `railColor`, `balusterColor`, `skirtColor`. |
+| `geo:fence` | `width` (6), `height` (1.1): a fence along its piece, standing on the ground. `kind`: `picket` (pointed pickets on two rails), `board` (boards edge to edge under a cap), `rail` (three rails) or `iron` (bars with spear points). `posts` (0.1): the size of a post, and `bay` (2.4) the most two stand apart. `picket` (0.09): the width of a picket or a board, and `spacing` (0.07) the gap between pickets or bars. `gate` (0): the width of a gate in the middle, between two taller posts, braced and latched. `color`, `postColor`, `gateColor`. |
+| `geo:portico` | `width` (1.7), `height` (3), `out` (0.9): a porch over a door: two columns with bases and heads, two flat ones against the wall, a beam, and with `pediment` (1) a small gable. `column` (0.17). `round` (0): 1 makes the two columns round, with `flutes` (0) and a `capital` (`doric`) as for a column. `arch` (0): an arch between the columns under the beam, 1 a half circle. `spindles` (0): the height of a row of spindles there in its place. `balcony` (0): the height of a balustrade round a flat top. `dentils` (0): 1 puts small blocks under the top. `color`, `accentColor`, `capitalColor`, `balusterColor`. |
+| `geo:chimney` | `width` (0.7), `depth` (0.7), `height` (2.4): a shaft, a band and two pots, standing up from a rectangle. `color`, `potColor`. |
+| `geo:bracket` | `width` (0.12), `height` (0.5), `out` (0.35): one bracket filling its piece: deep at the head, sweeping in, with a curl at the foot. `scroll` (1): with 0, two plain blocks. `color`. |
+| `geo:frieze` | `width` (4), `height` (0.45): a band across a wall, with a moulding above and below (`mould` 0.06 high, standing `out` 0.05) and a `motif` repeated every `spacing` (0.5): `dentils` (the default), `panels`, `discs`, `swags` (garlands hanging between knots), `scallops`, `diamonds` or `plain`. `color`, `motifColor`, `mouldColor`. |
+| `geo:balustrade` | `width` (2), `height` (0.95): balusters between two rails, with a post each end (`posts` 0.16 their size, 0 for none). `spacing` (0.14), `baluster` (0.08) and `rail` (0.07): the step between balusters and the thickness of each and of the rails. `kind` (`turned`): `turned`, `square` or `spindle`. `out` (0): how far from the wall it stands. `color`, `railColor`, `postColor`, `accentColor`. |
+| `geo:column` | `width` (0.4), `height` (3): a round column in the middle of its piece, its base as wide as the piece. `sides` (12). `flutes` (0): 1 stripes the shaft. `taper` (0.86): how much narrower the top is. `capital` (`doric`): `plain`, `doric`, `ionic` or `corinthian`. `out`: how far from the wall its middle stands (just clear of it). `color`, `capitalColor`. |
+| `geo:shingles` | `width` (3), `height` (1): a wall of shaped shingles `size` (0.16) wide in rows, each row half a shingle along from the one below. `pattern` (`fishscale`): `fishscale`, `diamond`, `square`, `sawtooth` or `hexagon`. Over about 5,000 shingles they are made bigger. `color`, `altColor` (odd rows), `lineColor` (the shadow between). |
+| `geo:pediment` | `width` (7), `pitch` (40): the triangle of wall under a roof's two slopes, as wide as its piece and as high as the pitch makes it. `field` (`shingles`): `shingles` (with `pattern` and `size` as above), `boards` or `plain`. `sunburst` (0.4): the share of the height, from the top, filled by rays in two colours. `window` (0.8), `windowHeight` (1.1): a window in the field, left out where it does not fit. `barge` (0.24): boards along the two slopes, standing `out` (0.3) and reaching `eave` (0.3) past the wall each side, with a disc at each foot (`scrolls` 1). `truss` (0): 1 puts a tie, a post and two struts across the peak. `finial` (0.9): the height of a spike on the peak. `color`, `altColor`, `lineColor`, `trimColor`, `bargeColor`, `sunColor`, `sunAltColor`, `finialColor`, `glassColor`, `sashColor`. Has a `glass` output. |
+| `geo:turret` | `width` (2.2), `height` (6): a round turret against a wall, as wide and as high as its piece, with a pointed roof `cone` (2.8) high above that and a spike (`finial` 0.8) on it. `sides` (12). `bands` (2): rings round it. `windows` (3): windows facing out, a row to each `storey` (3.4) of its height. `out`: how far from the wall its middle stands (a quarter of its width). `color`, `bandColor`, `roofColor`, `trimColor`, `glassColor`, `finialColor`. Has a `glass` output. |
+| `geo:storefront` | `width` (5), `height` (3.4): a shop front. A pier (`pier` 0.22) each end and a sign band (`fascia` 0.5) across the top; between them show windows over a low solid base (`bulkhead` 0.5) with a row of small lights (`transom` 0.55) above, each show window in up to `bays` (2) panes. A door `door` (1.05) wide is set back `recess` (0.9) into the front, `doorAt` (0.5) of the way along from the left; a `door` of 0 is none. `awning` (0): how far a striped awning reaches out. `color`, `bulkheadColor`, `fasciaColor`, `glassColor`, `wallColor`, `doorColor`, `awningColor`, `awningAltColor`. Has a `glass` output. |
+
+Roof kinds: `flat`; `hip`, four slopes, as high as half the shorter side
+times tan(`pitch`); `gable`, two slopes and a triangle of wall at each
+end; `shed`, one slope rising along y; `mansard`, steep slopes then a
+flat top.
+
+In a grammar's `parts`, an entry is a part's `type` and props. The part
+is built at every final piece of that name, to the piece's `x` and `y`
+sizes (which replace its `width` and `height`, or a roof's `width` and
+`depth`) and in the piece's own frame, so a window faces out of whatever
+wall it is in and a roof on a `top` face stands upright. `geo:stamp`
+can place any other geometry at the grammar's `points`.
+
+```vim3d
+set parts {"Window": {"type": "geo:window", "hood": 0.18}, "Door": {"type": "geo:door", "transom": 0.2}, "Roof": {"type": "geo:roof", "kind": "mansard"}}
+```
+
+See [the buildings example](examples/buildings.vim3d).
+
+**`geo:building`** is one building of a kind: a set of rules with the
+numbers, parts and colours that finish them, run through `geo:grammar`
+on a lot. Its outputs are the grammar's.
+
+| Prop | Meaning |
+| --- | --- |
+| `kind` | `victorian` (the default), `italianate`, `queenanne`, `edwardian`, `georgian`, `modern`, `contemporary`, `warehouse` or `tower`. |
+| `seed` | Picks everything the kind leaves open (1). |
+| `width`, `depth` | The lot. The kind's own if not given. |
+| `footprint`, `fronts` | A lot that is not a rectangle, as on `geo:grammar`. The width and depth are then the footprint's. |
+| `floors` | Whole floors above the ground floor. |
+| `params` | Any of the kind's numbers, such as `{"storey": 3.5}`. |
+| `paint` | The name of one of the kind's palettes, in place of the seed's choice: `teal`. |
+| `colors` | Colours by name, in place of the palette's: `{"Wall": "#ffffff"}`. |
+| `parts` | Changes to the kind's parts, a part at a time: `{"Cornice": {"pairs": 1, "frieze": "swags"}}`. The rest of each part stays. |
+| `definition` | A kind written in the scene, in place of `kind`. |
+| `detail` | `full`, `panels`, `mass`, `auto` or `lod`. See "Detail" below. |
+| `instances` | `off` (the default) or `on`: each part made once and placed. See "One part, many places" below. |
+| `surfaces` | `mesh` (the default) or `image`: how boarded and brick walls are made. See "Walls as images" below. |
+| `distance`, `near`, `far` | For `detail auto`: how far away the building is, and the two limits (80 and 400). |
+
+| Kind | What it is |
+| --- | --- |
+| `italianate` | San Francisco, the 1870s. A flat false front under a deep cornice on scrolled brackets; a slanted bay the full height, its tall windows arched with slim columns between them; an arched window with a hood and a keystone over the door; a porch on fluted columns; a long flight of steps; boarded walls. |
+| `victorian` | San Francisco, the 1880s: the Stick house. A square bay the full height with upright boards at its corners; panels with sunbursts under the windows and a band of discs over them; a porch on square posts with a row of spindles and a balustrade on top; a bracketed cornice that follows the bay. |
+| `queenanne` | San Francisco, the 1890s. A gable to the street, its field in fish-scale shingles under a sunburst, with boards along the slopes and a finial; a slanted bay under it; a band of shingles between the floors; an arched porch on round columns with a balustrade on top. |
+| `edwardian` | San Francisco after 1906: a flat classical front in two or three colours, of two or three floors. A slanted bay over the garage with two windows on its face and panels under them; the door set back behind two round columns up two steps; a band of small blocks over the ground floor; a deep cornice straight across. |
+| `georgian` | A brick house: brick in courses, even bays of twelve-paned windows with shutters, the door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the floors, a cornice, a hipped roof with a chimney at each end. |
+| `modern` | A rendered box that stands out over the ground floor, glazed from floor to ceiling; beside it a boarded wall set back with a balcony and a glass rail at every floor; a glass room under a flat slab on the roof. |
+| `contemporary` | A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence. |
+| `warehouse` | Brick in courses, piers between the bays, wide arched windows of small panes with stone sills, a loading door under a canopy, corbels under a stone coping, a raised middle to the parapet. |
+| `tower` | An office tower of the 1920s: a stone base with tall arched openings, piers running unbroken past dark panels and glass, solid corners, three setbacks, a crown and a mast. |
+
+A kind gives each number as a value or a range, `[low, high]`, and the
+seed picks within the range. It gives `palettes`, sets of colours that
+go together, and the seed picks one. Where its rules have alternatives
+the seed picks among them. So one kind and ten seeds are ten different
+buildings of one family. A number given on the node replaces the seed's
+choice and leaves every other choice as it was.
+
+A `definition` has `rules`, `width`, `depth`, `floors`, `params`,
+`palettes` and `parts`. With a `kind` of its own it is that kind with
+changes: its `params` and `parts` are added to the kind's and the rest
+replace it. `palettes` is an object of palettes by name, or a list of
+them. It can say what it is in `about`, and what each of its `params`
+changes in `notes`, by name; the catalogue shows both. A note that
+begins "From 0.5" marks a number as an option that is on or off. A colour in a part can name one of the building's colours with
+`@`, as in `"wallColor": "@Wall"`, and a number can name one of its
+numbers with `$`, as in `"pairs": "$pairs"`. The rules can name
+`floors` and every entry of `params`.
+
+```vim3d
+node /geo/house geo:building
+set kind victorian
+set seed 7
+```
+
+See [the street example](examples/street.vim3d).
+
+**Paint and ornament.** Every kind's palettes have names. `paint`
+names one, and `colors` changes any one colour of it. The four San
+Francisco kinds are painted as that city's wooden houses are: a body
+colour (`Wall`), a `Trim`, two accents (`Accent`, `Accent2`) that pick
+out panels, brackets and small blocks, the sashes (`Sash`), and `Gold`
+for capitals, finials and discs.
+
+| Kinds | `paint` |
+| --- | --- |
+| `italianate`, `victorian`, `queenanne` | `teal`, `sage`, `terracotta`, `cream`, `dove`, `lavender`, `olive`, `butter`, `sky`, `plum`, `midnight`, `rose` |
+| `edwardian` | `ivory`, `fog`, `sand`, `slate`, `mint`, `brick`, `white` |
+| `georgian` | `bottle`, `navy`, `oxblood`, `buff` |
+| `modern` | `white`, `charcoal`, `putty`, `ink` |
+| `contemporary` | `graphite`, `sand`, `steel` |
+| `warehouse` | `red`, `tan`, `buff`, `dark` |
+| `tower` | `limestone`, `sandstone`, `verdigris`, `granite` |
+
+Their ornament is a set of options in `params`. One that is on or off
+is a number, on above 0.5; left out, the seed decides.
+
+| Kind | Options |
+| --- | --- |
+| `italianate` | `quoins`: blocks up the corners in place of a panelled board. `pairs`: the cornice's brackets in pairs. `balusters`: balusters beside the steps in place of plain walls. `garage`: a garage door under the bay, or a small window. `crown`: the cornice's height. `out`, `cant`: how far the bay stands out and how much its sides slant. |
+| `victorian` | `gablet`: a small gable with a sunburst standing over the bay. `balusters`, `garage`, `crown`, `out` as above. |
+| `queenanne` | `turret`: a round turret at the corner by the door. `truss`: a truss across the gable's peak. `sunburst`: the share of the gable the sunburst fills. `pitch`: the roof's slope. `dormers`: how many dormers on each slope of the roof (0). `balusters`, `garage`, `out`, `cant` as above. |
+| `edwardian` | `garlands`: garlands in the cornice's frieze, on scrolled brackets set wide, in place of plain blocks set close. `garage`: a garage door, or a window. `shop`: a shop front under the bay in place of either, with the flats' own door beside it. `awning`: how far the shop's awning reaches out. |
+| `georgian` | `dormers`: how many dormers on each long slope of the roof (2). |
+| `contemporary` | `rake`: how much lower the top of each fin is at its outer edge than at the wall (0.55); 0 is level. `deck` (0): 1 gives the back a deck at the first floor, with a glazed door onto it and steps down to the yard. |
+
+Everything else is a part, and `parts` changes any of its props:
+
+```vim3d
+node /geo/house geo:building
+set kind queenanne
+set seed 4
+set paint "terracotta"
+set params {"turret": 1, "truss": 1}
+set parts {"Gable": {"pattern": "diamond", "finial": 1.4}, "Portico": {"arch": 0, "spindles": 0.3}}
+```
+
+See [the painted houses example](examples/painted-houses.vim3d).
+
+**Detail.** `geo:grammar` and `geo:building` take `detail`, for a
+building seen from far away:
+
+| `detail` | What is made |
+| --- | --- |
+| `full` | Everything (the default). |
+| `panels` | No parts. A piece with a part is a flat panel in the part's main colour: a window its glass (still in the `glass` output), a door its leaf, siding its boards' colour, a roof a flat top. Usually a tenth of the triangles. |
+| `mass` | One box round the whole building, in the colour that covers most of its walls: 12 triangles. |
+
+The rules run the same at every level, so the building is the same
+size and the `points` are the same. Parts that stand in front of a wall
+or above it (a porch, a chimney, a column, a balustrade, a bracket, a
+pediment, a turret) are left out below `full`, and steps are the wall
+behind them.
+
+`detail auto` picks the level from `distance`, how far the building is
+from where it is looked at: `full` nearer than `near` (80), `panels` up
+to `far` (400), `mass` beyond. Whatever places many buildings (a
+script, a city importer) sets each one's distance.
+
+`detail lod` gives every level at once, for the renderer to change
+between as the camera moves: `geometry` is a `lod` value with `full`
+from 0, `panels` from `near` and `mass` from `far`, and `glass` is one
+with nothing beyond `far`. It is three times the work to make and is
+only drawn by `@vim3d/threejs`.
+
+**One part, many places.** `instances "on"` (on `geo:grammar` and
+`geo:building`) makes each part once and lists where it goes: a part of
+one size put in three places or more is an `instances` value inside the
+merged `geometry`. What is drawn is the same; what is stored and sent
+to the graphics card is less, by a tenth for a house whose parts are
+all different sizes and by three quarters for a warehouse of one window
+repeated. Each such part is a draw of its own, so it suits a few large
+buildings better than a street of small ones.
+
+**Walls as images.** `geo:grammar` and `geo:building` take `surfaces`.
+With `mesh` a boarded or brick wall is a strip of mesh for every board
+or course. With `image` every `geo:siding` piece is one flat piece
+drawn with a small image that repeats, and brick has its upright
+joints. `geometry` is then a merge: the building's mesh, and one more
+mesh for each image, with `uvs` and an `image`
+(`{ width, height, pixels, repeat }`, as the plant nodes make). The
+pieces and `points` are the same. A brick house is a third of the
+triangles. `@vim3d/threejs` draws the images; a renderer that does not
+shows those walls white, which is why `mesh` is the default.
+
+A solid pushed out of a wall by `extrude` leaves out the face against
+the wall, and parts leave out the faces nothing can see.
+
+**Lots of any shape.** `footprint` on `geo:grammar` and `geo:building`
+is the lot's outline: `[x, z]` corners on the ground, 3 to 200 of them,
+in either order round. It must not cross itself. The lot is then where
+its corners are (a plain lot is centred on the node), and its front is
+its edge at the greatest z.
+
+A lot with courtyards is a list of outlines: the lot first, then up to
+16 courtyards, each inside the lot and clear of its edge and of the
+others: `[[[0,0],[20,0],[20,20],[0,20]], [[6,6],[14,6],[14,14],[6,14]]]`.
+A courtyard's walls face into it. In a rule's `comp` each is a `court`,
+or with no entry for that a `side`. The top of the mass and every roof
+leave the courtyard open, and `inset` widens it as it narrows the lot.
+See [the courtyards example](examples/courtyards.vim3d).
+
+```vim3d
+node /geo/lot geo:footprint
+set plan L
+set width 30
+set depth 24
+node /geo/b geo:building
+set kind warehouse
+set fronts all
+connect /geo/lot/footprint /geo/b/footprint
+```
+
+`extrude` stands the outline up as a solid. `comp` then gives a wall
+for each edge, each a flat face as wide as its edge that splits as any
+wall does, and a `top` and a `bottom` with the outline's shape. A wall
+is `front`, `back`, `left` or `right` by the way it faces, so an L has
+two fronts: its front and the wall in its corner. `fronts all` calls
+every wall a front, for a building that stands free; `fronts one` only
+the wall that faces forward most, for one door. A solid with an outline
+is split along `y` only (into floors), `size` stretches the outline
+with the box, and `inset` draws it in. `slope` and `bay` need a box.
+`detail mass` is the outline standing, not the box round it.
+
+A `geo:roof` on a top with an outline is made to the outline, and the
+node takes one itself: `footprint`, a list of `[x, y]` corners, as a
+prop or an input.
+
+The roof is the outline's straight skeleton (Aichholzer et al. 1995).
+Every edge moves inward at the same speed, staying parallel to itself.
+The strip an edge sweeps is one face of the roof, and a point's height
+is `distance the edge has moved * tan(pitch)`: with `d` the distance
+from a point to the line of the edge that reached it first,
+`height = d * tan(pitch)`. Where two strips meet is a hip, a valley
+or a ridge. The outline changes at two kinds of moment: an edge
+shrinks to nothing, or a corner runs into another edge and cuts the
+outline in two, each half then shrinking by itself.
+
+| Roof | How it is made |
+| --- | --- |
+| `hip` | The skeleton as it is. `overhang` starts the edges that far outside the walls, and so below their tops. |
+| `gable` | The same with some edges standing still: such an edge's face is an upright wall (Held and Palfrader 2016). They are the short ends of the outline's wings: an edge shorter than both its neighbours with a square corner or sharper at each end. With none (a square), or with `ridge` given, the edges that run across the ridge. |
+| `mansard` | The skeleton at 70 degrees, stopped at `rise`, with what is left of the outline as a flat top. |
+| `flat` | The outline, with the `parapet` round its edge: a wall 0.22 thick whose top is the strip the outline sweeps in moving in that far. |
+| `shed` | One plane over the whole outline, climbing from its furthest point forward, with each wall carried up to meet it. `overhang` carries the plane on that far past every wall, and into a courtyard; its low edge is level with the wall top. |
+
+Round a courtyard every roof does the same from both sides: a hip or a
+gable slopes down to eaves round the court as well, a mansard is steep
+to both, a flat roof has its low wall round the court, and a shed's one
+plane is cut through.
+
+Over an outline, `dormers` is how many stand on each slope that looks
+out of the building, where the slope has the room for them at the depth
+they reach: a short slope gets fewer or none, a hip's ends get them when
+they are wide enough, a gable end that stands gets none, and no dormer
+looks into a courtyard.
+
+The package exports the skeleton
+as `skeleton(loops, { weights, from, until })`, with `tidy` and
+`triangulate(outline, holes)`. A hole is a loop that runs clockwise.
+Two courtyards whose roofs meet each other and the outer roof at the
+very same moment are not dependable: give one a slightly different
+size.
+
+See [the lots example](examples/lots.vim3d).
+
+**A kind on a lot it was not written for** still builds. A shape
+squeezed to nothing, or given a size below zero by a rule's arithmetic,
+is dropped with everything it would have made. A piece too small for
+its part (under 0.3 either way) is a plain panel. Fixed parts of a
+split that do not fit shrink alike. So a tower on a 4 m lot loses its
+setbacks, and a row house too narrow for its steps has a blank wall
+there, and neither fails. What a kind stands on its roof (a chimney, a
+glass room, a smaller box, a tower's crown and mast) is put there with
+`place`, so on a lot with a notch or a courtyard it is still on the
+roof. A tower's setbacks are the lot drawn in with `inset`, so they
+follow its shape, and stop where the lot is too narrow to draw in.
 
 #### Heightfields and draping
 
