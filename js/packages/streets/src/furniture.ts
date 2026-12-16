@@ -1,28 +1,12 @@
-import { fail } from '@vim3d/core';
+import { type PartKind, type PartKinds, setUp as partSetUp } from '@vim3d/kit';
 
-import { arc, colorOf, type Invalid, type Made, made, Mesh, oneOf, type Places, plate, type Props, reader, type Rgb, shade, tube, type Vec3 } from './kit.js';
+import { arc, type Made, made, type Places, plate, type Props, shade, tube, type Vec3 } from './kit.js';
 import { written } from './paint.js';
 
-/** A kind of a part: what it is, and the numbers it comes with. A scene changes any of them by name. */
-export interface PartKind { readonly about: string; readonly numbers: Readonly<Record<string, number>>; readonly colors?: Readonly<Record<string, string>>; readonly words?: Readonly<Record<string, string>>; readonly choices?: Readonly<Record<string, string>> }
-export type PartKinds = Readonly<Record<string, PartKind>>;
+export { type PartKind, type PartKinds };
 
-/** The kind a part is asked to be, a reader of its numbers (the kind's own unless set) and of its colours. */
-export function setUp(props: Props, node: string, kinds: PartKinds, colors: Readonly<Record<string, string>>) {
-  const invalid: Invalid = message => fail('invalid-street', `${node}: ${message}`);
-  const kind = props.kind ?? Object.keys(kinds)[0];
-  if (typeof kind !== 'string' || !Object.hasOwn(kinds, kind)) return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
-  const read = reader(props, kinds[kind].numbers, invalid);
-  const tone = (name: string): Rgb => colorOf(props, name, kinds[kind].colors?.[name] ?? colors[name], invalid);
-  /** What is written on it: as set, or as the kind has it. */
-  const word = (name: string, otherwise = ''): string => {
-    const value = props[name] ?? kinds[kind].words?.[name] ?? otherwise;
-    return typeof value === 'string' && value.length <= 60 ? value : invalid(`${name} must be text, no more than 60 letters`);
-  };
-  /** One of the words a setting may be: as set, or as the kind has it, or the first of them. */
-  const pick = <T extends string>(name: string, from: readonly T[]): T => oneOf(props, name, from, (kinds[kind].choices?.[name] ?? from[0]) as T, invalid);
-  return { kind, read, tone, word, pick, invalid, mesh: new Mesh() };
-}
+/** The kind a part of a street is asked to be, with readers of its numbers, colours, words and choices. */
+export const setUp = (props: Props, node: string, kinds: PartKinds, colors: Readonly<Record<string, string>>) => partSetUp(props, node, kinds, colors, 'invalid-street');
 export const sphere = (y: number, radius: number, from = -90, to = 90, steps = 6): [number, number][] =>
   Array.from({ length: steps + 1 }, (_, i): [number, number] => {
     const angle = (from + (to - from) * i / steps) * Math.PI / 180;

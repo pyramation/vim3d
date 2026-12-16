@@ -1,6 +1,5 @@
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/vehicles/high-roof-van.mjs), under The San Francisco License:
-// the notice is in this package's README.
-import { type P, type Solid } from './solid.js';
+// First written for vim3d-sf-starter (packages/sf-scenes/src/vehicles/high-roof-van.mjs).
+import { type P, type Solid } from '@vim3d/kit';
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const lerp = (a: P, b: P, t: number): P => a.map((v, i) => mix(v, b[i], t));

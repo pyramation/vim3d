@@ -1,6 +1,7 @@
-// The low-poly solids the cars are built from: closed, flat-shaded meshes wound outward.
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/characters/mesh.mjs and vehicles/vehicle.mjs),
-// under The San Francisco License: the notice is in this package's README.
+/**
+ * Low-poly solids: closed, flat-shaded meshes wound outward, lofted from rings or cut as boxes, prisms and slabs.
+ * Cars and people are built from them.
+ */
 
 /** A point, a direction or a row of numbers. */
 export type P = number[];

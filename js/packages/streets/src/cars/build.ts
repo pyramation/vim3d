@@ -1,13 +1,13 @@
 // The cars themselves: a hull lofted from tail to nose, a cabin of glass, lamps, wheels and what is painted on.
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/vehicles/vehicle.mjs and car-wheel-layout.mjs),
-// under The San Francisco License: the notice is in this package's README.
-import { convertibleCabin } from './convertible.js';
-import { buildFastbackArch, buildFastbackGreenhouse, buildFastbackInterior, buildFastbackStripes, buildFastbackTrim } from './fastback.js';
-import { SENSOR_RIGS } from './sensors.js';
+// First written for vim3d-sf-starter (packages/sf-scenes/src/vehicles/vehicle.mjs and car-wheel-layout.mjs).
 import {
   applyMat4, box, compactBox, facetedBox, facetedPrism, loftPoints, type M4, mat4FromTRS, mat4Multiply, mat4RotateY, mat4Translate, orient, type P,
   quadSlab, type Solid, strut, transformMesh, xDisc,
-} from './solid.js';
+} from '@vim3d/kit';
+
+import { convertibleCabin } from './convertible.js';
+import { buildFastbackArch, buildFastbackGreenhouse, buildFastbackInterior, buildFastbackStripes, buildFastbackTrim } from './fastback.js';
+import { SENSOR_RIGS } from './sensors.js';
 import { highRoofVan } from './van.js';
 
 const DEG = Math.PI / 180;

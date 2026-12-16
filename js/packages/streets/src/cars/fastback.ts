@@ -1,7 +1,7 @@
-// From san-francisco-data/vim3d-sf-starter (packages/sf-scenes/src/vehicles/ev-fastback.mjs), under The San Francisco License:
-// the notice is in this package's README.
+// First written for vim3d-sf-starter (packages/sf-scenes/src/vehicles/ev-fastback.mjs).
+import { compactBox as box, loftPoints, type P, quadSlab, type SlabOptions, strut } from '@vim3d/kit';
+
 import { type Add, type Frame } from './build.js';
-import { compactBox as box, loftPoints, type P, quadSlab, type SlabOptions, strut } from './solid.js';
 
 export function buildFastbackTrim(add: Add, { halfW, hood, deck, belt, y0, zR, zF, noseW, tailW }: Partial<Frame> & { noseW: number }): void {
   const plate = (slot: string, outline: P[], z: number, depth: number): void =>
