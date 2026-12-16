@@ -3,6 +3,35 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.27.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.15.0...@vim3d/threejs@0.27.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **threejs:** handle half-float fallback, custom renderers, ambient restore, and procedural material hooks ([#176](https://github.com/pyramation/vim3d/issues/176)) ([27e9fd9](https://github.com/pyramation/vim3d/commit/27e9fd99a679a46bde79345dbfe2ce2d3e37b882))
+
+
+### Features
+
+* /img media sources and obj:projector node (Spec 2) ([#172](https://github.com/pyramation/vim3d/issues/172)) ([5a1764e](https://github.com/pyramation/vim3d/commit/5a1764ea25da4fa7a6d33071d5e86514b3971b4d))
+* add namespaced import PATH as NAME command to Spec 2 ([#167](https://github.com/pyramation/vim3d/issues/167)) ([1bd3ad9](https://github.com/pyramation/vim3d/commit/1bd3ad97570a770018eca26bbdbf0f2831f659f5))
+* below-horizon ground color for Nishita environments ([#166](https://github.com/pyramation/vim3d/issues/166)) ([c4e95b0](https://github.com/pyramation/vim3d/commit/c4e95b0c04f368f9021ab9cce15f58d41e85e0fb))
+* **core:** make geo:copy a core:forEach + geo:place + geo:merge shortcut ([#139](https://github.com/pyramation/vim3d/issues/139)) ([ecdac5c](https://github.com/pyramation/vim3d/commit/ecdac5c3850c99c6b67eab0879721c4000cffea9))
+* HDRI/Nishita world environment and Cycles path-tracing settings ([#158](https://github.com/pyramation/vim3d/issues/158)) ([52ba278](https://github.com/pyramation/vim3d/commit/52ba278752d00130c47bcfed742613cabd1b7710))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+* **threejs:** add section-cut, outline, studio-lighting plugins and createFrameRenderer ([#181](https://github.com/pyramation/vim3d/issues/181)) ([916b290](https://github.com/pyramation/vim3d/commit/916b29067b2e317d6f1609025d442e0b808fd4d9))
+* **threejs:** add Vim3DRenderPlugin API and shared HDR/depth pipeline ([#175](https://github.com/pyramation/vim3d/issues/175)) ([cbaab31](https://github.com/pyramation/vim3d/commit/cbaab315bad261f4cc20a5359e454103dc85b0f3))
+* **threejs:** vi keymap, modes, command palette and overlay ([#141](https://github.com/pyramation/vim3d/issues/141)) ([0bf0124](https://github.com/pyramation/vim3d/commit/0bf0124e63b02724c8586fb8ebaf34adbb152ca6))
+
+
+### BREAKING CHANGES
+
+* **core:** geo:copy no longer accepts graph or seed.
+
+
+
+
+
 # [0.26.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.25.0...@vim3d/threejs@0.26.0) (2026-12-16)
 
 ### Features

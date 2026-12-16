@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.1.1...@vim3d/blender@0.9.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **blender:** authored AO applies under physical sky lighting ([#149](https://github.com/pyramation/vim3d/issues/149)) ([ab976f2](https://github.com/pyramation/vim3d/commit/ab976f2e26c4dfcaa5f14fb0c0ab7264d5cbbbdb))
+
+
+### Features
+
+* /img media sources and obj:projector node (Spec 2) ([#172](https://github.com/pyramation/vim3d/issues/172)) ([5a1764e](https://github.com/pyramation/vim3d/commit/5a1764ea25da4fa7a6d33071d5e86514b3971b4d))
+* add namespaced import PATH as NAME command to Spec 2 ([#167](https://github.com/pyramation/vim3d/issues/167)) ([1bd3ad9](https://github.com/pyramation/vim3d/commit/1bd3ad97570a770018eca26bbdbf0f2831f659f5))
+* below-horizon ground color for Nishita environments ([#166](https://github.com/pyramation/vim3d/issues/166)) ([c4e95b0](https://github.com/pyramation/vim3d/commit/c4e95b0c04f368f9021ab9cce15f58d41e85e0fb))
+* **blender:** render authored curves as Blender curves ([#138](https://github.com/pyramation/vim3d/issues/138)) ([4d5fd79](https://github.com/pyramation/vim3d/commit/4d5fd7917eb461f67db2392bf562864d962e9af1))
+* HDRI/Nishita world environment and Cycles path-tracing settings ([#158](https://github.com/pyramation/vim3d/issues/158)) ([52ba278](https://github.com/pyramation/vim3d/commit/52ba278752d00130c47bcfed742613cabd1b7710))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+
+
+
+
+
 # [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.7.3...@vim3d/blender@0.8.0) (2026-12-16)
 
 ### Features

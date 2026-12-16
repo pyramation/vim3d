@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/plants",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Plants for Vim3D scenes: trees, leaves, bark and flowers grown from a few numbers.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/plants",

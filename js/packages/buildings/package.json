@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/buildings",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Buildings for Vim3D scenes: masses, facades and roofs made by rules that cut a shape into parts.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/buildings",

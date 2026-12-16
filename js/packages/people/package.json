@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/people",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "People for Vim3D scenes: low-poly figures by kind, with builds, clothes, hair, hats, bags, things to carry and poses as settings.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/people",

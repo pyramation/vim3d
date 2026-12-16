@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.20.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.12.0...@vim3d/cli@0.20.0) (2026-12-16)
+
+
+### Features
+
+* /img media sources and obj:projector node (Spec 2) ([#172](https://github.com/pyramation/vim3d/issues/172)) ([5a1764e](https://github.com/pyramation/vim3d/commit/5a1764ea25da4fa7a6d33071d5e86514b3971b4d))
+* add namespaced import PATH as NAME command to Spec 2 ([#167](https://github.com/pyramation/vim3d/issues/167)) ([1bd3ad9](https://github.com/pyramation/vim3d/commit/1bd3ad97570a770018eca26bbdbf0f2831f659f5))
+* HDRI/Nishita world environment and Cycles path-tracing settings ([#158](https://github.com/pyramation/vim3d/issues/158)) ([52ba278](https://github.com/pyramation/vim3d/commit/52ba278752d00130c47bcfed742613cabd1b7710))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+* **threejs:** vi keymap, modes, command palette and overlay ([#141](https://github.com/pyramation/vim3d/issues/141)) ([0bf0124](https://github.com/pyramation/vim3d/commit/0bf0124e63b02724c8586fb8ebaf34adbb152ca6))
+* **tiles:** bind multiple source:tiles inputs to one builder ([#155](https://github.com/pyramation/vim3d/issues/155)) ([cc96743](https://github.com/pyramation/vim3d/commit/cc967437876c793fed990c5fe97fd8cc84d96694))
+
+
+
+
+
 # [0.19.0](https://github.com/pyramation/vim3d/compare/@vim3d/cli@0.18.3...@vim3d/cli@0.19.0) (2026-12-16)
 
 ### Features

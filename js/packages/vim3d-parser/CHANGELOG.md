@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.9.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.7.0...@vim3d/parser@0.9.0) (2026-12-16)
+
+
+### Features
+
+* add namespaced import PATH as NAME command to Spec 2 ([#167](https://github.com/pyramation/vim3d/issues/167)) ([1bd3ad9](https://github.com/pyramation/vim3d/commit/1bd3ad97570a770018eca26bbdbf0f2831f659f5))
+
+
+
+
+
 # [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/parser@0.7.0...@vim3d/parser@0.8.0) (2026-12-07)
 
 ### Features

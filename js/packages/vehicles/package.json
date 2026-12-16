@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/vehicles",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Vehicles for Vim3D scenes: cars, vans, a bus, motorcycles and trams, each a node with kinds, numbers, choices and colours.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/vehicles",

@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/kit",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "What a package of Vim3D assets is made with: a mesh of flat faces, bars and turned shapes, faceted solids, and readers for a part's kind, numbers and colours.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/kit",

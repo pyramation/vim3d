@@ -3,6 +3,42 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.23.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.14.0...@vim3d/core@0.23.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **core:** preserve authored view camera through storage and edits ([#148](https://github.com/pyramation/vim3d/issues/148)) ([9d8177c](https://github.com/pyramation/vim3d/commit/9d8177c800698e08ecd1bf712f49074fbcc7c436))
+
+
+### Features
+
+* /img media sources and obj:projector node (Spec 2) ([#172](https://github.com/pyramation/vim3d/issues/172)) ([5a1764e](https://github.com/pyramation/vim3d/commit/5a1764ea25da4fa7a6d33071d5e86514b3971b4d))
+* add namespaced import PATH as NAME command to Spec 2 ([#167](https://github.com/pyramation/vim3d/issues/167)) ([1bd3ad9](https://github.com/pyramation/vim3d/commit/1bd3ad97570a770018eca26bbdbf0f2831f659f5))
+* below-horizon ground color for Nishita environments ([#166](https://github.com/pyramation/vim3d/issues/166)) ([c4e95b0](https://github.com/pyramation/vim3d/commit/c4e95b0c04f368f9021ab9cce15f58d41e85e0fb))
+* **core:** accept geometry lists in geo:merge ([#132](https://github.com/pyramation/vim3d/issues/132)) ([c07811a](https://github.com/pyramation/vim3d/commit/c07811a41c88918feff8eddade0f8b3974d1edcc))
+* **core:** add geo:attribute-random and geo:attribute-set point nodes ([#137](https://github.com/pyramation/vim3d/issues/137)) ([3225c24](https://github.com/pyramation/vim3d/commit/3225c24c1551edfb2b32641a45e28975cda18f53))
+* **core:** add geo:jitter seeded point jitter node ([#133](https://github.com/pyramation/vim3d/issues/133)) ([11a7bc8](https://github.com/pyramation/vim3d/commit/11a7bc8fbc20cb84c116e91e10aaf04916222a55))
+* **core:** add geo:place node for placing geometry at a point frame ([#131](https://github.com/pyramation/vim3d/issues/131)) ([e5f2120](https://github.com/pyramation/vim3d/commit/e5f2120f2017ad0963f023fd9c01bb562036d7d1))
+* **core:** add geo:point-filter node ([#135](https://github.com/pyramation/vim3d/issues/135)) ([5e545a4](https://github.com/pyramation/vim3d/commit/5e545a4f5448efcdc847f7b198ee8c853937bd5b))
+* **core:** add parameterized footprint geometry node ([#130](https://github.com/pyramation/vim3d/issues/130)) ([5208573](https://github.com/pyramation/vim3d/commit/5208573b03428115b2a383b5b1daa9d50ccf0fb0))
+* **core:** applySceneCommand for immutable StorageGraph edits ([#142](https://github.com/pyramation/vim3d/issues/142)) ([cafadc5](https://github.com/pyramation/vim3d/commit/cafadc5754d657913114673c333985a8c7c9fabf))
+* **core:** drape point lists onto heightfields ([#136](https://github.com/pyramation/vim3d/issues/136)) ([20f977c](https://github.com/pyramation/vim3d/commit/20f977cf1be72f2a6054b32b4069ef7cbad59c7b))
+* **core:** expose placement samples from geo:resample ([#134](https://github.com/pyramation/vim3d/issues/134)) ([e7b9bdb](https://github.com/pyramation/vim3d/commit/e7b9bdbd31857b3c599b835ba265e462f93fe489))
+* **core:** make geo:copy a core:forEach + geo:place + geo:merge shortcut ([#139](https://github.com/pyramation/vim3d/issues/139)) ([ecdac5c](https://github.com/pyramation/vim3d/commit/ecdac5c3850c99c6b67eab0879721c4000cffea9))
+* HDRI/Nishita world environment and Cycles path-tracing settings ([#158](https://github.com/pyramation/vim3d/issues/158)) ([52ba278](https://github.com/pyramation/vim3d/commit/52ba278752d00130c47bcfed742613cabd1b7710))
+* opt-in sky environment lighting and view transform (AgX) ([#143](https://github.com/pyramation/vim3d/issues/143)) ([9e4585d](https://github.com/pyramation/vim3d/commit/9e4585d4544f219a7152b5d4f9c374c44be44585))
+* **tiles:** bind multiple source:tiles inputs to one builder ([#155](https://github.com/pyramation/vim3d/issues/155)) ([cc96743](https://github.com/pyramation/vim3d/commit/cc967437876c793fed990c5fe97fd8cc84d96694))
+
+
+### BREAKING CHANGES
+
+* **core:** geo:copy no longer accepts graph or seed.
+
+
+
+
+
 # [0.22.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.21.0...@vim3d/core@0.22.0) (2026-12-16)
 
 ### Features

@@ -3,6 +3,26 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.11.0](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.3.0...@vim3d/tiles@0.11.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **tiles:** dedupe features across visible tiles ([#151](https://github.com/pyramation/vim3d/issues/151)) ([acfdac4](https://github.com/pyramation/vim3d/commit/acfdac4d98e9ade79af4d94c627c53f05fef08fb))
+* **tiles:** select bounded coarse cells for overview views ([#161](https://github.com/pyramation/vim3d/issues/161)) ([2d4430e](https://github.com/pyramation/vim3d/commit/2d4430e62910461d72e86a6742972c857f92aab0))
+
+
+### Features
+
+* **tiles:** allow a bounded bbox margin for secondary sources ([#163](https://github.com/pyramation/vim3d/issues/163)) ([b173771](https://github.com/pyramation/vim3d/commit/b17377139953e15bbcba6de0070c57040c1aa375))
+* **tiles:** bind multiple source:tiles inputs to one builder ([#155](https://github.com/pyramation/vim3d/issues/155)) ([cc96743](https://github.com/pyramation/vim3d/commit/cc967437876c793fed990c5fe97fd8cc84d96694))
+* **tiles:** let a detail budget take its own stable rank ([#169](https://github.com/pyramation/vim3d/issues/169)) ([b80a41d](https://github.com/pyramation/vim3d/commit/b80a41dc2acfe355db4f2f0a7115335949f5ad40))
+* **tiles:** share a detail budget across a builder binding's tiles ([#164](https://github.com/pyramation/vim3d/issues/164)) ([13619d5](https://github.com/pyramation/vim3d/commit/13619d5e802ebb7caf9a3b23167fd93e91e4f1ed))
+
+
+
+
+
 ## [0.10.2](https://github.com/pyramation/vim3d/compare/@vim3d/tiles@0.10.1...@vim3d/tiles@0.10.2) (2026-12-16)
 
 * Follow `@vim3d/core` 0.22.0.

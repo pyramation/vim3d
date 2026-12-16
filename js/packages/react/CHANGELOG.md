@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.13.0](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.9.0...@vim3d/react@0.13.0) (2026-12-16)
+
+
+### Features
+
+* **threejs:** vi keymap, modes, command palette and overlay ([#141](https://github.com/pyramation/vim3d/issues/141)) ([0bf0124](https://github.com/pyramation/vim3d/commit/0bf0124e63b02724c8586fb8ebaf34adbb152ca6))
+
+
+
+
+
 ## [0.12.4](https://github.com/pyramation/vim3d/compare/@vim3d/react@0.12.3...@vim3d/react@0.12.4) (2026-12-16)
 
 * Follow `@vim3d/core` 0.22.0 and `@vim3d/threejs` 0.26.0.
