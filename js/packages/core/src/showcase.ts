@@ -58,6 +58,8 @@ export interface ShowcaseOptions {
   readonly rest?: boolean;
   /** Turn each thing about the upright axis by so many degrees: for things made facing along the row. */
   readonly turn?: number;
+  /** The time of day, as `HH:MM`: 10:30 as it comes. Near 13:00 the sun is overhead, for things that lie flat. */
+  readonly at?: string;
 }
 /** A scene, and the size to render it at. */
 export interface Showcase { readonly scene: string; readonly size: readonly [number, number] }
@@ -109,7 +111,7 @@ export function showcase(name: string, labels: readonly string[], things: readon
   const scene = `vim3d 2
 world origin 37.7749 -122.4194 10
 world timezone America/Los_Angeles
-world datetime 2026-06-18T10:30:00-07:00
+world datetime 2026-06-18T${/^\d\d:\d\d$/.test(options.at ?? '') ? options.at : '10:30'}:00-07:00
 world sky on
 world sky lighting on
 world sky intensity 0.7
