@@ -1,5 +1,6 @@
 import { type ContextValues, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
+import { gridChoices, gridDefaults, gridOf, junctionChoices, junctionDefaults, junctionOf } from './junction.js';
 import { partColors, partNumbers, type StreetPart, streetParts } from './parts.js';
 import { type StreetKinds, streetKinds, streetOf } from './street.js';
 
@@ -7,12 +8,13 @@ export const name = '@vim3d/streets';
 export { type CatalogPart, type StreetCatalog, streetCatalog, streetCatalogMarkdown, type StreetPicture, type StreetWeight } from './catalog.js';
 export { type PartKind, type PartKinds } from './furniture.js';
 export { curbPaints, type PavingKind, pavingKinds, pavingMost } from './ground.js';
+export { type Arm, armNames, gridChoices, gridDefaults, gridMost, gridNotes, gridOf, junctionChoices, junctionDefaults, junctionKinds, junctionNotes, junctionOf, type Network } from './junction.js';
 export { arc, type Made, type Places, tube } from './kit.js';
 export { lampKinds, signalKinds } from './lights.js';
-export { type Flat, lettering, type LineKind, lineKinds, type MarkingKind, markingKinds, paints, stroke } from './paint.js';
+export { aside, type Flat, lettering, type LineKind, lineKinds, type MarkingKind, markingKinds, paints, stroke } from './paint.js';
 export { partColors, partNotes, partNumbers, type StreetPart, streetParts } from './parts.js';
 export { laneTypes, type RoadKind, roadKinds, roadWidth } from './road.js';
-export { type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
+export { type BuiltStreet, type Drawn, streetBuilt, type StreetDefinition, type StreetFurniture, type StreetKinds, streetKinds, streetOf } from './street.js';
 export { coverKinds, patchKinds } from './wear.js';
 
 export interface StreetsOptions {
@@ -49,6 +51,22 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
       { name: 'road', type: 'object' }, { name: 'walk', type: 'object' }, { name: 'furniture', type: 'object' },
     ],
     evaluate: ({ path, props }) => freeze(streetOf(props, path, kinds)) as unknown as ContextValues,
+  }, {
+    type: 'geo:junction', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
+    props: [
+      { name: 'kind', type: 'string', default: 'cross' }, { name: 'arms', type: 'object' }, { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
+      ...Object.entries(junctionDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
+      ...Object.entries(junctionChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
+    ],
+    evaluate: ({ path, props }) => freeze(junctionOf(props, path, kinds)) as unknown as ContextValues,
+  }, {
+    type: 'geo:grid', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps', 'lots', 'blocks']),
+    props: [
+      { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
+      ...Object.entries(gridDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
+      ...Object.entries(gridChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
+    ],
+    evaluate: ({ path, props }) => freeze(gridOf(props, path, kinds)) as unknown as ContextValues,
   }];
 }
 

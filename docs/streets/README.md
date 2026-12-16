@@ -9,6 +9,7 @@ scene units, which are metres.
 
 - [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`alley`](#alley), [`path`](#path)
 - [Changing a street](#changing-a-street), [a road by its lanes](#a-road-by-its-lanes), [lit lanterns](#lit-lanterns), [trees](#trees)
+- [Where streets meet](#where-streets-meet): [`geo:junction`](#geojunction), [`geo:grid`](#geogrid)
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
 - [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate)
@@ -253,6 +254,124 @@ given them as its `points`, shines at every one:
     add geo
     name trees
     connect /geo/trees/geometry /obj/trees/geometry
+
+## Where streets meet
+
+### `geo:junction`
+
+![a main street crossed by a residential one, with signals](images/junction.jpg)
+
+![cross, tee, bend](images/junction-kinds.jpg)
+
+Where streets meet, about the origin: the asphalt where the roads cross, a sidewalk corner with a rounded curb between each two ways in, a crossing over each, and a pad of studs where a crossing meets a corner. With `length`, a street stands on each way in: `street` along x, `cross` along z.
+
+    node /geo/corner geo:junction
+    set street main
+    set cross residential
+    set length 30
+    set control signals
+    add geo
+    name corner
+    connect /geo/corner/geometry /obj/corner/geometry
+    add geo
+    name corner-lit
+    emission 1.6 1.5 1.2 1
+    connect /geo/corner/lanterns /obj/corner-lit/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `kind` | `cross` | `cross`, `tee`, `bend`. |
+| `arms` |  | Its ways in, in place of the kind's: a list of `east` (toward +x), `west`, `south` (toward +z), `north`. |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `cross` | as `street` | The kind of street that runs along z. |
+| `length` | 0 | How long the street on each way in along x is. 0: the junction alone, for streets of the scene to meet at. |
+| `crossLength` | -1 | How long the street on each way in along z is. -1: as long as `length`. |
+| `corner` | 1.5 | The radius of the curb at each corner. It is never more than the sidewalks leave room for. |
+| `crosswalk` | 3 | How long each crossing is, along the street it crosses. A narrow sidewalk leaves less. |
+| `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
+| `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
+| `seed` | 0 | Another shading of the paving and scattering of wear. |
+| `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
+| `control` | `none` | What stops traffic: a stop sign on each way in, or signals, green along x and red along z. One of `none`, `stop`, `signals`. |
+
+| Kind | What it is | Its ways in |
+| --- | --- | --- |
+| `cross` | Two streets cross: four ways in, a rounded corner between each two. | `east`, `west`, `south`, `north` |
+| `tee` | A street ends at another: three ways in, and an unbroken sidewalk across from the one that ends. | `east`, `west`, `south` |
+| `bend` | A street turns a corner: two ways in, with the sidewalk carried round the outside. | `east`, `south` |
+
+Besides `geometry` it gives `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit of its streets. `lamps`: Where every light is, with its colour.
+
+The one pictured first stands 63 things. It is made as 7,054 triangles, which draw as 25,766.
+
+### `geo:grid`
+
+![three blocks by two, with a house on every lot](images/grid.jpg)
+
+Blocks of streets, about the origin: streets of one kind along x and of another along z, a junction wherever two meet, and the ground of each block between. Every street along x is one street drawn at all its places, and so is every junction of one shape, so a large grid is made as little as a small one.
+
+    node /geo/town geo:grid
+    set columns 3
+    set rows 2
+    set width 96
+    set depth 60
+    set control stop
+    add geo
+    name town
+    connect /geo/town/geometry /obj/town/geometry
+    add geo
+    name town-lit
+    emission 1.6 1.5 1.2 1
+    connect /geo/town/lanterns /obj/town-lit/geometry
+    node /geo/house geo:building
+    set kind italianate
+    set seed 3
+    set width 7.6
+    set depth 14
+    set detail panels
+    node /geo/houses geo:copy
+    set orient horizontal
+    connect /geo/town/lots /geo/houses/points
+    connect /geo/house/geometry /geo/houses/geometry
+    add geo
+    name houses
+    connect /geo/houses/geometry /obj/houses/geometry
+    node /geo/tree geo:plant
+    set kind tree
+    set height 7
+    set spread 5
+    node /geo/trees geo:copy
+    set orient none
+    set instances on
+    connect /geo/town/trees /geo/trees/points
+    connect /geo/tree/geometry /geo/trees/geometry
+    add geo
+    name trees
+    connect /geo/trees/geometry /obj/trees/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| `street` | `residential` | The kind of street that runs along x: `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`. |
+| `cross` | as `street` | The kind of street that runs along z. |
+| `columns` | 2 | How many blocks there are along x. |
+| `rows` | 2 | How many blocks there are along z. |
+| `width` | 100 | From the middle of one junction to the middle of the next, along x. |
+| `depth` | 60 | The same along z. |
+| `lot` | 8 | About how wide each lot is, along its street. The lots of a block are all one width, which fills it. |
+| `lotDepth` | 16 | How deep each lot is, back from the sidewalk. Never more than half the block. |
+| `corner` | 1.5 | The radius of the curb at each corner. It is never more than the sidewalks leave room for. |
+| `crosswalk` | 3 | How long each crossing is, along the street it crosses. A narrow sidewalk leaves less. |
+| `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
+| `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
+| `seed` | 0 | Another shading of the paving and scattering of wear. |
+| `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
+| `control` | `none` | What stops traffic: a stop sign on each way in, or signals, green along x and red along z. One of `none`, `stop`, `signals`. |
+| `edges` | `open` | Whether the streets run on past the outermost junctions, or stop at them. One of `open`, `closed`. |
+| `ground` | `paved` | Whether the ground of each block is drawn, level with the sidewalks. One of `paved`, `none`. |
+
+Besides `geometry` it gives `lots`: Places to build: the middle of each lot along the streets that run along x, each with `side`, the way its front looks. `geo:copy` with `orient horizontal` stands a building on each, facing its street. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
+
+The one pictured first stands 210 things. It is made as 3,070 triangles, which draw as 72,948.
 
 ## The ground
 

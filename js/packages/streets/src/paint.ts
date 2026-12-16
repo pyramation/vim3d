@@ -25,35 +25,52 @@ export function paintOf(props: Props, name: string, otherwise: string, invalid: 
   return colorOf({ [name]: hex }, name, hex, invalid);
 }
 
-/**
- * A band of paint along a line of points on the ground: `width` wide, its middle `offset` to the right of the line
- * (toward +z for a line that runs along +x), at height `y`. `dash` breaks it: so much painted, so much bare, and
- * where the first dash starts. A line whose last point is its first goes all the way round.
- */
-export function stroke(mesh: Mesh, points: readonly Flat[], offset: number, width: number, color: Rgb, y: number, dash?: readonly [number, number, number?]): void {
+/** A line of points made ready to be followed at a distance to one side: its spans, their lengths, and a place on each. */
+function framed(points: readonly Flat[]) {
   const path = points.filter((point, i) => i === 0 || Math.hypot(point[0] - points[i - 1][0], point[1] - points[i - 1][1]) > 1e-9);
   const closed = path.length > 3 && Math.hypot(path[0][0] - path[path.length - 1][0], path[0][1] - path[path.length - 1][1]) < 1e-9;
   if (closed) path.pop();
   const count = path.length, spans = closed ? count : count - 1;
-  if (spans < 1 || !(width > 0)) return;
   const lengths: number[] = [], sides: Flat[] = [];
   for (let i = 0; i < spans; i++) {
     const a = path[i], b = path[(i + 1) % count], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     lengths.push(length);
     sides.push([-(b[1] - a[1]) / length, (b[0] - a[0]) / length]);
   }
-  // At a corner the band keeps its width: its edge runs out along the line that halves the corner.
+  // At a corner the distance is kept: the line beside it runs out along the line that halves the corner.
   const mitres = path.map((_, i): Flat => {
+    if (spans < 1) return [0, 0];
     const before = sides[closed ? (i - 1 + spans) % spans : Math.max(0, i - 1)], after = sides[closed ? i : Math.min(spans - 1, i)];
     const sum = [before[0] + after[0], before[1] + after[1]], size = Math.hypot(sum[0], sum[1]);
     if (size < 1e-6) return after;
     const scale = 1 / Math.max(0.35, (sum[0] * after[0] + sum[1] * after[1]) / size) / size;
     return [sum[0] * scale, sum[1] * scale];
   });
-  const at = (i: number, t: number, d: number): [number, number, number] => {
+  /** The place a share `t` of the way along span `i`, a distance `d` to the right. */
+  const at = (i: number, t: number, d: number): Flat => {
     const a = path[i], b = path[(i + 1) % count], m = mitres[i], n = mitres[(i + 1) % count];
-    return [a[0] + (b[0] - a[0]) * t + (m[0] + (n[0] - m[0]) * t) * d, y, a[1] + (b[1] - a[1]) * t + (m[1] + (n[1] - m[1]) * t) * d];
+    return [a[0] + (b[0] - a[0]) * t + (m[0] + (n[0] - m[0]) * t) * d, a[1] + (b[1] - a[1]) * t + (m[1] + (n[1] - m[1]) * t) * d];
   };
+  return { path, closed, spans, lengths, at };
+}
+
+/** The line that runs beside a line of points, a distance to its right (toward +z for a line that runs along +x). */
+export function aside(points: readonly Flat[], distance: number): Flat[] {
+  const { closed, spans, at } = framed(points);
+  if (spans < 1) return [...points];
+  const beside = Array.from({ length: spans }, (_, i) => at(i, 0, distance));
+  return closed ? [...beside, beside[0]] : [...beside, at(spans - 1, 1, distance)];
+}
+
+/**
+ * A band of paint along a line of points on the ground: `width` wide, its middle `offset` to the right of the line
+ * (toward +z for a line that runs along +x), at height `y`. `dash` breaks it: so much painted, so much bare, and
+ * where the first dash starts. A line whose last point is its first goes all the way round.
+ */
+export function stroke(mesh: Mesh, points: readonly Flat[], offset: number, width: number, color: Rgb, y: number, dash?: readonly [number, number, number?]): void {
+  const { spans, lengths, at: place } = framed(points);
+  if (spans < 1 || !(width > 0)) return;
+  const at = (i: number, t: number, d: number): [number, number, number] => { const [x, z] = place(i, t, d); return [x, y, z]; };
   const band = (i: number, t0: number, t1: number): void =>
     mesh.face([at(i, t0, offset - width / 2), at(i, t1, offset - width / 2), at(i, t1, offset + width / 2), at(i, t0, offset + width / 2)], color, [0, 1, 0]);
   let run = 0;

@@ -1,6 +1,6 @@
 # @vim3d/streets
 
-The ground between buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, and whole streets by kind.
+The ground between buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, whole streets by kind, the junctions where they meet, and grids of blocks.
 
 Nothing here is a stored model. Each thing is a node that builds itself from a few numbers when the scene is read, and a street makes each of its parts once and draws it at every place it stands.
 
@@ -30,6 +30,46 @@ name lanterns
 emission 5 4.2 2.6 1
 connect /geo/street/lanterns /obj/lanterns/geometry
 ```
+
+## Where streets meet
+
+`geo:junction` is a crossroads (`cross`), a `tee` or a `bend`, with rounded curbs at its corners, a crossing over each way in, and stop signs or signals. With a `length` it has a street on each way in: `street` along x, `cross` along z.
+
+```
+node /geo/corner geo:junction
+set street main
+set cross residential
+set length 30
+set control signals
+add geo
+name corner
+connect /geo/corner/geometry /obj/corner/geometry
+```
+
+`geo:grid` is blocks of streets with a junction wherever two meet. Its `lots` are places to build, each facing its street, and it gives `trees`, `lamps` and `lanterns` for all its streets together. Every junction of one shape and every street of one direction is made once and drawn at all its places, so a large grid is made as little as a small one.
+
+```
+node /geo/town geo:grid
+set columns 3
+set rows 2
+set control stop
+add geo
+name town
+connect /geo/town/geometry /obj/town/geometry
+node /geo/house geo:building
+set kind italianate
+set width 7.6
+set depth 14
+node /geo/houses geo:copy
+set orient horizontal
+connect /geo/town/lots /geo/houses/points
+connect /geo/house/geometry /geo/houses/geometry
+add geo
+name houses
+connect /geo/houses/geometry /obj/houses/geometry
+```
+
+`geo:building` is `@vim3d/buildings`'; any geometry can stand on the lots.
 
 ## A road by its lanes
 

@@ -1,3 +1,4 @@
+import { gridChoices, gridDefaults, gridNotes, gridOf, junctionChoices, junctionDefaults, junctionKinds, junctionNotes, junctionOf } from './junction.js';
 import { paints } from './paint.js';
 import { partColors, partNotes, partNumbers, type StreetPart, streetParts } from './parts.js';
 import { type StreetDefinition, type StreetKinds, streetKinds, streetOf } from './street.js';
@@ -39,6 +40,22 @@ export interface StreetCatalog {
   readonly streets: readonly { readonly name: string; readonly about: string; readonly definition: StreetDefinition; readonly weight: StreetWeight; readonly picture: StreetPicture }[];
   /** One street after dark, with its lanterns made to glow. */
   readonly night: StreetPicture;
+  /** Where streets meet: a junction, and a grid of blocks. */
+  readonly networks: readonly CatalogNetwork[];
+}
+
+/** A node that lays out more than one street. */
+export interface CatalogNetwork {
+  readonly type: string;
+  readonly about: string;
+  /** A scene that uses it, as a scene would write it. */
+  readonly example: string;
+  readonly settings: readonly { readonly name: string; readonly value: string; readonly note: string }[];
+  readonly kinds: readonly { readonly name: string; readonly about: string; readonly arms: readonly string[] }[];
+  readonly gives: readonly { readonly name: string; readonly note: string }[];
+  /** How much there is of the one in its first picture. */
+  readonly weight: StreetWeight;
+  readonly pictures: readonly StreetPicture[];
 }
 
 const header = (when: string, eye: readonly number[], look: readonly number[], fovy: number, ground: string, note: string): string => `vim3d 2
@@ -187,6 +204,90 @@ const triangles = (value: unknown): { made: number; drawn: number; things: numbe
   return { made: count, drawn: count, things: 0 };
 };
 
+const shown = (name: string, at = ''): string => `add geo\nname ${name}\n${at}connect /geo/${name}/geometry /obj/${name}/geometry\nadd geo\nname ${name}-lit\n${at}emission 1.6 1.5 1.2 1\nconnect /geo/${name}/lanterns /obj/${name}-lit/geometry\n`;
+const crossroads = 'node /geo/corner geo:junction\nset street main\nset cross residential\nset length 30\nset control signals\n';
+const town = 'node /geo/town geo:grid\nset columns 3\nset rows 2\nset width 96\nset depth 60\nset control stop\n';
+const houses = `node /geo/house geo:building
+set kind italianate
+set seed 3
+set width 7.6
+set depth 14
+set detail panels
+node /geo/houses geo:copy
+set orient horizontal
+connect /geo/town/lots /geo/houses/points
+connect /geo/house/geometry /geo/houses/geometry
+add geo
+name houses
+connect /geo/houses/geometry /obj/houses/geometry
+node /geo/tree geo:plant
+set kind tree
+set height 7
+set spread 5
+node /geo/trees geo:copy
+set orient none
+set instances on
+connect /geo/town/trees /geo/trees/points
+connect /geo/tree/geometry /geo/trees/geometry
+add geo
+name trees
+connect /geo/trees/geometry /obj/trees/geometry
+`;
+
+function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetwork[] {
+  const names = list(Object.keys(kinds)), weigh = (built: { geometry: unknown; lanterns: unknown }): StreetWeight => {
+    const all = triangles(built.geometry), lit = triangles(built.lanterns);
+    return { things: all.things, made: all.made + lit.made, drawn: all.drawn + lit.drawn };
+  };
+  const settings = (defaults: Readonly<Record<string, number>>, notes: Readonly<Record<string, string>>, choices: Readonly<Record<string, readonly string[]>>, said: Readonly<Record<string, string>>) => [
+    { name: 'street', value: '`residential`', note: `The kind of street that runs along x: ${names}.` },
+    { name: 'cross', value: 'as `street`', note: 'The kind of street that runs along z.' },
+    ...Object.entries(defaults).map(([name, value]) => ({ name, value: String(value), note: notes[name] })),
+    ...Object.entries(choices).map(([name, from]) => ({ name, value: '`' + from[0] + '`', note: `${said[name]} One of ${list(from)}.` })),
+  ];
+  const said = {
+    crossing: 'The crossings over each way in.', control: 'What stops traffic: a stop sign on each way in, or signals, green along x and red along z.',
+    edges: 'Whether the streets run on past the outermost junctions, or stop at them.', ground: 'Whether the ground of each block is drawn, level with the sidewalks.',
+  };
+  const kindly = Object.keys(junctionKinds);
+  return [{
+    type: 'geo:junction',
+    about: 'Where streets meet, about the origin: the asphalt where the roads cross, a sidewalk corner with a rounded curb between each two ways in, a crossing over each, and a pad of studs where a crossing meets a corner. With `length`, a street stands on each way in: `street` along x, `cross` along z.',
+    example: crossroads + shown('corner'),
+    settings: [
+      { name: 'kind', value: '`cross`', note: `${list(kindly)}.` }, { name: 'arms', value: '', note: 'Its ways in, in place of the kind\'s: a list of `east` (toward +x), `west`, `south` (toward +z), `north`.' },
+      ...settings(junctionDefaults, junctionNotes, junctionChoices, said),
+    ],
+    kinds: Object.entries(junctionKinds).map(([name, kind]) => ({ name, about: kind.about, arms: kind.arms })),
+    gives: [
+      { name: 'lanterns', note: 'The lit part of every lamp and signal.' }, { name: 'trees', note: 'A place for a tree in every pit of its streets.' },
+      { name: 'lamps', note: 'Where every light is, with its colour.' },
+    ],
+    weight: weigh(junctionOf({ street: 'main', cross: 'residential', length: 30, control: 'signals' }, 'catalog', kinds, parts)),
+    pictures: [
+      { name: 'junction', labels: ['a main street crossed by a residential one, with signals'], size: [1200, 560], scene: `${header('15:30', [-30, 17, 26], [0, 0, 1], 40, 'concrete', 'geo:junction.')}\n${crossroads}${shown('corner')}` },
+      {
+        name: 'junction-kinds', labels: kindly, size: [1200, 400],
+        scene: header('15:30', [0, 84, 70], [0, 0, 2], 30, 'concrete', `geo:junction: ${kindly.join(', ')}, from left to right.`)
+          + kindly.map((kind, i) => `\nnode /geo/${kind} geo:junction\nset kind ${kind}\nset length 16\nset control stop\n${shown(kind, `position ${(i - (kindly.length - 1) / 2) * 54} 0 0\n`)}`).join(''),
+      },
+    ],
+  }, {
+    type: 'geo:grid',
+    about: 'Blocks of streets, about the origin: streets of one kind along x and of another along z, a junction wherever two meet, and the ground of each block between. Every street along x is one street drawn at all its places, and so is every junction of one shape, so a large grid is made as little as a small one.',
+    example: town + shown('town') + houses,
+    settings: settings(gridDefaults, gridNotes, gridChoices, said),
+    kinds: [],
+    gives: [
+      { name: 'lots', note: 'Places to build: the middle of each lot along the streets that run along x, each with `side`, the way its front looks. `geo:copy` with `orient horizontal` stands a building on each, facing its street.' },
+      { name: 'blocks', note: 'The middle of each block.' }, { name: 'lanterns', note: 'The lit part of every lamp and signal.' },
+      { name: 'trees', note: 'A place for a tree in every pit.' }, { name: 'lamps', note: 'Where every light is, with its colour.' },
+    ],
+    weight: weigh(gridOf({ columns: 3, rows: 2, width: 96, depth: 60, control: 'stop' }, 'catalog', kinds, parts)),
+    pictures: [{ name: 'grid', labels: ['three blocks by two, with a house on every lot'], size: [1200, 620], scene: `${header('15:30', [-170, 120, 215], [-6, 0, 18], 36, 'concrete', 'geo:grid.')}\n${town}${shown('town')}${houses}` }],
+  }];
+}
+
 /** Everything the package makes, described. */
 export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): StreetCatalog {
   return {
@@ -210,6 +311,7 @@ export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly 
       };
     }),
     night: streetPicture('street-main-at-night', 'main, after dark', '21:40'),
+    networks: networks(kinds, parts),
   };
 }
 
@@ -229,6 +331,7 @@ scene units, which are metres.
 
 - [A street in three lines](#a-street-in-three-lines): ${catalog.streets.map(street => `[\`${street.name}\`](#${street.name})`).join(', ')}
 - [Changing a street](#changing-a-street), [a road by its lanes](#a-road-by-its-lanes), [lit lanterns](#lit-lanterns), [trees](#trees)
+- [Where streets meet](#where-streets-meet): ${catalog.networks.map(one => `[\`${one.type}\`](#${one.type.replace(':', '')})`).join(', ')}
 - [The ground](#the-ground): ${ground.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
 - [Paint, covers and wear](#paint-covers-and-wear): ${lying.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
 - [What stands in a street](#what-stands-in-a-street): ${furniture.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
@@ -388,6 +491,12 @@ given them as its \`points\`, shines at every one:
     if (part.gives.length) text += `Besides \`geometry\` it gives ${part.gives.map(give => `\`${give.name}\`: ${give.note}`).join(' ')}\n\n`;
     return text;
   };
+  const indented = (scene: string): string => scene.trimEnd().split('\n').map(line => '    ' + line).join('\n');
+  page += `## Where streets meet\n\n${catalog.networks.map(one => `### \`${one.type}\`\n\n${one.pictures.map(picture => `![${picture.labels.join(', ')}](${images}/${picture.name}.jpg)\n\n`).join('')}${one.about}\n\n${indented(one.example)}\n\n`
+    + `| Setting | As it comes | Meaning |\n| --- | --- | --- |\n${one.settings.map(setting => `| \`${setting.name}\` | ${setting.value} | ${setting.note} |\n`).join('')}\n`
+    + (one.kinds.length ? `| Kind | What it is | Its ways in |\n| --- | --- | --- |\n${one.kinds.map(kind => `| \`${kind.name}\` | ${kind.about} | ${list(kind.arms)} |\n`).join('')}\n` : '')
+    + `Besides \`geometry\` it gives ${one.gives.map(give => `\`${give.name}\`: ${give.note}`).join(' ')}\n\n`
+    + `The one pictured first stands ${one.weight.things.toLocaleString('en-US')} things. It is made as ${Math.round(one.weight.made).toLocaleString('en-US')} triangles, which draw as ${Math.round(one.weight.drawn).toLocaleString('en-US')}.\n\n`).join('')}`;
   page += `## The ground\n\n${ground.map(described).join('')}## Paint, covers and wear\n\nWhat lies on a road. A road paints its own lines and signs, and scatters its own covers and wear; these are the same things one at a time, to put where you want them. Each lies at the origin, just above y = 0.\n\n    node /geo/words geo:marking\n    set kind word\n    set text "SLOW SCHOOL"\n    set color yellow\n    add geo\n    name words\n    connect /geo/words/geometry /obj/words/geometry\n\nA paint is one of \`${paintNames}\`, or any colour.\n\n${lying.map(described).join('')}## What stands in a street\n\nEach stands at the origin on the ground at y = 0. A kind is the numbers it comes with; set any of them and yours is used.\n\n    node /geo/seat geo:bench\n    set kind park\n    set length 2.4\n    add geo\n    name seat\n    connect /geo/seat/geometry /obj/seat/geometry\n\n${furniture.map(described).join('')}`;
   return page.trimEnd() + '\n';
 }
