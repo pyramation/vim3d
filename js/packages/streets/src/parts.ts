@@ -8,6 +8,7 @@ import type { Props } from './kit.js';
 import { lampColors, lampKinds, lampParts, signalColors, signalKinds, signalParts } from './lights.js';
 import { lineColors, lineKinds, lineMesh, markingColors, markingKinds, markingMesh, paints } from './paint.js';
 import { laneTypes, roadChoices, roadColors, roadDefaults, roadKinds, roadMesh } from './road.js';
+import { carColors, carKinds, carMesh } from './vehicles.js';
 import { coverColors, coverKinds, coverMesh, patchColors, patchKinds, patchMesh } from './wear.js';
 
 /** A part of a street, as a node: what it is, what it takes and what it gives. The nodes and the catalogue are both made from these. */
@@ -68,6 +69,14 @@ export const partNotes: Readonly<Record<string, Readonly<Record<string, string>>
   'geo:sign': { height: 'How high its lower edge is above the ground.', size: 'How wide it is.' },
   'geo:mailbox': { height: 'How tall it is.', width: 'How wide it is.', depth: 'From front to back.' },
   'geo:tree-grate': { size: 'How large it is, each way.', hole: 'The width of the hole for the trunk.', bars: 'How many bars it has.' },
+  'geo:car': {
+    length: 'From nose to tail.', width: 'Across, without its mirrors.', height: 'To its roof.', clearance: 'How far its floor is above the road.', wheel: 'The radius of a wheel.',
+    axleFront: 'How far behind the nose the front wheels are.', axleBack: 'How far ahead of the tail the back wheels are.', hood: 'The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front.',
+    deck: 'The length of the boot, or of a pickup\'s bed, behind the cabin.', belt: 'The height of the line where the body ends and the glass begins.', rake: 'How far the windscreen leans back from its foot to the roof.',
+    rear: 'How far the back window leans forward.', drop: 'How far the nose is below the belt: the slope of the bonnet.', windows: 'How many panes of glass each side has.',
+    glazed: 'The share of the cabin\'s length that has glass in its sides, from the front: 1 for a car, less for a van.', glass: 'How far up the cabin the glass reaches: 1 to the roof, less for a band of windows.',
+    sign: 'From 0.5, a lit sign on the roof.', bed: 'From 0.5, the deck is an open bed.', band: 'From 0.5, a band of colour along each side under the windows.',
+  },
 };
 
 const solid = (mesh: (props: Props, node: string) => unknown) => (props: Props, node: string) => ({ geometry: mesh(props, node) });
@@ -126,6 +135,7 @@ export const streetParts: readonly StreetPart[] = [
   { type: 'geo:sign', group: 'stands', about: 'A sign on a post, facing +z. It has no lettering.', kinds: signKinds, colors: signColors, make: solid(signMesh) },
   { type: 'geo:mailbox', group: 'stands', about: 'A post box. Its flap is toward +z.', kinds: mailboxKinds, colors: mailboxColors, make: solid(mailboxMesh) },
   { type: 'geo:tree-grate', group: 'stands', about: 'A grate that lies round the foot of a street tree.', kinds: treeGrateKinds, colors: treeGrateColors, make: solid(treeGrateMesh) },
+  { type: 'geo:car', group: 'stands', about: 'A vehicle, standing on the road with its front toward +x. A street parks them along its curbs and drives them in its lanes.', kinds: carKinds, colors: carColors, make: solid(carMesh) },
 ];
 
 /** Every colour a part takes by name: its own and any a kind of it has of its own. */

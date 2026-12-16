@@ -120,6 +120,7 @@ const views: Readonly<Record<string, View>> = {
   'geo:sign': { gap: 2.2, eye: [0.5, 1.8, 9], look: [0, 1.7, 0], fovy: 26, turn: 12 },
   'geo:mailbox': { gap: 1.5, eye: [1.2, 1.4, 3.6], look: [0, 0.62, 0], fovy: 30, turn: 20 },
   'geo:tree-grate': { gap: 2, eye: [0.8, 1.6, 2.6], look: [0, 0, 0], fovy: 34 },
+  'geo:car': { gap: 8.5, eye: [0, 4, 23], look: [0, 0.9, 0], fovy: 26, turn: -36, per: 4, ground: 'asphalt', size: [1200, 340] },
 };
 
 /** A row of one node, once for each of a few settings of it, from left to right. */

@@ -12,7 +12,7 @@ scene units, which are metres.
 - [Where streets meet](#where-streets-meet): [`geo:junction`](#geojunction), [`geo:grid`](#geogrid)
 - [The ground](#the-ground): [`geo:road`](#georoad), [`geo:curb`](#geocurb), [`geo:sidewalk`](#geosidewalk)
 - [Paint, covers and wear](#paint-covers-and-wear): [`geo:line`](#geoline), [`geo:marking`](#geomarking), [`geo:cover`](#geocover), [`geo:patch`](#geopatch)
-- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate)
+- [What stands in a street](#what-stands-in-a-street): [`geo:bench`](#geobench), [`geo:lamp`](#geolamp), [`geo:signal`](#geosignal), [`geo:bollard`](#geobollard), [`geo:bin`](#geobin), [`geo:hydrant`](#geohydrant), [`geo:bike-rack`](#geobike-rack), [`geo:planter`](#geoplanter), [`geo:meter`](#geometer), [`geo:sign`](#geosign), [`geo:mailbox`](#geomailbox), [`geo:tree-grate`](#geotree-grate), [`geo:car`](#geocar)
 
 ## A street in three lines
 
@@ -53,7 +53,7 @@ Road: `width` 11, `lanes` 2, `parking` 2.2, `centre` none, `covers` 45, `drains`
 | `geo:sign` | stop | once | 1.3 | right | 0.5 | along |
 | `geo:sign` | name | once | 0.8 | left | 0.5 | road |
 
-At 90 long it stands 7 things. It is made as 3,038 triangles, which draw as 3,782.
+At 90 long it stands 28 things. It is made as 6,442 triangles, which draw as 11,730.
 
 ### `main`
 
@@ -76,7 +76,7 @@ Road: `width` 14, `lanes` 2, `parking` 2.4, `centre` double, `crosswalks` both, 
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 78 things. It is made as 6,838 triangles, which draw as 29,740.
+At 90 long it stands 103 things. It is made as 10,622 triangles, which draw as 39,198.
 
 ### `avenue`
 
@@ -94,7 +94,7 @@ Road: `width` 21, `lanes` 4, `parking` 2.4, `centre` none, `covers` 40, `drains`
 | `geo:bin` | box | 40 | 18.5 | both | 0.6 | walk |
 | `geo:hydrant` |  | 100 | 33 | right | 0.6 | road |
 
-At 90 long it stands 22 things. It is made as 3,332 triangles, which draw as 7,898.
+At 90 long it stands 53 things. It is made as 7,116 triangles, which draw as 19,630.
 
 ### `bikeway`
 
@@ -113,7 +113,7 @@ Road: `kind` protected, `crosswalks` both, `stops` both, `covers` 40, `drains` 3
 | `geo:sign` | panel | 45 | 5 | both | 0.45 | along |
 | `geo:signal` | post | once | 0.9 | both | 0.6 | road |
 
-At 90 long it stands 48 things. It is made as 4,932 triangles, which draw as 15,232.
+At 90 long it stands 71 things. It is made as 8,716 triangles, which draw as 23,940.
 
 ### `transit`
 
@@ -133,7 +133,7 @@ Road: `kind` transit, `crosswalks` both, `crossing` ladder, `stops` both, `cover
 | `geo:signal` | mast | once | 0.9 | both | 0.6 | road |
 | `geo:signal` | walk | once | 2.2 | both | 0.5 | along |
 
-At 90 long it stands 41 things. It is made as 4,918 triangles, which draw as 11,324.
+At 90 long it stands 64 things. It is made as 9,074 triangles, which draw as 20,014.
 
 ### `alley`
 
@@ -289,6 +289,8 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 | `corner` | 1.5 | The radius of the curb at each corner. It is never more than the sidewalks leave room for. |
 | `crosswalk` | 3 | How long each crossing is, along the street it crosses. A narrow sidewalk leaves less. |
 | `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
+| `cars` | -1 | The share of the spaces along the curbs of its streets that have a car in them. 0: none. -1: as the kinds have them. |
+| `traffic` | -1 | How busy the lanes of its streets are, from 0 to 1. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
@@ -302,7 +304,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 
 Besides `geometry` it gives `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit of its streets. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 63 things. It is made as 7,054 triangles, which draw as 25,766.
+The one pictured first stands 89 things. It is made as 10,838 triangles, which draw as 35,604.
 
 ### `geo:grid`
 
@@ -360,6 +362,8 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 | `corner` | 1.5 | The radius of the curb at each corner. It is never more than the sidewalks leave room for. |
 | `crosswalk` | 3 | How long each crossing is, along the street it crosses. A narrow sidewalk leaves less. |
 | `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
+| `cars` | -1 | The share of the spaces along the curbs of its streets that have a car in them. 0: none. -1: as the kinds have them. |
+| `traffic` | -1 | How busy the lanes of its streets are, from 0 to 1. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
@@ -370,7 +374,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 
 Besides `geometry` it gives `lots`: Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
 
-The one pictured first stands 210 things. It is made as 3,070 triangles, which draw as 72,948.
+The one pictured first stands 423 things. It is made as 7,234 triangles, which draw as 153,574.
 
 ## The ground
 
@@ -819,3 +823,25 @@ A grate that lies round the foot of a street tree.
 `size`: How large it is, each way. `hole`: The width of the hole for the trunk. `bars`: How many bars it has.
 
 Colours: `color` #35373a.
+
+### `geo:car`
+
+![sedan, hatchback, suv, pickup](images/car.jpg)
+
+![van, taxi, bus](images/car-2.jpg)
+
+A vehicle, standing on the road with its front toward +x. A street parks them along its curbs and drives them in its lanes.
+
+| Kind | What it is | `length` | `height` | `hood` | `deck` | `rake` | `rear` | `width` | `clearance` | `wheel` | `axleFront` | `axleBack` | `belt` | `drop` | `windows` | `glazed` | `glass` | `sign` | `bed` | `band` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sedan` | A saloon car: a bonnet, a cabin of four doors and a boot. | 4.6 | 1.44 | 1.2 | 0.95 | 0.75 | 0.85 | 1.8 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 0 | 0 | 0 |
+| `hatchback` | A small car with a short bonnet and a steep back. | 4.05 | 1.5 | 0.98 | 0.1 | 0.7 | 0.5 | 1.74 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 0 | 0 | 0 |
+| `suv` | A tall car on large wheels, its roof carried to the back. | 4.7 | 1.74 | 1.15 | 0.08 | 0.6 | 0.3 | 1.9 | 0.23 | 0.37 | 0.88 | 0.85 | 1.08 | 0.14 | 2 | 1 | 1 | 0 | 0 | 0 |
+| `pickup` | A pickup truck: a cab, and an open bed behind it. | 5.4 | 1.8 | 1.35 | 1.95 | 0.5 | 0.06 | 1.95 | 0.25 | 0.39 | 0.98 | 1.25 | 1.12 | 0.12 | 1 | 1 | 1 | 0 | 1 | 0 |
+| `van` | A delivery van: a short nose, glass for the driver only, and a tall box behind. | 5.1 | 2.05 | 0.6 | 0 | 0.55 | 0.05 | 1.95 | 0.17 | 0.35 | 0.95 | 1.1 | 1.05 | 0.3 | 1 | 0.3 | 1 | 0 | 0 | 0 |
+| `taxi` | A saloon car in a taxi's yellow, with a lit sign on its roof. | 4.7 | 1.46 | 1.2 | 0.98 | 0.75 | 0.85 | 1.8 | 0.17 | 0.32 | 0.88 | 0.85 | 0.92 | 0.2 | 2 | 1 | 1 | 1 | 0 | 0 |
+| `bus` | A city bus: a long box of windows on six wheels' worth of tyres, flat in front. | 12 | 3.05 | 0 | 0 | 0.12 | 0.04 | 2.55 | 0.3 | 0.5 | 2.6 | 3.3 | 1.15 | 0 | 8 | 1 | 0.6 | 0 | 0 | 1 |
+
+`length`: From nose to tail. `height`: To its roof. `hood`: The length of the bonnet, from the nose to the foot of the windscreen. 0: a flat front. `deck`: The length of the boot, or of a pickup's bed, behind the cabin. `rake`: How far the windscreen leans back from its foot to the roof. `rear`: How far the back window leans forward. `width`: Across, without its mirrors. `clearance`: How far its floor is above the road. `wheel`: The radius of a wheel. `axleFront`: How far behind the nose the front wheels are. `axleBack`: How far ahead of the tail the back wheels are. `belt`: The height of the line where the body ends and the glass begins. `drop`: How far the nose is below the belt: the slope of the bonnet. `windows`: How many panes of glass each side has. `glazed`: The share of the cabin's length that has glass in its sides, from the front: 1 for a car, less for a van. `glass`: How far up the cabin the glass reaches: 1 to the roof, less for a band of windows. `sign`: From 0.5, a lit sign on the roof. `bed`: From 0.5, the deck is an open bed. `band`: From 0.5, a band of colour along each side under the windows.
+
+Colours: `color` #8b9299, `glassColor` #1a232d, `tyreColor` #151618, `hubColor` #a4a7ab, `trimColor` #1f2124, `lightColor` #f4f0dc, `tailColor` #a51f1b, `signColor` #f6e9a6, `bandColor` #b3382c. `taxi` comes with `color` #e3b524. `bus` comes with `color` #d6d9dc.

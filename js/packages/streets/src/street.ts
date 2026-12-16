@@ -1,8 +1,9 @@
 import { fail } from '@vim3d/core';
 
-import { type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
+import { chance, type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
 import { type StreetPart, streetParts } from './parts.js';
-import { roadWidth } from './road.js';
+import { roadTraffic, roadWidth } from './road.js';
+import { carPaints } from './vehicles.js';
 
 /** Something set out along a street, again and again. */
 export interface StreetFurniture {
@@ -33,14 +34,23 @@ export interface StreetDefinition {
   readonly median?: number;
   /** An iron grate in each tree pit. */
   readonly grates?: boolean;
+  /** The share of the spaces along its curbs that have a car in them, from 0 to 1. */
+  readonly cars?: number;
+  /** How busy its lanes are, from 0 (empty) to 1 (a car every 16, nose to tail at the lights). */
+  readonly traffic?: number;
   readonly furniture?: readonly StreetFurniture[];
 }
 export type StreetKinds = Readonly<Record<string, StreetDefinition>>;
+
+/** The cars a street has: each a kind of `geo:car` and one of the paints cars come in (-1: the kind's own). */
+const parkedCars: readonly (readonly [string, number])[] = [['sedan', 0], ['hatchback', 4], ['suv', 2], ['sedan', 3], ['hatchback', 1], ['pickup', 5], ['suv', 7], ['sedan', 8], ['van', 1], ['hatchback', 6], ['sedan', 9]];
+const movingCars: readonly (readonly [string, number])[] = [...parkedCars, ['taxi', -1], ['taxi', -1]];
 
 /** The streets `geo:street` knows by name. Each is a definition a scene could have written itself. */
 export const streetKinds: StreetKinds = {
   residential: {
     about: 'A street of houses: two lanes with cars parked each side, a sidewalk with a tree every few houses, and an old lamp now and then.',
+    cars: 0.65,
     road: { width: 11, lanes: 2, parking: 2.2, centre: 'none', covers: 45, drains: 45, wear: 0.35 },
     walk: { width: 3, pits: 9, paving: 'scored' },
     furniture: [
@@ -52,6 +62,7 @@ export const streetKinds: StreetKinds = {
   },
   main: {
     about: 'A shopping street: wide sidewalks with a tree in a grate every few steps, lamps, benches, bins, meters and racks for bicycles, and a crossing at each end.',
+    cars: 0.75, traffic: 0.35,
     road: { width: 14, lanes: 2, parking: 2.4, centre: 'double', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.2 },
     walk: { width: 4.5, pits: 8, paving: 'scored' },
     grates: true,
@@ -70,6 +81,7 @@ export const streetKinds: StreetKinds = {
   },
   avenue: {
     about: 'An avenue: two lanes each way and parking, with a planted island down the middle and tall lights reaching over the road.',
+    cars: 0.6, traffic: 0.4,
     road: { width: 21, lanes: 4, parking: 2.4, centre: 'none', covers: 40, drains: 40, wear: 0.15 },
     walk: { width: 4, pits: 10 },
     median: 2.6,
@@ -83,6 +95,7 @@ export const streetKinds: StreetKinds = {
   },
   bikeway: {
     about: 'A street made over for bicycles: a green lane along each curb, kept from the traffic by a low curb and a row of parked cars, with racks to lock up at and a crossing at each end.',
+    cars: 0.7, traffic: 0.25,
     road: { kind: 'protected', crosswalks: 'both', stops: 'both', covers: 40, drains: 30, wear: 0.15 },
     walk: { width: 3.5, pits: 9, paving: 'scored' },
     grates: true,
@@ -97,6 +110,7 @@ export const streetKinds: StreetKinds = {
   },
   transit: {
     about: 'A street that buses run down: a red lane for them each way beside the traffic, dark paving, tall lights, and a bench and a sign at each stop.',
+    cars: 0.6, traffic: 0.35,
     road: { kind: 'transit', crosswalks: 'both', crossing: 'ladder', stops: 'both', covers: 35, drains: 30, wear: 0.25 },
     walk: { width: 4, pits: 10, paving: 'tinted' },
     grates: true,
@@ -149,6 +163,10 @@ export interface BuiltStreet {
   walk?: Props;
   width: number;
   far: number;
+  /** Its cars for a number: each different car by name, with every place one of it stands. Another number, other cars. */
+  fleet: (salt: number) => Map<string, number[]>;
+  /** The car of a name `fleet` gave. */
+  car: (key: string) => Made;
 }
 
 /** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. */
@@ -245,7 +263,38 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
     standing.push({ geometry: built.geometry, matrices, tall: ['geo:lamp', 'geo:signal', 'geo:sign'].includes(item.type) });
     if (built.lantern?.indices.length) lanterns.push({ geometry: built.lantern, matrices });
   }
-  return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far };
+  // Its cars: some standing along the curbs, some in its lanes, and buses in a lane of their own. A few different
+  // ones are made, each in a paint of its own, and each is drawn wherever one of it stands.
+  const parked = number('cars', typeof chosen.cars === 'number' ? chosen.cars : 0, 0, 1), busy = number('traffic', typeof chosen.traffic === 'number' ? chosen.traffic : 0, 0, 1);
+  let ways: ReturnType<typeof roadTraffic> | undefined;
+  const fleet = (salt: number): Map<string, number[]> => {
+    const out = new Map<string, number[]>(), from = seed + salt * 7919;
+    if (!(parked > 0 || busy > 0)) return out;
+    const { lanes, stalls, from: a, to: b } = ways ??= roadTraffic(road, node);
+    const put = (variant: readonly [string, number], x: number, z: number, way: number): void => {
+      const key = variant.join(' ');
+      if (!out.has(key)) out.set(key, []);
+      out.get(key)!.push(way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, x, 0, z, 1);
+    };
+    stalls.forEach((stall, i) => {
+      if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.5, stall.z, stall.way);
+    });
+    lanes.forEach((lane, l) => {
+      const bus = lane.type === 'bus', every = bus ? 40 : 16;
+      if (!(lane.way && (lane.type === 'drive' || bus) && busy > 0)) return;
+      for (let x = a + every / 2, i = 0; x < b - every / 2 + 1e-9; x += every, i++) {
+        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way);
+      }
+    });
+    return out;
+  };
+  const car = (key: string): Made => {
+    const [name, paint] = key.split(' ');
+    return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;
+  };
+  // A street of a junction has its cars from the junction, which gives each of its streets cars of its own.
+  if (once) for (const [key, matrices] of fleet(0)) standing.push({ geometry: car(key), matrices, tall: false });
+  return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far, fleet, car };
 }
 
 /**

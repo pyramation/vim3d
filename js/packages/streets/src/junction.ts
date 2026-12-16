@@ -110,7 +110,7 @@ const everywhere = (places: readonly number[][], matrices: readonly number[]): n
 };
 const moved = (place: readonly number[], [x, y, z]: Vec3): Vec3 => [place[0] * x + place[8] * z + place[12], y + place[13], place[2] * x + place[10] * z + place[14]];
 
-export const junctionDefaults = { length: 0, crossLength: -1, corner: 1.5, crosswalk: 3, trees: -1, far: 0, seed: 0 };
+export const junctionDefaults = { length: 0, crossLength: -1, corner: 1.5, crosswalk: 3, trees: -1, cars: -1, traffic: -1, far: 0, seed: 0 };
 export const junctionChoices = { crossing: ['zebra', 'ladder', 'lines', 'none'], control: ['none', 'stop', 'signals'] } as const;
 export const junctionNotes: Readonly<Record<string, string>> = {
   length: 'How long the street on each way in along x is. 0: the junction alone, for streets of the scene to meet at.',
@@ -118,6 +118,8 @@ export const junctionNotes: Readonly<Record<string, string>> = {
   corner: 'The radius of the curb at each corner. It is never more than the sidewalks leave room for.',
   crosswalk: 'How long each crossing is, along the street it crosses. A narrow sidewalk leaves less.',
   trees: 'How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them.',
+  cars: 'The share of the spaces along the curbs of its streets that have a car in them. 0: none. -1: as the kinds have them.',
+  traffic: 'How busy the lanes of its streets are, from 0 to 1. -1: as the kinds have them.',
   far: 'From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always.',
   seed: 'Another shading of the paving and scattering of wear.',
 };
@@ -142,8 +144,9 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
   const street = named('street', 'residential'), cross = named('cross', street);
   const crossing = oneOf(props, 'crossing', junctionChoices.crossing, 'zebra', invalid), control = oneOf(props, 'control', junctionChoices.control, 'none', invalid);
   const corner = number('corner', 0.3, 20), crosswalk = number('crosswalk', 1, 10), trees = number('trees', -1, 500), far = number('far', 0, 100000), seed = number('seed', -2147483648, 2147483647);
+  const cars = number('cars', -1, 1), traffic = number('traffic', -1, 1);
   // A street that comes to a junction paints no crossing of its own, and stops where it is told to.
-  const built = (kind: string, length: number): BuiltStreet => streetBuilt({ kind, length, seed, trees, road: { crosswalks: 'none', stops: control === 'none' ? 'none' : 'start' } }, node, kinds, parts, false);
+  const built = (kind: string, length: number): BuiltStreet => streetBuilt({ kind, length, seed, trees, ...(cars >= 0 && { cars }), ...(traffic >= 0 && { traffic }), road: { crosswalks: 'none', stops: control === 'none' ? 'none' : 'start' } }, node, kinds, parts, false);
   const along = built(street, 2), over = built(cross, 2), walk = along.walk ?? over.walk ?? {};
   const paving = pavingKinds[typeof walk.paving === 'string' && Object.hasOwn(pavingKinds, walk.paving) ? walk.paving : 'slabs'];
   const tone = (from: Props, name: string, otherwise: string): Rgb => colorOf(from, name, otherwise, invalid);
@@ -172,6 +175,7 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
       middles.get(key)!.matrices.push(...frame([1, 0], [0, 1], [at[0], 0, at[1]]));
     }
     grounds.push(...middles.values());
+    const fleet = new Map<string, Drawn & { tall: boolean }>();
     // The streets: one along x and one along z, each standing on every way in of its own.
     for (const [lies, long, sample] of [[true, length, along], [false, crossLength, over]] as const) {
       const places = nodes.flatMap(({ at, arms }) => arms.filter(arm => (ways[arm][1] === 0) === lies).map(arm => {
@@ -183,11 +187,19 @@ function laid(props: Props, node: string, kinds: StreetKinds, parts: readonly St
       grounds.push({ geometry: one.ground, matrices: places.flat() });
       for (const thing of one.standing) standing.push({ geometry: thing.geometry, tall: thing.tall, matrices: everywhere(places, thing.matrices) });
       for (const light of one.lanterns) lanterns.push({ geometry: light.geometry, matrices: everywhere(places, light.matrices) });
+      // Each stretch of street has cars of its own: the same few cars, standing at other places.
+      places.forEach((place, index) => {
+        for (const [key, matrices] of one.fleet(index * 2 + (lies ? 1 : 2))) {
+          if (!fleet.has(key)) fleet.set(key, { geometry: one.car(key), tall: false, matrices: [] });
+          for (let i = 0; i < matrices.length; i += 16) fleet.get(key)!.matrices.push(...after(place, matrices, i));
+        }
+      });
       for (const place of places) {
         for (const tree of one.trees.points) trees2.points.push({ position: moved(place, tree.position) });
         for (const light of one.lamps.points) lamps.points.push({ ...light, position: moved(place, light.position) });
       }
     }
+    standing.push(...fleet.values());
     // What tells traffic to stop: at the corner on the right of each way in, facing those who arrive by it.
     if (control !== 'none') {
       const posts = new Map<string, { made: { geometry: Made; lantern?: Made; points?: Places }; places: number[][] }>();
@@ -238,13 +250,13 @@ export function junctionOf(props: Props, node: string, kinds: StreetKinds = stre
   return network([{ at: [0, 0], arms: arms as Arm[] }], length, crossLength < 0 ? length : crossLength);
 }
 
-export const gridDefaults = { columns: 2, rows: 2, width: 100, depth: 60, lot: 8, lotDepth: 20, corner: 1.5, crosswalk: 3, trees: -1, far: 0, seed: 0 };
+export const gridDefaults = { columns: 2, rows: 2, width: 100, depth: 60, lot: 8, lotDepth: 20, corner: 1.5, crosswalk: 3, trees: -1, cars: -1, traffic: -1, far: 0, seed: 0 };
 export const gridChoices = { ...junctionChoices, edges: ['open', 'closed'], ground: ['paved', 'none'], fronts: ['all', 'along'] } as const;
 export const gridNotes: Readonly<Record<string, string>> = {
   columns: 'How many blocks there are along x.', rows: 'How many blocks there are along z.',
   width: 'From the middle of one junction to the middle of the next, along x.', depth: 'The same along z.',
   lot: 'About how wide each lot is, along its street. The lots of a block are all one width, which fills it.', lotDepth: 'How deep each lot is, back from the sidewalk. Never more than half the block.',
-  corner: junctionNotes.corner, crosswalk: junctionNotes.crosswalk, trees: junctionNotes.trees, far: junctionNotes.far, seed: junctionNotes.seed,
+  corner: junctionNotes.corner, crosswalk: junctionNotes.crosswalk, trees: junctionNotes.trees, cars: junctionNotes.cars, traffic: junctionNotes.traffic, far: junctionNotes.far, seed: junctionNotes.seed,
 };
 /** A grid has at most this many junctions. */
 export const gridMost = 400;

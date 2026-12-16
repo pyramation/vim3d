@@ -126,6 +126,27 @@ function laidOut(props: Props, node: string) {
 /** How wide a road with these settings is, from curb to curb. */
 export const roadWidth = (props: Props, node: string): number => laidOut(props, node).width;
 
+/** A lane as traffic sees it: what it is, where it lies across the road, and the way it runs (1 toward +x, -1 back, 0 both). */
+export interface RoadLane { type: string; kind: string; way: number; z0: number; z1: number }
+/**
+ * Where vehicles go on a road: its lanes; the spaces along its curbs, each with its middle and the way a car in it
+ * faces; and the stretch of it between its crossings and stop lines.
+ */
+export function roadTraffic(props: Props, node: string): { lanes: RoadLane[]; stalls: { x: number; z: number; way: number }[]; from: number; to: number } {
+  const { lanes, read, choice } = laidOut(props, node);
+  const length = read('length', 0.5, 5000), stall = read('stall', 2, 20), crosswalk = read('crosswalk', 0.5, 10);
+  const walks = choice(roadChoices.crosswalks, 'crosswalks'), stops = choice(roadChoices.stops, 'stops'), keep = choice(roadChoices.traffic, 'traffic') === 'left' ? -1 : 1;
+  const clear = (end: string): number => (walks === end || walks === 'both' ? 0.6 + crosswalk + 1.2 : stops === end || stops === 'both' ? 1.2 : 0);
+  const from = -length / 2 + clear('start'), to = length / 2 - clear('end'), stalls: { x: number; z: number; way: number }[] = [];
+  const all = lanes.map((lane): RoadLane => ({ type: lane.type, kind: lane.kind, z0: lane.z0, z1: lane.z1, way: lane.way ?? ((lane.z0 + lane.z1) / 2 < 0 ? -keep : keep) }));
+  for (const lane of all) {
+    // A space lies between two ticks: the first tick is half a space in.
+    if (lane.type !== 'parking' || lane.kind === 'angle' || lane.z1 - lane.z0 < 1.7) continue;
+    for (let x = from + stall; x + stall / 2 < to - 0.2; x += stall) stalls.push({ x, z: (lane.z0 + lane.z1) / 2, way: lane.way || 1 });
+  }
+  return { lanes: all, stalls, from, to };
+}
+
 /**
  * A road: a run of asphalt along x, from curb to curb about z = 0, with its paint. It is a `kind`, or a `section`:
  * its lanes from the left curb (z below 0) to the right, each a few words, with a line named between two of them

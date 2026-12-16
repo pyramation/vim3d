@@ -15,7 +15,7 @@ name street
 connect /geo/street/geometry /obj/street/geometry
 ```
 
-The kinds are `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/streets/README.md).
+The kinds are `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, `cars` how many of its parking spaces are taken and `traffic` how busy its lanes are (each from 0 to 1), and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/streets/README.md).
 
 Besides `geometry` a street gives `lanterns` (the lit part of every lamp and signal, to make glow), `trees` (a place for a tree in every pit) and `lamps` (where every light is).
 
@@ -123,6 +123,7 @@ Each is a node of its own, standing at the origin on the ground:
 | `geo:bike-rack` | `hoop`, `wave`, `ring` |
 | `geo:planter` | `box`, `trough`, `round`, `timber` |
 | `geo:sign` | `stop`, `yield`, `round`, `panel`, `name` |
+| `geo:car` | `sedan`, `hatchback`, `suv`, `pickup`, `van`, `taxi`, `bus` |
 | `geo:meter`, `geo:hydrant`, `geo:mailbox`, `geo:tree-grate` | |
 
 A kind is the numbers it comes with. Set any of them, or a colour, and yours is used:
