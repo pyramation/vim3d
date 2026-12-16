@@ -19,10 +19,10 @@ checkout of the Vim3D repository:
 
 ```sh
 git clone https://github.com/pyramation/vim3d.git
-cd vim3d/js
+cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter "@vim3d/cli..." -r build
-cd ../starter
+cd starter
 node vim3d.mjs list
 node vim3d.mjs view street
 ```

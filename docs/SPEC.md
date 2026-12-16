@@ -930,7 +930,7 @@ writing the same component in overlapping ranges is a compile error.
   cannot be combined with `path` or an object `lookat` on the same camera.
   To render PNGs from the [camera-path example](examples/camera-path.vim3d),
   run from the repository root with the `vim3d-cli` executable from
-  [`@vim3d/cli`](../js/packages/cli/README.md):
+  [`@vim3d/cli`](../packages/cli/README.md):
 
   ```sh
   npx --package @vim3d/cli vim3d-cli render docs/examples/camera-path.vim3d --t 0.05,0.55 --out shots

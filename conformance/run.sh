@@ -1,6 +1,6 @@
 #!/bin/sh
 # The scene format's conformance suite: what the native vim3d makes of each scene.
-#   conformance/run.sh [BIN]           compare BIN's output (default src/vim3d) with conformance/expected
+#   conformance/run.sh [BIN]           compare BIN's output (default cpp/src/vim3d) with conformance/expected
 #   conformance/run.sh [BIN] --update  write BIN's output to conformance/expected
 # For each scene there are up to three files, as grammar.md says:
 #   NAME.expand  `vim3d --expand`: the lines that run, after include, repeat and define
@@ -8,9 +8,9 @@
 #   NAME.json    `export … 3 quit`: what is drawn, frame by frame (numbers compared to 1e-6)
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
-bin=${1:-$root/src/vim3d}
+bin=${1:-$root/cpp/src/vim3d}
 case "$bin" in /*) ;; *) bin=$(pwd)/$bin ;; esac
-[ -x "$bin" ] || { echo "$bin: no vim3d binary (make -C src)" >&2; exit 2; }
+[ -x "$bin" ] || { echo "$bin: no vim3d binary (make -C cpp/src)" >&2; exit 2; }
 update=no; [ "${2:-}" = "--update" ] && update=yes
 expected=$root/conformance/expected
 work=$(mktemp -d)
@@ -45,9 +45,9 @@ for s in *.vim3d; do
 done
 export3 motion.vim3d motion && mv "$tmp/motion.json" "$got/cases/motion.json"
 
-# the bundled scenes, run from the repository root as their paths expect
+# the bundled scenes, run from cpp/ as their paths expect
 mkdir -p "$got/scenes"
-cd "$root"
+cd "$root/cpp"
 mkdir -p out   # record-demo records into out/, as tests/check-scenes.sh makes it
 for s in scenes/*; do
     n=$(basename "$s"); n=${n%.vim3d}

@@ -117,7 +117,7 @@ row of houses draws them as panels or plain masses.
 ## A package of your own
 
 A package is a list of parts, each written as data: its kinds, its choices, its colours, and one function that
-turns settings into a mesh. [`@vim3d/kit`](../js/packages/kit/README.md) has what that function is written with
+turns settings into a mesh. [`@vim3d/kit`](../packages/kit/README.md) has what that function is written with
 and makes the nodes from the list:
 
 ```ts

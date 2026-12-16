@@ -10,9 +10,10 @@ sudo apt-get update
 sudo apt-get install build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev
 ```
 
-From the repository root:
+From the repository root, enter `cpp/` first:
 
 ```sh
+cd cpp
 make -C src CC="g++ -std=c++14"
 ./src/vim3d scenes/demoday
 ```
@@ -25,7 +26,7 @@ automatically rebuild objects just because the compiler flags changed.
 ## macOS
 
 The Makefile has a Darwin target that links the system GLUT and OpenGL
-frameworks. With the Xcode command-line tools installed, try
+frameworks. With the Xcode command-line tools installed, enter `cpp/` and try
 `make -C src CC="c++ -std=c++14"`. The Linux commands above are verified;
 this macOS build has not been verified.
 
@@ -34,7 +35,7 @@ this macOS build has not been verified.
 `./src/vim3d [sceneFile]` opens one window. Omit the scene file to start editing
 (if a local file named `scene1` exists, Vim3D loads it by default).
 
-Run from the repository root for the bundled scenes, even though the executable
+Run from `cpp/` for the bundled scenes, even though the executable
 is in `src/`. Relative scene, channel, object, texture, and output paths resolve
 against the process's working directory, not against the executable or scene
 file. Paths inside a scene should not contain spaces.
@@ -44,7 +45,7 @@ Vim3D needs an OpenGL-capable display. On a machine without a desktop, use
 
 ## Tests
 
-From the repository root, after building:
+From `cpp/`, after building:
 
 ```sh
 tests/check-scenes.sh                                   # vim3d --check on every bundled scene

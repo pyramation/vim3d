@@ -1,0 +1,44 @@
+{
+  "name": "@vim3d/streets",
+  "version": "0.21.1",
+  "description": "The ground between buildings for Vim3D scenes: roads, curbs and sidewalks, benches, lamps and the rest of a street's furniture, and whole streets by kind.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/streets",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@vim3d/buildings": "workspace:^",
+    "@vim3d/core": "workspace:^",
+    "@vim3d/kit": "workspace:^",
+    "@vim3d/people": "workspace:^",
+    "@vim3d/vehicles": "workspace:^"
+  },
+  "devDependencies": {
+    "@vim3d/patterns": "workspace:^",
+    "@vim3d/plants": "workspace:^",
+    "makage": "^0.8.0"
+  }
+}

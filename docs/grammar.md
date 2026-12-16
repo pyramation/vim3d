@@ -158,7 +158,7 @@ were found, else 0. Nothing is run or drawn.
 ## 5. Commands
 
 Each line that runs is looked up by its first word, in the command table
-(`src/Commands.cpp`, listed in [commands.md](commands.md)), names and aliases
+(`cpp/src/Commands.cpp`, listed in [commands.md](commands.md)), names and aliases
 alike. Words are case sensitive: `zNear` is an alias, and `ZNEAR` is not a
 command. A first word that is no command does nothing, or is a problem in
 strict mode.
@@ -219,15 +219,15 @@ an evaluator conforms when its export of a scene matches the native one.
 - `conformance/cases/` has small scenes, one for each rule on this page.
 - `conformance/expected/cases/` and `conformance/expected/scenes/` hold the
   expected output for those scenes and for the bundled scenes in
-  `scenes/`.
+  `cpp/scenes/`.
 - `NAME.expand` and `NAME.check` hold stdout, then `--- stderr`, the problems, then
   `--- exit N`.
 - `NAME.json` is a 3-frame export. Numbers are compared to within 1e-6.
 
 `conformance/run.sh [BIN]` runs a binary over the suite and compares the
-output with the expected files. `conformance/run.sh src/vim3d --update`
+output with the expected files. From the repository root, `conformance/run.sh cpp/src/vim3d --update`
 rewrites expected files from the native engine. The cases run from
-`conformance/cases`, and the bundled scenes from the repository root, as their
+`conformance/cases`, and the bundled scenes from `cpp/`, as their
 paths expect.
 
 An implementation in another language can use the expected files directly. It
@@ -235,8 +235,8 @@ conforms at a layer if it gives the same lines that run, the same problems at
 the same `FILE:LINE` (the message text is the native engine's, in English),
 and the same export.
 
-[`@vim3d/parser`](../js/packages/vim3d-parser) implements layers 1–3 with
-[Peggy](../js/packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
+[`@vim3d/parser`](../packages/vim3d-parser) implements layers 1–3 with
+[Peggy](../packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
 Its Jest suite runs every `.expand` and `.check` case against the expected
 output, excluding runtime-only diagnostics. The suite also runs the fixtures in
 `conformance/parser-cases/`; older native engines can hang on those repeat

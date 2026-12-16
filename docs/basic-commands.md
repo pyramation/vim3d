@@ -44,7 +44,7 @@ below do not include the `:` key.
 ## First modeling exercise
 
 1. Press `i`, left-click to place several curve points, then press Enter.
-   You can also load [`scenes/tutorial`](../scenes/tutorial) to see the exercise
+   You can also load [`scenes/tutorial`](../cpp/scenes/tutorial) to see the exercise
    scripted from start to finish.
 2. Enter `bspline 5` to interpolate the curve and `name mycurve` to refer to
    it later. Try `bezier 5` or `bezier2 5` as alternatives.

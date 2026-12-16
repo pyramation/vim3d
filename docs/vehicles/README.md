@@ -4,7 +4,7 @@ Everything here is made by `@vim3d/vehicles`: what drives, parks and runs on rai
 stored model: a vehicle is built from its kind and a few numbers when the scene is read, and any number, choice or
 colour of it can be set.
 
-This page is written by `js/packages/vehicles/scripts/catalog.mjs` from the package's own data. Lengths are in
+This page is written by `packages/vehicles/scripts/catalog.mjs` from the package's own data. Lengths are in
 scene units, which are metres. A vehicle stands on the ground about the origin with its front toward +x.
 
 - [A car in three lines](#a-car-in-three-lines)

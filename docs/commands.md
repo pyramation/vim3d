@@ -1,10 +1,10 @@
 # Commands
 
 Every command a scene can use, made from the table in
-[`src/Commands.cpp`](../src/Commands.cpp) by `./src/vim3d --commands`. That one
+[`cpp/src/Commands.cpp`](../cpp/src/Commands.cpp) by `./cpp/src/vim3d --commands`. That one
 table also runs each command, checks it (`--check`, `strict`) and answers
 `help`, so this page, the checker and Vim3D itself cannot disagree;
-`tests/docs.sh` fails if this page is out of date. [LEGACY-SPEC.md](LEGACY-SPEC.md) says what
+`cpp/tests/docs.sh` fails if this page is out of date. [LEGACY-SPEC.md](LEGACY-SPEC.md) says what
 the commands mean.
 
 How the arguments are written:

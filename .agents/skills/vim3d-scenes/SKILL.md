@@ -6,7 +6,7 @@ description: Author, edit, and check Vim3D scenes (.vim3d) with the JavaScript t
 # Use Vim3D
 
 Follow the [Vim3D specification](https://github.com/pyramation/vim3d/blob/master/docs/SPEC.md).
-Use [`vim3d-cli`](https://github.com/pyramation/vim3d/blob/master/js/packages/cli/README.md)
+Use [`vim3d-cli`](https://github.com/pyramation/vim3d/blob/master/packages/cli/README.md)
 to check, evaluate, preview, or render a scene. Installing this skill does
 not install the CLI.
 
@@ -64,7 +64,7 @@ skill.
 - Use `vim3d-cli eval scene.vim3d --frames 0:24` to inspect snapshots and
   catch frame-time errors. Use `vim3d-cli view scene.vim3d` to preview.
 - Render numbered PNGs with `vim3d-cli render scene.vim3d --frames 0-24 --out out`,
-  or use [`vim3d-blender`](https://github.com/pyramation/vim3d/blob/master/js/packages/blender/README.md)
+  or use [`vim3d-blender`](https://github.com/pyramation/vim3d/blob/master/packages/blender/README.md)
   for a Cycles render.
 - Inspect the resulting frames for framing, light, and motion. Report the
   output paths and anything you could not check.

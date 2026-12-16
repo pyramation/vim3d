@@ -1,0 +1,40 @@
+{
+  "name": "@vim3d/people",
+  "version": "0.21.1",
+  "description": "People for Vim3D scenes: low-poly figures by kind, with builds, clothes, hair, hats, bags, things to carry and poses as settings.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/pyramation/vim3d/tree/master/packages/people",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pyramation/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/pyramation/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@vim3d/core": "workspace:^",
+    "@vim3d/kit": "workspace:^"
+  },
+  "devDependencies": {
+    "@vim3d/patterns": "workspace:^",
+    "makage": "^0.8.0"
+  }
+}

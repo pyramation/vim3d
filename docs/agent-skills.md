@@ -21,7 +21,7 @@ With the scene skill, the agent writes the same plain-text commands a person
 can enter in the Vim3D window. For example, ask:
 “Create a scene with a sphere moving sideways, record it at 320×240, and show me
 the first, middle, and last frames.” The agent can start from
-[`scenes/record-demo`](../scenes/record-demo), set a fresh output directory,
+[`scenes/record-demo`](../cpp/scenes/record-demo), set a fresh output directory,
 run the binary under Xvfb if necessary, and validate the files before
 reporting them.
 

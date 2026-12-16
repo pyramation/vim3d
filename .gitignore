@@ -1,7 +1,11 @@
-src/obj/
-src/vim3d
+/cpp/src/obj/
+/cpp/src/vim3d
 /vim3d
 .DS_Store
-src/dump
+/cpp/src/dump
 dump
 out/
+node_modules/
+dist/
+build/
+*.tgz

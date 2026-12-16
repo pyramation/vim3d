@@ -5,7 +5,7 @@ surface, baked to images, and `geo:pattern` puts one on a mesh. A scene can chan
 or write a pattern of its own in the same words.
 
 This page is written by the package from its own data (`patternsCatalog()`), so it lists what the code holds:
-`node js/packages/patterns/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. What a
+`node packages/patterns/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. What a
 definition can hold is in the specification under [Patterns](../SPEC.md#patterns).
 
 - [Kinds](#kinds): [`brick`](#brick), [`stone`](#stone), [`concrete`](#concrete), [`plaster`](#plaster), [`wood`](#wood), [`marble`](#marble), [`tiles`](#tiles), [`shingles`](#shingles), [`asphalt`](#asphalt), [`sand`](#sand), [`grass`](#grass), [`rust`](#rust), [`fabric`](#fabric), [`checker`](#checker)

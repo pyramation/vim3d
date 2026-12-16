@@ -13,26 +13,26 @@ jobs:
       - name: Install OpenGL, GLUT and a virtual screen
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev xvfb xauth
       - name: Build
-        run: make -C src CC="g++ -std=c++14"
+        run: make -C cpp/src CC="g++ -std=c++14"
       - name: Check every scene
-        run: tests/check-scenes.sh
+        run: cpp/tests/check-scenes.sh
       - name: The docs agree with the command table
-        run: tests/docs.sh
+        run: cpp/tests/docs.sh
       - name: Export a scene with no screen at all
-        run: tests/export-no-window.sh
+        run: cpp/tests/export-no-window.sh
       - name: The scene format's conformance suite
         run: conformance/run.sh
       - name: Record a scene on a virtual screen
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/record-demo.sh
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" cpp/tests/record-demo.sh
 
   macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: make -C src
+        run: make -C cpp/src
       - name: Check every scene
-        run: tests/check-scenes.sh
+        run: cpp/tests/check-scenes.sh
       - name: The scene format's conformance suite
         run: conformance/run.sh
 
@@ -50,27 +50,24 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev xvfb xauth
       - name: Build before and after
         run: |
-          make -C base/src CC="g++ -std=c++14"
-          make -C src CC="g++ -std=c++14"
+          base_src=base/cpp/src
+          if [ ! -d "$base_src" ]; then base_src=base/src; fi
+          make -C "$base_src" CC="g++ -std=c++14"
+          make -C cpp/src CC="g++ -std=c++14"
+          echo "VIM3D_BEFORE=$base_src/vim3d" >> "$GITHUB_ENV"
       - name: The same frames and exports as before
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" tests/regression.sh base/src/vim3d src/vim3d
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" cpp/tests/regression.sh "$VIM3D_BEFORE" cpp/src/vim3d
 
-  # The Emscripten and TypeScript builds in js/, their checks, and npm package tarballs
+  # The Emscripten and TypeScript builds, their checks, and npm package tarballs
   js:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: js
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: js/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: js/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       # Docker Hub now and then refuses a runner's pull of a public image ("authentication required").
       # Try a few times, then take the same image from Google's mirror of Docker Hub under the name the build asks for.
@@ -90,7 +87,7 @@ jobs:
         run: pnpm build
       - run: pnpm test
       - name: Every scene of the starter compiles
-        run: node ../starter/vim3d.mjs check
+        run: node starter/vim3d.mjs check
       - name: Pack the npm packages
         run: |
           for p in vim3d.js vim3d @vim3d/parser @vim3d/core @vim3d/threejs @vim3d/cli @vim3d/react @vim3d/geojson @vim3d/tiles @vim3d/kit @vim3d/plants @vim3d/patterns @vim3d/vehicles @vim3d/people @vim3d/streets @vim3d/buildings @vim3d/assets; do
