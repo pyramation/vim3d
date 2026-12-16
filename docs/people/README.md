@@ -9,7 +9,7 @@ units, which are metres. A person stands on the ground about the origin and face
 - [A person in three lines](#a-person-in-three-lines)
 - [`geo:person`](#geoperson): its kinds, its build and its colours
 - [`pose`](#pose), [`outerwear`](#outerwear), [`hair`](#hair), [`hat`](#hat), [`bag`](#bag), [`carries`](#carries), [`glasses`](#glasses)
-- [A pose of your own](#a-pose-of-your-own)
+- [A pose of your own](#a-pose-of-your-own), [a kind of your own](#a-kind-of-your-own)
 - [A crowd](#a-crowd)
 
 ## A person in three lines
@@ -117,6 +117,15 @@ forward; about y turns it to the person's left.
     add geo
     name someone
     connect /geo/someone/geometry /obj/someone/geometry
+
+## A kind of your own
+
+A `definition` is a kind written in the scene: laid over the kind it is `from`, it says only what differs, as `numbers`, `choices`, `colors` and `words`. A setting of the node is laid over it in turn.
+
+    node /geo/mine geo:person
+    set definition {"from": "jogger", "numbers": {"height": 1.9}, "choices": {"hat": "cap", "glasses": "sunglasses"}, "colors": {"color": "#2f6fb0"}}
+
+A program that reads scenes gives such definitions names, and they are then kinds like the ones on this page. [Digital assets](../assets.md) says how.
 
 ## A crowd
 

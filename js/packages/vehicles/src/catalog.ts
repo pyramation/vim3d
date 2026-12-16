@@ -55,6 +55,7 @@ scene units, which are metres. A vehicle stands on the ground about the origin w
 - [A car in three lines](#a-car-in-three-lines)
 - [On the road](#on-the-road): ${road.map(link).join(', ')}
 - [On rails](#on-rails): ${rails.map(link).join(', ')}
+- [A kind of your own](#a-kind-of-your-own)
 - [In a street](#in-a-street)
 
 ## A car in three lines
@@ -99,7 +100,16 @@ The pictures of the kinds below are made this way.
 
 ${road.map(part => partMarkdown(part, images)).join('')}## On rails
 
-${rails.map(part => partMarkdown(part, images)).join('')}## In a street
+${rails.map(part => partMarkdown(part, images)).join('')}## A kind of your own
+
+A \`definition\` is a kind written in the scene: laid over the kind it is \`from\`, it says only what differs, as \`numbers\`, \`choices\`, \`colors\` and \`words\`. A setting of the node is laid over it in turn.
+
+    node /geo/mine geo:car
+    set definition {"from": "sedan", "numbers": {"length": 5.2, "ride": 0.1}, "choices": {"top": "sign", "livery": "checker"}, "colors": {"color": "#e3ad1f"}}
+
+A program that reads scenes gives such definitions names, and they are then kinds like the ones on this page. [Digital assets](../assets.md) says how.
+
+## In a street
 
 A street from \`@vim3d/streets\` parks these along its curbs and drives them in its lanes, and runs trams in the
 lanes that have \`tracks\` or a \`cable\`. It makes each kind once and draws it at every place one stands. See

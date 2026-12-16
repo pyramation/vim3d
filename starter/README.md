@@ -72,7 +72,8 @@ Each package has a page that shows every kind it has, with pictures and every se
 | `@vim3d/patterns` | `geo:pattern`, `geo:water`, `geo:clouds`, and skies by name (`include skies/fair.vim3d`) | [patterns](../docs/patterns/README.md) |
 
 The command-line tool has all six built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
-to import. The whole
+to import. [Digital assets](../docs/assets.md) says how kinds, settings and definitions work for all of them, and
+how to add your own. The whole
 language is in [the specification](../docs/SPEC.md).
 
 ## Making it yours

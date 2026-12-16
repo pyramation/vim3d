@@ -48,6 +48,50 @@ connect /geo/house/geometry /obj/house/geometry
   expect(frame.value.objects.filter(one => one.kind === 'geo').length).toBeGreaterThanOrEqual(4);
 });
 
+test('a host adds kinds of its own to any asset that has kinds, and a scene asks for them by name or writes a definition', () => {
+  const contexts = assets([], { kinds: { 'geo:car': { patrol: { from: 'sedan', choices: { top: 'sign' }, colors: { color: '#101820' } } }, 'geo:person': { guard: { from: 'professional', choices: { hat: 'cap' } } }, 'geo:bench': { long: { from: 'park', numbers: { length: 4 } } } } });
+  const outputs = (text: string) => {
+    const compiled = compileScene({ path: '/s/s.vim3d', text: 'vim3d 2\n' + text }, { contexts });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const frame = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in frame) throw new Error(JSON.stringify(frame.diagnostics));
+    return frame.value.contexts.geo.map(node => node.outputs.geometry as unknown as { positions: number[] });
+  };
+  const [patrol, written, guard, capped, long, park, street] = outputs(`node /geo/a geo:car\nset kind patrol
+node /geo/b geo:car\nset definition {"from": "sedan", "choices": {"top": "sign"}, "colors": {"color": "#101820"}}
+node /geo/c geo:person\nset kind guard\nnode /geo/d geo:person\nset kind professional\nset hat cap
+node /geo/e geo:bench\nset kind long\nnode /geo/f geo:bench\nset kind park
+node /geo/g geo:street\nset length 30\nset people 0\nset cars 0\nset definition {"road": {"width": 7}, "walk": {"width": 3}, "furniture": [{"type": "geo:bench", "props": {"kind": "long"}, "every": 10, "start": 5}]}\n`);
+  // A host's kind is the same thing as its definition written in the scene, and as the settings set one by one.
+  expect(patrol).toEqual(written);
+  expect(guard).toEqual(capped);
+  const wide = (mesh: { positions: number[] }) => { const xs = mesh.positions.filter((_, i) => i % 3 === 0); return Math.max(...xs) - Math.min(...xs); };
+  expect(wide(long)).toBeCloseTo(4, 1);
+  expect(wide(park)).toBeLessThan(3);
+  // A street stands a host's kind of a part along itself.
+  expect((street as unknown as { geometries: unknown[] }).geometries.length).toBeGreaterThan(1);
+  expect(() => assets([], { kinds: { 'geo:plant': { fig: {} } } })).toThrow('No asset geo:plant that takes kinds: there are geo:car, geo:motorcycle, geo:tram, geo:person');
+});
+
+test('the guide to digital assets: every scene on it builds, and it lists every package and every node that takes a definition', () => {
+  const guide = readFileSync(resolve(__dirname, '../../../../docs/assets.md'), 'utf8');
+  const contexts = assets([], { kinds: { 'geo:car': { patrol: { from: 'sedan', choices: { top: 'sign' }, colors: { color: '#101820' } } }, 'geo:person': { guard: { from: 'professional', choices: { hat: 'cap' } } }, 'geo:bench': { long: { from: 'park', numbers: { length: 4 } } } } });
+  const scenes = [...guide.matchAll(/(?:^ {4}\S.*\n)+/gm)].map(match => match[0].replace(/^ {4}/gm, '')).filter(text => text.startsWith('node '));
+  expect(scenes.length).toBeGreaterThanOrEqual(4);
+  for (const text of scenes) {
+    const compiled = compileScene({ path: '/s/s.vim3d', text: 'vim3d 2\n' + text }, { contexts });
+    if ('diagnostics' in compiled) throw new Error(text + JSON.stringify(compiled.diagnostics));
+    const frame = evaluateFrame(compiled.value, 0);
+    expect([text, 'diagnostics' in frame ? frame.diagnostics : []]).toEqual([text, []]);
+  }
+  // The host's kinds it shows are the ones built here.
+  expect(guide).toContain("'geo:car': { patrol: { from: 'sedan', choices: { top: 'sign' }, colors: { color: '#101820' } } },");
+  for (const one of assetPackages) {
+    expect(guide).toContain('`' + one.name + '`');
+    for (const type of one.kinded) expect([type, guide.includes('`' + type + '`')]).toEqual([type, true]);
+  }
+});
+
 test('every package has a name, a line about it and a page that is there, and the README lists them all', () => {
   const root = resolve(__dirname, '../../../..'), readme = readFileSync(resolve(__dirname, '../README.md'), 'utf8');
   expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/people', '@vim3d/streets', '@vim3d/plants', '@vim3d/buildings']);

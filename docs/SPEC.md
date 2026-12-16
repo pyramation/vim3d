@@ -1399,10 +1399,10 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `cars`, `traffic`, `people` (numbers: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
-| `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
-| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
-| `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the first kind), the vehicle's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:tram` has `text` (string). From `@vim3d/vehicles`; see below. | | `geometry` (object); `geo:car` also `glass` |
-| `geo:person` | `kind` (`commuter`), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
+| `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:cover` and `geo:patch` take a `definition` (object); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox` | `kind` (string: the part's first kind) or `definition` (object), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the first kind) or `definition` (object), the vehicle's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:tram` has `text` (string). From `@vim3d/vehicles`; see below. | | `geometry` (object); `geo:car` also `glass` |
+| `geo:person` | `kind` (`commuter`) or `definition` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2334,6 +2334,67 @@ of the object's own when it draws the mesh's image; the Blender exporter
 sends it the same way. The viewer mirrors the sky in the water; Cycles
 mirrors the scene. The water is opaque, and does not know the ground
 under it.
+
+#### Kinds and definitions
+
+The nodes of the asset packages (streets, vehicles, people, buildings,
+plants, patterns) each build a whole thing from a **definition**: data
+that says what it is. A package's built-in definitions are its
+**kinds**, asked for by name with `kind`. A node with no `kind` set is
+its first kind. [Digital assets](assets.md) is the guide to them.
+
+For a vehicle, a person and each thing that stands in a street (the
+nodes whose rows above say `definition`, other than `geo:street`), a
+kind is numbers, choices, colours and words, and every one of them is a
+setting of the node by the same name. A `definition` is a kind written
+in the scene, laid over a built-in one:
+
+| In a definition | Meaning |
+| --- | --- |
+| `from` | The kind it is laid over. Left out: the node's `kind`, or its first kind. |
+| `numbers` | An object of numbers of that kind, by name. A name the kind lacks is an error. |
+| `choices` | An object of the words the node takes from a few, by name. |
+| `colors` | An object of colours, by name, each `"#rrggbb"`. |
+| `words` | An object of what is written on it, by name. |
+
+What is used for each setting is, in order: the setting of the node,
+the definition's, the kind's. So these three give the same mesh:
+
+    node /geo/a geo:car
+    set kind sedan
+    set length 5.2
+    set top sign
+    node /geo/b geo:car
+    set definition {"from": "sedan", "numbers": {"length": 5.2}, "choices": {"top": "sign"}}
+    node /geo/c geo:car
+    set kind sedan
+    set definition {"numbers": {"length": 5.2}}
+    set top sign
+
+A `definition` that is not an object, a `from` there is no kind of, a
+number the kind lacks, or a value of the wrong type is an error under
+the node's own code (`invalid-street`, `invalid-vehicle`,
+`invalid-person`) that names the node and the setting. A number out of
+its range, a colour that is not a colour and a choice there is none of
+are errors as they are when set on the node.
+
+`geo:road`, `geo:line` and `geo:marking` take no such definition: a
+road's kinds are sections of lanes, written with `section`, and a line's
+and a marking's are shapes. `geo:street`, `geo:building`, `geo:plant`,
+`geo:pattern`, `geo:clouds` and `geo:water` have definitions of their
+own shape, each described in its section below.
+
+A host adds kinds of its own by name. For the nodes above they are
+definitions by node type and name, each then a `kind` like any other,
+with a `definition` in a scene laid over it in turn:
+`assets(contexts, { kinds: { 'geo:car': { patrol: { from: 'sedan' } } } })`,
+or `vehicles(contexts, { kinds })`, `people(contexts, { kinds })` and
+`streets(contexts, { parts })` for one package. A name a node already
+has, a `from` there is no kind of, and a node type that takes none are
+errors when the contexts are made. `streets(contexts, { kinds })`,
+`buildings(contexts, { kinds })`, `plants(contexts, { kinds })` and
+`patterns(contexts, { kinds })` add whole streets, buildings, plants and
+patterns the same way.
 
 #### Streets
 

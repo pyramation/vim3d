@@ -1,4 +1,4 @@
-import { chamferedRectRing, facetedBox, facetedDome, facetedPrism, loftPoints, loftRings, type Made, made, Mesh, type PartKinds, type Props, setUp, signedMeshVolume, strut, tube } from '../dist';
+import { chamferedRectRing, facetedBox, facetedDome, facetedPrism, loftPoints, loftRings, type Made, made, Mesh, type Part, type PartKinds, partNodeTypes, type Props, setUp, signedMeshVolume, strut, tube, withKinds, withNodes } from '../dist';
 
 const crateKinds: PartKinds = {
   small: { about: 'A small crate.', numbers: { size: 0.4 } },
@@ -40,6 +40,42 @@ test('a part: a kind, its numbers, colours and choices, each as the kind has it 
   };
   expect(JSON.stringify(coded({ size: 9 }))).toContain('invalid-part');
   expect(JSON.stringify(coded({ size: 9 }, 'invalid-crate'))).toContain('invalid-crate');
+});
+
+test('a definition is a kind written where it is used, and a host adds kinds of its own that are definitions', () => {
+  // Laid over the kind it is from (the node's kind, or the first), it says only what differs; a setting is laid over it.
+  expect(span(crate({ definition: { numbers: { size: 1.5 } } }), 0)).toBeCloseTo(1.5, 9);
+  expect(span(crate({ definition: { numbers: { size: 1.5 } }, size: 2 }), 0)).toBeCloseTo(2, 9);
+  expect(crate({ definition: { from: 'large' } })).toEqual(crate({ kind: 'large' }));
+  expect(crate({ kind: 'large', definition: { colors: { color: '#000000' } } }).colors.slice(0, 3)).toEqual([0, 0, 0]);
+  expect(crate({ definition: { choices: { lid: 'open' } } }).lid).toBe('open');
+  expect(crate({ definition: {} })).toEqual(crate({}));
+  expect(() => crate({ definition: 'big' })).toThrow('/geo/crate: definition must be an object');
+  expect(() => crate({ definition: { from: 'huge' } })).toThrow('/geo/crate: definition: from must be one of small, large');
+  expect(() => crate({ definition: { numbers: { weight: 3 } } })).toThrow('/geo/crate: definition: small has no number weight: it has size');
+  expect(() => crate({ definition: { numbers: { size: 'big' } } })).toThrow('/geo/crate: definition: numbers.size must be a number');
+  expect(() => crate({ definition: { numbers: { size: 9 } } })).toThrow('/geo/crate: size must be a number from 0.1 to 5');
+  expect(() => crate({ definition: { colors: { color: 4 } } })).toThrow('/geo/crate: definition: colors.color must be a colour');
+  expect(() => crate({ definition: { choices: { lid: 'ajar' } } })).toThrow('/geo/crate: lid must be one of shut, open');
+
+  // As a node, a part with kinds takes a definition; a host's kinds are asked for by name like any other.
+  const parts: Part[] = [{ type: 'geo:crate', about: 'A crate.', group: 'boxes', kinds: crateKinds, colors: { color: '#9a7b4f' }, choices: { lid: ['shut', 'open'] }, make: props => ({ geometry: crate(props) }) }];
+  expect(partNodeTypes(parts)[0].props!.map(prop => prop.name)).toEqual(['kind', 'definition', 'size', 'lid', 'color']);
+  const [hosted] = withKinds(parts, { 'geo:crate': { tea: { from: 'large', about: 'A tea chest.', numbers: { size: 0.6 }, choices: { lid: 'shut' } }, plain: {} } });
+  expect(Object.keys(hosted.kinds!)).toEqual(['small', 'large', 'tea', 'plain']);
+  expect(hosted.kinds!.tea).toEqual({ about: 'A tea chest.', numbers: { size: 0.6 }, colors: { color: '#ff0000' }, choices: { lid: 'shut' }, words: {} });
+  const make = (props: Props) => hosted.make(props, '/geo/crate').geometry as ReturnType<typeof crate>;
+  expect(make({ kind: 'tea' })).toEqual(crate({ kind: 'large', size: 0.6, lid: 'shut' }));
+  expect(make({ kind: 'tea', size: 1 })).toEqual(crate({ kind: 'large', size: 1, lid: 'shut' }));
+  expect(make({ kind: 'tea', definition: { numbers: { size: 2 } } })).toEqual(crate({ kind: 'large', size: 2, lid: 'shut' }));
+  expect(make({ kind: 'plain' })).toEqual(crate({}));
+  expect(make({ kind: 'large' })).toEqual(crate({ kind: 'large' }));
+  expect(() => make({ kind: 'coffee' })).toThrow('/geo/crate: kind must be one of small, large');
+  expect(withKinds(parts)).toEqual(parts);
+  expect(() => withKinds(parts, { 'geo:crate': { small: {} } })).toThrow('Duplicate kind of geo:crate: small');
+  expect(() => withKinds(parts, { 'geo:crate': { tea: { from: 'huge' } } })).toThrow('geo:crate tea: from must be one of small, large');
+  expect(() => withKinds(parts, { 'geo:barrel': { oak: {} } })).toThrow('No part geo:barrel that has kinds: there are geo:crate');
+  expect(withNodes([], partNodeTypes(parts))[0].nodeTypes.map(node => node.type)).toEqual(['geo:crate']);
 });
 
 test('a mesh: every face flat and facing the way it is asked to', () => {
