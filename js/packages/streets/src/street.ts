@@ -45,8 +45,11 @@ export interface StreetDefinition {
 export type StreetKinds = Readonly<Record<string, StreetDefinition>>;
 
 /** The cars a street has: each a kind of `geo:car` and one of the paints cars come in (-1: the kind's own). */
-const parkedCars: readonly (readonly [string, number])[] = [['sedan', 0], ['hatchback', 4], ['suv', 2], ['sedan', 3], ['hatchback', 1], ['pickup', 5], ['suv', 7], ['sedan', 8], ['van', 1], ['hatchback', 6], ['sedan', 9]];
-const movingCars: readonly (readonly [string, number])[] = [...parkedCars, ['taxi', -1], ['taxi', -1]];
+const parkedCars: readonly (readonly [string, number])[] = [
+  ['sedan', 0], ['hatchback', 4], ['suv', 2], ['sedan', 3], ['crossover', 1], ['pickup', 5], ['suv', 7], ['sedan', 8], ['van', -1], ['hatchback', 6], ['sedan', 9], ['crossover', 3],
+  ['lowrider', -1], ['muscle', -1], ['convertible', -1], ['hatchback', 0], ['moto:cruiser', -1], ['moto:standard', -1],
+];
+const movingCars: readonly (readonly [string, number])[] = [...parkedCars.filter(([kind]) => !kind.startsWith('moto:')), ['cargo-van', 1], ['taxi', -1], ['taxi', -1], ['robotaxi', -1], ['robotaxi', -1], ['shuttle', -1]];
 
 /** The streets `geo:street` knows by name. Each is a definition a scene could have written itself. */
 export const streetKinds: StreetKinds = {
@@ -352,7 +355,7 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
       out.get(key)!.push(way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, x, 0, z, 1);
     };
     stalls.forEach((stall, i) => {
-      if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.5, stall.z, stall.way);
+      if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.3, stall.z, stall.way);
     });
     lanes.forEach((lane, l) => {
       const rails = lane.type === 'drive' && (lane.kind === 'tracks' || lane.kind === 'cable'), bus = lane.type === 'bus' || rails, every = rails ? 70 : bus ? 40 : 16;
@@ -366,6 +369,7 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
   const car = (key: string): Made => {
     const [name, paint] = key.split(' ');
     if (name.startsWith('tram:')) return part('geo:tram').make({ kind: name.slice(5) }, node).geometry as Made;
+    if (name.startsWith('moto:')) return part('geo:motorcycle').make({ kind: name.slice(5) }, node).geometry as Made;
     return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;
   };
   // A street of a junction has what is strung along it from the junction too, which knows which way each street lies.

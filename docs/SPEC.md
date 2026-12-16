@@ -1400,7 +1400,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
-| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:car`, `geo:tram` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` and `geo:tram` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:sign` has `text` and `cross`, and `geo:newsbox` and `geo:tram` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points`; `geo:car` also `glass` |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2375,18 +2375,49 @@ island down the middle of a road longer than 20; `grates`, `true` for a
 those names; `furniture`; and `about`.
 
 **Cars.** `geo:car` is a vehicle standing on the ground about the
-origin, its front toward +x. Its kinds are `sedan`, `hatchback`, `suv`,
-`pickup`, `van`, `taxi` and `bus`, and a kind is its numbers: `length`,
-`width`, `height`, `clearance`, `wheel`, `axleFront`, `axleBack`, `hood`,
-`deck`, `belt`, `rake`, `rear`, `drop`, `windows`, `glazed`, `glass`,
-`sign`, `bed` and `band`. Its colours are `color` (its paint),
-`glassColor`, `tyreColor`, `hubColor`, `trimColor`, `lightColor`,
-`tailColor`, `signColor` and `bandColor`.
+origin, its front toward +x: a hull lofted from tail to nose, a cabin of
+glass, bumpers, a grille, lamps, door seams, mirrors and wheels. Its
+kinds are `sedan`, `taxi`, `hatchback`, `suv`, `crossover`, `robotaxi`,
+`shuttle`, `convertible`, `lowrider`, `muscle`, `pickup`, `van`,
+`cargo-van` and `bus`. A kind is its numbers, its choices and its
+colours, and any of them can be set.
+
+- Numbers: `length`, `width`, `height`, `wheelbase`, `wheel`, `tyre`,
+  `clearance`; the heights `hood`, `belt` and `deck`; where the cabin
+  stands, each a share of the length from the back bumper, `cabinBack`,
+  `roofBack`, `roofFront`, `cabinFront`; how it narrows, `nose`, `tail`
+  and `roof`; `ride`, `steer`, `scoop`, `rearWheel`, `rim`,
+  `noseLength`, `bed` and `board`.
+- Choices: `body` (`car`; `open`: no roof, two seats and a wheel in a
+  tub; `fastback`: a roof that falls to the tail; `cargo`: a tall van in
+  one hull), `windows` (`full`, `coupe`, `panel`, `row`, `one`),
+  `wheels` (`steel`, `wire`, `mag`, `whitewall`, `turbine`), `livery`
+  (`none`, `stripes`, `pinstripe`, `two-tone`, `checker`, `band`), `top`
+  (`none`, `sign`, `rack`, `vinyl`), `spoiler` (`none`, `ducktail`,
+  `wing`), `sensors` (`none`, `dome`, `pods`, `bar`: what a car that
+  drives itself sees with) and `glass`.
+- Colours: `color` (its paint; the sills are a shade of it),
+  `bandColor` (what is painted on it), `trimColor`, `chromeColor`,
+  `glassColor`, `tyreColor`, `hubColor`, `whitewallColor`, `lightColor`,
+  `tailColor`, `signalColor`, `plateColor`, `interiorColor`,
+  `seatColor`, `signColor`, `shadowColor`, `vinylColor`, `sensorColor`,
+  `lensColor` and `boardColor`.
+
+With `glass tinted` the windows are part of `geometry` and a closed car
+is drawn without its seats. With `glass clear` the seats are drawn and
+the windows are the `glass` output, a mesh of their own: connect it to
+an object that is partly solid (`diffuse 1 1 1 0.25`) to see through
+them.
+
+`geo:motorcycle` is a motorcycle on its two wheels, its front toward
++x: a `cruiser`, a `chopper` or a `standard`. Its numbers are
+`wheelbase`, `wheel`, `tyre`, `rake`, `seat`, `bars` and `steer`; its
+choices `wheels` and `livery` (`pinstripe`, `none`).
 
 A street stands cars in the spaces of its parking lanes that lie
 parallel to the curb, each facing the way of its side of the road, and
 drives them in its lanes of traffic, each going the way of its lane; a
-bus lane has buses. No car stands on a crossing or past a stop line. A
+bus lane has buses, and now and then a space has a motorcycle. No car stands on a crossing or past a stop line. A
 few different cars are made, each in a paint of its own, and each is
 drawn at every place one of it stands, so a street full of cars costs
 little more than a street with one of each. In a junction or a grid

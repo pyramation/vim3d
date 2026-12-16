@@ -1,116 +1,200 @@
+import { type Body, buildBike, buildCar, type Spec } from './cars/build.js';
+import { type Solid } from './cars/solid.js';
 import { type PartKinds, setUp } from './furniture.js';
-import { type Made, made, type Mesh, type Props, type Rgb, shade, tube, type Vec3 } from './kit.js';
+import { type Made, made, Mesh, type Props, type Rgb, shade, type Vec3 } from './kit.js';
 
-const car = { width: 1.8, clearance: 0.17, wheel: 0.32, axleFront: 0.88, axleBack: 0.85, belt: 0.92, drop: 0.2, windows: 2, glazed: 1, glass: 1, sign: 0, bed: 0, band: 0 };
-/** The vehicles `geo:car` knows by name. Each is its numbers: change any of them and it is another car. */
+/** What a car is asked for by name. The first of each is what a car has unless its kind or the scene says otherwise. */
+export const carChoices = {
+  body: ['car', 'open', 'fastback', 'cargo'],
+  windows: ['full', 'coupe', 'panel', 'row', 'one'],
+  wheels: ['steel', 'wire', 'mag', 'whitewall', 'turbine'],
+  livery: ['none', 'stripes', 'pinstripe', 'two-tone', 'checker', 'band'],
+  top: ['none', 'sign', 'rack', 'vinyl'],
+  spoiler: ['none', 'ducktail', 'wing'],
+  sensors: ['none', 'dome', 'pods', 'bar'],
+  glass: ['tinted', 'clear'],
+} as const;
+const liveries: Readonly<Record<string, string>> = { stripes: 'racing-stripes', band: 'side-band' };
+const tops: Readonly<Record<string, string>> = { sign: 'taxi-sign' };
+const rigs: Readonly<Record<string, string>> = { dome: 'lidar-dome', pods: 'corner-pods', bar: 'lidar-bar' };
+
+/** The sizes of a body: its length, width and height, its wheels, the heights of its bonnet, belt and boot, where its cabin stands and how it narrows. */
+const sized = (length: number, width: number, height: number, wheelbase: number, wheel: number, tyre: number, clearance: number, hood: number, belt: number, deck: number,
+  [cabinBack, roofBack, roofFront, cabinFront]: number[], nose: number, tail: number, roof: number, more: Record<string, number> = {}): Record<string, number> => ({
+  length, width, height, wheelbase, wheel, tyre, clearance, hood, belt, deck, cabinBack, roofBack, roofFront, cabinFront, nose, tail, roof,
+  ride: 0, steer: 0, scoop: 0, rearWheel: 1, rim: 0, noseLength: 0, bed: 0, board: 0, ...more,
+});
+const saloon = sized(4.7, 1.82, 1.42, 2.75, 0.33, 0.23, 0.2, 0.92, 0.98, 0.96, [0.2, 0.31, 0.6, 0.71], 0.9, 0.92, 0.8);
+const fastback = sized(4.75, 1.93, 1.66, 2.9, 0.43, 0.29, 0.27, 1, 0.95, 1.12, [0.025, 0.203, 0.59, 0.81], 0.93, 0.96, 0.84, { rim: 0.2794 });
+const fastbackColors = { trimColor: '#191a1c', vinylColor: '#22252d', hubColor: '#626268', tailColor: '#ed4034', lightColor: '#fff8e6' };
+
+/** The vehicles `geo:car` knows by name. Each is its numbers, its choices and its colours: change any of them and it is another car. */
 export const carKinds: PartKinds = {
-  sedan: { about: 'A saloon car: a bonnet, a cabin of four doors and a boot.', numbers: { length: 4.6, height: 1.44, hood: 1.2, deck: 0.95, rake: 0.75, rear: 0.85, ...car } },
-  hatchback: { about: 'A small car with a short bonnet and a steep back.', numbers: { length: 4.05, height: 1.5, hood: 0.98, deck: 0.1, rake: 0.7, rear: 0.5, ...car, width: 1.74 } },
-  suv: { about: 'A tall car on large wheels, its roof carried to the back.', numbers: { length: 4.7, height: 1.74, hood: 1.15, deck: 0.08, rake: 0.6, rear: 0.3, ...car, width: 1.9, clearance: 0.23, wheel: 0.37, belt: 1.08, drop: 0.14 } },
-  pickup: { about: 'A pickup truck: a cab, and an open bed behind it.', numbers: { length: 5.4, height: 1.8, hood: 1.35, deck: 1.95, rake: 0.5, rear: 0.06, ...car, width: 1.95, clearance: 0.25, wheel: 0.39, axleFront: 0.98, axleBack: 1.25, belt: 1.12, drop: 0.12, windows: 1, bed: 1 } },
-  van: { about: 'A delivery van: a short nose, glass for the driver only, and a tall box behind.', numbers: { length: 5.1, height: 2.05, hood: 0.6, deck: 0, rake: 0.55, rear: 0.05, ...car, width: 1.95, wheel: 0.35, axleFront: 0.95, axleBack: 1.1, belt: 1.05, drop: 0.3, windows: 1, glazed: 0.3 } },
-  taxi: { about: 'A saloon car in a taxi\'s yellow, with a lit sign on its roof.', numbers: { length: 4.7, height: 1.46, hood: 1.2, deck: 0.98, rake: 0.75, rear: 0.85, ...car, sign: 1 }, colors: { color: '#e3b524' } },
-  bus: { about: 'A city bus: a long box of windows on six wheels\' worth of tyres, flat in front.', numbers: { length: 12, height: 3.05, hood: 0, deck: 0, rake: 0.12, rear: 0.04, ...car, width: 2.55, clearance: 0.3, wheel: 0.5, axleFront: 2.6, axleBack: 3.3, belt: 1.15, drop: 0, windows: 8, glass: 0.6, band: 1 }, colors: { color: '#d6d9dc' } },
+  sedan: { about: 'A saloon car of four doors: a bonnet, a cabin and a boot, chrome bumpers and a grille between its lamps.', numbers: saloon },
+  taxi: {
+    about: 'A saloon car in a cab\'s yellow, a band of checkers along each side and a lit sign on its roof.', numbers: saloon, choices: { livery: 'checker', top: 'sign' },
+    colors: { color: '#e3ad1f', bandColor: '#1f1f22', trimColor: '#2a2a2e', hubColor: '#8f9398', whitewallColor: '#e4dfd0', interiorColor: '#3a3a3e', signColor: '#f4ecd0' },
+  },
+  hatchback: {
+    about: 'A small car with a short bonnet, its roof carried to an upright back.', choices: { wheels: 'mag' }, colors: { color: '#b9bcc0' },
+    numbers: sized(4.16, 1.78, 1.59, 2.6, 0.32, 0.23, 0.19, 0.89, 1.01, 1.02, [0.055, 0.18, 0.64, 0.79], 0.9, 0.94, 0.8),
+  },
+  suv: {
+    about: 'A tall car on large wheels, with a rack on its roof.', choices: { wheels: 'mag', top: 'rack' }, colors: { color: '#2d473a', interiorColor: '#3a3a3e' },
+    numbers: sized(4.75, 1.9, 1.72, 2.85, 0.37, 0.25, 0.24, 1.04, 1.1, 1.1, [0.03, 0.09, 0.62, 0.75], 0.92, 0.96, 0.84),
+  },
+  crossover: {
+    about: 'An electric car: a tall body on large wheels whose roof falls away to the tail, with a thin line of light for lamps.', numbers: fastback,
+    choices: { body: 'fastback', wheels: 'mag' }, colors: { color: '#7d8a94', ...fastbackColors },
+  },
+  robotaxi: {
+    about: 'An electric car that drives itself: a dome on its roof that turns to see, and smaller eyes at its nose, tail and sides.', numbers: fastback,
+    choices: { body: 'fastback', wheels: 'mag', top: 'vinyl', sensors: 'dome' }, colors: { color: '#efe6d6', bandColor: '#35d1b5', sensorColor: '#252932', lensColor: '#344d64', seatColor: '#805083', ...fastbackColors },
+  },
+  shuttle: {
+    about: 'A small car that drives itself and has no front or back to speak of: a glass box in two colours, a pod at each corner of its roof to see with.',
+    choices: { livery: 'two-tone', sensors: 'pods' }, colors: { color: '#75cfc2', bandColor: '#324855', sensorColor: '#2a3e47', lensColor: '#b1f1df' },
+    numbers: sized(3.63, 1.91, 1.94, 2.52, 0.31, 0.24, 0.18, 0.99, 1.01, 0.99, [0.025, 0.1, 0.9, 0.975], 0.93, 0.93, 0.94),
+  },
+  convertible: {
+    about: 'A long open car: two seats and a wheel in a tub, behind a windscreen in a chrome frame.', choices: { body: 'open', wheels: 'mag' },
+    numbers: sized(5.25, 1.98, 1.43, 3.03, 0.32, 0.23, 0.18, 0.87, 0.92, 0.94, [0.28, 0.36, 0.59, 0.67], 0.94, 0.97, 0.88),
+    colors: { color: '#438cbb', bandColor: '#739cb1', trimColor: '#2a3036', chromeColor: '#b4bbbe', tailColor: '#bc2f25', interiorColor: '#a2a5a0' },
+  },
+  lowrider: {
+    about: 'A long low saloon near the road on wire wheels with white walls, pinstriped, its roof covered.', choices: { wheels: 'wire', livery: 'pinstripe', top: 'vinyl' },
+    numbers: sized(5.45, 1.98, 1.3, 3.02, 0.3, 0.2, 0.11, 0.84, 0.88, 0.86, [0.27, 0.35, 0.56, 0.64], 0.96, 0.97, 0.8, { ride: -0.03 }),
+    colors: {
+      color: '#7a2a8c', bandColor: '#d9a441', trimColor: '#2a2530', chromeColor: '#b9bcc0', tyreColor: '#18181b', hubColor: '#c9c4b4', whitewallColor: '#e8e2d2', lightColor: '#f2e8b8',
+      tailColor: '#b3261e', signalColor: '#e08a24', plateColor: '#e6e1d3', interiorColor: '#c9b89a',
+    },
+  },
+  muscle: {
+    about: 'A two-door car with a long bonnet and a scoop on it, wide wheels behind, two stripes from nose to tail and a lip on its boot.',
+    choices: { windows: 'coupe', wheels: 'mag', livery: 'stripes', spoiler: 'ducktail' },
+    numbers: sized(4.85, 1.94, 1.31, 2.8, 0.35, 0.28, 0.19, 0.88, 0.95, 0.99, [0.13, 0.3, 0.5, 0.61], 0.93, 0.95, 0.78, { rearWheel: 1.07, scoop: 1 }),
+    colors: { color: '#c2481f', bandColor: '#1e1d1f', trimColor: '#222225', chromeColor: '#b4b7bb', tyreColor: '#161618', hubColor: '#8d9197', lightColor: '#f3ecc8', tailColor: '#b0241c', signalColor: '#dc8a2a', interiorColor: '#2a2a2d' },
+  },
+  pickup: {
+    about: 'A pickup truck: a cab, and an open bed behind it.', choices: { windows: 'one' }, colors: { color: '#8a2727', interiorColor: '#3a3a3e' },
+    numbers: sized(5.4, 1.98, 1.8, 3.4, 0.38, 0.26, 0.26, 1.1, 1.16, 1.08, [0.4, 0.43, 0.6, 0.72], 0.94, 0.98, 0.86, { bed: 1 }),
+  },
+  van: {
+    about: 'A van: a short nose, glass for the driver, a box behind with a band along it and a rack on its roof.', choices: { windows: 'panel', livery: 'band', top: 'rack' },
+    numbers: sized(4.95, 1.96, 2, 3, 0.35, 0.24, 0.26, 1.08, 1.18, 1.18, [0.012, 0.03, 0.74, 0.86], 0.93, 0.97, 0.9),
+    colors: { color: '#d8d2c2', bandColor: '#2f6e6a', trimColor: '#33363b', chromeColor: '#9da1a6', hubColor: '#b9bbb8', interiorColor: '#55504a' },
+  },
+  'cargo-van': {
+    about: 'A tall delivery van, one hull from its wrapped nose to its doors, its windows cut out of it.', choices: { body: 'cargo', livery: 'two-tone', top: 'rack' },
+    numbers: sized(6.95, 2.05, 2.65, 4.32, 0.36, 0.24, 0.25, 1.2, 1.25, 1.25, [0.01, 0.025, 0.77, 0.88], 0.89, 0.98, 0.94),
+  },
+  bus: {
+    about: 'A city bus: a long box with a row of windows and a band under them, flat in front.', choices: { windows: 'row', livery: 'band' }, colors: { color: '#d9d6cc', bandColor: '#b3382c', interiorColor: '#3d4a5c' },
+    numbers: sized(12, 2.55, 3.05, 6.1, 0.48, 0.3, 0.3, 1.3, 1.38, 1.38, [0.004, 0.012, 0.965, 0.978], 0.97, 0.98, 0.95, { noseLength: 0.2 }),
+  },
 };
-export const carColors = { color: '#8b9299', glassColor: '#1a232d', tyreColor: '#151618', hubColor: '#a4a7ab', trimColor: '#1f2124', lightColor: '#f4f0dc', tailColor: '#a51f1b', signColor: '#f6e9a6', bandColor: '#b3382c' };
+export const carColors = {
+  color: '#6f8291', bandColor: '#3d4852', trimColor: '#2b2e33', chromeColor: '#a9adb2', glassColor: '#1a232d', tyreColor: '#19191c', hubColor: '#9a9ea3', whitewallColor: '#d9d4c7',
+  lightColor: '#f0e9c4', tailColor: '#a8261f', signalColor: '#d98628', plateColor: '#e3dfd2', interiorColor: '#4a4a4e', seatColor: '#5a5560', signColor: '#f0e3a0', shadowColor: '#1d1d21',
+  vinylColor: '#e6dfcf', sensorColor: '#c7cfd1', lensColor: '#263741', boardColor: '#f0deb1',
+};
 /** Paints that cars come in, for a street to share out among its cars. */
 export const carPaints: readonly string[] = ['#b9bcc0', '#e6e6e3', '#1d1e21', '#676c73', '#2c4a78', '#8a2727', '#2d473a', '#c6bca3', '#4a5560', '#7d8a94'];
 
-const quad = (mesh: Mesh, corners: Vec3[], color: Rgb, toward: Vec3): void => mesh.face(corners, color, toward);
-/** A face drawn a little smaller, and a hair proud of the surface it lies on. */
-function inset(corners: readonly Vec3[], by: number, toward: Vec3, proud = 0.006): Vec3[] {
-  const middle = corners.reduce((sum, corner) => [sum[0] + corner[0] / corners.length, sum[1] + corner[1] / corners.length, sum[2] + corner[2] / corners.length], [0, 0, 0]);
-  return corners.map((corner): Vec3 => [0, 1, 2].map(axis => middle[axis] + (corner[axis] - middle[axis]) * (1 - by) + toward[axis] * proud) as Vec3);
+
+export const motorcycleChoices = { wheels: ['wire', 'steel', 'mag', 'whitewall', 'turbine'], livery: ['pinstripe', 'none'] } as const;
+/** The motorcycles `geo:motorcycle` knows by name. */
+export const motorcycleKinds: PartKinds = {
+  cruiser: {
+    about: 'A cruiser: a raked fork, a tank and a low seat over the engine, chrome pipes along each side.',
+    numbers: { wheelbase: 1.62, wheel: 0.32, tyre: 0.13, rake: 34, seat: 0.7, bars: 0.2, steer: 0 },
+  },
+  chopper: {
+    about: 'A chopper: its fork far out in front, its seat near the road, its bars high.', colors: { color: '#1b1c1f', bandColor: '#b3261e' },
+    numbers: { wheelbase: 1.85, wheel: 0.33, tyre: 0.12, rake: 44, seat: 0.62, bars: 0.38, steer: 0 },
+  },
+  standard: {
+    about: 'An upright motorcycle: a steep fork, a short wheelbase, low bars.', choices: { wheels: 'mag', livery: 'none' }, colors: { color: '#a8261f' },
+    numbers: { wheelbase: 1.45, wheel: 0.31, tyre: 0.12, rake: 26, seat: 0.78, bars: 0.1, steer: 0 },
+  },
+};
+export const motorcycleColors = {
+  color: '#1f4f8a', bandColor: '#d2a03a', trimColor: '#232428', chromeColor: '#b9bcc0', tyreColor: '#161618', hubColor: '#a6aaaf', whitewallColor: '#d9d4c7', lightColor: '#f3ecc8',
+  tailColor: '#b0241c', plateColor: '#e3dfd2', seatColor: '#2b2622',
+};
+
+/**
+ * The solids of a vehicle as meshes of the scene. They are drawn with their front toward +z and their left toward
+ * +x: turned here to face +x, wheels on the ground. `apart` is the colour that is given as a mesh of its own.
+ */
+function baked(solids: readonly (readonly [string, Solid])[], colors: Readonly<Record<string, Rgb>>, apart = ''): { geometry: Made; glass: Made } {
+  let floor = Infinity;
+  for (const [, solid] of solids) for (let i = 1; i < solid.positions.length; i += 3) floor = Math.min(floor, solid.positions[i]);
+  const geometry = new Mesh(), glass = new Mesh();
+  for (const [slot, solid] of solids) {
+    const into = slot === apart ? glass : geometry, color = colors[slot] ?? colors.paint;
+    const at = (index: number): Vec3 => [solid.positions[index * 3 + 2], solid.positions[index * 3 + 1] - floor, -solid.positions[index * 3]];
+    for (let i = 0; i < solid.indices.length; i += 3) {
+      const a = at(solid.indices[i]), b = at(solid.indices[i + 1]), c = at(solid.indices[i + 2]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      into.face([a, b, c], color, [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+    }
+  }
+  return { geometry: made(geometry), glass: made(glass) };
 }
 
-/** `geo:car`: a vehicle of a kind, standing on the ground about the origin, its front toward +x. */
-export function carMesh(props: Props, node: string): Made {
-  const { read, tone, mesh } = setUp(props, node, carKinds, carColors);
-  const length = read('length', 2, 30), width = read('width', 1, 4), height = read('height', 1, 5), c = read('clearance', 0.05, 1), r = read('wheel', 0.15, 1);
-  const hood = read('hood', 0, 10), deck = read('deck', 0, 10), belt = Math.min(read('belt', 0.4, 4), height - 0.2), rake = read('rake', 0, 3), rear = read('rear', 0, 3), drop = read('drop', 0, 1);
-  const windows = Math.round(read('windows', 0, 30)), glazed = read('glazed', 0, 1), share = read('glass', 0.2, 1), sign = read('sign', 0, 1), bed = read('bed', 0, 1), band = read('band', 0, 1);
-  const axles = [length / 2 - Math.min(read('axleFront', 0.3, 10), length / 2 - r), -length / 2 + Math.min(read('axleBack', 0.3, 10), length / 2 - r)];
-  const paint = tone('color'), glass = tone('glassColor'), tyre = tone('tyreColor'), hub = tone('hubColor'), trim = tone('trimColor');
-  const x1 = length / 2, x0 = -x1, half = width / 2, nose = Math.max(c + 0.3, belt - drop);
-
-  // The body: its outline from the side, carried across its width.
-  const outline: [number, number][] = [[x0 + 0.1, c], [x1 - 0.12, c], [x1, c + 0.2], [x1, nose], [x1 - Math.max(hood, 0.02), belt], [x0 + Math.max(deck, 0.02), belt], [x0, belt - 0.05], [x0, c + 0.24]];
-  for (const side of [1, -1]) quad(mesh, outline.map(([x, y]): Vec3 => [x, y, side * half]), shade(paint, 0.93), [0, 0, side]);
-  outline.forEach(([xa, ya], i) => {
-    const [xb, yb] = outline[(i + 1) % outline.length], toward: Vec3 = [yb - ya, -(xb - xa), 0];
-    // Lit from above, a surface that looks up is lighter than one that looks along the road.
-    quad(mesh, [[xa, ya, -half], [xb, yb, -half], [xb, yb, half], [xa, ya, half]], i === 0 ? shade(paint, 0.4) : shade(paint, 0.9 + 0.1 * Math.max(0, toward[1] / Math.hypot(toward[0], toward[1]))), toward);
-  });
-  // The cabin: narrower at the roof than at the belt, glass all round between its posts.
-  const front = x1 - hood, back = x0 + deck, top = height, lean = Math.min(0.14, width * 0.07);
-  const at = (y: number): { f: number; b: number; z: number } => {
-    const t = (y - belt) / (top - belt);
-    return { f: front - rake * t, b: back + rear * t, z: half - 0.03 - lean * t };
+/**
+ * `geo:car`: a vehicle of a kind, standing on the ground about the origin, its front toward +x. `glass` is its
+ * windows when they are asked to be `clear`, for a scene to draw so that the seats show through.
+ */
+export function carParts(props: Props, node: string): { geometry: Made; glass: Made } {
+  const { read, tone, pick, invalid } = setUp(props, node, carKinds, carColors);
+  const form = pick('body', carChoices.body), clear = pick('glass', carChoices.glass) === 'clear';
+  const length = read('length', 1.5, 30), wheelbase = read('wheelbase', 0.6, 20), wheel = read('wheel', 0.15, 1);
+  if (wheelbase + 2 * wheel > length) return invalid('wheelbase and two wheels must fit in length');
+  const cabin = { rearBase: read('cabinBack', 0, 0.9), rearTop: read('roofBack', 0, 0.95), frontTop: read('roofFront', 0.05, 1), frontBase: read('cabinFront', 0.1, 1) };
+  if (!(cabin.rearBase <= cabin.rearTop && cabin.rearTop < cabin.frontTop && cabin.frontTop <= cabin.frontBase)) return invalid('cabinBack, roofBack, roofFront and cabinFront must rise in that order');
+  const rim = read('rim', 0, 1), nose = read('noseLength', 0, 3), windows = pick('windows', carChoices.windows);
+  const body: Body = {
+    kind: 'car', lengthM: length, widthM: read('width', 1, 4), heightM: read('height', 0.8, 5), wheelbaseM: wheelbase, wheelRadiusM: wheel, wheelWidthM: read('tyre', 0.05, 0.8), clearanceM: read('clearance', 0.05, 1),
+    hoodM: read('hood', 0.3, 4), beltM: read('belt', 0.3, 4), deckM: read('deck', 0.3, 4), noseTaper: read('nose', 0.5, 1), tailTaper: read('tail', 0.5, 1), roofInset: read('roof', 0.5, 1),
+    rearWheelScale: read('rearWheel', 0.6, 1.6), ...(rim > 0 && { rimRadiusM: rim }), ...(nose > 0 && { noseM: nose }), bed: read('bed', 0, 1) >= 0.5,
+    windows: form === 'open' ? 'open' : form === 'cargo' ? 'cargo' : windows,
+    // A fastback's roof: where it starts, a point on its way up and where it meets the windscreen.
+    cabin: form === 'fastback' ? { ...cabin, fastback: [[cabin.rearTop, 0.59, 0.88], [cabin.rearTop + (cabin.frontTop - cabin.rearTop) * 0.4574, 0.92, 0.99], [cabin.frontTop, 1, 1]] } : cabin,
+    ...(form === 'fastback' && { fascia: 'ev-fastback' }),
   };
-  const low = at(belt), high = at(top);
-  if (high.f - high.b > 0.3) {
-    const corners = (side: number): Vec3[] => [[low.b, belt, side * low.z], [low.f, belt, side * low.z], [high.f, top, side * high.z], [high.b, top, side * high.z]];
-    for (const side of [1, -1]) quad(mesh, corners(side), paint, [0, 0.2, side]);
-    quad(mesh, [[high.b, top, -high.z], [high.f, top, -high.z], [high.f, top, high.z], [high.b, top, high.z]], shade(paint, 1.04), [0, 1, 0]);
-    const screen: Vec3[] = [[low.f, belt, -low.z], [low.f, belt, low.z], [high.f, top, high.z], [high.f, top, -high.z]], out: Vec3 = [top - belt, rake, 0];
-    const tail: Vec3[] = [[low.b, belt, -low.z], [low.b, belt, low.z], [high.b, top, high.z], [high.b, top, -high.z]], behind: Vec3 = [-(top - belt), rear, 0];
-    const unit = (v: Vec3): Vec3 => { const size = Math.hypot(...v); return [v[0] / size, v[1] / size, v[2] / size]; };
-    quad(mesh, screen, paint, out);
-    quad(mesh, tail, paint, behind);
-    // Glass reaches up the cabin as far as `glass` says: all the way on a car, a band on a bus.
-    const sill = belt + 0.05, head = belt + (top - belt) * share - 0.07, a = at(sill), b = at(head);
-    const part = (face: Vec3[], toward: Vec3, upTo: number): Vec3[] => {
-      // The lower `upTo` of a face that runs from the belt to the roof.
-      const [p, q, s, v] = face, mix = (from: Vec3, to: Vec3): Vec3 => [0, 1, 2].map(axis => from[axis] + (to[axis] - from[axis]) * upTo) as Vec3;
-      return inset([p, q, mix(q, s), mix(p, v)], 0.08, unit(toward));
-    };
-    quad(mesh, part(screen, out, share), glass, out);
-    if (glazed >= 1) quad(mesh, part(tail, behind, share), glass, behind);
-    // Side glass: so many panes, from the windscreen back over the share of the cabin that is glazed.
-    const post = 0.07, panes = Math.max(0, windows);
-    for (const side of panes ? [1, -1] : []) {
-      for (let i = 0; i < panes; i++) {
-        const span = (line: { f: number; b: number }, t: number): number => line.f - post - (line.f - line.b - 2 * post) * glazed * t;
-        const t0 = i / panes, t1 = (i + 1) / panes, gap = post / 2 / Math.max(0.5, (a.f - a.b) * glazed);
-        const pane: Vec3[] = [
-          [span(a, t0 + (i ? gap : 0)), sill, side * (a.z + 0.006)], [span(a, t1 - (i < panes - 1 ? gap : 0)), sill, side * (a.z + 0.006)],
-          [span(b, t1 - (i < panes - 1 ? gap : 0)), head, side * (b.z + 0.006)], [span(b, t0 + (i ? gap : 0)), head, side * (b.z + 0.006)],
-        ];
-        quad(mesh, pane, glass, [0, 0.2, side]);
-      }
-    }
-    // Mirrors, at the foot of the windscreen.
-    for (const side of hood > 0.3 ? [1, -1] : []) mesh.box([low.f - 0.22, belt, Math.min(side * half, side * (half + 0.16))], [low.f - 0.1, belt + 0.11, Math.max(side * half, side * (half + 0.16))], trim);
-    if (sign > 0.5) mesh.box([(high.f + high.b) / 2 - 0.09, top, -0.24], [(high.f + high.b) / 2 + 0.09, top + 0.14, 0.24], tone('signColor'));
-  }
-  // An open bed: its floor seen dark between its walls.
-  if (bed > 0.5 && deck > 0.5) quad(mesh, inset([[x0, belt, -half], [x0 + deck, belt, -half], [x0 + deck, belt, half], [x0, belt, half]], 0.1, [0, 1, 0]), shade(trim, 0.8), [0, 1, 0]);
-  // Lamps, a grille and bumpers.
-  const lampY = Math.min(nose - 0.06, c + 0.62), lamp = Math.min(0.3, width * 0.16);
-  for (const side of [1, -1]) {
-    const z0 = side * (half - 0.06), z1 = side * (half - 0.06 - lamp);
-    quad(mesh, [[x1 + 0.005, lampY - 0.13, z0], [x1 + 0.005, lampY - 0.13, z1], [x1 + 0.005, lampY, z1], [x1 + 0.005, lampY, z0]], tone('lightColor'), [1, 0, 0]);
-    quad(mesh, [[x0 - 0.005, belt - 0.3, z0], [x0 - 0.005, belt - 0.3, z1], [x0 - 0.005, belt - 0.14, z1], [x0 - 0.005, belt - 0.14, z0]], tone('tailColor'), [-1, 0, 0]);
-  }
-  quad(mesh, [[x1 + 0.005, lampY - 0.12, -half + 0.1 + lamp], [x1 + 0.005, lampY - 0.12, half - 0.1 - lamp], [x1 + 0.005, lampY - 0.01, half - 0.1 - lamp], [x1 + 0.005, lampY - 0.01, -half + 0.1 + lamp]], trim, [1, 0, 0]);
-  // A band of colour along each side, under the windows.
-  for (const side of band > 0.5 ? [1, -1] : []) quad(mesh, [[x0 + 0.02, belt - 0.34, side * (half + 0.004)], [x1 - 0.02, belt - 0.34, side * (half + 0.004)], [x1 - 0.02, belt - 0.1, side * (half + 0.004)], [x0 + 0.02, belt - 0.1, side * (half + 0.004)]], tone('bandColor'), [0, 0, side]);
-  // Door lines down each side, between the wheels.
-  const doors = windows > 0 && windows < 4 ? Array.from({ length: windows + 1 }, (_, i) => front - 0.05 - (front - back - 0.1) * Math.min(1, glazed * 1.6) * i / windows) : [];
-  for (const side of [1, -1]) {
-    for (const x of doors) quad(mesh, [[x - 0.008, c + 0.16, side * (half + 0.004)], [x + 0.008, c + 0.16, side * (half + 0.004)], [x + 0.008, belt - 0.02, side * (half + 0.004)], [x - 0.008, belt - 0.02, side * (half + 0.004)]], shade(paint, 0.5), [0, 0, side]);
-  }
-  // Wheels: a tyre on each side at each axle, dark in its arch, with a hub that catches the light.
-  const tread = Math.min(0.26, width * 0.13), round = (x: number, y: number, z: number, radius: number, from = 0, to = 360, steps = 14): Vec3[] =>
-    Array.from({ length: steps + (to - from < 360 ? 1 : 0) }, (_, i): Vec3 => { const angle = (from + (to - from) * i / steps) * Math.PI / 180; return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z]; });
-  // A tyre of fourteen sides rests on one of them.
-  const axle = r * Math.cos(Math.PI / 14);
-  for (const x of axles) {
-    for (const side of [1, -1]) {
-      quad(mesh, round(x, r, side * (half + 0.003), r + 0.07, 0, 180, 8), shade(tyre, 0.8), [0, 0, side]);
-      tube(mesh, [[x, axle, side * (half + 0.03 - tread)], [x, axle, side * (half + 0.03)]], r, tyre, 14);
-      quad(mesh, round(x, axle, side * (half + 0.034), r * 0.58), hub, [0, 0, side]);
-    }
-  }
-  return made(mesh);
+  if (!(body.beltM < body.heightM)) return invalid('belt must be less than height');
+  const livery = pick('livery', carChoices.livery), top = pick('top', carChoices.top), sensors = form === 'open' ? 'none' : pick('sensors', carChoices.sensors);
+  const spec: Spec = {
+    body, wheels: pick('wheels', carChoices.wheels), livery: liveries[livery] ?? livery, roof: tops[top] ?? top, spoiler: pick('spoiler', carChoices.spoiler), sensors: rigs[sensors] ?? sensors,
+    hoodScoop: read('scoop', 0, 1) >= 0.5, rideHeightM: read('ride', -0.3, 0.6), steerDeg: read('steer', -40, 40), surfboard: read('board', 0, 1) >= 0.5,
+  };
+  // Behind tinted glass nothing shows: a closed car is drawn without its seats.
+  const unseen = !clear && form !== 'open' ? ['interior', 'seat', 'seatLight', 'cabinLight'] : [];
+  const solids: [string, Solid][] = [];
+  buildCar((slot, solid) => { if (solid.indices.length && !unseen.includes(slot)) solids.push([slot, solid]); }, spec);
+
+  const paint = tone('color'), seat = tone('seatColor'), band = tone('bandColor'), light = tone('lightColor');
+  return baked(solids, {
+    paint, paintShade: shade(paint, 0.68), accent: band, trim: tone('trimColor'), chrome: tone('chromeColor'), glass: tone('glassColor'), tire: tone('tyreColor'), hub: tone('hubColor'),
+    whitewall: tone('whitewallColor'), light, tail: tone('tailColor'), signal: tone('signalColor'), plate: tone('plateColor'), interior: tone('interiorColor'), seat, seatLight: shade(seat, 1.25),
+    cabinLight: light, sign: tone('signColor'), shadow: tone('shadowColor'), vinyl: tone('vinylColor'), sensorShell: tone('sensorColor'), sensorLens: tone('lensColor'), board: tone('boardColor'), stringer: band,
+  }, clear ? 'glass' : '');
+}
+
+/** `geo:motorcycle`: a motorcycle of a kind, standing on its wheels about the origin, its front toward +x. */
+export function motorcycleMesh(props: Props, node: string): Made {
+  const { read, tone, pick, invalid } = setUp(props, node, motorcycleKinds, motorcycleColors);
+  const wheelbase = read('wheelbase', 1, 2.6), wheel = read('wheel', 0.2, 0.5), seat = read('seat', 0.4, 1.2);
+  if (seat < wheel + 0.2) return invalid('seat must be at least 0.2 above wheel');
+  const body: Body = { kind: 'bike', lengthM: wheelbase + 2 * wheel, widthM: 0.82, heightM: 1.2, wheelbaseM: wheelbase, wheelRadiusM: wheel, wheelWidthM: read('tyre', 0.05, 0.4), clearanceM: 0.16,
+    rakeDeg: read('rake', 15, 50), seatM: seat, barRiseM: read('bars', 0, 0.6) };
+  const spec: Spec = { body, wheels: pick('wheels', motorcycleChoices.wheels), livery: pick('livery', motorcycleChoices.livery), roof: 'none', spoiler: 'none', sensors: 'none', hoodScoop: false, rideHeightM: 0, steerDeg: read('steer', -40, 40), surfboard: false };
+  const solids: [string, Solid][] = [];
+  buildBike((slot, solid) => { if (solid.indices.length) solids.push([slot, solid]); }, spec);
+  return baked(solids, {
+    paint: tone('color'), accent: tone('bandColor'), trim: tone('trimColor'), chrome: tone('chromeColor'), tire: tone('tyreColor'), hub: tone('hubColor'), whitewall: tone('whitewallColor'),
+    light: tone('lightColor'), tail: tone('tailColor'), plate: tone('plateColor'), interior: tone('seatColor'),
+  }).geometry;
 }
