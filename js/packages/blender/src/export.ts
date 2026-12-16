@@ -371,6 +371,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
     const images: Images = { list: [], known: new Map() };
     const curves: RenderCurve[] = [];
     const eye = cameraOf(scene, snapshot)?.position;
+    const placed = new Map<string, { instances: number[]; back: Matrix4 }>();
     for (const object of snapshot.objects) {
       if ((object.kind !== 'geo' && object.kind !== 'curve') || !object.visible) continue;
       const root = three.getObject(object.path);
@@ -388,14 +389,20 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
         seen.add(node);
         if ((node as InstancedMesh).isInstancedMesh) {
           // One mesh drawn at many places is sent once, with where each stands.
-          const many = node as InstancedMesh, data = meshData(many, object, options.baseDir, images);
-          if (data && many.count > 0) {
-            const instances: number[] = [], place = new Matrix4(), back = many.matrixWorld.clone().invert();
-            for (let i = 0; i < many.count; i++) {
-              many.getMatrixAt(i, place);
-              instances.push(...place.premultiply(many.matrixWorld).multiply(back).elements);
-            }
-            meshes.push({ ...data, instances });
+          // The same mesh drawn by several groups (the places of one thing, grouped by distance) is still sent once.
+          const many = node as InstancedMesh, key = object.path + ' ' + many.geometry.uuid + ' ' + [many.material].flat().map(one => one.uuid).join(' ');
+          let sent = placed.get(key);
+          if (!sent) {
+            const data = meshData(many, object, options.baseDir, images);
+            if (!data || many.count < 1) return;
+            placed.set(key, sent = { instances: [], back: many.matrixWorld.clone().invert() });
+            meshes.push({ ...data, instances: sent.instances });
+          }
+          many.updateWorldMatrix(true, false);
+          const place = new Matrix4();
+          for (let i = 0; i < many.count; i++) {
+            many.getMatrixAt(i, place);
+            sent.instances.push(...place.premultiply(many.matrixWorld).multiply(sent.back).elements);
           }
         } else if ((node as Mesh).isMesh) {
           const data = meshData(node as Mesh, object, options.baseDir, images);

@@ -530,19 +530,35 @@ test('a grid is blocks of streets: a few things made, drawn at every block, with
   const closed = drawn(gridOf({ edges: 'closed' }, '/geo/g'));
   expect(closed.slice(1, 10).map(one => one.matrices.length / 16)).toEqual(Array(9).fill(1));
   expect(closed[10].matrices).toHaveLength(12 * 16);
-  // The blocks, and the lots along the two long sides of each: each lot faces away from the middle of its block.
+  // The blocks, and the lots round the edge of each: every lot faces away from the middle of its block, to its street.
   expect(small.blocks.points.map(block => block.position)).toEqual([[-50, 0.15, -30], [-50, 0.15, 30], [50, 0.15, -30], [50, 0.15, 30]]);
-  expect(small.lots.points).toHaveLength(4 * 2 * 10);
+  const blockOf = (lot: Places['points'][number]) => small.blocks.points.reduce((near, each) => (Math.hypot(each.position[0] - lot.position[0], each.position[2] - lot.position[2]) < Math.hypot(near.position[0] - lot.position[0], near.position[2] - lot.position[2]) ? each : near));
+  // A block is 83 by 43 inside its sidewalks. Lots 20 deep at its two ends face the cross streets; between them five face each street along x.
+  expect(small.lots.points).toHaveLength(4 * 2 * (5 + 5));
+  const ground = (lot: Places['points'][number]) => {
+    const [width, deep] = lot.lot!, [sx, , sz] = lot.side!, half = sz ? [width / 2, deep / 2] : [deep / 2, width / 2];
+    expect(Math.abs(sx) + Math.abs(sz)).toBe(1);
+    return [lot.position[0] - half[0], lot.position[2] - half[1], lot.position[0] + half[0], lot.position[2] + half[1]];
+  };
   for (const lot of small.lots.points) {
-    const block = small.blocks.points.reduce((near, each) => (Math.hypot(each.position[0] - lot.position[0], each.position[2] - lot.position[2]) < Math.hypot(near.position[0] - lot.position[0], near.position[2] - lot.position[2]) ? each : near));
-    expect(lot.side).toEqual([0, 0, Math.sign(lot.position[2] - block.position[2])]);
-    // 16 deep, its front at the back of the sidewalk: 8.5 from the middle of its street.
-    expect(Math.abs(lot.position[2] - block.position[2])).toBeCloseTo(30 - 8.5 - 8, 9);
-    expect(Math.abs(lot.position[0] - block.position[0])).toBeLessThan(50 - 8.5);
+    const block = blockOf(lot), [x0, z0, x1, z1] = ground(lot), from = [lot.position[0] - block.position[0], lot.position[2] - block.position[2]];
+    // Its front is on the edge of its block, at the back of the sidewalk, and it lies within the block.
+    expect(lot.side![0] ? lot.side![0] * (from[0] + lot.side![0] * 10) : lot.side![2] * (from[1] + lot.side![2] * 10)).toBeCloseTo(lot.side![0] ? 41.5 : 21.5, 9);
+    expect([x0 - block.position[0], x1 - block.position[0]].every(x => Math.abs(x) <= 41.5 + 1e-9) && [z0 - block.position[2], z1 - block.position[2]].every(z => Math.abs(z) <= 21.5 + 1e-9)).toBe(true);
+    expect(lot.lot).toEqual([8.6, 20]);
   }
-  const wide = gridOf({ lot: 20, lotDepth: 500 }, '/geo/g');
+  // No two lots share ground.
+  const first = small.lots.points.filter(lot => blockOf(lot) === small.blocks.points[0]).map(ground);
+  for (const a of first) for (const b of first) if (a !== b) expect(Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-9 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-9).toBe(false);
+  // `fronts along`: only the streets along x have lots, the whole length of the block.
+  const along = gridOf({ fronts: 'along' }, '/geo/g');
+  expect(along.lots.points).toHaveLength(4 * 2 * 10);
+  expect(along.lots.points.every(lot => lot.side![0] === 0 && lot.lot![0] === 8.3 && lot.lot![1] === 20)).toBe(true);
+  const wide = gridOf({ lot: 20, lotDepth: 500, fronts: 'along' }, '/geo/g');
   expect(wide.lots.points).toHaveLength(4 * 2 * 4);
   expect(new Set(wide.lots.points.map(lot => +Math.abs(lot.position[2]).toFixed(6)))).toEqual(new Set([30 - 21.5 / 2, 30 + 21.5 / 2]));
+  // A block too short for lots at its ends and one between has none at its ends.
+  expect(gridOf({ width: 70, lot: 20 }, '/geo/g').lots.points.every(lot => lot.side![0] === 0)).toBe(true);
   expect(drawn(gridOf({ ground: 'none' }, '/geo/g'))).toHaveLength(drawn(small).length - 1);
 
   // In a scene: a building stood on every lot, turned to face its street, and a light at every lamp.
@@ -561,12 +577,18 @@ connect /geo/shed/geometry /geo/sheds/geometry
 add geo
 name sheds
 connect /geo/sheds/geometry /obj/sheds/geometry
+node /geo/houses geo:row
+set detail "mass"
+connect /geo/town/lots /geo/houses/points
+add geo
+name houses
+connect /geo/houses/geometry /obj/houses/geometry
 add light
 name lights
 light point
 light intensity 60
 connect /geo/town/lamps /obj/lights/points`);
-  expect(scene.objects.map(object => object.path)).toEqual(expect.arrayContaining(['/obj/town', '/obj/sheds', '/obj/lights']));
+  expect(scene.objects.map(object => object.path)).toEqual(expect.arrayContaining(['/obj/town', '/obj/sheds', '/obj/houses', '/obj/lights']));
   const town = gridOf({ street: 'main', cross: 'residential', control: 'signals' }, '/geo/town');
   expect((scene.objects.find(object => object.path === '/obj/lights') as unknown as { lightInstances: unknown[] }).lightInstances).toHaveLength(town.lamps.points.length);
   expect(refused('node /geo/g geo:grid\nset width 20')).toBe('/geo/g: width must be at least 21 and depth at least 21: room for the junctions and a street between them');

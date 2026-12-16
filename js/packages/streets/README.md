@@ -56,20 +56,18 @@ set control stop
 add geo
 name town
 connect /geo/town/geometry /obj/town/geometry
-node /geo/house geo:building
-set kind italianate
-set width 7.6
-set depth 14
-node /geo/houses geo:copy
-set orient horizontal
+node /geo/houses geo:row
 connect /geo/town/lots /geo/houses/points
-connect /geo/house/geometry /geo/houses/geometry
 add geo
 name houses
 connect /geo/houses/geometry /obj/houses/geometry
+add geo
+name glass
+roughness 0.08
+connect /geo/houses/glass /obj/glass/geometry
 ```
 
-`geo:building` is `@vim3d/buildings`'; any geometry can stand on the lots.
+`geo:row` is `@vim3d/buildings`': a different house on every lot, its front to its street. `geo:copy` with `orient horizontal` stands any one thing on each lot instead.
 
 ## A road by its lanes
 

@@ -19,6 +19,9 @@ test('a geometry value is measured: the box round it, and its triangles as drawn
   const at = (x: number, z: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1];
   expect(measureGeometry({ kind: 'instances', geometry: mesh(0, 0, 0, 1, 2, 1), matrices: [...at(0, 0), ...at(10, 0), ...at(0, -5)] }))
     .toEqual({ box: [0, 0, -5, 11, 2, 1], drawn: 36, stored: 12 });
+  // Instances with levels of their own are measured at the nearest level.
+  expect(measureGeometry({ kind: 'instances', matrices: [...at(0, 0), ...at(10, 0)], levels: [{ distance: 0, geometry: mesh(0, 0, 0, 1, 2, 1) }, { distance: 50, geometry: null }] }))
+    .toEqual({ box: [0, 0, 0, 11, 2, 1], drawn: 24, stored: 12 });
   // Levels of detail: the nearest.
   expect(measureGeometry({ kind: 'lod', levels: [{ distance: 0, geometry: mesh(0, 0, 0, 2, 2, 2) }, { distance: 50, geometry: null }] }).drawn).toBe(12);
   expect(measureGeometry(null).drawn).toBe(0);

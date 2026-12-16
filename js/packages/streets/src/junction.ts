@@ -238,8 +238,8 @@ export function junctionOf(props: Props, node: string, kinds: StreetKinds = stre
   return network([{ at: [0, 0], arms: arms as Arm[] }], length, crossLength < 0 ? length : crossLength);
 }
 
-export const gridDefaults = { columns: 2, rows: 2, width: 100, depth: 60, lot: 8, lotDepth: 16, corner: 1.5, crosswalk: 3, trees: -1, far: 0, seed: 0 };
-export const gridChoices = { ...junctionChoices, edges: ['open', 'closed'], ground: ['paved', 'none'] } as const;
+export const gridDefaults = { columns: 2, rows: 2, width: 100, depth: 60, lot: 8, lotDepth: 20, corner: 1.5, crosswalk: 3, trees: -1, far: 0, seed: 0 };
+export const gridChoices = { ...junctionChoices, edges: ['open', 'closed'], ground: ['paved', 'none'], fronts: ['all', 'along'] } as const;
 export const gridNotes: Readonly<Record<string, string>> = {
   columns: 'How many blocks there are along x.', rows: 'How many blocks there are along z.',
   width: 'From the middle of one junction to the middle of the next, along x.', depth: 'The same along z.',
@@ -251,13 +251,14 @@ export const gridMost = 400;
 
 /**
  * `geo:grid`: blocks of streets, about the origin: streets of one kind along x and of another along z, a junction
- * wherever two meet, and the ground of each block between. `lots` are places to build, along the streets that run along x.
+ * wherever two meet, and the ground of each block between. `lots` are places to build, each facing its street.
  */
 export function gridOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = streetParts): Network & { lots: Places; blocks: Places } {
   const { network, number, invalid, shape, X, Z } = laid(props, node, kinds, parts, gridDefaults);
   const columns = Math.round(number('columns', 1, 40)), rows = Math.round(number('rows', 1, 40)), width = number('width', 10, 2000), depth = number('depth', 10, 2000);
   const lot = number('lot', 2, 500), lotDepth = number('lotDepth', 2, 500);
   const open = oneOf(props, 'edges', gridChoices.edges, 'open', invalid) === 'open', ground = oneOf(props, 'ground', gridChoices.ground, 'paved', invalid);
+  const fronts = oneOf(props, 'fronts', gridChoices.fronts, 'all', invalid);
   if ((columns + 1) * (rows + 1) > gridMost) return invalid(`columns and rows must make no more than ${gridMost} junctions`);
   const length = width / 2 - X, crossLength = depth / 2 - Z;
   if (length < 2 || crossLength < 2) return invalid(`width must be at least ${+(2 * X + 4).toFixed(2)} and depth at least ${+(2 * Z + 4).toFixed(2)}: room for the junctions and a street between them`);
@@ -268,17 +269,23 @@ export function gridOf(props: Props, node: string, kinds: StreetKinds = streetKi
       nodes.push({ at: [(i - columns / 2) * width, (j - rows / 2) * depth], arms });
     }
   }
-  // The blocks between: each the same slab of ground, level with the sidewalks, and the same lots along its two long sides.
+  // The blocks between: each the same slab of ground, level with the sidewalks, and the same lots round its edge.
   const bx = width / 2 - X, bz = depth / 2 - Z, slab = new Mesh(), lots: Places = { points: [] }, blocks: Places = { points: [] }, places: number[] = [];
   slab.box([-bx, 0, -bz], [bx, shape.curb, bz], shade(shape.paving, 0.82), false, 'd');
-  const count = Math.max(1, Math.floor(2 * bx / lot)), each = 2 * bx / count, deep = Math.min(lotDepth, bz);
+  const deep = Math.min(lotDepth, bz);
+  // Lots at the two ends of a block face the cross streets, where the block is long enough to leave a lot between them.
+  const ends = fronts === 'all' && 2 * bx - 2 * deep >= lot && deep <= bx, run = bx - (ends ? deep : 0);
+  const count = Math.max(1, Math.floor(2 * run / lot)), each = 2 * run / count, over = Math.max(1, Math.floor(2 * bz / lot)), eachOver = 2 * bz / over;
   for (let i = 0; i < columns; i++) {
     for (let j = 0; j < rows; j++) {
       const x = (i + 0.5 - columns / 2) * width, z = (j + 0.5 - rows / 2) * depth;
       places.push(...frame([1, 0], [0, 1], [x, 0, z]));
       blocks.points.push({ position: [x, shape.curb, z] });
       // A lot faces its street: `side` is the way its front looks.
-      for (const side of [-1, 1]) for (let k = 0; k < count; k++) lots.points.push({ position: [x - bx + (k + 0.5) * each, shape.curb, z + side * (bz - deep / 2)], side: [0, 0, side] });
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < count; k++) lots.points.push({ position: [x - run + (k + 0.5) * each, shape.curb, z + side * (bz - deep / 2)], side: [0, 0, side], lot: [each, deep] });
+        for (let k = 0; k < (ends ? over : 0); k++) lots.points.push({ position: [x + side * (bx - deep / 2), shape.curb, z - bz + (k + 0.5) * eachOver], side: [side, 0, 0], lot: [eachOver, deep] });
+      }
     }
   }
   return { ...network(nodes, length, crossLength, ground === 'paved' ? [{ geometry: made(slab), matrices: places }] : []), lots, blocks };

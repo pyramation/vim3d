@@ -207,19 +207,15 @@ const triangles = (value: unknown): { made: number; drawn: number; things: numbe
 const shown = (name: string, at = ''): string => `add geo\nname ${name}\n${at}connect /geo/${name}/geometry /obj/${name}/geometry\nadd geo\nname ${name}-lit\n${at}emission 1.6 1.5 1.2 1\nconnect /geo/${name}/lanterns /obj/${name}-lit/geometry\n`;
 const crossroads = 'node /geo/corner geo:junction\nset street main\nset cross residential\nset length 30\nset control signals\n';
 const town = 'node /geo/town geo:grid\nset columns 3\nset rows 2\nset width 96\nset depth 60\nset control stop\n';
-const houses = `node /geo/house geo:building
-set kind italianate
-set seed 3
-set width 7.6
-set depth 14
-set detail panels
-node /geo/houses geo:copy
-set orient horizontal
+const houses = `node /geo/houses geo:row
 connect /geo/town/lots /geo/houses/points
-connect /geo/house/geometry /geo/houses/geometry
 add geo
 name houses
 connect /geo/houses/geometry /obj/houses/geometry
+add geo
+name glass
+roughness 0.08
+connect /geo/houses/glass /obj/glass/geometry
 node /geo/tree geo:plant
 set kind tree
 set height 7
@@ -247,7 +243,7 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
   ];
   const said = {
     crossing: 'The crossings over each way in.', control: 'What stops traffic: a stop sign on each way in, or signals, green along x and red along z.',
-    edges: 'Whether the streets run on past the outermost junctions, or stop at them.', ground: 'Whether the ground of each block is drawn, level with the sidewalks.',
+    edges: 'Whether the streets run on past the outermost junctions, or stop at them.', fronts: 'Which streets the lots of a block face: `all`, with the lots at its two ends turned to the cross streets, or only those `along` x.', ground: 'Whether the ground of each block is drawn, level with the sidewalks.',
   };
   const kindly = Object.keys(junctionKinds);
   return [{
@@ -279,12 +275,13 @@ function networks(kinds: StreetKinds, parts: readonly StreetPart[]): CatalogNetw
     settings: settings(gridDefaults, gridNotes, gridChoices, said),
     kinds: [],
     gives: [
-      { name: 'lots', note: 'Places to build: the middle of each lot along the streets that run along x, each with `side`, the way its front looks. `geo:copy` with `orient horizontal` stands a building on each, facing its street.' },
+      { name: 'lots', note: 'Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each.' },
       { name: 'blocks', note: 'The middle of each block.' }, { name: 'lanterns', note: 'The lit part of every lamp and signal.' },
       { name: 'trees', note: 'A place for a tree in every pit.' }, { name: 'lamps', note: 'Where every light is, with its colour.' },
     ],
     weight: weigh(gridOf({ columns: 3, rows: 2, width: 96, depth: 60, control: 'stop' }, 'catalog', kinds, parts)),
-    pictures: [{ name: 'grid', labels: ['three blocks by two, with a house on every lot'], size: [1200, 620], scene: `${header('15:30', [-170, 120, 215], [-6, 0, 18], 36, 'concrete', 'geo:grid.')}\n${town}${shown('town')}${houses}` }],
+    pictures: [{ name: 'grid', labels: ['three blocks by two, with a row of houses on its lots'], size: [1200, 620], scene: `${header('15:30', [-170, 120, 215], [-6, 0, 18], 36, 'concrete', 'geo:grid.')}\n${town}${shown('town')}${houses}` },
+      { name: 'grid-street', labels: ['the same grid from one of its streets'], size: [1200, 560], scene: `${header('16:40', [-23.5, 2.6, 2.6], [4, 6.4, -14], 58, 'concrete', 'geo:grid, from the street.')}\n${town}${shown('town')}${houses}` }],
   }];
 }
 

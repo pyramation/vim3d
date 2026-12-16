@@ -21,7 +21,7 @@ const catalog = buildingCatalog();
 mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), catalogMarkdown(catalog));
 for (const paints of catalog.paints) writeFileSync(join(images, `paints-${paints.name}.svg`), paints.chart);
-const pictures = [...catalog.kinds, ...catalog.paints, ...catalog.parts].flatMap(entry => entry.pictures).concat(catalog.options);
+const pictures = [...catalog.kinds, ...catalog.paints, ...catalog.parts].flatMap(entry => entry.pictures).concat(catalog.options, catalog.row.pictures);
 console.log(`docs/buildings/README.md: ${catalog.kinds.length} kinds, ${catalog.parts.length} parts, ${pictures.length} pictures`);
 
 if (args.includes('--render')) {

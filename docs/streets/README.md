@@ -306,7 +306,9 @@ The one pictured first stands 63 things. It is made as 7,054 triangles, which dr
 
 ### `geo:grid`
 
-![three blocks by two, with a house on every lot](images/grid.jpg)
+![three blocks by two, with a row of houses on its lots](images/grid.jpg)
+
+![the same grid from one of its streets](images/grid-street.jpg)
 
 Blocks of streets, about the origin: streets of one kind along x and of another along z, a junction wherever two meet, and the ground of each block between. Every street along x is one street drawn at all its places, and so is every junction of one shape, so a large grid is made as little as a small one.
 
@@ -323,19 +325,15 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
     name town-lit
     emission 1.6 1.5 1.2 1
     connect /geo/town/lanterns /obj/town-lit/geometry
-    node /geo/house geo:building
-    set kind italianate
-    set seed 3
-    set width 7.6
-    set depth 14
-    set detail panels
-    node /geo/houses geo:copy
-    set orient horizontal
+    node /geo/houses geo:row
     connect /geo/town/lots /geo/houses/points
-    connect /geo/house/geometry /geo/houses/geometry
     add geo
     name houses
     connect /geo/houses/geometry /obj/houses/geometry
+    add geo
+    name glass
+    roughness 0.08
+    connect /geo/houses/glass /obj/glass/geometry
     node /geo/tree geo:plant
     set kind tree
     set height 7
@@ -358,7 +356,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 | `width` | 100 | From the middle of one junction to the middle of the next, along x. |
 | `depth` | 60 | The same along z. |
 | `lot` | 8 | About how wide each lot is, along its street. The lots of a block are all one width, which fills it. |
-| `lotDepth` | 16 | How deep each lot is, back from the sidewalk. Never more than half the block. |
+| `lotDepth` | 20 | How deep each lot is, back from the sidewalk. Never more than half the block. |
 | `corner` | 1.5 | The radius of the curb at each corner. It is never more than the sidewalks leave room for. |
 | `crosswalk` | 3 | How long each crossing is, along the street it crosses. A narrow sidewalk leaves less. |
 | `trees` | -1 | How far apart the tree pits of its streets are. 0: none. -1: as the kinds have them. |
@@ -368,8 +366,9 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 | `control` | `none` | What stops traffic: a stop sign on each way in, or signals, green along x and red along z. One of `none`, `stop`, `signals`. |
 | `edges` | `open` | Whether the streets run on past the outermost junctions, or stop at them. One of `open`, `closed`. |
 | `ground` | `paved` | Whether the ground of each block is drawn, level with the sidewalks. One of `paved`, `none`. |
+| `fronts` | `all` | Which streets the lots of a block face: `all`, with the lots at its two ends turned to the cross streets, or only those `along` x. One of `all`, `along`. |
 
-Besides `geometry` it gives `lots`: Places to build: the middle of each lot along the streets that run along x, each with `side`, the way its front looks. `geo:copy` with `orient horizontal` stands a building on each, facing its street. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
+Besides `geometry` it gives `lots`: Places to build: the middle of each lot, with `side`, the way its front looks, and `lot`, its width and depth. `geo:row` of `@vim3d/buildings` stands a different house on each, its front to its street; `geo:copy` with `orient horizontal` stands any one thing on each. `blocks`: The middle of each block. `lanterns`: The lit part of every lamp and signal. `trees`: A place for a tree in every pit. `lamps`: Where every light is, with its colour.
 
 The one pictured first stands 210 things. It is made as 3,070 triangles, which draw as 72,948.
 

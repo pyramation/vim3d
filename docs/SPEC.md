@@ -1395,12 +1395,13 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
 | `geo:junction` | `kind` (`cross`; `tee`, `bend`) or `arms` (a list of `east`, `west`, `south`, `north`), `street` (`residential`), `cross` (as `street`), `length` (0), `crossLength` (−1: as `length`), `corner` (1.5), `crosswalk` (3), `crossing` (`zebra`), `control` (`none`; `stop`, `signals`), `trees` (−1), `far` (0), `seed` (0). See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
-| `geo:grid` | `columns` (2), `rows` (2), `width` (100), `depth` (60), `street`, `cross`, `lot` (8), `lotDepth` (16), `edges` (`open`; `closed`), `ground` (`paved`; `none`), and `corner`, `crosswalk`, `crossing`, `control`, `trees`, `far`, `seed` as a junction has them. See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps`, `lots`, `blocks` (objects) |
+| `geo:grid` | `columns` (2), `rows` (2), `width` (100), `depth` (60), `street`, `cross`, `lot` (8), `lotDepth` (20), `edges` (`open`; `closed`), `ground` (`paved`; `none`), `fronts` (`all`; `along`), and `corner`, `crosswalk`, `crossing`, `control`, `trees`, `far`, `seed` as a junction has them. See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps`, `lots`, `blocks` (objects) |
 | `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
 | `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
+| `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -1450,7 +1451,16 @@ Two more geometry values are made by nodes and drawn by a renderer:
   its `distance` from the camera, in scene metres, out to the next
   level's; a level whose `geometry` is `null` draws nothing.
 
+An `instances` value may have `levels` in place of `geometry`: a list as
+`lod` has, each level one mesh or `null`. The places are then grouped by
+squares of ground `cell` wide (64, left out), and each group is drawn at
+the level for the distance from the camera to the middle of its places.
+A long street of one house so drawn is whole where the camera is and
+plain boxes at its far end, and each level's mesh is stored once.
+
 `@vim3d/threejs` draws both, changing the level as the camera moves.
+The Blender exporter sends each thing at the one level the frame's
+camera is at the distance for, and a mesh drawn by several groups once.
 Other renderers and exporters do not, so a node gives them only when
 asked.
 
@@ -2535,25 +2545,23 @@ junctions.
 
 Both give `lanterns`, `trees` and `lamps` as a street does, for all their
 streets together. A grid also gives `blocks`, the middle of each block,
-and `lots`: places to build along the streets that run along x. The lots
-of a block are all one width, about `lot`, and fill its length; each
-point is the middle of a lot `lotDepth` deep (never more than half the
-block) whose front is at the back of the sidewalk, and carries `side`,
-the way its front looks. `geo:copy` with `orient horizontal` stands a
-building on each, its front to its street.
+and `lots`: places to build round the edge of each block. Each point is
+the middle of a lot `lotDepth` deep (never more than half the block)
+whose front is at the back of the sidewalk, and carries `side`, the way
+its front looks, and `lot`, its width and depth. With `fronts all` the
+lots at the two ends of a block face the cross streets and those between
+them face the streets along x; a block too short to leave a lot between
+its ends, and `fronts along`, have lots along x only. The lots of one
+side are all one width, about `lot`, and fill it. `geo:row` stands a
+different building on each lot, its front to its street; `geo:copy`
+with `orient horizontal` stands any one thing on each.
 
     node /geo/town geo:grid
     set columns 3
     set rows 2
     set control stop
-    node /geo/house geo:building
-    set kind italianate
-    set width 7.6
-    set depth 14
-    node /geo/houses geo:copy
-    set orient horizontal
+    node /geo/houses geo:row
     connect /geo/town/lots /geo/houses/points
-    connect /geo/house/geometry /geo/houses/geometry
 
 Nothing is made twice. A junction is one mesh for each set of ways in,
 the street along x is one street and the street along z another, and
@@ -2844,6 +2852,31 @@ between as the camera moves: `geometry` is a `lod` value with `full`
 from 0, `panels` from `near` and `mass` from `far`, and `glass` is one
 with nothing beyond `far`. It is three times the work to make and is
 only drawn by `@vim3d/threejs`.
+
+**Rows.** `geo:row` stands a building on every lot. Its lots are
+`points`: each a place, or an object with a `position` (the middle of
+the lot), `side` (the way its front looks along the ground; +z, left
+out) and `lot` (its width and depth; `lot` wide and as deep as the
+building and its setback, left out). Without `points` it is `count` lots
+side by side along x about the origin, their fronts on the x axis,
+looking toward +z.
+
+It makes `variety` different buildings, the first of the first kind in
+`kinds`, the next of the next, each with a seed of its own, and gives
+each lot one of them so that no two neighbours are the same. A building
+is as wide as its lot less `gap` and `depth` deep, or as deep as its lot
+leaves. Its front wall stands `setback` behind the front of the lot;
+with −1 that is as far as the longest steps among the row's buildings
+reach, so the walls are in one line and no step is on the sidewalk.
+`params`, `parts`, `colors`, `paint` and `floors` are given to every
+building as `geo:building` takes them.
+
+Each different building is one `instances` value in `geometry` and one
+in `glass`, drawn at every lot it was given. With `detail lod` each has
+its three levels (`full`, `panels` from `near`, `mass` from `far`, and
+no glass beyond `far`), grouped by squares of ground `cell` wide; with
+another `detail` each is that one level. A row makes no more than 96
+different buildings: lots of many sizes each need their own.
 
 **One part, many places.** `instances "on"` (on `geo:grammar` and
 `geo:building`) makes each part once and lists where it goes: a part of

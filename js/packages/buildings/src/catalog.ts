@@ -12,6 +12,7 @@ import {
   chimneyDefaults, deckDefaults, deckStairs, doorDefaults, panelDefaults, panelMotifs, porticoDefaults, roofDefaults, roofKinds, sidingDefaults, stairsDefaults, storefrontDefaults,
   surfaces, windowDefaults,
 } from './parts.js';
+import { evaluateRow, rowChoices, rowDefaults, rowKinds, rowNotes } from './row.js';
 
 /**
  * The catalogue: everything the package can make, described as data. Each kind of building and each part comes with
@@ -71,6 +72,8 @@ export interface Catalog {
   readonly parts: readonly CatalogPart[];
   /** Pictures of what every building takes: the levels of detail. */
   readonly options: readonly Picture[];
+  /** `geo:row`: its settings, and pictures of rows. */
+  readonly row: { readonly settings: readonly { readonly name: string; readonly value: string; readonly note: string }[]; readonly pictures: readonly Picture[] };
 }
 
 type PartSpec = {
@@ -355,8 +358,26 @@ export function buildingCatalog(kinds: Readonly<Record<string, BuildingKind>> = 
     choices: Object.entries(spec.choices ?? {}).map(([name, values]) => ({ name, values })),
     pictures: pictures('part-' + type.slice(4), spec.shown.map(([label, props]) => ({ label, props })), props => part(type, { ...props }), spec.each ?? 7, type === 'geo:roof' ? 1.5 : spec.each ? 1.2 : 0.4),
   }));
+  const rows: [string, string, Values][] = [
+    ['row', 'as it comes: the painted houses of San Francisco', { count: 7, seed: 4 }],
+    ['row-edwardian', 'one kind, eight different houses of it', { kinds: ['edwardian'], count: 7, seed: 2 }],
+    ['row-georgian', 'a terrace: wider lots, shallow houses', { kinds: ['georgian'], count: 5, lot: 12.5, depth: 10, variety: 5 }],
+    ['row-modern', 'wide lots and two kinds by turns', { kinds: ['modern', 'edwardian'], count: 6, lot: 10.5, depth: 13 }],
+    ['row-warehouse', 'a street of warehouses', { kinds: ['warehouse'], count: 4, lot: 18, depth: 20, variety: 4 }],
+  ];
+  const row = {
+    settings: [
+      { name: 'points', value: '', note: 'The lots, wired in or written: each a place, or an object with a `position`, `side` (the way its front looks, +z left out) and `lot` (its width and depth). A grid of streets gives them as `lots`. Left out: a row of `count` lots along x, their fronts on the x axis, looking toward +z.' },
+      { name: 'kinds', value: list(rowKinds), note: 'The kinds of building in the row, taken by turns as the different buildings are made.' },
+      ...Object.entries(rowDefaults).map(([name, value]) => ({ name, value: String(value), note: rowNotes[name] })),
+      { name: 'detail', value: '`lod`', note: `${list(rowChoices.detail)}. With \`lod\` every building has its three levels and each group of them shows the one for its distance.` },
+      { name: 'surfaces', value: '`mesh`', note: `${list(rowChoices.surfaces)}, as a building takes it.` },
+      { name: 'params`, `parts`, `colors`, `paint`, `floors', value: '', note: 'Given to every building of the row, as `geo:building` takes them.' },
+    ],
+    pictures: rows.flatMap(([name, label, props]) => pictures(name, [{ label, props }], given => ({ type: 'geo:row', props: given, glass: true, outputs: evaluateRow({ path: at, props: given as ContextValues, inputs: {} }, kinds) }), 1, 1)),
+  };
   const options = pictures('detail', ['full', 'panels', 'mass'].map(detail => ({ label: detail, props: { kind: 'victorian', seed: 2, paint: 'sage', detail } })), make, 3, 1.2);
-  return { kinds: entries, paints, parts, options };
+  return { kinds: entries, paints, parts, options, row };
 }
 
 const range = (value: Range, unit = ''): string => (typeof value === 'number' ? value + unit : value[0] === value[1] ? value[0] + unit : `${value[0]} to ${value[1]}${unit}`);
@@ -369,6 +390,7 @@ function shownAs(picture: Picture, images: string): string {
   return `![${picture.labels.join(', ')}](${images}/${picture.name}.jpg)\n\n`
     + (lines.length > 1 ? `Left to right:\n\n${lines.map((line, i) => `${i + 1}. ${line}`).join('\n')}\n\n` : '');
 }
+const list = (names: readonly string[]): string => names.map(name => '`' + name + '`').join(', ');
 const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 /** The catalogue as a page of Markdown, with its pictures at `images/<name>.jpg` and its paint charts at `images/<name>.svg`. */
@@ -384,6 +406,7 @@ number means, and the rules themselves, are in the specification under [Building
 
 - [Kinds](#kinds): ${catalog.kinds.map(kind => `[\`${kind.name}\`](#${kind.name})`).join(', ')}
 - [Paints](#paints)
+- [Rows](#rows): a different building on every lot
 - [Parts](#parts): ${catalog.parts.map(part => `[\`${part.type}\`](#${part.type.replace(':', '')})`).join(', ')}
 - [What every building takes](#what-every-building-takes)
 - [How heavy each kind is](#how-heavy-each-kind-is)
@@ -434,6 +457,33 @@ kind's part. Sizes are in metres.
       + `| Colours | ${part.colors.map(color => '`' + color + '`').join(', ')} |\n`
       + `| Outputs | \`geometry\`${part.glass ? ', `glass`' : ''} |\n\n`;
   }
+  page = page.replace('## Parts\n', `## Rows
+
+\`geo:row\` stands a building on every lot, each lot's front to its street and no two neighbours alike. It makes a few
+different buildings (\`variety\`), each a kind and a seed of its own, and draws each at every lot it is given to: a
+street of two hundred houses stores eight.
+
+    node /geo/row geo:row
+    set count 7
+    set seed 4
+    add geo
+    name row
+    connect /geo/row/geometry /obj/row/geometry
+    add geo
+    name glass
+    roughness 0.08
+    connect /geo/row/glass /obj/glass/geometry
+
+${catalog.row.pictures.map(picture => `![${picture.labels.join(', ')}](${images}/${picture.name}.jpg)\n\n${picture.shown.map(one => `${one.label[0].toUpperCase()}${one.label.slice(1)}: ${Object.entries(one.props).map(([name, value]) => `\`${name} ${sceneValue(value)}\``).join(', ')}.`).join('')}\n\n`).join('')}| Setting | As it comes | Meaning |
+| --- | --- | --- |
+${catalog.row.settings.map(setting => `| \`${setting.name}\` | ${setting.value} | ${setting.note} |\n`).join('')}
+The buildings stand in one line: with \`setback -1\` their front walls are as far back from the front of the lots as
+the longest steps among them reach. From \`near\` a group of them is drawn as flat panels and from \`far\` as boxes;
+the groups are squares of ground \`cell\` wide, so the houses at the far end of a long street are light while the
+near ones are whole.
+
+## Parts
+`);
   page += `## What every building takes
 
 | Set | To |
