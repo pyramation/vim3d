@@ -1,6 +1,6 @@
 # @vim3d/streets
 
-The ground between buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, and whole streets by kind.
+The ground between buildings for [Vim3D](https://github.com/pyramation/vim3d) scenes: roads, curbs and sidewalks, lamp posts, signals, benches and the rest of a street's furniture, whole streets by kind, the junctions where they meet, and grids of blocks.
 
 Nothing here is a stored model. Each thing is a node that builds itself from a few numbers when the scene is read, and a street makes each of its parts once and draws it at every place it stands.
 
@@ -15,7 +15,7 @@ name street
 connect /geo/street/geometry /obj/street/geometry
 ```
 
-The kinds are `residential`, `main`, `avenue`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/streets/README.md).
+The kinds are `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley` and `path`. A street runs along x with the middle of its road at z = 0. `road` and `walk` change its road and its sidewalks, `trees` how far apart its tree pits are, and `furniture` what stands along it; `definition` is a street written out whole. Each kind is pictured, with what it sets, in [the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/streets/README.md).
 
 Besides `geometry` a street gives `lanterns` (the lit part of every lamp and signal, to make glow), `trees` (a place for a tree in every pit) and `lamps` (where every light is).
 
@@ -31,13 +31,92 @@ emission 5 4.2 2.6 1
 connect /geo/street/lanterns /obj/lanterns/geometry
 ```
 
+## Where streets meet
+
+`geo:junction` is a crossroads (`cross`), a `tee` or a `bend`, with rounded curbs at its corners, a crossing over each way in, and stop signs or signals. With a `length` it has a street on each way in: `street` along x, `cross` along z.
+
+```
+node /geo/corner geo:junction
+set street main
+set cross residential
+set length 30
+set control signals
+add geo
+name corner
+connect /geo/corner/geometry /obj/corner/geometry
+```
+
+`geo:grid` is blocks of streets with a junction wherever two meet. Its `lots` are places to build, each facing its street, and it gives `trees`, `lamps` and `lanterns` for all its streets together. Every junction of one shape and every street of one direction is made once and drawn at all its places, so a large grid is made as little as a small one.
+
+```
+node /geo/town geo:grid
+set columns 3
+set rows 2
+set control stop
+add geo
+name town
+connect /geo/town/geometry /obj/town/geometry
+node /geo/house geo:building
+set kind italianate
+set width 7.6
+set depth 14
+node /geo/houses geo:copy
+set orient horizontal
+connect /geo/town/lots /geo/houses/points
+connect /geo/house/geometry /geo/houses/geometry
+add geo
+name houses
+connect /geo/houses/geometry /obj/houses/geometry
+```
+
+`geo:building` is `@vim3d/buildings`'; any geometry can stand on the lots.
+
+## A road by its lanes
+
+A road is a kind, or a `section`: its lanes from the left curb to the right, each a few words. The lines between them follow from the lanes (yellow between opposite ways, white dashes between lanes that go the same way, an unbroken line beside a bike or bus lane), and a line named between two lanes is painted in place of the one they call for.
+
+```
+node /geo/road geo:road
+set section ["parking", "bike green", "buffer posts", "drive", "yellow solid-dashed", "drive", "bike", "parking angle 5"]
+set length 60
+set crosswalks both
+set stops both
+set covers 25
+set wear 0.4
+add geo
+name road
+connect /geo/road/geometry /obj/road/geometry
+```
+
+`covers` and `drains` put manholes and storm drains in it, and `wear` mends, cracks and potholes. A street takes the same through its `road`: `set road {"kind": "protected"}`.
+
+A light at every lamp of a street is one light of the scene, given the street's `lamps`:
+
+```
+node /geo/street geo:street
+set kind main
+add geo
+name street
+connect /geo/street/geometry /obj/street/geometry
+add light
+name lights
+light point
+light intensity 60
+connect /geo/street/lamps /obj/lights/points
+```
+
 ## The parts
 
 Each is a node of its own, standing at the origin on the ground:
 
 | Node | Kinds |
 | --- | --- |
-| `geo:road`, `geo:curb`, `geo:sidewalk` | The ground: paint, gutters, slabs, a planted strip, tree pits, driveways. |
+| `geo:road` | `two-way`, `one-way`, `four-lane`, `turn-lane`, `country`, `bike-lanes`, `green-lanes`, `protected`, `transit`, `boulevard`, or a `section` of your own |
+| `geo:curb`, `geo:sidewalk` | Gutters, painted curbs, a planted strip, tree pits, driveways, and ten pavings: `slabs`, `scored`, `plain`, `tinted`, `brick`, `herringbone`, `basket`, `flags`, `setts`, `checker` |
+| `geo:line` | `solid`, `dashed`, `dotted`, `double`, `solid-dashed`, `dashed-solid`, `double-dashed`, `wide`, in any paint, straight or along a path |
+| `geo:marking` | `arrow`, `left`, `right`, `left-straight`, `straight-right`, `bike`, `bike-lane`, `sharrow`, `diamond`, `stop-bar`, `yield`, `zebra`, `ladder`, `lines`, `hatch`, `word` |
+| `geo:cover` | `manhole`, `drain`, `utility`, `valve`, `vault` |
+| `geo:patch` | `patch`, `trench`, `crack`, `pothole`, `stain` |
 | `geo:lamp` | `acorn`, `lantern`, `globe`, `twin`, `crook`, `cobra`, `modern`, `path` |
 | `geo:signal` | `post`, `mast`, `walk` |
 | `geo:bench` | `park`, `backless`, `modern`, `slab` |

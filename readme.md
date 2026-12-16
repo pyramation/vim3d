@@ -53,8 +53,10 @@ zoom, or right-drag to pan.
   `@vim3d/plants` grows, and its lawns, hedges and planted beds, pictured, with their numbers and choices.
 - [Patterns: the catalogue](docs/patterns/README.md): every texture `@vim3d/patterns` knows
   by name, pictured, with its numbers, colours and the expressions it is written in.
-- [Streets: the catalogue](docs/streets/README.md): roads, sidewalks, lamp posts, signals, benches
-  and whole streets by kind from `@vim3d/streets`, pictured, with their numbers.
+- [Streets: the catalogue](docs/streets/README.md): roads by the lane with their painted lines,
+  bike and bus lanes, manholes and wear; sidewalks in ten pavings; lamp posts, signals, benches and
+  whole streets by kind, junctions and grids of blocks from `@vim3d/streets`, pictured, with their
+  numbers.
 
 ## JavaScript data plugins
 

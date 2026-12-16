@@ -1284,8 +1284,12 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
 | `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
+| `geo:junction` | `kind` (`cross`; `tee`, `bend`) or `arms` (a list of `east`, `west`, `south`, `north`), `street` (`residential`), `cross` (as `street`), `length` (0), `crossLength` (−1: as `length`), `corner` (1.5), `crosswalk` (3), `crossing` (`zebra`), `control` (`none`; `stop`, `signals`), `trees` (−1), `far` (0), `seed` (0). See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
+| `geo:grid` | `columns` (2), `rows` (2), `width` (100), `depth` (60), `street`, `cross`, `lot` (8), `lotDepth` (16), `edges` (`open`; `closed`), `ground` (`paved`; `none`), and `corner`, `crosswalk`, `crossing`, `control`, `trees`, `far`, `seed` as a junction has them. See Streets below. | | `geometry`, `lanterns`, `trees`, `lamps`, `lots`, `blocks` (objects) |
 | `geo:street` | `kind` (`residential`) or `definition` (object), `length` (60), `trees` (−1: the kind's own), `far` (0), `seed` (0), `road`, `walk`, `furniture` (objects). Installed by `@vim3d/streets`: see Streets below. | | `geometry`, `lanterns`, `trees`, `lamps` (objects) |
-| `geo:road`, `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:road` has `centre` and `crosswalks` (strings), `geo:sidewalk` has `drives` (object). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
+| `geo:road` | `kind` (`two-way`) or `section` (object: a list of lanes); lengths and colours, the kind's unless set; `centre`, `crosswalks`, `crossing`, `stops`, `ways`, `traffic` (strings). From `@vim3d/streets`; see below. | | `geometry` (object) |
+| `geo:curb`, `geo:sidewalk` | Lengths and colours, each with a value of its own; `geo:curb` has `paint` (string), `geo:sidewalk` has `paving` (string), `drives` and `zones` (objects). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:sidewalk` also `trees` |
+| `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2229,14 +2233,17 @@ of its road at z = 0 and the road's surface at y = 0.
 
 | Setting | Meaning |
 | --- | --- |
-| `kind` (`residential`) | `residential`, `main`, `avenue`, `alley`, `path`, or one a host has added. |
+| `kind` (`residential`) | `residential`, `main`, `avenue`, `bikeway`, `transit`, `alley`, `path`, or one a host has added. |
 | `definition` | A street written in the scene, as below, used instead of `kind`. |
 | `length` (60) | From 2 to 5000. |
 | `trees` (−1) | How far apart its tree pits are. 0: none. −1: as the kind has them. |
-| `road`, `walk` | Settings of `geo:road` and `geo:sidewalk`, laid over the kind's own. |
+| `road`, `walk` | Settings of `geo:road` and `geo:sidewalk`, laid over the kind's own. A `road` that has a `kind` or a `section` takes the place of the kind's lanes and width. |
 | `furniture` | A list, used in place of the kind's. |
 | `far` (0) | Above 0, the geometry is levels of detail: everything, and from this distance only the ground and its lamps, signals and signs. |
 | `seed` (0) | Another shading of the paving. |
+
+The sidewalks stand at the edges of the road, however wide its lanes make
+it.
 
 A definition is an object: `road`, settings for a `geo:road`; `walk`,
 settings for the `geo:sidewalk` on each side (left out: none, and what
@@ -2268,7 +2275,7 @@ The outputs:
 | `geometry` | A merge of the ground (one mesh: road, sidewalks, island) and, for each thing in `furniture` and for the grates, an `instances` geometry: the part's mesh once, and a matrix for each place. |
 | `lanterns` | The same for the `lantern` of every part that gives one, at the same places. An object given it with an `emission` is the street's lights lit. |
 | `trees` | Points: one for each tree pit, on the soil. |
-| `lamps` | Points: where each light of each lamp and signal is. |
+| `lamps` | Points: where each light of each lamp and signal is, each with the `color` of its lantern; a signal's also has an `intensity`, since it is fainter than a lamp. Connected to the `points` of a point light, they are a light at every lamp. |
 
 The parts are the nodes in the table above. Each stands at the origin
 with y = 0 as the ground it stands on. One with kinds takes `kind` and
@@ -2287,6 +2294,163 @@ which the catalogue lists.
 apart tree pits are, and `drives` a list of places along x where a
 driveway crosses: there the curb drops and the paving ramps. It gives
 `trees`, a point for each pit or, with a strip, along the strip.
+
+`paving` names how it is paved: `slabs`, `scored`, `plain`, `tinted`,
+`brick`, `herringbone`, `basket`, `flags`, `setts` or `checker`. A
+paving is data (`pavingKinds`): how its pieces are laid, the size of
+one, the joint between them, how far their shade varies, and colours of
+its own. Every piece is two triangles with a colour, so nothing is
+textured. `slab` above 0 is the length of a piece, in place of the
+paving's own, and `joint` from 0 the width of a joint. A walk has at
+most 8,000 pieces: on a longer one they are made larger. `zones` is a
+list of lengths of curb that are painted, each `[from, to, paint]`.
+`geo:curb` takes `paint` for the whole of it: `none`, `red`, `yellow`,
+`white`, `green` or `blue`.
+
+**Roads.** `geo:road` is asphalt along x from curb to curb about z = 0,
+with its paint, and it is a `kind` or a `section`. A section is a list
+of lanes from the left curb (z below 0) to the right. Each lane is a
+string of words: what it is, then in any order its width, its direction
+and its kind.
+
+    node /geo/road geo:road
+    set section ["parking", "bike green", "buffer posts", "drive", "yellow solid-dashed", "drive", "bike", "parking angle 5"]
+
+| Lane | As wide as | Kinds (the first unless told) |
+| --- | ---: | --- |
+| `drive` | 3.3 | `plain`; `straight`, `left`, `right`, `left-straight`, `straight-right`: an arrow where the lane ends; `sharrow` |
+| `parking` | 2.4 | `parallel` (a tick at each space, every `stall`), `angle`, `unmarked` |
+| `bike` | 1.6 | `painted`, `green` (painted all over) |
+| `bus` | 3.5 | `red` (painted all over), `painted` |
+| `turn` | 3.3 | A middle lane for turning left out of either direction. |
+| `buffer` | 0.9 | `hatched`, `posts`, `curb` (a low island), `planted` |
+| `median` | 2 | `planted`, `paved`, `painted` |
+| `shoulder` | 1.5 | |
+
+A direction is `forward` (along +x), `back` or `both`. A lane with none
+goes the way of its side of the road: with `traffic` `right`, lanes at
+z above 0 go forward; with `ways` `one`, every lane does. A lane can
+also be an object: `type`, `kind`, `way`, `width`.
+
+The line between two lanes follows from them. Between lanes of traffic
+that go opposite ways it is yellow, of the kind `centre` names
+(`double`, `solid`, `dashed`, `solid-dashed`, `dashed-solid`, `none`);
+between lanes that go the same way, white dashes; beside a bike lane, a
+bus lane or a shoulder, an unbroken white line; each side of a `turn`
+lane, a yellow `solid-dashed` line with the dashes on the lane's own
+side. A buffer and a median paint their own edges. A string in the
+section that begins with a paint (`white`, `yellow`, `green`, `red`,
+`blue`, `black`) or is `none` names the line at that place instead: the
+paint, then the kind of line, then if wanted its width. One before the
+first lane or after the last runs along that edge of the road.
+
+A kind of road is a section by name (`roadKinds`): `two-way`,
+`one-way`, `four-lane`, `turn-lane`, `country`, `bike-lanes`,
+`green-lanes`, `protected`, `transit`, `boulevard`. `two-way` has no
+section: it is built from `width`, `lanes` (an odd count is one-way)
+and `parking`, the width of a parking lane along each curb. With a
+section the road is as wide as its lanes; a `width` set as well is made
+up by widening or narrowing the `drive` lanes, none below 2.
+
+`crosswalks` (`none`, `start`, `end`, `both`) paints a crossing of the
+kind `crossing` names (`zebra`, `ladder`, `lines`), `crosswalk` long,
+and `stops` a stop line across the lanes that come to that end. Other
+paint stops short of both. `symbols` is how far apart the bicycles of a
+bike lane and the arrows of a turn lane are painted. `covers` is how
+far apart manholes are, `drains` the storm drains in each gutter, and
+`wear` from 0 to 1 how much the road is mended, cracked, stained and
+holed; `seed` scatters them otherwise. A road is one mesh.
+
+**Paint, covers and wear, one at a time.** `geo:line` is a line of a
+kind (`lineKinds`: `solid`, `dashed`, `dotted`, `double`,
+`solid-dashed`, `dashed-solid`, `double-dashed`, `wide`) in a `color`
+that is a paint by name or any colour. It runs along x for its
+`length`, or through `path`, a list of 2 to 512 places `[x, z]`; at a
+corner it keeps its width, and a path that ends where it began goes all
+the way round. Each stripe of a kind lies so many line-widths to the
+right of the path, which for a path along +x is toward +z.
+`geo:marking` is a sign painted on the road for traffic that travels
+along +x, `length` from foot to head and `width` across
+(`markingKinds`): `arrow`, `left`, `right`, `left-straight`,
+`straight-right`, `bike`, `bike-lane`, `sharrow`, `diamond`,
+`stop-bar`, `yield`, `zebra`, `ladder`, `lines`, `hatch`, and `word`,
+which writes `text` in strokes, each word on a row of its own with the
+first nearest the reader. It has the letters A to Z, the digits and a
+hyphen; any other is left as a gap. `geo:cover` is iron in the ground:
+`manhole`, `drain`, `utility`, `valve`, `vault`. `geo:patch` is wear:
+`patch`, `trench`, `crack`, `pothole`, `stain`, each another shape for
+another `seed`. A pothole is drawn on the road and is not a hollow in
+it.
+
+Paint lies above the road in layers, so that no two surfaces share a
+height: wear at 0.004, a lane painted all over at 0.008, lines and
+markings at 0.012, covers at 0.016.
+
+**Where streets meet.** `geo:junction` is the ground where streets meet,
+about the origin. Its ways in are `east` (toward +x), `west`, `south`
+(toward +z) and `north`: all four for the kind `cross`, east, west and
+south for `tee`, east and south for `bend`, or the ones listed in
+`arms`. `street` is the kind of street that runs along x and `cross` the
+kind along z (the same, left out). The junction is the rectangle where
+the two streets would overlap, sidewalks included: asphalt in the middle,
+and in each of its four corners what the ways in on either side call
+for. Between two ways in there is a sidewalk corner whose curb turns with
+the radius `corner`, never more than the sidewalks leave room for; beside
+one way in only, the sidewalk is carried straight across; beside none, it
+goes round the outside of the bend. A street with no sidewalk leaves its
+side of a corner bare, so an alley opens onto a street as a mouth of
+asphalt. A crossing of the kind `crossing` (`zebra`, `ladder`, `lines`,
+`none`) lies over each way in, `crosswalk` long where the sidewalk beside
+it leaves room, with a pad of studs on the sidewalk at each end.
+
+With `length` above 0 a street of that length stands on each way in
+along x, and one `crossLength` long on each along z (−1: the same
+length). Each starts at the edge of the junction and runs outward. A
+street that comes to a junction paints no crossing of its own, and with
+`control` set it has a stop bar at the junction and none at its far end.
+`control stop` stands a stop sign on each way in; `control signals` a
+signal on a mast, green for the street along x and red for the one along
+z. Each stands on the corner to the right of those who arrive, facing
+them. With `length` 0 the junction is the middle alone, for streets of
+the scene to be brought to.
+
+`geo:grid` is blocks of streets about the origin: `columns` blocks along
+x and `rows` along z, the middles of its junctions `width` apart along x
+and `depth` apart along z, with a street of the kind `street` along x and
+`cross` along z between them. `edges open` runs the streets on half a
+block past the outermost junctions; `closed` stops them there, with bends
+at the corners of the grid and tees along its sides. `ground paved` draws
+the ground of each block, level with the sidewalks. A grid may have 400
+junctions.
+
+Both give `lanterns`, `trees` and `lamps` as a street does, for all their
+streets together. A grid also gives `blocks`, the middle of each block,
+and `lots`: places to build along the streets that run along x. The lots
+of a block are all one width, about `lot`, and fill its length; each
+point is the middle of a lot `lotDepth` deep (never more than half the
+block) whose front is at the back of the sidewalk, and carries `side`,
+the way its front looks. `geo:copy` with `orient horizontal` stands a
+building on each, its front to its street.
+
+    node /geo/town geo:grid
+    set columns 3
+    set rows 2
+    set control stop
+    node /geo/house geo:building
+    set kind italianate
+    set width 7.6
+    set depth 14
+    node /geo/houses geo:copy
+    set orient horizontal
+    connect /geo/town/lots /geo/houses/points
+    connect /geo/house/geometry /geo/houses/geometry
+
+Nothing is made twice. A junction is one mesh for each set of ways in,
+the street along x is one street and the street along z another, and
+each thing that stands along them is one mesh; all are drawn as
+instances at every place they stand. A grid of thirty-six blocks is made
+of exactly as many triangles as a grid of four. With `far`, both are
+levels of detail as a street is.
 
 A setting that is not a number in its range, a colour that is not a
 colour, a kind there is none of, or a part there is none of, is an
