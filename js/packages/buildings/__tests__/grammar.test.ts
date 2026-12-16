@@ -149,8 +149,9 @@ test('the node is installed beside a host\'s own, and the example evaluates', ()
 
 const part = (type: string, ...props: string[]) => value(evaluate([`node /geo/p ${type}`, ...props].join('\n'))).contexts.geo[0].outputs.geometry as unknown as Mesh;
 const extent = (mesh: Mesh, axis: number) => {
-  const values = mesh.positions.filter((_, i) => i % 3 === axis);
-  return [round(Math.min(...values)), round(Math.max(...values))];
+  let low = Infinity, high = -Infinity;
+  for (let i = axis; i < mesh.positions.length; i += 3) { low = Math.min(low, mesh.positions[i]); high = Math.max(high, mesh.positions[i]); }
+  return [round(low), round(high)];
 };
 
 test('a window is an opening set back into the wall, with glass, bars and a surround', () => {
@@ -277,7 +278,7 @@ test('a building takes its size, floors, numbers and colours from the node when 
   const windows = (points: Point[]) => points.filter(point => point.symbol === 'Window').length;
   expect(windows(four.points) - windows(two.points)).toBe(2 * 5);
   // A colour of the node replaces the palette's, in the walls and in the parts that name it.
-  const red = build('set kind georgian', 'set seed 2', 'set colors {"Wall": "#ff0000"}').mesh.colors;
+  const red = build('set kind georgian', 'set seed 2', 'set colors {"Brick": "#ff0000"}').mesh.colors;
   expect(red.some((c, i) => i % 3 === 0 && c === 1 && red[i + 1] === 0 && red[i + 2] === 0)).toBe(true);
   // A definition changes a named kind, or is a whole one.
   const tall = build('set definition {"kind": "modern", "floors": 4, "params": {"storey": 4}}', 'set seed 1');
@@ -293,7 +294,7 @@ test('a building takes its size, floors, numbers and colours from the node when 
 test('the street example evaluates', () => {
   const text = readFileSync(resolve(__dirname, '../../../../docs/examples/street.vim3d'), 'utf8');
   const geo = value(evaluateFrame(value(compileScene({ path: 'street.vim3d', text }, { contexts })), 0)).contexts.geo;
-  expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(10);
+  expect(geo.filter(entry => entry.type === 'geo:building')).toHaveLength(11);
 });
 
 test('siding keeps its boards in line whatever height a piece starts at', () => {
@@ -310,7 +311,8 @@ test('siding keeps its boards in line whatever height a piece starts at', () => 
   expect(extent(mesh, 1)).toEqual([0, 1]);
   expect(extent(mesh, 2)).toEqual([0, 0]);
   expect(mesh.indices).toHaveLength(5 * 2 * 6);
-  expect(codes(part, 'geo:siding', 'set height 100', 'set board 0.02')).toBe('invalid-geometry');
+  // A very tall wall gets taller boards, never more than 400 of them.
+  expect(part('geo:siding', 'set height 100', 'set board 0.02').indices.length).toBeLessThanOrEqual(400 * 12);
 });
 
 test('detail: panels drops the parts and mass is one box of the same size', () => {
@@ -329,7 +331,7 @@ test('detail: panels drops the parts and mass is one box of the same size', () =
   const glass = build('set kind georgian', 'set seed 2', 'set detail panels', 'set definition {"kind": "georgian", "parts": {"Window": {"type": "geo:window", "glassColor": "#0000ff"}}}').mesh.colors;
   expect(glass.some((c, i) => i % 3 === 2 && c === 1 && glass[i - 1] === 0 && glass[i - 2] === 0)).toBe(true);
   const bad = evaluate('node /geo/b geo:building\nset detail tiny');
-  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels or mass');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('detail must be full, panels, mass or auto');
 });
 
 test('bay makes an angled bay on a face: a front standing out, a slanted face each side, and caps', () => {
@@ -398,4 +400,83 @@ test('stairs have a step for about every 18 cm, a chimney stands up from its rec
   const plain = part('geo:window', 'set width 1', 'set height 2', 'set hood 0.2');
   const topped = part('geo:window', 'set width 1', 'set height 2', 'set hood 0.2', 'set pediment 1');
   expect(extent(topped, 1)[1]).toBeGreaterThan(extent(plain, 1)[1] + 0.3);
+});
+
+test('detail auto picks a level from the distance', () => {
+  const size = (...props: string[]) => build('set kind edwardian', 'set seed 1', 'set detail auto', ...props).mesh.indices.length;
+  const full = build('set kind edwardian', 'set seed 1').mesh.indices.length;
+  const panels = build('set kind edwardian', 'set seed 1', 'set detail panels').mesh.indices.length;
+  expect(size()).toBe(full);
+  expect(size('set distance 79')).toBe(full);
+  expect(size('set distance 80')).toBe(panels);
+  expect(size('set distance 399')).toBe(panels);
+  expect(size('set distance 400')).toBe(36);
+  // The two limits can be moved.
+  expect(size('set distance 50', 'set near 40')).toBe(panels);
+  expect(size('set distance 50', 'set near 10', 'set far 20')).toBe(36);
+  const bad = evaluate('node /geo/b geo:building\nset detail auto\nset distance -1');
+  expect('diagnostics' in bad && bad.diagnostics[0].message).toContain('distance must be a number, 0 or more');
+});
+
+// Every kind, many seeds, every level, and lots and floor counts well outside what the kind expects: nothing may
+// fail, give a number that is not finite, point at a corner that is not there, or come out heavier than a scene of
+// many buildings could carry.
+describe.each(Object.keys(buildingKinds))('the %s kind holds up', kind => {
+  const sound = (mesh: Mesh, most: number) => {
+    expect(mesh.positions.every(Number.isFinite)).toBe(true);
+    expect(mesh.normals.every(Number.isFinite)).toBe(true);
+    expect(mesh.colors.every(c => c >= 0 && c <= 1.2)).toBe(true);
+    expect(mesh.positions.length).toBe(mesh.normals.length);
+    expect(mesh.indices.length % 3).toBe(0);
+    const corners = mesh.positions.length / 3;
+    for (const index of mesh.indices) if (!(index >= 0 && index < corners)) throw new Error(`index ${index} of ${corners} corners`);
+    expect(mesh.indices.length / 3).toBeLessThan(most);
+    for (let i = 0; i < mesh.normals.length; i += 3) {
+      const length = Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]);
+      if (Math.abs(length - 1) > 1e-6) throw new Error(`normal ${i / 3} has length ${length}`);
+    }
+  };
+  const all = (...props: string[]) => {
+    const outputs = value(evaluate(['node /geo/b geo:building', `set kind ${kind}`, ...props].join('\n'))).contexts.geo[0].outputs;
+    return { mesh: outputs.geometry as unknown as Mesh, glass: outputs.glass as unknown as Mesh, points: outputs.points as unknown as Point[] };
+  };
+
+  test('for twelve seeds at every level', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const full = all(`set seed ${seed}`), panels = all(`set seed ${seed}`, 'set detail panels'), mass = all(`set seed ${seed}`, 'set detail mass');
+      sound(full.mesh, 60_000);
+      sound(full.glass, 20_000);
+      sound(panels.mesh, 30_000);
+      // Every building has glass, and it stays glass without the parts.
+      expect(full.glass.indices.length).toBeGreaterThan(0);
+      expect(panels.glass.indices.length).toBeGreaterThan(0);
+      expect(panels.mesh.indices.length).toBeLessThan(full.mesh.indices.length);
+      expect(mass.mesh.indices).toHaveLength(36);
+      expect(mass.glass.indices).toHaveLength(0);
+      // Nothing is below the ground, and the box of the far level holds the near one.
+      const low = (mesh: Mesh, axis: number) => mesh.positions.reduce((least, v, i) => (i % 3 === axis && v < least ? v : least), Infinity);
+      const high = (mesh: Mesh, axis: number) => mesh.positions.reduce((most, v, i) => (i % 3 === axis && v > most ? v : most), -Infinity);
+      expect(low(full.mesh, 1)).toBeGreaterThan(-0.2);
+      expect(low(mass.mesh, 1)).toBeCloseTo(0);
+      expect(high(mass.mesh, 1)).toBeGreaterThan(high(panels.mesh, 1) * 0.7);
+    }
+  });
+
+  test('on lots and floor counts it was not written for', () => {
+    for (const props of [
+      ['set width 4', 'set depth 4'], ['set width 60', 'set depth 8'], ['set width 9', 'set depth 60'], ['set floors 1'], ['set floors 9'],
+      ['set width 5', 'set depth 5', 'set floors 6'], ['set params {"storey": 2.2}'], ['set params {"storey": 6, "base": 7}'],
+    ]) sound(all('set seed 3', ...props).mesh, 400_000);
+  });
+});
+
+test('the lighter levels leave no hole where a part stood', () => {
+  // Front-facing area at the wall's own plane is the same with and without the parts, give or take the openings.
+  for (const kind of Object.keys(buildingKinds)) {
+    const panels = build(`set kind ${kind}`, 'set seed 2', 'set detail panels');
+    const pieces = panels.points.filter(point => point.size[2] === 0 && point.size[0] > 0 && point.size[1] > 0);
+    // Every flat piece but a porch or a chimney is drawn: two triangles or more each (more for a bay's cap).
+    expect(panels.mesh.indices.length / 3 + (value(evaluate(`node /geo/b geo:building\nset kind ${kind}\nset seed 2\nset detail panels`)).contexts.geo[0].outputs.glass as unknown as Mesh).indices.length / 3)
+      .toBeGreaterThanOrEqual((pieces.length - 6) * 2);
+  }
 });

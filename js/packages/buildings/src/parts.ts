@@ -327,12 +327,13 @@ export const sidingDefaults = { width: 4, height: 3, board: 0.19, offset: 0 };
 export function sidingMesh(props: Props, node: string): PartMesh {
   const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
   const read = reader(props, sidingDefaults, invalid);
-  const w = read('width', 0.001), h = read('height', 0.001), board = read('board', 0.02), offset = read('offset', -1e6);
+  const w = read('width', 0.001), h = read('height', 0.001), offset = read('offset', -1e6);
+  // Never more than 400 boards: on a very tall wall they are made taller.
+  const board = Math.max(read('board', 0.02), h / 400);
   const color = colorOf(props, 'color', '#6f6a66', invalid);
   const line = props.lineColor === undefined ? shade(color, 0.5) : colorOf(props, 'lineColor', '', invalid);
   const mesh = new Mesh();
   const gap = Math.min(0.022, board * 0.14);
-  if (h / board > 400) return invalid('more than 400 boards; make board larger');
   // The first line at or below the wall's lower edge.
   let from = Math.floor(offset / board + 1e-9) * board - offset;
   for (; from < h - 1e-9; from += board) {

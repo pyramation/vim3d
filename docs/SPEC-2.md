@@ -1937,7 +1937,7 @@ at the origin and the wall face at z = 0. The opening is cut back
 | --- | --- |
 | `geo:window` | `width` (1.1), `height` (1.5), `depth` (0.12): the opening and how far the glass is set back. `frame` (0.06): the frame's width. `columns` (1), `rows` (2): panes across and up; with two rows the bar between is a heavier meeting rail, as on a sash window. `arch` (0): 0 is a flat top and 1 a half circle. `trim` (0.1): a casing round the opening. `sill` (0.08): how far a sill stands out. `hood` (0): how far a hood on two brackets stands out above. `pediment` (0): above 0, a small gable on the hood; 1 rises a quarter of its width. `frameColor`, `glassColor`, `trimColor`, `sillColor`, `wallColor`. |
 | `geo:door` | `width` (1.1), `height` (2.3), `depth` (0.15), `frame` (0.07), `arch`, `trim` (0.12), `hood` as for a window. `panels` (3), `columns` (2): rows and columns of raised panels. `glazed` (0): the share of the rows, from the top, that are glass. `transom` (0): the share of the height taken by a light over the door. `color`, `frameColor`, `glassColor`, `trimColor`, `wallColor`. |
-| `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board. `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `color`, `lineColor`. |
+| `geo:siding` | `width` (4), `height` (3): a flat piece of wall. `board` (0.19): the height of one board (taller on a wall with room for more than 400). `offset` (0): how high the piece's lower edge stands; the lines between boards fall at whole numbers of `board` above the ground, so pieces side by side have their boards in line. A grammar sets it. `color`, `lineColor`. |
 | `geo:roof` | `kind` (`hip`), `width` (8), `depth` (10): the rectangle it covers, x and y along its sides and z up. `pitch` (30): the slope in degrees. `overhang` (0.3): how far the eaves pass the walls. `ridge`: `x` or `y`, the way a hip's or gable's ridge runs (along the longer side). `parapet` (0.5): the height of a flat roof's low wall. `rise` (2.4): the height of a mansard. `color`, `wallColor`. A gable also takes `gableColor`, for its two triangles of wall, and `trimColor`, which adds boards along its slopes. |
 | `geo:cornice` | `width` (4), `height` (1): the band of wall it covers. `out` (0.4): how far its crown stands out. `spacing` (0.62): the step between brackets. A frieze, brackets with a panel between each pair, a row of small blocks, and mouldings stepping out to the crown. `color`, `accentColor` (the panels). |
 | `geo:panel` | `width` (1), `height` (0.7), `border` (0.08): a raised panel in a moulded frame, as under a window. `color`, `frameColor`. |
@@ -1976,17 +1976,18 @@ on a lot. Its outputs are the grammar's.
 | `params` | Any of the kind's numbers, such as `{"storey": 3.5}`. |
 | `colors` | Colours by name, in place of the palette's: `{"Wall": "#ffffff"}`. |
 | `definition` | A kind written in the scene, in place of `kind`. |
-| `detail` | `full`, `panels` or `mass`. See "Detail" below. |
+| `detail` | `full`, `panels`, `mass` or `auto`. See "Detail" below. |
+| `distance`, `near`, `far` | For `detail auto`: how far away the building is, and the two limits (80 and 400). |
 
 | Kind | What it is |
 | --- | --- |
 | `victorian` | A narrow row house of the 1880s over a garage: an angled bay window with panels under its windows, steps up to a door under a porch, windows with pediments, a cornice on brackets that follows the bay, a flat or a gabled roof, a chimney, strong colours. |
-| `edwardian` | The plainer house that followed: a flat front, a square bay over the garage, a heavy cornice, quiet colours. |
-| `georgian` | A brick town house: even bays of many-paned windows, the door under an arch in the middle, a stone band, a hipped roof. |
-| `modern` | Plain walls, long bands of glass, a panel of cladding, a flat roof. |
+| `edwardian` | The house that followed, about 1905: a flat classical front, an angled bay over the garage with two windows on its face and panels under them, the door set back behind two columns up two steps, a band over the ground floor, a deep cornice straight across. |
+| `georgian` | A brick house: brick in courses, even bays of twelve-paned windows with shutters, the door in the middle up three steps under a porch with a gable, stone blocks up the corners, a band between the floors, a cornice, a hipped roof with a chimney at each end. |
+| `modern` | A rendered box that stands out over the ground floor, glazed from floor to ceiling; beside it a boarded wall set back with a balcony and a glass rail at every floor; a glass room under a flat slab on the roof. |
 | `contemporary` | A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence. |
-| `warehouse` | Brick, tall storeys, piers between the bays, wide windows of small panes, one loading door. |
-| `tower` | An office tower: a base, a shaft and a top, each set back from the one below. Its windows are flat panels. |
+| `warehouse` | Brick in courses, piers between the bays, wide arched windows of small panes with stone sills, a loading door under a canopy, corbels under a stone coping, a raised middle to the parapet. |
+| `tower` | An office tower of the 1920s: a stone base with tall arched openings, piers running unbroken past dark panels and glass, solid corners, three setbacks, a crown and a mast. |
 
 A kind gives each number as a value or a range, `[low, high]`, and the
 seed picks within the range. It gives `palettes`, sets of colours that
@@ -2020,7 +2021,22 @@ building seen from far away:
 | `mass` | One box round the whole building, in the colour that covers most of its walls: 12 triangles. |
 
 The rules run the same at every level, so the building is the same
-size and the `points` are the same.
+size and the `points` are the same. A porch and a chimney are
+left out below `full`, and steps are the wall behind them.
+
+`detail auto` picks the level from `distance`, how far the building is
+from where it is looked at: `full` nearer than `near` (80), `panels` up
+to `far` (400), `mass` beyond. Whatever places many buildings (a
+script, a city importer) sets each one's distance; a renderer does not
+yet change it as the camera moves.
+
+**A kind on a lot it was not written for** still builds. A shape
+squeezed to nothing, or given a size below zero by a rule's arithmetic,
+is dropped with everything it would have made. A piece too small for
+its part (under 0.3 either way) is a plain panel. Fixed parts of a
+split that do not fit shrink alike. So a tower on a 4 m lot loses its
+setbacks, and a row house too narrow for its steps has a blank wall
+there, and neither fails.
 
 #### Heightfields and draping
 

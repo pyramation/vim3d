@@ -224,7 +224,8 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
   const number = (value: number, what: string) => (Number.isFinite(value) ? value : invalid(what + ' must be a finite number'));
 
   function shape(name: string, scope: Scope, place: Place, depth: number): void {
-    if (name === 'Nil') return;
+    // A shape squeezed to nothing makes nothing, whatever its rule would have done.
+    if (name === 'Nil' || scope.size[0] <= 1e-9 || scope.size[1] <= 1e-9) return;
     const listed = rules.get(name);
     if (!listed) {
       if (pieces.length >= maxPieces) return invalid(`more than ${maxPieces} pieces`);
@@ -271,8 +272,8 @@ export function derive(options: GrammarOptions, invalid: Invalid): Piece[] {
       }
       case 'size': {
         const size = item.by.map(by => number(by(input), 'a size')) as Vec3;
-        if (size.some(length => length < 0)) return invalid('a size cannot be negative');
-        scope = { ...scope, size };
+        // A size worked out from a shape too small for it comes out below zero: that is no shape at all.
+        scope = { ...scope, size: size.some(length => length < 0) ? [0, 0, 0] : size };
         break;
       }
       case 'extrude': {
@@ -397,14 +398,26 @@ function shadeOf(name: string): Rgb {
   return [light, light * 0.97, light * 0.92];
 }
 
-export function evaluateGrammar({ path, props }: { path: string; props: ContextValues }): ContextValues {
+/** `detail auto` picks a level from how far away the building is: full nearer than `near`, one box beyond `far`. */
+function levelOf(props: ContextValues, invalid: Invalid): ContextValues {
+  if (props.detail !== 'auto') return props;
+  const { distance, near = 80, far = 400, ...rest } = props;
+  for (const [name, value] of Object.entries({ distance: distance ?? 0, near, far })) {
+    if (typeof value !== 'number' || !(value >= 0)) return invalid(name + ' must be a number, 0 or more');
+  }
+  const away = (distance ?? 0) as number;
+  return { ...rest, detail: away < (near as number) ? 'full' : away < (far as number) ? 'panels' : 'mass' };
+}
+
+export function evaluateGrammar({ path, props: given }: { path: string; props: ContextValues }): ContextValues {
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
+  const props = levelOf(given, invalid);
   const key = JSON.stringify(props);
   const before = results.get(key);
   if (before) return before;
   const { rules, start, width, height, depth, params = {}, colors = {}, parts = {}, seed, detail = 'full', glass: glazing = ['Glass'] } = props;
   if (!Array.isArray(glazing) || !glazing.every(name => typeof name === 'string')) return invalid('glass must be a list of names');
-  if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels or mass');
+  if (detail !== 'full' && detail !== 'panels' && detail !== 'mass') return invalid('detail must be full, panels, mass or auto');
   if (!Array.isArray(rules) || !rules.length || !rules.every(rule => typeof rule === 'string')) return invalid('rules must be a list of rule strings');
   if (start !== undefined && typeof start !== 'string') return invalid('start must be a name');
   for (const [name, value] of Object.entries({ width, height, depth })) {
@@ -462,9 +475,16 @@ export function evaluateGrammar({ path, props }: { path: string; props: ContextV
       continue;
     }
     const part = parts[name] as Record<string, ContextValue> | undefined;
+    // Things that stand in front of a wall have no flat stand-in: without their part they are left out.
+    if (part && detail !== 'full' && ['geo:portico', 'geo:chimney'].includes(part.type as string)) continue;
     if (part && detail !== 'full') {
       // Without its part a piece is a flat panel in the part's main colour: glass for a window, the leaf for a door.
-      const flat = part.type === 'geo:window' ? part.glassColor ?? '#27384a' : part.color ?? colors[name];
+      // Steps stand in front of a wall, so without them their piece is that wall.
+      const flat = part.type === 'geo:window' ? part.glassColor ?? '#27384a' : part.type === 'geo:stairs' ? part.wallColor ?? colors[name] : part.color ?? colors[name];
+      if (flat !== undefined && !tones.has(name)) tones.set(name, linear(flat, `parts.${name}`, invalid));
+    } else if (part && (sx < 0.3 || sy < 0.3) && !['geo:siding', 'geo:panel', 'geo:cornice'].includes(part.type as string)) {
+      // Too small a piece for its part, as on a lot the kind was not written for: a plain panel in the wall's colour.
+      const flat = part.wallColor ?? part.color ?? colors[name];
       if (flat !== undefined && !tones.has(name)) tones.set(name, linear(flat, `parts.${name}`, invalid));
     } else if (part) {
       // A part is made to the piece's size, once for each size, and set in the piece's own frame.
@@ -536,7 +556,7 @@ const results = new Map<string, ContextValues>();
 /** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
 export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {
   const invalid: Invalid = message => fail('invalid-geometry', `${path}: ${message}`);
-  const { kind = 'victorian', definition, seed, params = {}, colors = {}, detail = 'full' } = props;
+  const { kind = 'victorian', definition, seed, params = {}, colors = {}, detail = 'full', distance, near, far } = props;
   if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return invalid('seed must be a safe integer');
   if (!isRecord(params) || !isRecord(colors)) return invalid('params and colors must be objects');
   let chosen: BuildingKind;
@@ -585,6 +605,7 @@ export function evaluateBuilding({ path, props }: { path: string; props: Context
   }
   return evaluateGrammar({
     path,
-    props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31) },
+    props: { rules: chosen.rules as string[], width, height: 0, depth, params: numbers, colors: tones, parts, detail, seed: Math.floor(random() * 2 ** 31),
+      ...(distance !== undefined && { distance }), ...(near !== undefined && { near }), ...(far !== undefined && { far }) },
   });
 }
