@@ -1,3 +1,4 @@
+import { bias, billow, brick, brickid, cell, checker, fbm, gain, noise2, ridged, worley, worley2 } from './pattern-noise.js';
 import { fail, finite, type SourceLocation } from './types.js';
 
 const variables = ['$F', '$T', '$FPS', '$NFRAMES', '$PI', '$TAU', '$E'] as const;
@@ -62,6 +63,12 @@ const functions = {
   smoothstep: [3, 3, (a, b, x) => a < b ? smooth(unit((x - a) / (b - a))) : NaN],
   pow: [2, 2, Math.pow], sqrt: [1, 1, Math.sqrt], exp: [1, 1, Math.exp],
   log: [1, 1, Math.log], noise: [1, 2, noise],
+  // For patterns: values over a plane.
+  fract: [1, 1, x => x - Math.floor(x)], step: [2, 2, (edge, x) => (x < edge ? 0 : 1)], mix: [3, 3, lerp], hypot: [2, 2, Math.hypot],
+  bias: [2, 2, bias], gain: [2, 2, gain],
+  noise2: [2, 4, noise2], fbm: [2, 6, fbm], ridged: [2, 6, ridged], billow: [2, 6, billow],
+  worley: [2, 4, worley], worley2: [2, 4, worley2], cell: [2, 4, cell],
+  checker: [2, 2, checker], brick: [4, 5, brick], brickid: [4, 5, brickid],
 } satisfies Record<string, [number, number, (...args: number[]) => number]>;
 export type MathFunction = keyof typeof functions;
 
@@ -214,4 +221,75 @@ export function evaluateExpression(ast: Expression, context: ExpressionContext):
     return finite(value, 'Expression value', source);
   };
   return visit(ast);
+}
+
+/** Which argument of a function is its seed. */
+const seeded: Readonly<Record<string, number>> = { noise2: 2, fbm: 4, ridged: 4, billow: 4, worley: 2, worley2: 2, cell: 2, brickid: 4 };
+/** What a seeded function takes where an argument before its seed is left out. */
+const given: Readonly<Record<string, readonly number[]>> = { fbm: [0, 0, 4, 0.5], ridged: [0, 0, 4, 0.5], billow: [0, 0, 4, 0.5] };
+
+export interface ExpressionCompileOptions {
+  /** Added to the seed of every noise in the expression, so one number varies a whole pattern. */
+  readonly seed?: number;
+  readonly source?: SourceLocation;
+}
+
+/**
+ * An expression as a function, for evaluating it very many times: once for every pixel of an image, say. `names`
+ * are what it may read, `@name` for a value and `$T` or `$F` for a time, and the function takes their values in
+ * that order. It reads no channels. The result is not checked: a caller that needs a finite number checks it.
+ */
+export function compileExpression(ast: Expression, names: readonly string[], options: ExpressionCompileOptions = {}): (values: ArrayLike<number>) => number {
+  const { seed = 0, source } = options;
+  const invalid = (message: string): never => fail('expression-syntax', message, source);
+  const slot = (name: string): number => {
+    const at = names.indexOf(name);
+    return at < 0 ? invalid('Unknown name ' + name + ' in this expression') : at;
+  };
+  type Compiled = (values: ArrayLike<number>) => number;
+  const build = (node: Expression): Compiled => {
+    switch (node.kind) {
+    case 'number': { const { value } = node; return () => value; }
+    case 'variable': {
+      const fixed = { $PI: Math.PI, $TAU: Math.PI * 2, $E: Math.E }[node.name as string];
+      if (fixed !== undefined) return () => fixed;
+      const at = slot(node.name);
+      return values => values[at];
+    }
+    case 'attribute': {
+      if (node.component) invalid('@' + node.name + ' is a number here, with no .' + node.component);
+      const at = slot('@' + node.name);
+      return values => values[at];
+    }
+    case 'reference': return invalid('Channels cannot be read in this expression');
+    case 'unary': { const operand = build(node.operand); return node.op === '-' ? values => -operand(values) : operand; }
+    case 'binary': {
+      const a = build(node.left), b = build(node.right);
+      switch (node.op) {
+      case '+': return values => a(values) + b(values);
+      case '-': return values => a(values) - b(values);
+      case '*': return values => a(values) * b(values);
+      case '/': return values => a(values) / b(values);
+      case '%': return values => a(values) % b(values);
+      default: return values => a(values) ** b(values);
+      }
+    }
+    default: {
+      const call = functions[node.name][2] as (...args: number[]) => number, args = node.args.map(build);
+      if (seed && Object.hasOwn(seeded, node.name)) {
+        // The pattern's seed is added to the noise's own, which is 0 where it is left out.
+        const at = seeded[node.name], before = given[node.name] ?? [];
+        while (args.length < at) { const value = before[args.length] ?? 0; args.push(() => value); }
+        const own = args[at];
+        args[at] = own ? values => own(values) + seed : () => seed;
+      }
+      const [a, b, c] = args;
+      if (args.length === 1) return values => call(a(values));
+      if (args.length === 2) return values => call(a(values), b(values));
+      if (args.length === 3) return values => call(a(values), b(values), c(values));
+      return values => call(...args.map(arg => arg(values)));
+    }
+    }
+  };
+  return build(ast);
 }

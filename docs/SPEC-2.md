@@ -573,6 +573,36 @@ no host-language coercion is allowed.
 | `pow(x,y)`, `sqrt(x)`, `exp(x)`, `log(x)` | Real power, nonnegative square root, base-e exponent and natural log (positive argument). |
 | `noise(x[,seed])` | Deterministic one-dimensional value noise, defined below. |
 
+`@vim3d/core` also has the functions below, for patterns: values over a
+plane, from which textures, clouds and water are made. They are part of
+the JavaScript implementation and are defined by its
+`pattern-noise.ts`; the native application does not have them yet. Each
+is a pure function of its numbers on an integer hash, so a pattern is the
+same on every machine. A `seed` is a whole number (0 where left out). A
+`period` above 0 makes the noise repeat every that many units both ways,
+so that an image of it can be laid edge to edge.
+
+| Names | Result |
+| --- | --- |
+| `noise2(x,y[,seed[,period]])` | Gradient noise over a plane, from −1 to 1, 0 at every whole-numbered point. |
+| `fbm(x,y[,octaves[,gain[,seed[,period]]]])` | `noise2` summed over `octaves` scales (4; 1 to 12), each twice as fine and `gain` (0.5) as strong as the last, divided by the sum of the strengths: from −1 to 1. |
+| `ridged(...)`, `billow(...)` | The same sum, of `1 − |noise2|` (sharp ridges) or of `|noise2|` (rounded billows): from 0 to 1. Arguments as `fbm`. |
+| `worley(x,y[,seed[,period]])` | Cell noise: one point is scattered in each unit square, and this is the distance to the nearest. |
+| `worley2(x,y[,seed[,period]])` | The distance to the second nearest point less the distance to the nearest: 0 along the lines where two cells meet. |
+| `cell(x,y[,seed[,period]])` | A fixed number in [0, 1) for the cell a place is in, the same all over the cell. |
+| `checker(x,y)` | 0 or 1, in squares one unit across. |
+| `brick(x,y,length,height[,mortar])` | Bricks in courses, each half a brick along from the one below: how far a place is into its brick from the joint round it, 0 anywhere in a joint `mortar` wide. |
+| `brickid(x,y,length,height[,seed])` | A fixed number in [0, 1) for the brick a place is in. |
+| `fract(x)`, `step(edge,x)`, `mix(a,b,u)`, `hypot(x,y)` | `x − floor(x)`; 0 below the edge and 1 from it; the same as `lerp`; `sqrt(x² + y²)`. |
+| `bias(x,b)`, `gain(x,g)` | `x` in [0, 1] bent toward 0 or 1 (`b` below or above 0.5), or toward the ends or the middle (`g` below or above 0.5), keeping 0 and 1 (and for `gain` 0.5) where they are. `b` and `g` lie strictly between 0 and 1. |
+
+A host evaluates an expression many times, once for each pixel of an
+image, by compiling it:
+`compileExpression(parseExpression(text, source, { attributes: true }), names, { seed })`
+gives a function of the values of `names` (such as `['@x', '@y', '$T']`),
+in that order. It reads no channels. `seed` is added to the seed of
+every noise in the expression, so one number varies a whole pattern.
+
 For `noise`, let `i = floor(x)`, `u = x-i`, and `s` be the seed (default
 0). Require `i`, `i+1`, and `s` to be safe integers. Compute a lattice
 value `h(j)` in [−1, 1]: start with `n = uint32(j) XOR uint32(s)`; then
