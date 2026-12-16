@@ -1281,7 +1281,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
-| `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
+| `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `horizon` (−1: the kind's own), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:water` | `kind` (`lake`) or `definition` (object), `width` (40), `depth` (40), `level` (0), `calm` (1), `wind` (0), `cuts` (64), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Water below. | `time` (number, optional) | `geometry`, `image`, `normal` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2010,12 +2010,21 @@ Every kind is pictured in [the catalogue](patterns/README.md#clouds).
 | `reach` (14) | The layer is a level square about the origin reaching this many heights each way, from 1 to 60. |
 | `wind` (270), `speed` (0) | The compass bearing the wind blows from, in degrees (north is −z, east is +x), and its speed in scene units a second. The image is laid `speed × time` further downwind, where `time` is the node's number input (0 with nothing connected). The image itself does not change. |
 | `opacity` (1) | From 0 to 1: multiplies how solid the cloud is. |
+| `horizon` | From 0 to 1: how much of the layer holds to the horizon. Left out (or −1), the kind's own: 1 for stratus and overcast, 0 for the rest and for a definition. |
 | `seed` (0), `resolution` (256), `params`, `colors` | As for `geo:pattern`. A kind's colours are `lit` and `base`. |
 
 Its outputs are `image` and `geometry`. The geometry is a mesh of 24 by
 24 squares at `height`, finer toward the middle, with `uvs` that lay one
 tile of the image to its size in scene units, the `image`, and
 `sky: true` (and `opacity` when it is under 1).
+
+With `horizon` above 0 the geometry also carries `horizon`, four numbers
+from 0 to 1: the colour of the image taken as a whole (each pixel
+weighted by its alpha) and the mean of its alpha times the setting. The
+sheet then goes on past its reach: four more rings of squares at
+`height`, at 1.6, 2.5, 12 and 150 times its reach, and a last ring under
+the outermost, below the level of the origin by 0.06 of its distance, so
+that the layer meets the horizon and passes under it.
 
 A mesh with `sky: true` and an `image` is drawn in the sky, not as a
 surface:
@@ -2028,7 +2037,11 @@ surface:
   blue at night. It takes no light from the scene's lights and casts and
   receives no shadow.
 - It is as solid as the image's alpha times `opacity`, and thins to
-  nothing between 9 and 1 degrees above the horizon.
+  nothing between 9 and 1 degrees above the horizon. A mesh that carries
+  `horizon` thins instead to that: with `f` the share of the image left
+  (1 at 9 degrees, 0 at 1), it is as solid as `alpha × f + horizon[3] ×
+  (1 − f)`, times `opacity`, and its colour is the image's and the
+  horizon's weighted by those two terms.
 
 A renderer that does not know `sky` draws the mesh as any other that
 carries an image. The Blender exporter sends such a mesh with each
@@ -2037,6 +2050,39 @@ far distance, which leaves it where it was in the picture, and Cycles
 draws it as light seen by the camera only. With no camera it is left
 out. Cloud does not dim the sun: a scene under an overcast sets its sun
 and sky to suit.
+
+#### Skies
+
+A sky by name is a scene file that sets the weather: `world` lines for
+the sun, the light of the sky and the haze, then a `geo:clouds` node and
+an object for each layer of cloud. A scene includes it:
+
+    vim3d 2
+    world origin 37.7749 -122.4194 10
+    world datetime 2026-06-18T16:30:00-07:00
+    include skies/broken.vim3d
+
+`@vim3d/patterns` has eight, as data (`skyKinds`): `clear`, `fair`,
+`hazy`, `mackerel`, `broken`, `overcast`, `mist` and `storm`. Each is
+pictured, with its file, in [the catalogue](patterns/README.md#skies).
+The time of day is not part of a sky: it is the scene's `world datetime`.
+
+A sky is `{ about, sun, light, haze, clouds }`: `sun` and `light` (1
+each) are written as `world sun intensity` and `world sky intensity`;
+`haze`, `{ density, height, color }`, as the three `world haze` lines,
+with density 0 where there is none; and each of `clouds`, a kind and any
+of `geo:clouds`' settings, as a node `/geo/sky-NAME` on an object
+`/obj/sky-NAME` (`-1`, `-2`, lowest first, where there are several).
+Every file also writes `world sky on`, `world sky lighting on` and
+`world sun on`, so a sky is the whole weather whatever came before it.
+`skyScene(name, sky)` gives the text.
+
+No file need be there. `withSkies(read)` wraps the function a host reads
+a scene's files with: a file the host does not have whose path ends in
+`skies/NAME.vim3d`, for a sky of that name, is that sky's text. A file
+that is there comes first, so a scene may keep and change its own copy.
+The `vim3d` and `vim3d-blender` commands read through it. Since `world`
+settings are last-one-wins, lines after the include change a sky.
 
 #### Water
 

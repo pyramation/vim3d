@@ -162,6 +162,15 @@ describe('toRenderScene', () => {
     let nearest = Infinity;
     for (let i = 0; i < cloud.positions.length; i += 3) nearest = Math.min(nearest, Math.hypot(cloud.positions[i] - want[0], cloud.positions[i + 1] - 2 - want[1], cloud.positions[i + 2] - 8 - want[2]));
     expect(nearest).toBeLessThan(1e-3);
+    // A sheet of cloud says what it is at the horizon, and that is sent with it; scattered cloud says nothing.
+    const grey = compileScene({ path: 'scene.vim3d', text: text.replace('set kind cumulus', 'set kind overcast') }, { contexts: patterns() });
+    if ('diagnostics' in grey) throw new Error(JSON.stringify(grey.diagnostics));
+    const greyFrame = evaluateFrame(grey.value, 0);
+    if ('diagnostics' in greyFrame) throw new Error(JSON.stringify(greyFrame.diagnostics));
+    const sheet = toRenderScene(grey.value, greyFrame.value).meshes.find(one => one.name === '/obj/clouds')!;
+    expect(sheet.sky!.horizon).toHaveLength(4);
+    expect(sheet.sky!.horizon![3]).toBeGreaterThan(0.6);
+    expect(cloud.sky!.horizon).toBeUndefined();
     // What is not sky is where it was.
     expect(scene.meshes.find(one => one.name === '/obj/box')!.sky).toBeUndefined();
   });

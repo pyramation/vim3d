@@ -108,10 +108,10 @@ export interface RenderMesh extends RenderMaterial {
   readonly groups?: readonly RenderMaterialGroup[];
   /**
    * It is drawn in the sky (cloud): by its image alone, times `light`, as solid as the image's alpha times `opacity`,
-   * thinning toward the horizon, seen by the camera only. Its positions have been brought inside the camera's reach,
+   * thinning toward the horizon to nothing or to `horizon` (a colour and how solid), seen by the camera only. Its positions have been brought inside the camera's reach,
    * each along its own line of sight.
    */
-  readonly sky?: { readonly light: Vec3; readonly opacity: number };
+  readonly sky?: { readonly light: Vec3; readonly opacity: number; readonly horizon?: readonly [number, number, number, number] };
 }
 export interface RenderCurve extends RenderMaterial {
   readonly name: string;
@@ -279,7 +279,7 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string, images
   }
   const baseName = mesh.name || snapshot.path;
   const inSky = (mesh.material as Material | undefined)?.userData?.vim3dSky === true;
-  const data = { name: baseName, ...(inSky && { sky: { light: [1, 1, 1] as Vec3, opacity: typeof mesh.userData.skyOpacity === 'number' ? mesh.userData.skyOpacity : 1 } }), positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
+  const data = { name: baseName, ...(inSky && { sky: { light: [1, 1, 1] as Vec3, opacity: typeof mesh.userData.skyOpacity === 'number' ? mesh.userData.skyOpacity : 1, ...(Array.isArray(mesh.userData.skyHorizon) && mesh.userData.skyHorizon[3] > 0 && { horizon: mesh.userData.skyHorizon as [number, number, number, number] }) } }), positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
   if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
     const slotMap = new Map<number, number>();
     const materials: RenderMaterial[] = [];
@@ -450,7 +450,7 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
         const d = [positions[p] - eye[0], positions[p + 1] - eye[1], positions[p + 2] - eye[2]], length = Math.hypot(d[0], d[1], d[2]) || 1;
         for (let axis = 0; axis < 3; axis++) positions[p + axis] = eye[axis] + d[axis] / length * far;
       }
-      meshes[i] = { ...mesh, positions, sky: { light: skyLight?.light ? rgb(skyLight.light) : [1, 1, 1], opacity: mesh.sky.opacity } };
+      meshes[i] = { ...mesh, positions, sky: { ...mesh.sky, light: skyLight?.light ? rgb(skyLight.light) : [1, 1, 1] } };
     }
     const haze = snapshot.world?.haze;
     return {

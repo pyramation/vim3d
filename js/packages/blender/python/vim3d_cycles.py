@@ -477,6 +477,11 @@ def material(data, fill, ao, vertex_colors=False, physical_sky=False):
     return mat
 
 
+def srgb_to_linear(value):
+    """A colour written as a screen shows it, as the light it is."""
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
 def sky_mesh(data):
     """Cloud: drawn by its image alone, as solid as the image's alpha, seen by the camera and by nothing else."""
     p, idx, uvs = data["positions"], data["indices"], data.get("uvs")
@@ -522,6 +527,32 @@ def sky_mesh(data):
     solid.operation = "MULTIPLY"
     links.new(tex.outputs["Alpha"], solid.inputs[0])
     links.new(fade.outputs["Result"], solid.inputs[1])
+    horizon = sky.get("horizon")
+    if horizon and horizon[3] > 0:
+        # It thins not to nothing but to one colour, as solid as its fourth number: the layer seen far off.
+        gone = nodes.new("ShaderNodeMath")
+        gone.operation = "SUBTRACT"
+        gone.inputs[0].default_value = 1.0
+        links.new(fade.outputs["Result"], gone.inputs[1])
+        far = nodes.new("ShaderNodeMath")
+        far.operation = "MULTIPLY"
+        links.new(gone.outputs[0], far.inputs[0])
+        far.inputs[1].default_value = horizon[3]
+        both = nodes.new("ShaderNodeMath")
+        both.operation = "ADD"
+        links.new(solid.outputs[0], both.inputs[0])
+        links.new(far.outputs[0], both.inputs[1])
+        share = nodes.new("ShaderNodeMath")
+        share.operation = "DIVIDE"
+        links.new(solid.outputs[0], share.inputs[0])
+        links.new(both.outputs[0], share.inputs[1])
+        blend = nodes.new("ShaderNodeMix")
+        blend.data_type = "RGBA"
+        links.new(share.outputs[0], blend.inputs["Factor"])
+        blend.inputs["A"].default_value = (*[srgb_to_linear(v) for v in horizon[:3]], 1.0)
+        links.new(tex.outputs["Color"], blend.inputs["B"])
+        links.new(blend.outputs["Result"], lit.inputs["A"])
+        solid = both
     whole = nodes.new("ShaderNodeMath")
     whole.operation = "MULTIPLY"
     links.new(solid.outputs[0], whole.inputs[0])
@@ -878,7 +909,9 @@ def haze_volume(haze, lo, hi):
     density = density_node(nodes, links, height.outputs["Z"], haze["density"], haze["height"])
     links.new(density.outputs[0], volume.inputs["Density"])
     links.new(volume.outputs[0], nodes["Material Output"].inputs["Volume"])
-    mat.cycles.homogeneous_volume = haze["height"] <= 0
+    # Blender 5 works this out for itself, and no longer has the setting.
+    if hasattr(mat.cycles, "homogeneous_volume"):
+        mat.cycles.homogeneous_volume = haze["height"] <= 0
     me.materials.append(mat)
     obj = bpy.data.objects.new("haze", me)
     bpy.context.scene.collection.objects.link(obj)

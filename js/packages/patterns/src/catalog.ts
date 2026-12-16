@@ -4,6 +4,8 @@ import { cloudKinds } from './cloud-kinds.js';
 import { cloudHeights } from './clouds.js';
 import type { PatternDefinition, PatternKinds } from './pattern.js';
 import { patternKinds } from './pattern-kinds.js';
+import { skyFile, skyScene } from './skies.js';
+import { type SkyDefinition, type SkyKinds, skyKinds } from './sky-kinds.js';
 import { type WaterKinds, waterKinds, type Wave } from './water-kinds.js';
 
 /**
@@ -45,6 +47,10 @@ export interface PatternCatalog {
     readonly name: string; readonly about: string; readonly waves: readonly Wave[]; readonly flow?: { readonly speed: number; readonly toward: number };
     readonly surface: CatalogPattern; readonly picture: PatternPicture;
   }[];
+  /** Every sky by name: what it is, what it sets, the file a scene includes it by, and a picture. */
+  readonly skies: readonly { readonly name: string; readonly about: string; readonly sky: SkyDefinition; readonly file: string; readonly text: string; readonly picture: PatternPicture }[];
+  /** A few skies at other times of day. */
+  readonly skiesByDay: readonly PatternPicture[];
   /** The functions an expression can call, for the page. */
   readonly functions: readonly { readonly name: string; readonly gives: string }[];
 }
@@ -150,6 +156,47 @@ connect /geo/sky/geometry /obj/clouds/geometry
 `;
   return { name, shown: [shown], scene, size: [1200, 460] };
 }
+/** A sky over a few plain buildings on a lawn, to show its light and its shadows as well as its cloud. */
+function weatherPicture(name: string, sky: string, label: string, when = '16:30'): PatternPicture {
+  const block = (id: string, kind: string, size: readonly number[], at: readonly number[]): string => `
+node /geo/${id} geo:box
+set width ${size[0]}
+set height ${size[1]}
+set depth ${size[2]}
+node /geo/${id}-wall geo:pattern
+set kind ${kind}
+connect /geo/${id}/geometry /geo/${id}-wall/geometry
+add geo
+name ${id}
+position ${at[0]} ${size[1] / 2} ${at[1]}
+connect /geo/${id}-wall/geometry /obj/${id}/geometry
+`;
+  const scene = `vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T${when}:00-07:00
+include ${skyFile(sky)}
+view transform agx
+display none
+
+# ${name}: ${label}.
+
+s Cam0
+position 4 1.7 50
+camera lookat -4 10 0
+fovy 40
+zfar 6000
+
+node /geo/lawn geo:pattern
+set kind grass
+set width 1600
+set depth 1600
+add geo
+name lawn
+connect /geo/lawn/geometry /obj/lawn/geometry
+${block('hall', 'plaster', [9, 12, 9], [-16, 6])}${block('shed', 'brick', [7, 7, 12], [6, 12])}${block('tower', 'concrete', [10, 22, 10], [-2, -34])}${block('store', 'plaster', [14, 8, 10], [26, -12])}${block('barn', 'wood', [12, 6, 8], [-42, -18])}`;
+  return { name, shown: [{ label, props: {} }], scene, size: [1200, 460] };
+}
 /** How much water each kind is pictured with. */
 const waterViews: Readonly<Record<string, number>> = { pond: 40, pool: 24, lake: 200, river: 120, harbour: 160, sea: 400 };
 
@@ -165,7 +212,13 @@ const described = (kinds: PatternKinds): CatalogPattern[] => Object.entries(kind
 }));
 
 /** Everything the package makes, described. `evaluate` builds a node of a type from its props. */
-export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds, skies: PatternKinds = cloudKinds, waters: WaterKinds = waterKinds): PatternCatalog {
+export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds, skies: PatternKinds = cloudKinds, waters: WaterKinds = waterKinds,
+  weathers: SkyKinds = skyKinds): PatternCatalog {
+  const named = Object.entries(weathers).map(([name, sky]) => ({
+    name, about: sky.about ?? '', sky, file: skyFile(name), text: skyScene(name, sky), picture: weatherPicture('sky-' + name, name, name),
+  }));
+  const skiesByDay = ([['broken', 'dawn', '05:50'], ['mackerel', 'dusk', '20:25'], ['fair', 'night', '23:00']] as const).filter(([name]) => Object.hasOwn(weathers, name))
+    .map(([name, label, when]) => weatherPicture(`sky-${name}-at-${label}`, name, `${name} at ${label}`, when));
   const water = Object.entries(waters).map(([name, kind]) => ({
     name, about: kind.about ?? '', waves: kind.waves ?? [], ...(kind.flow && { flow: kind.flow }), surface: described({ [name]: kind.surface })[0],
     picture: waterPicture('water-' + name, { label: name, props: { kind: name } }, waterViews[name] ?? 100),
@@ -182,7 +235,7 @@ export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = pattern
     { label: 'other colours', props: { kind: 'brick', colors: { dark: '#7d745f', brick: '#a39a80', light: '#c2b99c', mortar: '#5a564c' }, ...panel } },
     { label: 'all alike', props: { kind: 'brick', params: { vary: 0 }, colors: { mortar: '#e9e5da' }, ...panel } },
   ], evaluate);
-  return { kinds: entries, pictures, changed, clouds, cloudsByDay, waters: water, functions };
+  return { kinds: entries, pictures, changed, clouds, cloudsByDay, waters: water, skies: named, skiesByDay, functions };
 }
 
 /** A picture and, under it, what each thing in it is and the settings that make it. */
@@ -212,6 +265,7 @@ definition can hold is in the specification under [Patterns](../SPEC-2.md#patter
 - [Writing your own](#writing-your-own)
 - [Clouds](#clouds): ${catalog.clouds.map(cloud => `[\`${cloud.name}\`](#${cloud.name})`).join(', ')}
 - [Water](#water): ${catalog.waters.map(water => `[\`${water.name}\`](#${water.name})`).join(', ')}
+- [Skies](#skies): ${catalog.skies.map(sky => `[\`${sky.name}\`](#sky-${sky.name})`).join(', ')}
 
 ## Using one
 
@@ -288,6 +342,7 @@ behind everything else, lit by the time of day, and casts no shadow.
 | \`seed\` | 0 | Another sky of the same kind. |
 | \`wind\`, \`speed\` | 270, 0 | Where the wind blows from, as a compass bearing, and how fast, in scene units a second: the layer drifts with the node's \`time\` input. |
 | \`opacity\` | 1 | Thinner cloud, from 0 to 1. |
+| \`horizon\` | the kind's own | From 0 to 1: how much of the layer holds to the horizon. At 0 it thins to nothing there, as scattered cloud does; at 1 it meets the horizon as one grey, as \`stratus\` and \`overcast\` do. |
 | \`reach\` | 14 | How far the layer goes, in heights: at 14 it comes down to 4 degrees above the horizon. |
 | \`resolution\` | 256 | The size of its image. |
 | \`colors\` | | \`lit\` and \`base\`: the cloud in the light, and under its thick middle. |
@@ -334,5 +389,33 @@ The waves run with the node's \`time\` input. The edge of the water stays at its
       + (water.waves.length ? '| Wave | Crest to crest | Height | Runs toward |\n| ---: | ---: | ---: | ---: |\n' + water.waves.map((wave, i) => `| ${i + 1} | ${wave.length} | ${wave.height} | ${wave.toward}° |\n`).join('') + '\n' : 'It has no waves.\n\n')
       + `Colours: ${water.surface.colors.map(color => `\`${color.name}\` ${color.value}`).join(', ')}.${water.flow ? ` Its ripples slide toward ${water.flow.toward}° at ${water.flow.speed} a second.` : ''}\n\n`;
   }
+  page += `## Skies
+
+A sky by name is the weather in one line: how strong the sun is, how thick the air, and the cloud overhead.
+
+    vim3d 2
+    world origin 37.7749 -122.4194 10
+    world datetime 2026-06-18T16:30:00-07:00
+    include skies/broken.vim3d
+
+The time of day stays the scene's own, from \`world datetime\`, so every sky has its dawn, noon, dusk and night.
+
+Each sky is a small scene file, listed with it below: \`world\` lines for the sun, the light of the sky and the
+haze, then a \`geo:clouds\` node and an object for each layer of cloud. \`vim3d\` and \`vim3d-blender\` know them by
+name, so the file need not be there. To change a sky, write \`world\` lines after the include (the last one of a
+kind wins), set its clouds (they are \`/geo/sky-NAME\`, or \`/geo/sky-NAME-1\` and \`-2\` where there are two layers),
+or copy its file beside your scene as \`skies/NAME.vim3d\` and edit it: a file that is there is used first.
+
+| Sky | Sun | Light of the sky | Haze | Cloud |
+| --- | ---: | ---: | --- | --- |
+${catalog.skies.map(({ name, sky }) => `| [\`${name}\`](#sky-${name}) | ${sky.sun ?? 1} | ${sky.light ?? 1} | ${sky.haze ? `${sky.haze.density} a unit${sky.haze.height ? `, thinning over ${sky.haze.height}` : ''}` : 'none'} | ${(sky.clouds ?? []).map(layer => `\`${layer.kind}\`${layer.coverage === undefined ? '' : ' ' + layer.coverage}`).join(', ') || 'none'} |\n`).join('')}
+Sun and light multiply the scene's own (\`world sun intensity\`, \`world sky intensity\`); the number after a cloud is
+its coverage.
+
+`;
+  for (const sky of catalog.skies) {
+    page += `### Sky: \`${sky.name}\`\n\n![${sky.name}](${images}/${sky.picture.name}.jpg)\n\n${sky.about} [\`${sky.file}\`](${sky.file}):\n\n${sky.text.trimEnd().split('\n').map(line => '    ' + line).join('\n')}\n\n`;
+  }
+  page += `### At other times of day\n\n${catalog.skiesByDay.map(one => `![${one.shown[0].label}](${images}/${one.name}.jpg)\n`).join('\n')}`;
   return page;
 }

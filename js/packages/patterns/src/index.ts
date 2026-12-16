@@ -5,6 +5,7 @@ import { cloudKinds } from './cloud-kinds.js';
 import { cloudNodeTypes } from './clouds.js';
 import { type Baked, bakePattern, type PatternDefinition, type PatternImage, type PatternKinds } from './pattern.js';
 import { patternKinds } from './pattern-kinds.js';
+import { type SkyKinds, skyKinds } from './sky-kinds.js';
 import { waterNodeTypes } from './water.js';
 import { type WaterKinds, waterKinds } from './water-kinds.js';
 import { wear } from './wear.js';
@@ -12,9 +13,11 @@ import { wear } from './wear.js';
 export const name = '@vim3d/patterns';
 export { type CatalogPattern, type PatternCatalog, patternCatalogMarkdown, type PatternPicture, type PatternShown } from './catalog.js';
 export { cloudKinds } from './cloud-kinds.js';
-export { cloudDefaults, cloudHeights } from './clouds.js';
+export { cloudDefaults, cloudHeights, cloudHorizons } from './clouds.js';
 export { type Baked, type BakeOptions, bakePattern, type PatternColor, type PatternDefinition, type PatternImage, type PatternKinds } from './pattern.js';
 export { patternKinds } from './pattern-kinds.js';
+export { skyFile, skyScene, withSkies } from './skies.js';
+export { type SkyClouds, type SkyDefinition, type SkyKinds, skyKinds } from './sky-kinds.js';
 export { waterDefaults, waveAt } from './water.js';
 export { type WaterDefinition, type WaterKinds, waterKinds, type Wave } from './water-kinds.js';
 
@@ -25,6 +28,8 @@ export interface PatternsOptions {
   readonly clouds?: PatternKinds;
   /** Water definitions to add to the built-in kinds of water, by name. */
   readonly waters?: WaterKinds;
+  /** Skies to add to the catalogue's built-in skies, by name. A scene includes one through `withSkies`, which takes them too. */
+  readonly skies?: SkyKinds;
 }
 export const swatchLies = ['flat', 'upright'] as const;
 
@@ -122,5 +127,5 @@ export function patternsCatalog(options: PatternsOptions = {}): PatternCatalog {
     const made = node.evaluate({ path: 'catalog', props: { ...defaults, ...props }, inputs: {} } as unknown as ExtensionNodeEvalContext);
     if (!made) throw new Error(type + ' gave nothing');
     return made;
-  }, options.kinds ? { ...patternKinds, ...options.kinds } : patternKinds, options.clouds ? { ...cloudKinds, ...options.clouds } : cloudKinds, options.waters ? { ...waterKinds, ...options.waters } : waterKinds);
+  }, options.kinds ? { ...patternKinds, ...options.kinds } : patternKinds, options.clouds ? { ...cloudKinds, ...options.clouds } : cloudKinds, options.waters ? { ...waterKinds, ...options.waters } : waterKinds, options.skies ? { ...skyKinds, ...options.skies } : skyKinds);
 }
