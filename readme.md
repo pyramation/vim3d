@@ -47,6 +47,10 @@ zoom, or right-drag to pan.
   authoring, public data by reference, and city GIS.
 - [Build a live San Francisco scene](docs/sf-city.md) — view-scoped terrain
   and city data, interactive Three.js previews, and Blender Cycles renders.
+- [Buildings: the catalogue](docs/buildings/README.md): every kind of building, paint and part
+  that `@vim3d/buildings` makes, pictured, with its numbers and choices.
+- [Plants: the catalogue](docs/plants/README.md): every kind of plant and part that
+  `@vim3d/plants` grows, pictured, with its numbers and choices.
 
 ## JavaScript data plugins
 
