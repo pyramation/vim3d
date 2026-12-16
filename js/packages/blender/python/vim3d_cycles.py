@@ -477,7 +477,71 @@ def material(data, fill, ao, vertex_colors=False, physical_sky=False):
     return mat
 
 
+def sky_mesh(data):
+    """Cloud: drawn by its image alone, as solid as the image's alpha, seen by the camera and by nothing else."""
+    p, idx, uvs = data["positions"], data["indices"], data.get("uvs")
+    verts = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
+    me = bpy.data.meshes.new(data["name"])
+    me.from_pydata(verts, [], [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)])
+    if uvs and len(uvs) == 2 * len(verts):
+        uv_layer = me.uv_layers.new(name="UVMap")
+        for loop in me.loops:
+            uv_layer.data[loop.index].uv = (uvs[2 * loop.vertex_index], uvs[2 * loop.vertex_index + 1])
+    mat = bpy.data.materials.new(data["name"])
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.remove(nodes["Principled BSDF"])
+    out = nodes["Material Output"]
+    tex = tex_node(nodes, links, data["texture"], "sRGB", "color") if data.get("texture") else None
+    if tex is None:
+        return
+    sky = data["sky"]
+    # The viewer writes the image's own bytes times the light, and takes that as what the screen shows.
+    light = [max(0.0, v) ** 2.2 for v in sky["light"]]
+    lit = nodes.new("ShaderNodeMix")
+    lit.data_type = "RGBA"
+    lit.blend_type = "MULTIPLY"
+    lit.inputs["Factor"].default_value = 1.0
+    links.new(tex.outputs["Color"], lit.inputs["A"])
+    lit.inputs["B"].default_value = (*light, 1.0)
+    glow = nodes.new("ShaderNodeEmission")
+    links.new(lit.outputs["Result"], glow.inputs["Color"])
+    # It thins away toward the horizon: by how steeply the line of sight climbs.
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    split = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(geometry.outputs["Incoming"], split.inputs[0])
+    rise = nodes.new("ShaderNodeMath")
+    rise.operation = "ABSOLUTE"
+    links.new(split.outputs["Z"], rise.inputs[0])
+    fade = nodes.new("ShaderNodeMapRange")
+    fade.interpolation_type = "SMOOTHSTEP"
+    fade.inputs["From Min"].default_value = 0.015
+    fade.inputs["From Max"].default_value = 0.16
+    links.new(rise.outputs[0], fade.inputs["Value"])
+    solid = nodes.new("ShaderNodeMath")
+    solid.operation = "MULTIPLY"
+    links.new(tex.outputs["Alpha"], solid.inputs[0])
+    links.new(fade.outputs["Result"], solid.inputs[1])
+    whole = nodes.new("ShaderNodeMath")
+    whole.operation = "MULTIPLY"
+    links.new(solid.outputs[0], whole.inputs[0])
+    whole.inputs[1].default_value = sky.get("opacity", 1.0)
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(whole.outputs[0], mix.inputs["Fac"])
+    links.new(clear.outputs[0], mix.inputs[1])
+    links.new(glow.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], out.inputs["Surface"])
+    me.materials.append(mat)
+    obj = bpy.data.objects.new(data["name"], me)
+    bpy.context.scene.collection.objects.link(obj)
+    for ray in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter", "visible_shadow"):
+        setattr(obj, ray, False)
+
+
 def mesh(data, fill, ao, physical_sky):
+    if data.get("sky"):
+        return sky_mesh(data)
     p, n, idx = data["positions"], data.get("normals"), data["indices"]
     verts = [axis(p[i:i + 3]) for i in range(0, len(p), 3)]
     faces = [idx[i:i + 3] for i in range(0, len(idx) - 2, 3)]

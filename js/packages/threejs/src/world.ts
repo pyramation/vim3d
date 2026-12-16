@@ -117,6 +117,8 @@ export class Vim3DWorld {
   readonly sky: Mesh<SphereGeometry, ShaderMaterial>;
   readonly sun = new DirectionalLight();
   readonly ambient = new HemisphereLight();
+  /** What cloud is lit by at this time of day: white by day, warm as the sun sets, dim and blue by night. */
+  readonly cloudLight = new Color(1, 1, 1);
   private environment?: DataTexture;
   private environmentDaylight?: number;
   private environmentGround?: Vec3;
@@ -152,6 +154,9 @@ export class Vim3DWorld {
     this.group.visible = Boolean(world);
     if (!world) return;
     const { daylight, sun } = world;
+    // Night, then the warm light of a low sun where day and night meet, then day.
+    const low = daylight * (1 - daylight) * 4;
+    this.cloudLight.setRGB(0.07, 0.085, 0.14).lerp(new Color(1, 1, 1), daylight).lerp(new Color(1, 0.7, 0.5), low * low * 0.7);
     const uniforms = this.sky.material.uniforms;
     const ground = world.environment?.kind === 'nishita' ? world.environment.ground : undefined;
     uniforms.hasGround.value = ground !== undefined;

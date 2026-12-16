@@ -395,6 +395,47 @@ test('a mesh that carries images is drawn with them: its colours, its relief and
   adapter.dispose();
 });
 
+test('a mesh marked for the sky is drawn there: by its image, behind everything, casting no shadow', () => {
+  const { Color, DataTexture, PerspectiveCamera, Scene, ShaderMaterial } = jest.requireActual('three') as typeof import('three');
+  const adapter = new Vim3DThreeScene();
+  const regular = value(evaluateFrame(compiled('add cube'), 0));
+  const apply = (proceduralGeometry: unknown) => adapter.applyFrameSnapshot({
+    ...regular, objects: regular.objects.map(object => object.path === path ? { ...object, proceduralGeometry: proceduralGeometry as ContextValue } : object),
+  });
+  const image = { width: 2, height: 2, pixels: Array.from({ length: 4 }, () => [250, 250, 250, 128]).flat(), repeat: true };
+  const sheet = { primitive: 'mesh', positions: [-9, 5, -9, 9, 5, -9, 9, 5, 9], indices: [0, 1, 2], colors: [1, 1, 1, 1, 1, 1, 1, 1, 1], uvs: [0, 0, 1, 0, 1, 1], image, sky: true, opacity: 0.5 };
+  apply(sheet);
+  const cloud = adapter.getObject(path).children[0] as InstanceType<typeof Mesh>, material = cloud.material as InstanceType<typeof ShaderMaterial>;
+  expect(material).toBeInstanceOf(ShaderMaterial);
+  expect([cloud.castShadow, cloud.receiveShadow, cloud.frustumCulled, material.transparent, material.depthWrite]).toEqual([false, false, false, true, false]);
+  expect(cloud.renderOrder).toBeLessThan(-1e6);
+  // Its image is sent as it is, and repeats.
+  const map = material.uniforms.map.value as InstanceType<typeof DataTexture>;
+  expect(Array.from(map.image.data as Uint8Array).slice(0, 4)).toEqual([250, 250, 250, 128]);
+  // When it is drawn it takes the sky's light and the scene's way of writing colours; with neither it is white.
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const draw = cloud.onBeforeRender as unknown as (renderer: unknown, scene: unknown, camera: unknown) => void;
+  draw(null, scene, camera);
+  expect([(material.uniforms.light.value as InstanceType<typeof Color>).getHex(), material.uniforms.opacity.value, material.uniforms.transformSky.value]).toEqual([0xffffff, 0.5, false]);
+  scene.userData.vim3dSky = { light: new Color(1, 0.5, 0.25), transform: true };
+  draw(null, scene, camera);
+  expect([(material.uniforms.light.value as InstanceType<typeof Color>).toArray(), material.uniforms.transformSky.value]).toEqual([[1, 0.5, 0.25], true]);
+  // The scene itself keeps that light: white by day here, since the scene has no world.
+  expect((adapter.scene.userData.vim3dSky as { light: InstanceType<typeof Color> }).light.getHex()).toBe(0xffffff);
+  // The same sheet again is the same object, with its own material still; slid along, it is made again with the same image.
+  apply(sheet);
+  expect(adapter.getObject(path).children[0]).toBe(cloud);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
+  apply({ ...sheet, uvs: [0.5, 0, 1.5, 0, 1.5, 1] });
+  expect(adapter.getObject(path).children[0]).not.toBe(cloud);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).toBe(material);
+  // Not marked, it is an ordinary mesh with an image.
+  apply({ ...sheet, sky: false });
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).material).not.toBeInstanceOf(ShaderMaterial);
+  expect((adapter.getObject(path).children[0] as InstanceType<typeof Mesh>).castShadow).toBe(true);
+  adapter.dispose();
+});
+
 test('draws one mesh at many places, and changes level of detail with distance', () => {
   const { InstancedMesh, LOD, Matrix4, PerspectiveCamera } = jest.requireActual('three') as typeof import('three');
   const adapter = new Vim3DThreeScene();

@@ -106,6 +106,12 @@ export interface RenderMesh extends RenderMaterial {
   /** Per-group materials when a mesh uses multiple material slots (e.g. extruded walls + roof). */
   readonly materials?: readonly RenderMaterial[];
   readonly groups?: readonly RenderMaterialGroup[];
+  /**
+   * It is drawn in the sky (cloud): by its image alone, times `light`, as solid as the image's alpha times `opacity`,
+   * thinning toward the horizon, seen by the camera only. Its positions have been brought inside the camera's reach,
+   * each along its own line of sight.
+   */
+  readonly sky?: { readonly light: Vec3; readonly opacity: number };
 }
 export interface RenderCurve extends RenderMaterial {
   readonly name: string;
@@ -271,7 +277,8 @@ function meshData(mesh: Mesh, snapshot: ObjectSnapshot, baseDir?: string, images
     for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
   }
   const baseName = mesh.name || snapshot.path;
-  const data = { name: baseName, positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
+  const inSky = (mesh.material as Material | undefined)?.userData?.vim3dSky === true;
+  const data = { name: baseName, ...(inSky && { sky: { light: [1, 1, 1] as Vec3, opacity: typeof mesh.userData.skyOpacity === 'number' ? mesh.userData.skyOpacity : 1 } }), positions, ...(normal && { normals }), ...(uv && { uvs }), ...(color && { colors }), indices };
   if (Array.isArray(mesh.material) && geometry.groups.length > 0) {
     const slotMap = new Map<number, number>();
     const materials: RenderMaterial[] = [];
@@ -430,6 +437,20 @@ export function toRenderScene(scene: CompiledScene, snapshot: FrameSnapshot, opt
       ...projector, source: { ...projector.source, asset: resolveAsset(projector.source.asset, options.baseDir) },
     }));
     const camera = cameraOf(scene, snapshot);
+    // What is drawn in the sky is as far away as can be: each corner is brought along its line of sight to just
+    // inside the camera's reach, which leaves it where it was in the picture. With no camera there is no sky.
+    const skyLight = three.scene.userData.vim3dSky as { light?: Color } | undefined;
+    for (let i = meshes.length - 1; i >= 0; i--) {
+      const mesh = meshes[i];
+      if (!mesh.sky) continue;
+      if (!camera) { meshes.splice(i, 1); continue; }
+      const far = camera.zfar * 0.9, eye = camera.position, positions = [...mesh.positions];
+      for (let p = 0; p < positions.length; p += 3) {
+        const d = [positions[p] - eye[0], positions[p + 1] - eye[1], positions[p + 2] - eye[2]], length = Math.hypot(d[0], d[1], d[2]) || 1;
+        for (let axis = 0; axis < 3; axis++) positions[p + axis] = eye[axis] + d[axis] / length * far;
+      }
+      meshes[i] = { ...mesh, positions, sky: { light: skyLight?.light ? rgb(skyLight.light) : [1, 1, 1], opacity: mesh.sky.opacity } };
+    }
     const haze = snapshot.world?.haze;
     return {
       version: 1, frame: snapshot.frame, ...(camera && { camera }), meshes, lights, fill: { c0, c1 }, beams,

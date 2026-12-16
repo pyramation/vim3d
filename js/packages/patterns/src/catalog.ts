@@ -1,5 +1,7 @@
 import { type ContextValues, sceneValue, showcase } from '@vim3d/core';
 
+import { cloudKinds } from './cloud-kinds.js';
+import { cloudHeights } from './clouds.js';
 import type { PatternDefinition, PatternKinds } from './pattern.js';
 import { patternKinds } from './pattern-kinds.js';
 
@@ -34,6 +36,9 @@ export interface PatternCatalog {
   /** Every kind as a panel, a few to a picture; then one kind changed by its numbers, colours and seed. */
   readonly pictures: readonly PatternPicture[];
   readonly changed: PatternPicture;
+  /** Every kind of cloud, each with a picture of the sky it makes, and one kind at four times of day. */
+  readonly clouds: readonly (CatalogPattern & { readonly height: number; readonly picture: PatternPicture })[];
+  readonly cloudsByDay: readonly PatternPicture[];
   /** The functions an expression can call, for the page. */
   readonly functions: readonly { readonly name: string; readonly gives: string }[];
 }
@@ -63,18 +68,60 @@ const functions: PatternCatalog['functions'] = [
   { name: 'rand(seed)', gives: 'A number from 0 to 1 for a whole number: a tone for each row or board.' },
 ];
 
+/** A sky seen from the ground: someone standing in a field, looking up and ahead. */
+function skyPicture(name: string, shown: PatternShown, when = '15:30'): PatternPicture {
+  const settings = Object.entries(shown.props).map(([key, value]) => `set ${key} ${sceneValue(value)}\n`).join('');
+  const scene = `vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T${when}:00-07:00
+world sky on
+world sky lighting on
+world sun on
+view transform agx
+display none
+
+# ${name}: ${shown.label}.
+
+s Cam0
+position 0 1.7 0
+camera lookat 0 42 -100
+fovy 62
+
+node /geo/ground geo:box
+set width 4000
+set height 0.1
+set depth 4000
+add geo
+name ground
+position 0 -0.05 0
+diffuse 0.36 0.46 0.3 1
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/sky geo:clouds
+${settings}add geo
+name clouds
+connect /geo/sky/geometry /obj/clouds/geometry
+`;
+  return { name, shown: [shown], scene, size: [1200, 460] };
+}
+
+const described = (kinds: PatternKinds): CatalogPattern[] => Object.entries(kinds).map(([name, kind]): CatalogPattern => ({
+  name, about: kind.about ?? '', size: kind.size ?? 1,
+  params: Object.entries(kind.params ?? {}).map(([param, range]) => ({
+    name: param, ...(typeof range === 'number' ? { value: range } : { value: range.default, ...(range.min !== undefined && { min: range.min }), ...(range.max !== undefined && { max: range.max }) }),
+    note: kind.notes?.[param] ?? '',
+  })),
+  colors: Object.entries(kind.colors ?? {}).map(([color, value]) => ({ name: color, value })),
+  relief: kind.height !== undefined, roughness: kind.roughness !== undefined,
+  definition: kind,
+}));
+
 /** Everything the package makes, described. `evaluate` builds a node of a type from its props. */
-export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds): PatternCatalog {
-  const entries = Object.entries(kinds).map(([name, kind]): CatalogPattern => ({
-    name, about: kind.about ?? '', size: kind.size ?? 1,
-    params: Object.entries(kind.params ?? {}).map(([param, range]) => ({
-      name: param, ...(typeof range === 'number' ? { value: range } : { value: range.default, ...(range.min !== undefined && { min: range.min }), ...(range.max !== undefined && { max: range.max }) }),
-      note: kind.notes?.[param] ?? '',
-    })),
-    colors: Object.entries(kind.colors ?? {}).map(([color, value]) => ({ name: color, value })),
-    relief: kind.height !== undefined, roughness: kind.roughness !== undefined,
-    definition: kind,
-  }));
+export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = patternKinds, skies: PatternKinds = cloudKinds): PatternCatalog {
+  const clouds = described(skies).map(cloud => ({ ...cloud, height: cloudHeights[cloud.name] ?? 1500, picture: skyPicture('clouds-' + cloud.name, { label: cloud.name, props: { kind: cloud.name } }) }));
+  const cloudsByDay = [['dawn', '05:50'], ['noon', '13:00'], ['dusk', '20:25'], ['night', '23:00']].map(([label, when]) => skyPicture('clouds-at-' + label, { label: 'cumulus at ' + label, props: { kind: 'cumulus', coverage: 0.5 } }, when));
+  const entries = described(kinds);
   const shown = entries.map(entry => ({ label: entry.name, props: { kind: entry.name, ...panel } })), each = 5, pictures: PatternPicture[] = [];
   for (let i = 0; i < shown.length; i += each) pictures.push(picture(`patterns-${i / each + 1}`, shown.slice(i, i + each), evaluate));
   const changed = picture('pattern-changed', [
@@ -84,7 +131,7 @@ export function patternCatalog(evaluate: Evaluate, kinds: PatternKinds = pattern
     { label: 'other colours', props: { kind: 'brick', colors: { dark: '#7d745f', brick: '#a39a80', light: '#c2b99c', mortar: '#5a564c' }, ...panel } },
     { label: 'all alike', props: { kind: 'brick', params: { vary: 0 }, colors: { mortar: '#e9e5da' }, ...panel } },
   ], evaluate);
-  return { kinds: entries, pictures, changed, functions };
+  return { kinds: entries, pictures, changed, clouds, cloudsByDay, functions };
 }
 
 /** A picture and, under it, what each thing in it is and the settings that make it. */
@@ -93,6 +140,9 @@ function shownAs(one: PatternPicture, images: string): string {
   return `![${one.shown.map(each => each.label).join(', ')}](${images}/${one.name}.jpg)\n\n`
     + `Left to right:\n\n${one.shown.map((each, i) => `${i + 1}. ${each.label === each.props.kind ? `\`${each.label}\`` : `${each.label}: ${made(each.props)}`}`).join('\n')}\n\n`;
 }
+
+/** A definition without what the page says of it in words. */
+const definitionOf = (kind: CatalogPattern) => Object.fromEntries(Object.entries(kind.definition as PatternDefinition & Values).filter(([key]) => key !== 'about' && key !== 'notes'));
 
 /** The catalogue as a page of Markdown, with its pictures at `images/<name>.jpg`. */
 export function patternCatalogMarkdown(catalog: PatternCatalog, images = 'images'): string {
@@ -109,6 +159,7 @@ definition can hold is in the specification under [Patterns](../SPEC-2.md#patter
 - [Kinds](#kinds): ${catalog.kinds.map(kind => `[\`${kind.name}\`](#${kind.name})`).join(', ')}
 - [Changing a kind](#changing-a-kind)
 - [Writing your own](#writing-your-own)
+- [Clouds](#clouds): ${catalog.clouds.map(cloud => `[\`${cloud.name}\`](#${cloud.name})`).join(', ')}
 
 ## Using one
 
@@ -140,9 +191,7 @@ ${catalog.pictures.map(one => shownAs(one, images)).join('')}`;
         + kind.params.map(param => `| \`${param.name}\` | ${param.value} | ${param.min ?? ''} | ${param.max ?? ''} | ${param.note} |\n`).join('') + '\n';
     }
     if (kind.colors.length) page += `Colours: ${kind.colors.map(color => `\`${color.name}\` ${color.value}`).join(', ')}.\n\n`;
-    // The definition without what is said of it above.
-    const definition = Object.fromEntries(Object.entries(kind.definition as PatternDefinition & Values).filter(([key]) => key !== 'about' && key !== 'notes'));
-    page += `<details><summary>Its definition</summary>\n\n\`\`\`json\n${JSON.stringify(definition, null, 2)}\n\`\`\`\n\n</details>\n\n`;
+    page += `<details><summary>Its definition</summary>\n\n\`\`\`json\n${JSON.stringify(definitionOf(kind), null, 2)}\n\`\`\`\n\n</details>\n\n`;
   }
   page += `## Changing a kind
 
@@ -164,6 +213,43 @@ ${catalog.functions.map(one => `| \`${one.name}\` | ${one.gives} |\n`).join('')}
 Each noise also takes a seed and a period. For a tile that repeats with no seam, give the period: the number of
 units the tile holds, as in \`fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)\`. The whole list, with every argument, is in the
 specification under [Expressions](../SPEC-2.md#3-expressions).
+
+## Clouds
+
+\`geo:clouds\` is a layer of cloud: a pattern again, whose \`alpha\` is where there is cloud. It is drawn in the sky,
+behind everything else, lit by the time of day, and casts no shadow.
+
+    node /geo/sky geo:clouds
+    set kind cumulus
+    set coverage 0.5
+    add geo
+    name clouds
+    connect /geo/sky/geometry /obj/clouds/geometry
+
+| Setting | As it comes | Meaning |
+| --- | --- | --- |
+| \`kind\` | \`cumulus\` | ${catalog.clouds.map(cloud => '`' + cloud.name + '`').join(', ')}, or \`definition\` for a pattern of your own with an \`alpha\`. |
+| \`coverage\` | the kind's own | How much of the sky it fills, from 0 to 1. |
+| \`softness\` | the kind's own | How far its edges fade, from 0 to 1. |
+| \`height\` | the kind's own | How high it floats, in scene units. |
+| \`scale\` | 1 | Larger makes every cloud larger. |
+| \`seed\` | 0 | Another sky of the same kind. |
+| \`wind\`, \`speed\` | 270, 0 | Where the wind blows from, as a compass bearing, and how fast, in scene units a second: the layer drifts with the node's \`time\` input. |
+| \`opacity\` | 1 | Thinner cloud, from 0 to 1. |
+| \`reach\` | 14 | How far the layer goes, in heights: at 14 it comes down to 4 degrees above the horizon. |
+| \`resolution\` | 256 | The size of its image. |
+| \`colors\` | | \`lit\` and \`base\`: the cloud in the light, and under its thick middle. |
+
 `;
+  for (const cloud of catalog.clouds) {
+    page += `### \`${cloud.name}\`\n\n![${cloud.name}](${images}/${cloud.picture.name}.jpg)\n\n${cloud.about}\n\n`
+      + `It floats at ${cloud.height}, covers ${cloud.params.find(param => param.name === 'coverage')?.value} of the sky and a tile of it is ${cloud.size} across. Colours: ${cloud.colors.map(color => `\`${color.name}\` ${color.value}`).join(', ')}.\n\n`
+      + `<details><summary>Its definition</summary>\n\n\`\`\`json\n${JSON.stringify(definitionOf(cloud), null, 2)}\n\`\`\`\n\n</details>\n\n`;
+  }
+  page += `### Through the day
+
+The same clouds at dawn, noon, dusk and night: \`set kind cumulus\`, \`set coverage 0.5\`.
+
+${catalog.cloudsByDay.map(one => `![${one.shown[0].label}](${images}/${one.name}.jpg)\n`).join('\n')}`;
   return page;
 }

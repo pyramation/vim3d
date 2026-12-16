@@ -129,6 +129,35 @@ describe('toRenderScene', () => {
     expect(render(camera + 'add cube').images).toBeUndefined();
   });
 
+  it('sends cloud as a mesh for the sky, brought inside the reach of the camera along each line of sight', () => {
+    const text = 'vim3d 2\nadd camera\nname eye\nposition 0 2 8\ncamera lookat 0 20 -50\nzfar 500\nview camera eye\n'
+      + 'node /geo/sky geo:clouds\nset kind cumulus\nset resolution 8\nset opacity 0.8\nadd geo\nname clouds\nconnect /geo/sky/geometry /obj/clouds/geometry\nadd cube\nname box';
+    const compiled = compileScene({ path: 'scene.vim3d', text }, { contexts: patterns() });
+    if ('diagnostics' in compiled) throw new Error(JSON.stringify(compiled.diagnostics));
+    const snapshot = evaluateFrame(compiled.value, 0);
+    if ('diagnostics' in snapshot) throw new Error(JSON.stringify(snapshot.diagnostics));
+    const scene = toRenderScene(compiled.value, snapshot.value);
+    const cloud = scene.meshes.find(one => one.name === '/obj/clouds')!;
+    expect(cloud.sky).toEqual({ light: [1, 1, 1], opacity: 0.8 });
+    expect(cloud.texture).toEqual({ asset: 'image:0', repeat: [1, 1], cutout: true });
+    expect(scene.images).toHaveLength(1);
+    // Two triangles to each of its squares, no corner shared.
+    expect(cloud.uvs).toHaveLength(24 * 24 * 6 * 2);
+    // Every corner is nine tenths of the camera's reach from the camera, in the direction it was.
+    for (let i = 0; i < cloud.positions.length; i += 3) {
+      const from = [cloud.positions[i], cloud.positions[i + 1] - 2, cloud.positions[i + 2] - 8];
+      expect(Math.hypot(...from)).toBeCloseTo(450, 6);
+      expect(from[1]).toBeGreaterThan(0);
+    }
+    // The corner that was straight overhead of the origin, at 1500, is still in line with it from the camera.
+    const length = Math.hypot(0, 1498, -8), want = [0, 1498 / length * 450, -8 / length * 450];
+    let nearest = Infinity;
+    for (let i = 0; i < cloud.positions.length; i += 3) nearest = Math.min(nearest, Math.hypot(cloud.positions[i] - want[0], cloud.positions[i + 1] - 2 - want[1], cloud.positions[i + 2] - 8 - want[2]));
+    expect(nearest).toBeLessThan(1e-3);
+    // What is not sky is where it was.
+    expect(scene.meshes.find(one => one.name === '/obj/box')!.sky).toBeUndefined();
+  });
+
   it('exports point lights without the template emitter and retains vertex RGB on meshes', () => {
     const scene = render(camera + [
       'add light', 'name lamps', 'light point', 'position 1 2 3',

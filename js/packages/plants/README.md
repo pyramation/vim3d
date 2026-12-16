@@ -20,6 +20,7 @@ set kind oak
 set height 8
 set detail image
 add geo
+name tree
 connect /geo/tree/geometry /obj/tree/geometry
 ```
 

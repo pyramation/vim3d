@@ -1281,6 +1281,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:stamp` | `type` (string, required), `props`, `bind`, `points` (objects), `orient` (`full`) | `points` (object, overrides prop) | `geometry` (object) |
 | `geo:plant` | `kind` (string) or `definition` (object), `height`, `spread`, `age`, `thickness` (numbers), `params` (object), `seed` (1), `detail` (`mesh` or `image`) | — | `geometry`, `stems`, `leaves`, `points`, `polylines` (objects) |
 | `geo:pattern` | `kind` (string) or `definition` (object), `params`, `colors` (objects), `seed` (0), `resolution` (128), `size`, `time` (0), `width` (2), `depth` (2), `lie` (`flat`). Installed by `@vim3d/patterns`: see Patterns below. | `geometry` (object, optional) | `geometry`, `image`, `normal`, `roughness` (objects) |
+| `geo:clouds` | `kind` (`cumulus`) or `definition` (object), `coverage`, `softness`, `height` (each −1: the kind's own), `scale` (1), `reach` (14), `wind` (270), `speed` (0), `opacity` (1), `seed` (0), `resolution` (256), `params`, `colors` (objects). Installed by `@vim3d/patterns`: see Clouds below. | `time` (number, optional) | `geometry`, `image` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -1983,6 +1984,58 @@ bricks and courses a tile holds the same way.
 A host adds patterns of its own by name with
 `patterns(contexts, { kinds })`, and `bakePattern(definition, options)`
 makes the images with no scene.
+
+#### Clouds
+
+`geo:clouds`, also from `@vim3d/patterns`, is a layer of cloud. A kind
+of cloud is a pattern, as a texture is: its `alpha` is where there is
+cloud, and its colour how bright the cloud is there seen from below.
+Every kind is pictured in [the catalogue](patterns/README.md#clouds).
+
+    node /geo/sky geo:clouds
+    set kind cumulus
+    set coverage 0.5
+    add geo
+    name clouds
+    connect /geo/sky/geometry /obj/clouds/geometry
+
+| Setting | Meaning |
+| --- | --- |
+| `kind` (`cumulus`) | `cumulus`, `stratocumulus`, `altocumulus`, `cirrus`, `stratus`, `overcast`, or one a host has added. |
+| `definition` | A pattern with an `alpha`, used instead of `kind`. |
+| `coverage`, `softness` | From 0 to 1: how much of the sky the cloud fills, and how far its edges fade. Each sets the pattern's number of that name, where it has one. Left out (or −1), the kind's own stands. |
+| `height` | How high the layer floats, in scene units, from 1 to 100000. Left out (or −1), the kind's own: cumulus 1500, stratocumulus 1800, altocumulus 4500, cirrus 9000, stratus 700, overcast 1200, and 1500 for a definition. |
+| `scale` (1) | Multiplies the size of a tile of the pattern, from 0.05 to 20. |
+| `reach` (14) | The layer is a level square about the origin reaching this many heights each way, from 1 to 60. |
+| `wind` (270), `speed` (0) | The compass bearing the wind blows from, in degrees (north is −z, east is +x), and its speed in scene units a second. The image is laid `speed × time` further downwind, where `time` is the node's number input (0 with nothing connected). The image itself does not change. |
+| `opacity` (1) | From 0 to 1: multiplies how solid the cloud is. |
+| `seed` (0), `resolution` (256), `params`, `colors` | As for `geo:pattern`. A kind's colours are `lit` and `base`. |
+
+Its outputs are `image` and `geometry`. The geometry is a mesh of 24 by
+24 squares at `height`, finer toward the middle, with `uvs` that lay one
+tile of the image to its size in scene units, the `image`, and
+`sky: true` (and `opacity` when it is under 1).
+
+A mesh with `sky: true` and an `image` is drawn in the sky, not as a
+surface:
+
+- It is drawn where it is from the camera, with perspective, but behind
+  everything else, however far away that is, and in front of the sky and
+  its stars. A camera with no perspective does not draw it.
+- Its colour is the image's own bytes times the light of the time of
+  day: white in daylight, warm while the sun is near the horizon, dim and
+  blue at night. It takes no light from the scene's lights and casts and
+  receives no shadow.
+- It is as solid as the image's alpha times `opacity`, and thins to
+  nothing between 9 and 1 degrees above the horizon.
+
+A renderer that does not know `sky` draws the mesh as any other that
+carries an image. The Blender exporter sends such a mesh with each
+corner brought along its line of sight to nine tenths of the camera's
+far distance, which leaves it where it was in the picture, and Cycles
+draws it as light seen by the camera only. With no camera it is left
+out. Cloud does not dim the sun: a scene under an overcast sets its sun
+and sky to suit.
 
 #### Buildings
 

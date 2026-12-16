@@ -21,8 +21,8 @@ const catalog = patternsCatalog();
 mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), patternCatalogMarkdown(catalog));
 
-const pictures = [...catalog.pictures, catalog.changed];
-console.log(`docs/patterns/README.md: ${catalog.kinds.length} kinds, ${pictures.length} pictures`);
+const pictures = [...catalog.pictures, catalog.changed, ...catalog.clouds.map(cloud => cloud.picture), ...catalog.cloudsByDay];
+console.log(`docs/patterns/README.md: ${catalog.kinds.length} kinds, ${catalog.clouds.length} kinds of cloud, ${pictures.length} pictures`);
 
 if (args.includes('--render')) {
   const only = flag('--render'), wanted = pictures.filter(picture => !only || only.startsWith('--') || picture.name.startsWith(only));

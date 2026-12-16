@@ -1,6 +1,6 @@
 # @vim3d/patterns
 
-Textures for [Vim3D](https://github.com/pyramation/vim3d) scenes, written as expressions: brick, stone, wood, marble and your own.
+Textures and clouds for [Vim3D](https://github.com/pyramation/vim3d) scenes, written as expressions: brick, stone, wood, marble, a sky of cumulus, and your own.
 
 A pattern is a few expressions over a place on a surface that give its colour there, its height (for relief) and
 its roughness. The package bakes one to images, the same on every machine and in every renderer, and puts it on a
@@ -52,7 +52,26 @@ in full under "Patterns" in the [specification](https://github.com/pyramation/vi
 For the image to repeat with no seam, give each noise the number of units a tile holds as its period:
 `fbm(@u * 8, @v * 8, 5, 0.5, 0, 8)`.
 
-## Installing the node
+## Clouds
+
+`geo:clouds` is a layer of cloud. A kind of cloud is a pattern too: its `alpha` is where there is cloud.
+
+```
+node /geo/sky geo:clouds
+set kind cumulus
+set coverage 0.5
+add geo
+name clouds
+connect /geo/sky/geometry /obj/clouds/geometry
+```
+
+The kinds are `cumulus`, `stratocumulus`, `altocumulus`, `cirrus`, `stratus` and `overcast`. `coverage`, `softness`,
+`height`, `scale`, `seed` and `opacity` change one; `wind` and `speed` make it drift with the node's `time` input.
+The layer is drawn in the sky: behind everything, lit by the time of day (white at noon, pink at dusk, dark at
+night), casting no shadow. Each kind is pictured in
+[the catalogue](https://github.com/pyramation/vim3d/blob/master/docs/patterns/README.md#clouds).
+
+## Installing the nodes
 
 Pass `patterns()` as the `contexts` of whatever compiles the scene:
 
@@ -64,13 +83,16 @@ const scene = compileScene({ path: 'wall.vim3d', text }, { contexts: patterns() 
 ```
 
 A host with extension contexts of its own passes them in: `patterns(otherContexts)`. The Vim3D command line
-installs the node for every scene. A host can add patterns of its own by name:
-`patterns([], { kinds: { slate: { color: ..., height: ... } } })`. `bakePattern(definition, options)` makes the
+installs the nodes for every scene. A host can add patterns and clouds of its own by name:
+`patterns([], { kinds: { slate: { color: ..., height: ... } }, clouds: { smoke: { color: ..., alpha: ... } } })`. `bakePattern(definition, options)` makes the
 images with no scene at all.
 
-## What the node needs from a renderer
+## What the nodes need from a renderer
 
-The node makes ordinary meshes that carry their images (`image`, and where the pattern has them `normalImage` and
+`geo:pattern` makes ordinary meshes that carry their images (`image`, and where the pattern has them `normalImage` and
 `roughnessImage`: each `{ width, height, pixels }`, RGBA bytes row by row from the bottom, repeating). `@vim3d/threejs`
 draws all three; the roughness shows on an object drawn with the physical material (one that sets `roughness`, or
 any geometry under sky lighting). `@vim3d/blender` sends the same images to Cycles, so both draw the same pixels.
+
+`geo:clouds` makes a mesh marked `sky: true`, which `@vim3d/threejs` and `@vim3d/blender` draw in the sky. A renderer
+that does not know the mark draws it as a mesh with an image, high overhead.
