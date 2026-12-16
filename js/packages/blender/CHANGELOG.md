@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.8.0](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.7.3...@vim3d/blender@0.8.0) (2026-12-16)
+
+### Features
+
+* Cycles draws the images a mesh carries, and every asset package is built in through `@vim3d/assets` ([#207](https://github.com/pyramation/vim3d/pull/207)).
+
 ## [0.7.3](https://github.com/pyramation/vim3d/compare/@vim3d/blender@0.7.2...@vim3d/blender@0.7.3) (2026-12-14)
 
 * Update the Three.js dependency to `^0.25.0` ([#181](https://github.com/pyramation/vim3d/pull/181)).

@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.26.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.25.0...@vim3d/threejs@0.26.0) (2026-12-16)
+
+### Features
+
+* Draw the images a mesh carries (generated bark, leaves and patterns), water, clouds and skies by name.
+* Add detail that follows the camera, and one part drawn in many places as an instanced mesh.
+
 # [0.25.0](https://github.com/pyramation/vim3d/compare/@vim3d/threejs@0.24.0...@vim3d/threejs@0.25.0) (2026-12-14)
 
 ### Features

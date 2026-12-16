@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.22.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.21.0...@vim3d/core@0.22.0) (2026-12-16)
+
+### Features
+
+* Add expressions for patterns, with a period each way for the pattern noises, and scenes that show a row of things for catalogues.
+* Add L-systems with several parameters a rule, arithmetic and conditions; plant geometry (`geo:tube`, `geo:leaf`, `geo:stamp`); and instances with levels of detail.
+* The asset nodes now come from packages a host installs: `@vim3d/assets` installs every one.
+
 # [0.21.0](https://github.com/pyramation/vim3d/compare/@vim3d/core@0.20.0...@vim3d/core@0.21.0) (2026-12-12)
 
 ### Features
