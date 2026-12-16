@@ -283,7 +283,7 @@ test('cars: every kind stands on its wheels, a street parks them in its spaces a
   const panes = (props: Record<string, unknown>) => red(props, 'glassColor');
   expect(panes({ windows: 'one' })).toBeLessThan(panes({ windows: 'full' }));
   expect(panes({ kind: 'bus' })).toBeGreaterThan(panes({ kind: 'bus', windows: 'full' }));
-  const clear = car({ glass: 'clear', glassColor: RED.hex });
+  const clear = car({ glass: 'clear', clearColor: RED.hex });
   expect(painted(clear.glass, RED.rgb)).toBe(panes({}));
   expect(painted(clear.geometry, RED.rgb)).toBe(0);
   sound(clear.glass);

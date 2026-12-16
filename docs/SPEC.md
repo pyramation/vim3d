@@ -2398,16 +2398,16 @@ colours, and any of them can be set.
   drives itself sees with) and `glass`.
 - Colours: `color` (its paint; the sills are a shade of it),
   `bandColor` (what is painted on it), `trimColor`, `chromeColor`,
-  `glassColor`, `tyreColor`, `hubColor`, `whitewallColor`, `lightColor`,
-  `tailColor`, `signalColor`, `plateColor`, `interiorColor`,
+  `glassColor` (tinted glass), `clearColor` (clear glass), `tyreColor`,
+  `hubColor`, `whitewallColor`, `lightColor`, `tailColor`, `signalColor`, `plateColor`, `interiorColor`,
   `seatColor`, `signColor`, `shadowColor`, `vinylColor`, `sensorColor`,
   `lensColor` and `boardColor`.
 
 With `glass tinted` the windows are part of `geometry` and a closed car
 is drawn without its seats. With `glass clear` the seats are drawn and
-the windows are the `glass` output, a mesh of their own: connect it to
-an object that is partly solid (`diffuse 1 1 1 0.25`) to see through
-them.
+the windows are the `glass` output, a mesh of their own in
+`clearColor`: connect it to an object that is partly solid
+(`diffuse 1 1 1 0.25`) to see through them.
 
 `geo:motorcycle` is a motorcycle on its two wheels, its front toward
 +x: a `cruiser`, a `chopper` or a `standard`. Its numbers are

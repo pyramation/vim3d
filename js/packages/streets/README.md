@@ -184,7 +184,7 @@ set bandColor "#1f1f22"
 ```
 
 Its choices are `body`, `windows`, `wheels`, `livery`, `top`, `spoiler`, `sensors` and `glass`. With `set glass clear`
-the seats are drawn and the windows come out of `glass`: connect that to an object that is partly solid
+the seats are drawn and the windows come out of `glass` in `clearColor`: connect that to an object that is partly solid
 (`diffuse 1 1 1 0.25`) to see through them.
 
 The cars and the motorcycle are those of [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter)

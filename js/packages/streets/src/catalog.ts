@@ -91,6 +91,8 @@ connect /geo/ground/geometry /obj/ground/geometry
 interface View {
   gap: number; eye: readonly number[]; look: readonly number[]; fovy: number; turn?: number; per?: number; ground?: string; size?: readonly [number, number];
   set?: string; sets?: Readonly<Record<string, string>>;
+  /** For a row that has this kind in it, what differs. */
+  rows?: Readonly<Record<string, Partial<View>>>;
 }
 const across = 'set width 2.6\n', yellow = 'set color yellow\n';
 const views: Readonly<Record<string, View>> = {
@@ -127,7 +129,12 @@ const views: Readonly<Record<string, View>> = {
   'geo:newsbox': { gap: 2.1, eye: [0.5, 1.3, 5.2], look: [0, 0.62, 0], fovy: 30, turn: 18 },
   'geo:tram': { gap: 1, eye: [0, 4.4, 25], look: [0, 1.7, 0], fovy: 26, turn: -32, per: 1, ground: 'asphalt', size: [1200, 380] },
   'geo:motorcycle': { gap: 3.2, eye: [0, 1.7, 8], look: [0, 0.6, 0], fovy: 26, turn: -36, ground: 'asphalt', size: [1200, 340] },
-  'geo:car': { gap: 8.5, eye: [0, 3.6, 20.5], look: [0, 0.8, 0], fovy: 26, turn: -36, per: 4, ground: 'asphalt', size: [1200, 340] },
+  // Cars are shown the way they are best looked at: near, on a pale floor, their glass clear so that the seats show.
+  'geo:car': {
+    gap: 6.6, eye: [0, 2.5, 15.5], look: [0, 0.65, 0], fovy: 21, turn: -38, per: 3, ground: 'concrete', size: [1200, 340], set: 'set glass clear\n',
+    // The long ones stand further apart and are seen from further off.
+    rows: { bus: { gap: 13.5, eye: [1.5, 3.2, 22.5], look: [1.5, 1, 0] } },
+  },
 };
 
 /** A row of one node, once for each of a few settings of it, from left to right. */
@@ -152,12 +159,12 @@ function partPictures(part: StreetPart): StreetPicture[] {
   const name = part.type.slice(4), lit = Boolean(part.gives && 'lantern' in part.gives);
   if (part.kinds) {
     const view = views[part.type] ?? { gap: 2, eye: [0, 1.5, 6], look: [0, 0.5, 0], fovy: 30 };
-    const pictures = rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, view, labels, kind => `set kind ${kind}\n`, part.type, lit));
+    const pictures = rows(name, Object.keys(part.kinds), view.per ?? 99, (called, labels) => row(called, part.type, { ...view, ...labels.map(label => view.rows?.[label]).find(Boolean) }, labels, kind => `set kind ${kind}\n`, part.type, lit, part.type === 'geo:car'));
     if (part.type === 'geo:car') {
       // What is painted on a car, and a few of them with glass to see through.
-      const near: View = { ...view, gap: 5, eye: [0, 3.2, 20.5], look: [0, 0.7, 0] }, close: View = { ...near, gap: 7.2, eye: [0, 3, 17.5] };
-      pictures.push(row(`${name}-livery`, part.type, near, part.choices?.livery ?? [], livery => `set livery ${livery}\nset color "#a8352b"\nset bandColor "#efe9da"\n`, `${part.type}, a sedan by livery`));
-      pictures.push(row(`${name}-clear`, part.type, close, ['sedan', 'crossover', 'cargo-van', 'shuttle'], kind => `set kind ${kind}\nset glass clear\nset glassColor "#73869b"\n`, `${part.type} with glass clear, its windows wired to an object that is a quarter solid`, false, true));
+      const near: View = { ...view, gap: 5, eye: [0, 3, 19], look: [0, 0.7, 0], size: [1200, 340] }, dark: View = { ...near, gap: 7.2, eye: [0, 3, 17.5], set: '' };
+      pictures.push(row(`${name}-livery`, part.type, near, part.choices?.livery ?? [], livery => `set livery ${livery}\nset color "#a8352b"\nset bandColor "#efe9da"\n`, `${part.type}, a sedan by livery`, false, true));
+      pictures.push(row(`${name}-tinted`, part.type, dark, ['sedan', 'crossover', 'cargo-van', 'shuttle'], kind => `set kind ${kind}\n`, `${part.type} as it comes, its glass tinted and nothing drawn behind it`));
     }
     return pictures;
   }
