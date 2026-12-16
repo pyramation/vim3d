@@ -1,7 +1,7 @@
 {
   "name": "@vim3d/patterns",
   "version": "0.21.0",
-  "description": "Textures and clouds for Vim3D scenes written as expressions: brick, stone, wood, marble, a sky of cumulus, and your own.",
+  "description": "Textures, clouds, water and skies for Vim3D scenes written as expressions: brick, stone, wood, marble, a sky of cumulus, a harbour, an overcast day, and your own.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/pyramation/vim3d/tree/master/js/packages/patterns",
   "license": "BSD-3-Clause",

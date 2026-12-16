@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { buildings } from '@vim3d/buildings';
 import { type CompiledScene, compileScene, type Diagnostic, type SceneMediaAsset, sceneMediaAssets, sceneTextureAssets, type StorageGraph, toStorageGraph } from '@vim3d/core';
 import { patterns } from '@vim3d/patterns';
+import { streets } from '@vim3d/streets';
 import { plants } from '@vim3d/plants';
 import { ElevationSources } from '@vim3d/tiles';
 import { TileBuilders } from '@vim3d/tiles/builders.js';
@@ -60,7 +61,7 @@ function loadScene(path: string, options: ViewOptions, builders: TileBuilders, r
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
     fps: options.fps, frameCount: options.frameCount, readFile,
-    contexts: options.blocks ? builders.contexts(buildings(plants(patterns()))) : new ElevationSources().contexts(builders.contexts(buildings(plants(patterns())))),
+    contexts: options.blocks ? builders.contexts(buildings(plants(streets(patterns())))) : new ElevationSources().contexts(builders.contexts(buildings(plants(streets(patterns()))))),
   });
   if ('diagnostics' in result) return result;
   const { fps, frameCount, view, world } = result.value;
