@@ -18,11 +18,12 @@ import.
 | --- | --- | --- |
 | `@vim3d/patterns` | Skies, clouds, water and surfaces. | [patterns](../../../docs/patterns/README.md) |
 | `@vim3d/vehicles` | Cars, vans, a bus, motorcycles and trams. | [vehicles](../../../docs/vehicles/README.md) |
+| `@vim3d/people` | People by kind, with builds, clothes, hair, hats, bags and poses. | [people](../../../docs/people/README.md) |
 | `@vim3d/streets` | Streets, junctions and grids of blocks, and everything that lies or stands in a street. | [streets](../../../docs/streets/README.md) |
 | `@vim3d/plants` | Trees, palms, shrubs, flowers, lawns, hedges and beds. | [plants](../../../docs/plants/README.md) |
 | `@vim3d/buildings` | Buildings, rows of houses, and their windows, doors, roofs and ornament. | [buildings](../../../docs/buildings/README.md) |
 
-`assetPackages` is the same list as data. For one category alone, use its own package: `vehicles()`, `streets()`,
+`assetPackages` is the same list as data. For one category alone, use its own package: `vehicles()`, `people()`, `streets()`,
 `plants()`, `buildings()`, `patterns()`. Each takes the contexts made so far, so they stack in any order.
 
 A package of your own is written the same way, with the tools in [`@vim3d/kit`](../kit/README.md): parts as data,

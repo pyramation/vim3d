@@ -1402,6 +1402,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox` | `kind` (string: the part's first kind), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the first kind), the vehicle's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:tram` has `text` (string). From `@vim3d/vehicles`; see below. | | `geometry` (object); `geo:car` also `glass` |
+| `geo:person` | `kind` (`commuter`), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2674,6 +2675,44 @@ levels of detail as a street is.
 A setting that is not a number in its range, a colour that is not a
 colour, a kind there is none of, or a part there is none of, is an
 `invalid-street` error that names the node and the setting.
+
+#### People
+
+`@vim3d/people` makes people. `geo:person` is a person standing on the
+ground about the origin, facing +z with the left hand toward +x: a
+low-poly figure of closed solids, about 1,500 triangles, with a face.
+None is a stored model. `vim3d` commands install the package. Every
+kind and every choice is pictured in
+[the people catalogue](people/README.md).
+
+Its kinds are `commuter`, `skater`, `professional`, `tourist`,
+`shopper`, `courier`, `jogger` and `child`. A kind is a build, clothes,
+a pose and colours, and any of them set is used in its place. The build
+is `height` (0.8 to 2.6), and `shoulders`, `depth`, `limbs` and `head`
+(each 0.6 to 1.6, where 1 is as most people are). The choices are
+`pose` (`idle`, `sit-ground`, `jog`, `walk`, `swagger`, `wave`,
+`stroll`, `carry-board`, `ride-board`, `sit`, `look-up`), `outerwear`
+(`hoodie`, `jacket`, `puffer`, `coat`, `tee`), `hair` (`short`, `long`,
+`ponytail`, `afro`, `buzz`, `bob`), `hat` (`none`, `beanie`, `cap`,
+`cap-backwards`, `bucket`, `helmet`), `bag` (`none`, `daypack`,
+`courier`, `messenger`), `carries` (`none`, `cup`, `tote`, `board`,
+`riding`) and `glasses` (`none`, `sunglasses`). The colours are
+`skinColor`, `hairColor`, `hatColor`, `color` (the outerwear),
+`shirtColor`, `pantsColor`, `shoeColor`, `soleColor`, `accentColor`,
+`bagColor`, `carriedColor`, `carriedAccentColor`, `metalColor`,
+`eyeColor` and `gripColor`.
+
+A pose is a turn about x, y and z, in degrees, at each of thirteen
+joints: `pelvis`, `torso`, `head`, `shoulderL`, `elbowL`, `shoulderR`,
+`elbowR`, `hipL`, `kneeL`, `ankleL`, `hipR`, `kneeR` and `ankleR`.
+`turns` is an object of joints with turns of the scene's own, laid over
+the pose. Whatever the pose, the lowest point of the person is at
+y = 0; with `carries riding` that is the wheels of the board under the
+feet.
+
+A setting that is not a number in its range, a colour that is not a
+colour, a kind or a choice there is none of, or a joint there is none
+of, is an `invalid-person` error that names the node and the setting.
 
 #### Buildings
 

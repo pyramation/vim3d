@@ -1,4 +1,4 @@
-import { facetedBox, loftPoints, type Made, made, Mesh, type PartKinds, type Props, setUp, signedMeshVolume, strut, tube } from '../dist';
+import { chamferedRectRing, facetedBox, facetedDome, facetedPrism, loftPoints, loftRings, type Made, made, Mesh, type PartKinds, type Props, setUp, signedMeshVolume, strut, tube } from '../dist';
 
 const crateKinds: PartKinds = {
   small: { about: 'A small crate.', numbers: { size: 0.4 } },
@@ -67,6 +67,14 @@ test('solids: closed and wound outward, whatever they are made from', () => {
   // A frustum: a third of its height times the sum of its ends and their mean.
   expect(signedMeshVolume(loftPoints([square(0, 1), square(3, 0.5)]))).toBeCloseTo(3 / 3 * (4 + 1 + 2), 9);
   expect(signedMeshVolume(strut([0, 0, 0], [0, 0, 5], 0.1))).toBeGreaterThan(0);
+  // Half a ball in flat bands is a little less than the round one; a ring is moved by its offsets; a loft can be left open.
+  const dome = signedMeshVolume(facetedDome(1, 1, 1, { sides: 16, bands: 8 }));
+  expect(dome).toBeGreaterThan(1.8);
+  expect(dome).toBeLessThan(2 / 3 * Math.PI);
+  expect(chamferedRectRing(1, 2, 0.25, 5, 7).map(([x, z]) => [x - 5, z - 7])).toEqual(chamferedRectRing(1, 2, 0.25));
+  expect(signedMeshVolume(facetedPrism(1, 1, 1, 1, 2, { chamfer: 0.25 }))).toBeCloseTo((4 - 4 * 0.25 * 0.25 / 2) * 2, 9);
+  const ring = chamferedRectRing(1, 1);
+  expect(loftRings([{ y: 0, ring }, { y: 1, ring }], { capTop: false }).indices.length).toBe(loftRings([{ y: 0, ring }, { y: 1, ring }]).indices.length - 8 * 3);
   // Flat-shaded: no corner is shared between triangles that face different ways, so every index is used once.
   const box = facetedBox(1, 1, 1);
   expect(new Set(box.indices).size).toBe(box.positions.length / 3);
