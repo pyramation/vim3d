@@ -1,6 +1,6 @@
 # Buildings: the catalogue
 
-Everything `@vim3d/buildings` makes: 9 kinds of building, their paints, and the 17 parts they are built
+Everything `@vim3d/buildings` makes: 9 kinds of building, their paints, and the 18 parts they are built
 from. Each is a node in a scene, and everything about it is an option.
 
 This page is written by the package from its own data (`buildingCatalog()`), so it lists what the code holds:
@@ -9,7 +9,7 @@ number means, and the rules themselves, are in the specification under [Building
 
 - [Kinds](#kinds): [`italianate`](#italianate), [`victorian`](#victorian), [`queenanne`](#queenanne), [`edwardian`](#edwardian), [`georgian`](#georgian), [`modern`](#modern), [`contemporary`](#contemporary), [`warehouse`](#warehouse), [`tower`](#tower)
 - [Paints](#paints)
-- [Parts](#parts): [`geo:window`](#geowindow), [`geo:door`](#geodoor), [`geo:roof`](#georoof), [`geo:siding`](#geosiding), [`geo:cornice`](#geocornice), [`geo:frieze`](#geofrieze), [`geo:bracket`](#geobracket), [`geo:panel`](#geopanel), [`geo:stairs`](#geostairs), [`geo:balustrade`](#geobalustrade), [`geo:portico`](#geoportico), [`geo:column`](#geocolumn), [`geo:shingles`](#geoshingles), [`geo:pediment`](#geopediment), [`geo:turret`](#geoturret), [`geo:chimney`](#geochimney), [`geo:storefront`](#geostorefront)
+- [Parts](#parts): [`geo:window`](#geowindow), [`geo:door`](#geodoor), [`geo:roof`](#georoof), [`geo:siding`](#geosiding), [`geo:cornice`](#geocornice), [`geo:frieze`](#geofrieze), [`geo:bracket`](#geobracket), [`geo:panel`](#geopanel), [`geo:deck`](#geodeck), [`geo:stairs`](#geostairs), [`geo:balustrade`](#geobalustrade), [`geo:portico`](#geoportico), [`geo:column`](#geocolumn), [`geo:shingles`](#geoshingles), [`geo:pediment`](#geopediment), [`geo:turret`](#geoturret), [`geo:chimney`](#geochimney), [`geo:storefront`](#geostorefront)
 - [What every building takes](#what-every-building-takes)
 - [How heavy each kind is](#how-heavy-each-kind-is)
 
@@ -586,6 +586,34 @@ A raised panel in a moulded frame, as under a window, with a figure on its field
 | As it comes | `width` 1, `height` 0.7, `border` 0.08 |
 | `motif` | `plain`, `diamond`, `sunburst`, `disc`, `cross` |
 | Colours | `color`, `frameColor`, `motifColor` |
+| Outputs | `geometry` |
+
+### `geo:deck`
+
+![as it comes, steps from the front, low, wide, with steps from the side](images/part-deck-1.jpg)
+
+Left to right:
+
+1. as it comes: `railColor "#f3ecd2"`, `postColor "#f3ecd2"`
+2. steps from the front: `stairs "front"`, `railColor "#f3ecd2"`, `postColor "#f3ecd2"`
+3. low, wide, with steps from the side: `width 6`, `height 0.9`, `stairs "right"`, `railColor "#f3ecd2"`, `postColor "#f3ecd2"`
+
+![a skirt, turned balusters, steps from the left, low and narrow, on spindles, no rail: a platform with steps](images/part-deck-2.jpg)
+
+Left to right:
+
+1. a skirt, turned balusters, steps from the left: `height 1.6`, `stairs "left"`, `skirt 1`, `kind "turned"`, `color "#8a8f8c"`, `frameColor "#f2efe6"`, `skirtColor "#f2efe6"`
+2. low and narrow, on spindles: `width 3`, `out 1.2`, `height 0.4`, `bay 3`, `kind "spindle"`, `color "#6e5a48"`, `railColor "#2f3a3a"`
+3. no rail: a platform with steps: `width 3`, `out 2`, `height 0.55`, `rail 0`, `stairs "front"`, `steps 1.6`
+
+A deck against a wall: a floor of boards on a frame and posts, a railing round its three open sides, and a flight of steps down from the front or from one side. A skirt of upright boards can close it in underneath.
+
+| Numbers | |
+| --- | --- |
+| As it comes | `width` 4, `height` 2.6, `out` 2.6, `board` 0.14, `rail` 1, `posts` 0.14, `spacing` 0.12, `bay` 2.4, `skirt` 0, `steps` 1.1, `tread` 0.28 |
+| `kind` | `turned`, `square`, `spindle` |
+| `stairs` | `none`, `front`, `left`, `right` |
+| Colours | `color`, `frameColor`, `postColor`, `railColor`, `balusterColor`, `skirtColor` |
 | Outputs | `geometry` |
 
 ### `geo:stairs`

@@ -9,7 +9,7 @@ import {
   shinglesDefaults, shinglesMesh,
 } from './ornament.js';
 import {
-  chimneyDefaults, chimneyMesh, doorDefaults, doorMesh, panelDefaults, panelMesh, porticoDefaults, porticoMesh,
+  chimneyDefaults, chimneyMesh, deckDefaults, deckMesh, doorDefaults, doorMesh, panelDefaults, panelMesh, porticoDefaults, porticoMesh,
   roofDefaults, roofMesh, sidingDefaults, sidingMesh, stairsDefaults, stairsMesh, storefrontDefaults, storefrontMesh, windowDefaults, windowMesh,
 } from './parts.js';
 
@@ -21,7 +21,7 @@ export { type BuildingKind, buildingKinds } from './kinds.js';
 export { partMakers } from './makers.js';
 export type { PartMesh } from './mesh.js';
 export { balusterKinds, capitals, corniceMesh, friezeMotifs, shinglePatterns } from './ornament.js';
-export { doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
+export { deckMesh, deckStairs, doorMesh, panelMotifs, roofKinds, roofMesh, sidingMesh, storefrontMesh, windowMesh } from './parts.js';
 export { type RoofFace, type Skeleton, skeleton, type SkeletonOptions, tidy, triangulate } from './skeleton.js';
 
 const numeric = (defaults: Record<string, number>): ExtensionPropDefinition[] => Object.entries(defaults)
@@ -80,6 +80,7 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
       ['geo:cornice', corniceDefaults, corniceMesh, ['frieze', 'color', 'accentColor', 'bracketColor', 'dentilColor', 'friezeColor', 'crownColor']],
       ['geo:panel', panelDefaults, panelMesh, ['motif', 'color', 'frameColor', 'motifColor']],
       ['geo:stairs', stairsDefaults, stairsMesh, ['kind', 'color', 'wallColor', 'trimColor', 'balusterColor', 'postColor', 'accentColor']],
+      ['geo:deck', deckDefaults, deckMesh, ['kind', 'stairs', 'color', 'frameColor', 'postColor', 'railColor', 'balusterColor', 'skirtColor']],
       ['geo:portico', porticoDefaults, porticoMesh, ['capital', 'color', 'accentColor', 'capitalColor', 'balusterColor']],
       ['geo:chimney', chimneyDefaults, chimneyMesh, ['color', 'potColor']],
       ['geo:bracket', bracketDefaults, bracketMesh, ['color']],

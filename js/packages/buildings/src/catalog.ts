@@ -8,7 +8,7 @@ import {
   balusterKinds, balustradeDefaults, bracketDefaults, capitals, columnDefaults, corniceDefaults, friezeDefaults, friezeMotifs, shinglePatterns, shinglesDefaults,
 } from './ornament.js';
 import {
-  chimneyDefaults, doorDefaults, panelDefaults, panelMotifs, porticoDefaults, roofDefaults, roofKinds, sidingDefaults, stairsDefaults, storefrontDefaults,
+  chimneyDefaults, deckDefaults, deckStairs, doorDefaults, panelDefaults, panelMotifs, porticoDefaults, roofDefaults, roofKinds, sidingDefaults, stairsDefaults, storefrontDefaults,
   surfaces, windowDefaults,
 } from './parts.js';
 
@@ -78,7 +78,7 @@ type PartSpec = {
    * Where a picture puts it. `opening`: in a hole in a wall. `wall`: against a wall. `lot`: on the ground, or for a
    * roof on a house. Those three are placed by a grammar, as in a building. With none it stands by itself.
    */
-  on?: 'opening' | 'wall' | 'lot'; low?: number; shown: [string, Values][];
+  on?: 'opening' | 'wall' | 'lot'; low?: number; over?: number; each?: number; shown: [string, Values][];
 };
 const wall = '#c2ae8e', trim = '#f3ecd2', accent = '#2f6b73', dark = '#5a2a2a';
 
@@ -149,6 +149,19 @@ const partSpecs: Readonly<Record<string, PartSpec>> = {
     defaults: panelDefaults, colors: ['color', 'frameColor', 'motifColor'], choices: { motif: panelMotifs },
     on: 'opening', low: 0.4,
     shown: panelMotifs.map(motif => [motif, { motif, color: accent, frameColor: trim, motifColor: '#d9a441' }]),
+  },
+  'geo:deck': {
+    about: 'A deck against a wall: a floor of boards on a frame and posts, a railing round its three open sides, and a flight of steps down from the front or from one side. A skirt of upright boards can close it in underneath.',
+    defaults: deckDefaults, colors: ['color', 'frameColor', 'postColor', 'railColor', 'balusterColor', 'skirtColor'], choices: { kind: balusterKinds, stairs: deckStairs },
+    on: 'wall', over: 2.4, each: 3,
+    shown: [
+      ['as it comes', { railColor: trim, postColor: trim }],
+      ['steps from the front', { stairs: 'front', railColor: trim, postColor: trim }],
+      ['low, wide, with steps from the side', { width: 6, height: 0.9, stairs: 'right', railColor: trim, postColor: trim }],
+      ['a skirt, turned balusters, steps from the left', { height: 1.6, stairs: 'left', skirt: 1, kind: 'turned', color: '#8a8f8c', frameColor: '#f2efe6', skirtColor: '#f2efe6' }],
+      ['low and narrow, on spindles', { width: 3, out: 1.2, height: 0.4, bay: 3, kind: 'spindle', color: '#6e5a48', railColor: '#2f3a3a' }],
+      ['no rail: a platform with steps', { width: 3, out: 2, height: 0.55, rail: 0, stairs: 'front', steps: 1.6 }],
+    ],
   },
   'geo:stairs': {
     about: 'Steps down from a door, out from the wall, between two walls that slope with them or two rails on balusters.',
@@ -246,7 +259,7 @@ function part(type: string, given: Values): Thing {
   else if (spec.on === 'lot') props = { rules: ['Lot = Part'], width, depth, parts: { Part: { type, height, ...rest } } };
   else {
     // A piece of wall, with the part in a hole the part's size, or standing against the wall there.
-    const edge = +Math.max(0.3, width * 0.22).toFixed(2), low = spec.low ?? 0, over = +Math.max(0.3, height * 0.12).toFixed(2);
+    const edge = +Math.max(0.3, width * 0.22).toFixed(2), low = spec.low ?? 0, over = spec.over ?? +Math.max(0.3, height * 0.12).toFixed(2);
     props = {
       rules: [
         'Mass = comp { front: Front | side: Wall | top: Wall }',
@@ -327,7 +340,7 @@ export function buildingCatalog(kinds: Readonly<Record<string, BuildingKind>> = 
     type, about: spec.about, glass: !!spec.glass, colors: spec.colors,
     numbers: Object.entries(spec.defaults).map(([name, value]) => ({ name, value })),
     choices: Object.entries(spec.choices ?? {}).map(([name, values]) => ({ name, values })),
-    pictures: pictures('part-' + type.slice(4), spec.shown.map(([label, props]) => ({ label, props })), props => part(type, { ...props }), 7, type === 'geo:roof' ? 1.5 : 0.4),
+    pictures: pictures('part-' + type.slice(4), spec.shown.map(([label, props]) => ({ label, props })), props => part(type, { ...props }), spec.each ?? 7, type === 'geo:roof' ? 1.5 : spec.each ? 1.2 : 0.4),
   }));
   const options = pictures('detail', ['full', 'panels', 'mass'].map(detail => ({ label: detail, props: { kind: 'victorian', seed: 2, paint: 'sage', detail } })), make, 3, 1.2);
   return { kinds: entries, paints, parts, options };

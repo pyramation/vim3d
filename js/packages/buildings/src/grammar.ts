@@ -869,7 +869,7 @@ const results = new Map<string, ContextValues>();
 /** Parts that stand in front of a wall or above it: they have no flat stand-in, so lighter levels leave them out. */
 const standing = ['geo:portico', 'geo:chimney', 'geo:column', 'geo:balustrade', 'geo:bracket', 'geo:pediment', 'geo:turret'];
 /** Parts that need room: in a piece under 0.3 either way they are a plain panel. */
-const roomy = ['geo:window', 'geo:door', 'geo:stairs', 'geo:portico', 'geo:roof', 'geo:chimney', 'geo:turret', 'geo:storefront'];
+const roomy = ['geo:window', 'geo:door', 'geo:stairs', 'geo:deck', 'geo:portico', 'geo:roof', 'geo:chimney', 'geo:turret', 'geo:storefront'];
 
 /** One building of a kind. The seed picks every number given as a range, the colours, and between alternative rules. */
 export function evaluateBuilding({ path, props }: { path: string; props: ContextValues }, kinds: Readonly<Record<string, BuildingKind>> = buildingKinds): ContextValues {

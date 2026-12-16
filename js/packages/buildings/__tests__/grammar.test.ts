@@ -1311,6 +1311,51 @@ test('a shed roof over an outline hangs past the walls, and into a courtyard, by
   }
 });
 
+test('a deck stands against a wall: a floor on posts, a railing with a gap for its steps', () => {
+  const deck = (...props: string[]) => part('geo:deck', ...props);
+  const box = (mesh: Mesh) => [0, 1, 2].map(axis => extent(mesh, axis).map(round));
+  // As it comes: 4 wide, its floor 2.6 up and 2.6 out, the rail 1 above that, and posts to the ground.
+  const plain = deck();
+  expect(box(plain)).toEqual([[-0.03, 4.03], [0, 3.64], [0, 2.63]]);
+  expect(facesOut(plain)).toBe(true);
+  // The floor is boards: the faces that look up at floor height cover the deck, less the gaps between boards.
+  const floor = (mesh: Mesh, height: number) => {
+    let sum = 0;
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => mesh.positions.slice(mesh.indices[i + k] * 3, mesh.indices[i + k] * 3 + 3));
+      if ([a, b, c].some(corner => Math.abs(corner[1] - height) > 1e-6)) continue;
+      sum += Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) / 2;
+    }
+    return sum;
+  };
+  expect(floor(plain, 2.6)).toBeGreaterThan(4 * 2.6 * 0.9);
+  expect(floor(plain, 2.6)).toBeLessThan(4.06 * 2.63);
+  // Steps run down to the ground from the front or from a side, as far out as their treads take them.
+  const front = deck('set stairs "front"'), left = deck('set stairs "left"'), right = deck('set stairs "right"');
+  expect(extent(front, 2)[1]).toBeGreaterThan(2.6 + 13 * 0.28);
+  expect(extent(left, 0)[0]).toBeLessThan(-13 * 0.28);
+  expect(extent(right, 0)[1]).toBeGreaterThan(4 + 13 * 0.28);
+  for (const mesh of [front, left, right]) { expect(facesOut(mesh)).toBe(true); expect(extent(mesh, 1)[0]).toBe(0); }
+  // The railing leaves a gap where they come up: nothing stands above the floor across the middle of the front.
+  const across = (mesh: Mesh) => {
+    let n = 0;
+    for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.positions[i] > 1.5 && mesh.positions[i] < 2.5 && mesh.positions[i + 1] > 2.65 && mesh.positions[i + 2] < 2.59) n++;
+    return n;
+  };
+  expect(across(plain)).toBeGreaterThan(0);
+  expect(across(front)).toBe(0);
+  // No rail, a low deck with no posts to the ground, a skirt, and other balusters.
+  expect(round(extent(deck('set rail 0'), 1)[1])).toBe(2.6);
+  expect(extent(deck('set height 0.4'), 1)[0]).toBeGreaterThan(0.1);
+  expect(triangles(deck('set skirt 1'))).toBeGreaterThan(triangles(plain));
+  expect(triangles(deck('set kind "turned"'))).toBeGreaterThan(triangles(plain));
+  expect(painted(deck('set skirtColor "#ff0000"', 'set skirt 1'), [1, 0, 0])).toBeGreaterThan(0);
+  expect(painted(deck('set color "#ff0000"', 'set frameColor "#00ff00"'), [1, 0, 0])).toBeGreaterThan(0);
+  // More posts on a longer deck; and a wrong choice is refused by name.
+  expect(triangles(deck('set width 12'))).toBeGreaterThan(triangles(plain));
+  expect(message(['Lot = Part'], 'set parts {"Part": {"type": "geo:deck", "stairs": "back"}}')).toContain('stairs must be one of none, front, left, right');
+});
+
 test('a roof over an outline has dormers on the slopes that look out, where there is room', () => {
   const roof = (shape: string, ...props: string[]) => value(evaluate(['node /geo/p geo:roof', shape, 'set overhang 0', 'set pitch 40', ...props].join('\n')))
     .contexts.geo[0].outputs.geometry as unknown as Mesh;

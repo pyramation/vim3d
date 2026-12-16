@@ -620,6 +620,110 @@ export function stairsMesh(props: Props, node: string): PartMesh {
   return mesh.mesh;
 }
 
+/** A colour as a part's props write it. */
+const hexOf = (color: Rgb): string => '#' + color.map(c => Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
+
+export const deckDefaults = {
+  width: 4, height: 2.6, out: 2.6, board: 0.14, rail: 1, posts: 0.14, spacing: 0.12, bay: 2.4, skirt: 0, steps: 1.1, tread: 0.28,
+};
+export const deckStairs = ['none', 'front', 'left', 'right'] as const;
+
+/**
+ * A deck against a wall: a floor of boards `height` above the ground and `out` from the wall, on a frame carried by
+ * posts no more than `bay` apart, with a railing round its three open sides (`rail` its height, 0 for none).
+ * `stairs` runs a flight `steps` wide down to the ground from the front or from one side, and the railing leaves a
+ * gap for it. `skirt` closes in the space under the floor with upright boards. A low deck has no posts to see.
+ */
+export function deckMesh(props: Props, node: string): PartMesh {
+  const invalid: Invalid = message => fail('invalid-geometry', `${node}: ${message}`);
+  const read = reader(props, deckDefaults, invalid);
+  const w = read('width', 0.5), h = read('height', 0.05), out = read('out', 0.4, 30), board = read('board', 0.05, 1);
+  const rail = read('rail', 0, 2), post = Math.min(read('posts', 0.04, 0.6), w / 6, out / 4), bay = read('bay', 0.6, 20);
+  const stairs = oneOf(props, 'stairs', deckStairs, 'none', invalid), kind = oneOf(props, 'kind', balusterKinds, 'square', invalid);
+  const color = colorOf(props, 'color', '#9a7a58', invalid);
+  const tone = (name: string, otherwise: Rgb) => (props[name] === undefined ? otherwise : colorOf(props, name, '', invalid));
+  const frame = tone('frameColor', shade(color, 0.8)), postColor = tone('postColor', frame), railColor = tone('railColor', postColor);
+  const baluster = tone('balusterColor', railColor), skirtColor = tone('skirtColor', frame);
+  const mesh = new Mesh();
+  const thick = 0.04, beam = Math.min(0.22, h * 0.5), under = h - thick;
+  // The floor: boards along the wall, a narrow gap between each. They pass the frame a little on the open sides.
+  const rows = Math.max(1, Math.round(out / board)), deep = out / rows;
+  for (let k = 0; k < rows; k++) mesh.box([-0.03, under, k * deep + (k ? 0.004 : 0)], [w + 0.03, h, (k + 1) * deep - (k === rows - 1 ? -0.03 : 0.004)], k % 2 ? shade(color, 0.94) : color);
+  // The frame under them: a beam along the front and one each side, and joists between, seen from below.
+  const half = post / 2;
+  mesh.box([0, under - beam, out - 0.06], [w, under, out], frame);
+  for (const x of [0, w - 0.06]) mesh.box([x, under - beam, 0], [x + 0.06, under, out - 0.06], frame);
+  const joists = Math.max(1, Math.round(w / 0.6));
+  for (let k = 1; k < joists; k++) mesh.box([w * k / joists - 0.025, under - beam * 0.8, 0], [w * k / joists + 0.025, under, out - 0.06], shade(frame, 0.9));
+  // Where the stairs meet the deck, as a stretch of one of its open sides.
+  const wide = Math.min(read('steps', 0.5, 10), (stairs === 'front' ? w : out) - 2 * post - 0.1);
+  const flight = stairs !== 'none' && wide >= 0.5;
+  // Posts: along the front no more than a bay apart, and at the wall each side. They carry the frame from the
+  // ground when the deck is high enough to see under, and stand above the floor to carry the rail.
+  const across = Math.max(1, Math.ceil((w - post) / bay)), back = Math.max(1, Math.ceil((out - post) / bay));
+  const stands: [number, number][] = [];
+  for (let k = 0; k <= across; k++) stands.push([half + (w - post) * k / across, out - half]);
+  for (let k = 0; k < back; k++) for (const x of [half, w - half]) stands.push([x, half + (out - post) * k / back]);
+  // The gap for the stairs is between two posts of its own.
+  const gap: [number, number] = stairs === 'front' ? [(w - wide) / 2, (w + wide) / 2] : [out - post - wide, out - post];
+  if (flight && stairs === 'front') for (const x of gap) stands.push([x + (x < w / 2 ? -half : half), out - half]);
+  if (flight && stairs !== 'front') stands.push([stairs === 'left' ? half : w - half, gap[0] - half]);
+  const foot = h > 0.5 ? 0 : under - beam;
+  // A post that would stand where the steps come up stops under the floor.
+  const inGap = (x: number, z: number) => flight && (stairs === 'front'
+    ? z > out - post && x > gap[0] && x < gap[1]
+    : Math.abs(x - (stairs === 'left' ? half : w - half)) < 1e-6 && z > gap[0] && z < gap[1]);
+  for (const [x, z] of stands) {
+    if (inGap(x, z)) { if (under - beam - foot > 0.01) mesh.box([x - half, foot, z - half], [x + half, under - beam, z + half], postColor); continue; }
+    mesh.box([x - half, foot, z - half], [x + half, h + rail, z + half], postColor);
+    if (rail > 0) mesh.box([x - half - 0.02, h + rail, Math.max(0, z - half - 0.02)], [x + half + 0.02, h + rail + 0.04, z + half + 0.02], railColor);
+  }
+  if (rail > 0) {
+    // The railing between the posts, left open where the stairs come up.
+    const spacing = read('spacing', 0.03), run = (a: Vec3, b: Vec3) => balusterRun(mesh, a, b, rail, spacing, kind, 0.035, 0.05, baluster, railColor);
+    const along = (from: number, to: number, at: (v: number) => Vec3, open?: [number, number]) => {
+      const cuts = open ? [from, open[0], open[1], to] : [from, to];
+      for (let i = 0; i < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > 0.12) run(at(cuts[i]), at(cuts[i + 1]));
+    };
+    for (let k = 0; k < across; k++) {
+      const a = half + (w - post) * k / across + half, b = half + (w - post) * (k + 1) / across - half;
+      const open: [number, number] | undefined = flight && stairs === 'front' && gap[0] < b && gap[1] > a ? [Math.max(a, gap[0] - post), Math.min(b, gap[1] + post)] : undefined;
+      along(a, b, x => [x, h, out - half], open);
+    }
+    for (const [side, x] of [['left', half], ['right', w - half]] as const) {
+      for (let k = 0; k < back; k++) {
+        const a = (k ? half + (out - post) * k / back + half : 0.02), b = k + 1 < back ? half + (out - post) * (k + 1) / back - half : out - post;
+        const open: [number, number] | undefined = flight && stairs === side && gap[0] < b && gap[1] > a ? [Math.max(a, gap[0] - post), b] : undefined;
+        along(a, b, z => [x, h, z], open);
+      }
+    }
+  }
+  if (flight) {
+    // The flight is the stairs part, turned to run down from the edge it leaves.
+    const steps = stairsMesh({
+      width: wide, height: h, landing: 0, tread: read('tread', 0.1, 1), wall: rail > 0 ? 0.09 : 0, balusters: rail > 0 ? 1 : 0, kind, spacing: read('spacing', 0.03),
+      color: hexOf(color), wallColor: hexOf(frame), trimColor: hexOf(railColor), balusterColor: hexOf(baluster), postColor: hexOf(postColor),
+    }, node);
+    if (stairs === 'front') mesh.place(steps, [gap[0], 0, out], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+    else if (stairs === 'left') mesh.place(steps, [0, 0, gap[0]], [0, 0, 1], [0, 1, 0], [-1, 0, 0]);
+    else mesh.place(steps, [w, 0, gap[1]], [0, 0, -1], [0, 1, 0], [1, 0, 0]);
+  }
+  if (isOn(read('skirt')) && under - beam > 0.15) {
+    // Upright boards under the frame on the three open sides, set just inside the posts.
+    const low = under - beam, slats = (a: Vec3, b: Vec3, toward: Vec3) => {
+      const length = Math.hypot(b[0] - a[0], b[2] - a[2]), count = Math.max(1, Math.round(length / 0.16));
+      for (let k = 0; k < count; k++) {
+        const at = (v: number, y: number): Vec3 => [a[0] + (b[0] - a[0]) * v, y, a[2] + (b[2] - a[2]) * v];
+        mesh.face([at(k / count, 0), at((k + 1) / count - 0.02 / length, 0), at((k + 1) / count - 0.02 / length, low), at(k / count, low)], k % 2 ? shade(skirtColor, 0.93) : skirtColor, toward);
+      }
+    };
+    slats([post, 0, out - post], [w - post, 0, out - post], [0, 0, 1]);
+    slats([post, 0, 0], [post, 0, out - post], [-1, 0, 0]);
+    slats([w - post, 0, 0], [w - post, 0, out - post], [1, 0, 0]);
+  }
+  return mesh.mesh;
+}
+
 export const porticoDefaults = {
   width: 1.7, height: 3, out: 0.9, column: 0.17, pediment: 1, round: 0, flutes: 0, arch: 0, spindles: 0, balcony: 0, dentils: 0,
 };
