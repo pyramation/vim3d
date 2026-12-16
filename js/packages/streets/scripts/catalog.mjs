@@ -21,7 +21,7 @@ const catalog = streetCatalog();
 mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), streetCatalogMarkdown(catalog));
 
-const pictures = [...catalog.streets.map(street => street.picture), catalog.night, ...catalog.parts.map(part => part.picture)];
+const pictures = [...catalog.streets.map(street => street.picture), catalog.night, ...catalog.parts.flatMap(part => part.pictures)];
 console.log(`docs/streets/README.md: ${catalog.streets.length} streets, ${catalog.parts.length} parts, ${pictures.length} pictures`);
 
 if (args.includes('--render')) {
