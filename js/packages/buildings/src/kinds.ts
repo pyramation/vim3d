@@ -407,16 +407,23 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
   // placed, in the flat wall between; a concrete ground floor with the garage, the door and a slatted fence.
   contemporary: {
     about: 'A block of flats built since 2000, not even on purpose: boarded walls; two glazed bays in dark frames, of different heights, with a band at every floor that reaches past the bay; a pale fin taller than the wall; a stair tower between two fins; a few windows unevenly placed; a smaller box on the roof; a concrete ground floor with the garage and a slatted fence.',
-    notes: { base: said.base, storey: said.storey, top: 'The height of wall above the top floor.', low: 'The width of the lower glazed bay.', high: 'The width of the taller glazed bay.', out: 'How far the two bays stand out.', fin: 'The width of the fin.', band: 'The height of the band at each floor of a bay.', tower: 'The width of the stair tower.', rake: 'How much lower the top of each fin is at its outer edge than at the wall; 0 is level.' },
+    notes: { base: said.base, storey: said.storey, top: 'The height of wall above the top floor.', low: 'The width of the lower glazed bay.', high: 'The width of the taller glazed bay.', out: 'How far the two bays stand out.', fin: 'The width of the fin.', band: 'The height of the band at each floor of a bay.', tower: 'The width of the stair tower.', rake: 'How much lower the top of each fin is at its outer edge than at the wall; 0 is level.', deck: 'From 0.5, the back has a deck at the first floor, with a glazed door onto it and steps down to the yard.' },
     width: [19, 23], depth: [18, 24], floors: [2, 3],
     params: {
       base: [3.3, 3.7], storey: [3.15, 3.35], top: [0.6, 0.75], low: [2.5, 2.9], high: [2.6, 3], out: [0.85, 1.05],
-      fin: [0.5, 0.65], band: [0.42, 0.5], tower: [2.5, 2.9], rake: 0.55,
+      fin: [0.5, 0.65], band: [0.42, 0.5], tower: [2.5, 2.9], rake: 0.55, deck: 0,
     },
     rules: [
       'Lot = extrude(base + floors * storey + top) Mass',
       // A smaller box on the roof, set back, so the skyline is not one line.
-      'Mass = comp { front: Front | side: Boards | top: Top }',
+      'Mass = comp { front: Front | back: Back | side: Boards | top: Top }',
+      // With `deck`, the back has a deck at the first floor, a glazed door onto it, and steps down to the yard.
+      'Back ? deck >= 0.5 = split(y) { base: BackLow | storey: BackFloor | ~1: Boards }',
+      'Back = Boards',
+      'BackLow = split(x) { ~1: Boards | 5.2: DeckPlace | ~1: Boards }',
+      'DeckPlace = Boards BackDeck',
+      'BackFloor = split(x) { ~1: Boards | 2: BackDoorUp | ~1: Boards }',
+      'BackDoorUp = split(y) { 2.3: BackDoor | ~1: Boards }',
       // The smaller box stands on the roof, wherever the lot leaves room for it.
       'Top = Roof [ place(w * 0.3, h * 0.25, w * 0.45, h * 0.5) extrude(storey * 0.9) Upper ]',
       'Upper = comp { side: PaleBoards | top: Roof }',
@@ -471,6 +478,8 @@ export const buildingKinds: Readonly<Record<string, BuildingKind>> = {
       Door: { type: 'geo:door', panels: 1, columns: 1, trim: 0, frame: 0.05, depth: 0.3, color: '@Door', wallColor: '@Concrete', frameColor: '@Frame' },
       Garage: { type: 'geo:door', panels: 5, columns: 1, glazed: 1, trim: 0, frame: 0.06, depth: 0.25, color: '@Garage', glassColor: '@Garage', wallColor: '@Concrete', frameColor: '@Frame' },
       Roof: { type: 'geo:roof', kind: 'flat', parapet: 0.3, color: '@Deck', wallColor: '@Boards' },
+      BackDeck: { type: 'geo:deck', out: 3, stairs: 'right', steps: 1.2, color: '@Slat', frameColor: '@Frame', postColor: '@Frame', railColor: '@Frame', balusterColor: '@Frame' },
+      BackDoor: { type: 'geo:door', panels: 1, columns: 2, glazed: 1, trim: 0, frame: 0.06, depth: 0.12, color: '@Frame', glassColor: '@Glass', wallColor: '@Boards', frameColor: '@Frame' },
     },
   },
   // A brick warehouse of about 1910: brick in courses, piers between the bays rising to a corbelled top, wide arched

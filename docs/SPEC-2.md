@@ -2084,7 +2084,7 @@ is a number, on above 0.5; left out, the seed decides.
 | `queenanne` | `turret`: a round turret at the corner by the door. `truss`: a truss across the gable's peak. `sunburst`: the share of the gable the sunburst fills. `pitch`: the roof's slope. `dormers`: how many dormers on each slope of the roof (0). `balusters`, `garage`, `out`, `cant` as above. |
 | `edwardian` | `garlands`: garlands in the cornice's frieze, on scrolled brackets set wide, in place of plain blocks set close. `garage`: a garage door, or a window. `shop`: a shop front under the bay in place of either, with the flats' own door beside it. `awning`: how far the shop's awning reaches out. |
 | `georgian` | `dormers`: how many dormers on each long slope of the roof (2). |
-| `contemporary` | `rake`: how much lower the top of each fin is at its outer edge than at the wall (0.55); 0 is level. |
+| `contemporary` | `rake`: how much lower the top of each fin is at its outer edge than at the wall (0.55); 0 is level. `deck` (0): 1 gives the back a deck at the first floor, with a glazed door onto it and steps down to the yard. |
 
 Everything else is a part, and `parts` changes any of its props:
 

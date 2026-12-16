@@ -248,12 +248,13 @@ Its lot is 19 to 23 wide and 18 to 24 deep, with 2 to 3 floors above the ground 
 | `band` | 0.42 to 0.5 | The height of the band at each floor of a bay. |
 | `tower` | 2.5 to 2.9 | The width of the stair tower. |
 | `rake` | 0.55 | How much lower the top of each fin is at its outer edge than at the wall; 0 is level. |
+| `deck` | off | From 0.5, the back has a deck at the first floor, with a glazed door onto it and steps down to the yard. |
 
 **Paints** (`paint`): `graphite`, `sand`, `steel`.
 
 **Colours** (`colors`): `Boards`, `PaleBoards`, `Dark`, `Band`, `Fin`, `Concrete`, `Recess`, `Slat`, `Frame`, `Door`, `Garage`, `Glass`, `Deck`.
 
-**Parts** (`parts`): `Boards` a [`geo:siding`](#geosiding), `PaleBoards` a [`geo:siding`](#geosiding), `Slats` a [`geo:siding`](#geosiding), `BayWindow` a [`geo:window`](#geowindow), `Window` a [`geo:window`](#geowindow), `Slot` a [`geo:window`](#geowindow), `Door` a [`geo:door`](#geodoor), `Garage` a [`geo:door`](#geodoor), `Roof` a [`geo:roof`](#georoof).
+**Parts** (`parts`): `Boards` a [`geo:siding`](#geosiding), `PaleBoards` a [`geo:siding`](#geosiding), `Slats` a [`geo:siding`](#geosiding), `BayWindow` a [`geo:window`](#geowindow), `Window` a [`geo:window`](#geowindow), `Slot` a [`geo:window`](#geowindow), `Door` a [`geo:door`](#geodoor), `Garage` a [`geo:door`](#geodoor), `Roof` a [`geo:roof`](#georoof), `BackDeck` a [`geo:deck`](#geodeck), `BackDoor` a [`geo:door`](#geodoor).
 
 ### `warehouse`
 
@@ -824,6 +825,6 @@ building lighter; with `instances "on"` the same triangles are drawn but fewer a
 | `edwardian` | 6,046 | 5,128 | 384 | 12 | 4,214 |
 | `georgian` | 23,783 | 7,517 | 1,160 | 12 | 9,917 |
 | `modern` | 1,660 | 918 | 146 | 12 | 1,300 |
-| `contemporary` | 4,660 | 1,562 | 448 | 12 | 3,960 |
+| `contemporary` | 4,814 | 1,606 | 456 | 12 | 4,114 |
 | `warehouse` | 13,341 | 9,031 | 586 | 12 | 3,351 |
 | `tower` | 7,764 | 7,764 | 5,598 | 12 | 6,196 |

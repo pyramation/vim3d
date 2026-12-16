@@ -1356,6 +1356,18 @@ test('a deck stands against a wall: a floor on posts, a railing with a gap for i
   expect(message(['Lot = Part'], 'set parts {"Part": {"type": "geo:deck", "stairs": "back"}}')).toContain('stairs must be one of none, front, left, right');
 });
 
+test('the flats can have a deck at the back, as an option', () => {
+  const flats = (params: string) => value(evaluate(['node /geo/b geo:building', 'set kind "contemporary"', 'set seed 2', 'set params ' + params].join('\n')))
+    .contexts.geo[0].outputs.geometry as unknown as Mesh;
+  const without = flats('{}'), decked = flats('{"deck": 1}');
+  // The deck stands out behind the building, which is otherwise the same size, and down to the ground.
+  expect(extent(decked, 2)[0]).toBeLessThan(extent(without, 2)[0] - 2.5);
+  expect(extent(decked, 2)[1]).toBe(extent(without, 2)[1]);
+  expect(extent(decked, 1)).toEqual(extent(without, 1));
+  expect(triangles(decked)).toBeGreaterThan(triangles(without) + 500);
+  expect(triangles(flats('{"deck": 0}'))).toBe(triangles(without));
+});
+
 test('a roof over an outline has dormers on the slopes that look out, where there is room', () => {
   const roof = (shape: string, ...props: string[]) => value(evaluate(['node /geo/p geo:roof', shape, 'set overhang 0', 'set pitch 40', ...props].join('\n')))
     .contexts.geo[0].outputs.geometry as unknown as Mesh;
