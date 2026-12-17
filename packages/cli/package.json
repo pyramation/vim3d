@@ -36,6 +36,7 @@
     "@vim3d/assets": "workspace:^",
     "@vim3d/core": "workspace:^",
     "@vim3d/geojson": "workspace:^",
+    "@vim3d/kit": "workspace:^",
     "@vim3d/tiles": "workspace:^",
     "blocks-schema": "^0.5.7",
     "exifr": "^7.1.3",

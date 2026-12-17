@@ -98,6 +98,7 @@ jobs:
           for scene in starter/scenes/*.vim3d; do
             node packages/cli/dist/cli.js check "$scene"
           done
+          node packages/cli/dist/cli.js check starter/own/crates.vim3d --use starter/own/crates.mjs
       - name: Pack the npm packages
         run: |
           for p in vim3d.js vim3d @vim3d/parser @vim3d/core @vim3d/threejs @vim3d/cli @vim3d/react @vim3d/geojson @vim3d/tiles @vim3d/kit @vim3d/plants @vim3d/patterns @vim3d/vehicles @vim3d/people @vim3d/streets @vim3d/buildings @vim3d/assets; do

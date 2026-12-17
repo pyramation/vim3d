@@ -125,6 +125,9 @@ importers:
       '@vim3d/geojson':
         specifier: workspace:^
         version: link:../geojson/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
       '@vim3d/tiles':
         specifier: workspace:^
         version: link:../tiles/dist

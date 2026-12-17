@@ -164,6 +164,31 @@ range is an `invalid-crate` error that names the node; and `compileScene(source,
 adds it to the rest. `catalogPart`, `pictureRow` and `partMarkdown` from the kit write its page, the way the
 vehicles and people pages are written.
 
+### Using it from the command line
+
+A project does not need to publish a package or change Vim3D to have nodes of its own. Write the package as
+one module whose default export takes the contexts and Vim3D's tools, and name it to the tool:
+
+```sh
+vim3d check scenes/quay.vim3d --use assets/crates.mjs
+vim3d view scenes/quay.vim3d --use assets/crates.mjs
+```
+
+```js
+// assets/crates.mjs: the same package, with nothing to import
+export default function crates(base, { kit }) {
+  const { made, partNodeTypes, setUp, withNodes } = kit;
+  // ... crateKinds, crateColors, crate and crateParts as above ...
+  return withNodes(base, partNodeTypes(crateParts));
+}
+```
+
+`tools` is `{ core, kit }`. The module is given them, so the one file runs in the tool and in the browser, and
+`vim3d view` draws the scene again whenever the module is saved. `--use` may be given more than once.
+[`starter/own`](../starter/own) has this package whole, with a scene that uses it.
+
+![Crates from a project's own package](https://raw.githubusercontent.com/vim3d/gallery/main/starter/crates.jpg)
+
 What makes an asset a good one, as the packages here hold to:
 
 - **Kinds are data.** A kind is numbers, choices and colours, never a branch in code that a scene cannot reach.

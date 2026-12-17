@@ -12,12 +12,14 @@ import { runPhoto } from './photo-command.js';
 import { sceneReader } from './read-scene.js';
 import { renderPngs } from './render.js';
 import { tileGeoJSON } from './tile.js';
+import { loadUsed } from './use.js';
 import { view } from './view.js';
 
 const usage = `Usage:
   vim3d-cli tile <input.geojson> --out <new-dir> --origin <lat,lon,elevation>
       [--max-features <count>] [--max-positions <count>] [--max-depth <n>]
   vim3d-cli check <scene> [--fps <fps>] [--frame-count <count>]
+  Any of check, eval, render and view: [--use <module.mjs>]... adds a project's own asset package
   vim3d-cli eval <scene> [--frame <n> | --frames <start:end>]
       [--fps <fps>] [--frame-count <count>] [-o, --output <file>]
   vim3d-cli render <scene> --t <progress,...> --out <dir>
@@ -124,6 +126,7 @@ async function run([command, ...args]: string[]): Promise<number> {
       help: { type: 'boolean', short: 'h' },
       fps: { type: 'string' },
       'frame-count': { type: 'string' },
+      use: { type: 'string', multiple: true },
       ...(command === 'eval' ? {
         frame: { type: 'string' },
         frames: { type: 'string' },
@@ -169,12 +172,13 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   if (command === 'view') {
     if (values.builders !== undefined && values.blocks) throw new Error('--builders requires the Three.js viewer');
+    if (values.use?.length && values.blocks) throw new Error('--use requires the Three.js viewer');
     if (values.tex !== undefined && !values.blocks) throw new Error('--tex requires --blocks');
     if (values.port !== undefined && !(/^\d+$/.test(values.port) && Number(values.port) <= 65535)) {
       throw new Error(`Invalid port: ${values.port}`);
     }
     return view({
-      scene: path, blocks: values.blocks, builders: values.builders, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
+      scene: path, blocks: values.blocks, builders: values.builders, use: values.use, tex: values.tex, host: values.host, open: !values['no-open'], controls: !values['no-controls'],
       port: values.port === undefined ? undefined : Number(values.port), fps, frameCount, report,
     });
   }
@@ -203,7 +207,8 @@ async function run([command, ...args]: string[]): Promise<number> {
 
   const text = new TextDecoder().decode(readFileSync(path));
   const elevation = new ElevationSources();
-  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(assets()) });
+  const used = await loadUsed(values.use);
+  const scene = compileScene({ path, text }, { fps, frameCount, readFile: sceneReader(path), contexts: elevation.contexts(used.contexts(assets())) });
   if ('diagnostics' in scene) return report(scene.diagnostics);
   if (command === 'check') return 0;
   await elevation.load(scene.value, { signal: AbortSignal.timeout(45_000) });

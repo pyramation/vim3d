@@ -97,6 +97,21 @@ each scene. Three that go a long way:
 - **`world datetime`** moves the sun, and `include skies/NAME.vim3d` changes the weather: `clear`, `fair`, `hazy`,
   `mackerel`, `broken`, `overcast`, `mist`, `storm`.
 
+## Nodes of your own
+
+![Crates on a quay](https://raw.githubusercontent.com/vim3d/gallery/main/starter/crates.jpg)
+
+`own/crates.mjs` is a package that belongs to this project: forty lines that add one node, `geo:crate`, with two
+kinds. `own/crates.vim3d` uses it beside Vim3D's own nodes. The tool is told about it with `--use`:
+
+```sh
+vim3d check own/crates.vim3d --use own/crates.mjs
+vim3d view own/crates.vim3d --use own/crates.mjs
+```
+
+Leave `view` open and change `crates.mjs`: the picture is drawn again when you save.
+[Digital assets](../docs/assets.md) says how such a package is written.
+
 For a city built from real map data, see
 [vim3d-sf-starter](https://github.com/san-francisco-data/vim3d-sf-starter), which builds San Francisco on Vim3D
 from the city's public data.
