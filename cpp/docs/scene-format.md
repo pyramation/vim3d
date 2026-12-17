@@ -1,6 +1,4 @@
-# The Vim3D scene format, versions 1 and 2
-
-For the new language and evaluator, see the [Vim3D specification](SPEC.md).
+# C++ scene format
 
 This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
@@ -74,10 +72,8 @@ A file with no version line, or with `vim3d 1`, is version 1, and reads exactly
 as before: in it `include`, `repeat` and `define` are not commands (strict mode
 says so).
 
-Spec 2 ([SPEC.md](SPEC.md)) is a different language, run by `@vim3d/core`,
-not by this reader. A line written in it is an error in every file and every
-mode, reported as `FILE:LINE: … is Spec 2; this vim3d reads Spec 1: run Spec 2
-scenes with @vim3d/core`: `expr`, `parent`, `add null`, a JSON `load channel`,
+The C++ reader reports the following unsupported syntax as an error in every
+file and mode: `expr`, `parent`, `add null`, a JSON `load channel`,
 a `/obj` or `/ch` node path, a `ch()`, `chf()` or `cht()` read, or an expression
 variable (`$F`, `$T`, `$FPS`, `$NFRAMES`, `$PI`, `$TAU`, `$E`) in an argument of
 any command but a file one (`file`, `load`, `texture`, `record`, `export`,
@@ -127,7 +123,7 @@ end
   ```
 
   makes a cube `c1` that waits out of sight and lands at (−10, 30) on frame 27.
-  [`scenes/constructive-v2.vim3d`](../cpp/scenes/constructive-v2.vim3d) builds the
+  [`scenes/constructive-v2.vim3d`](../scenes/constructive-v2.vim3d) builds the
   Constructive mark with it, and draws frame for frame what
   `constructive.vim3d` draws.
 
@@ -213,7 +209,7 @@ Vim3D uses a **right-handed, Y-up** coordinate system. Distances and dimensions
 are in scene units, with **1 scene unit = 1 meter**. For geographic alignment,
 **+X is east, +Y is up, and −Z is north** (so +Z is south).
 Rotations and camera field of view are specified in degrees.
-See also [geographic alignment in the Vim3D specification](SPEC.md#coordinate-system-and-units).
+See also [geographic alignment in the Vim3D specification](../../docs/SPEC.md#coordinate-system-and-units).
 
 - From a camera at negative z looking toward positive z, positive x is on the
   **left** of the picture.
@@ -465,7 +461,7 @@ cubes: the brand kit's `MARK_GRID`, rows top to bottom.
 A filled cell at row `r`, column `c` is a cube at `x = −10 c`, `y = 10 (3 − r)`.
 Negative x puts the C's back on the left, seen from in front (§5). The
 camera sits up and to the side, toward the brand's isometric diagonal.
-See [`scenes/constructive.vim3d`](../cpp/scenes/constructive.vim3d):
+See [`scenes/constructive.vim3d`](../scenes/constructive.vim3d):
 
 ```
 # The Constructive mark: six cubes, the brand kit's MARK_GRID.

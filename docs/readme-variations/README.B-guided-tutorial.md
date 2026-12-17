@@ -88,4 +88,3 @@ WebP for the README.
 | [`docs/`](../) | Language reference, asset guides, and [example scenes](../examples/) |
 | [`packages/`](../../packages/) | The modern CLI, language implementation, and viewer and asset libraries |
 | [`examples/`](../../examples/) | App integrations such as the [interactive paper](../../examples/interactive-paper/README.md) |
-| [`cpp/`](../../cpp/README.md) | The original native modeler and its older scene format |

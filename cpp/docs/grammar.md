@@ -1,14 +1,12 @@
 # The scene grammar
 
-For frame evaluation, expressions, and channels, see the [Vim3D specification](SPEC.md).
-
 This page is for writing a Vim3D scene reader in another language. It gives the
 exact syntax of a scene, how `include`, `repeat` and `define` expand, and how a
-command's arguments are written. [LEGACY-SPEC.md](LEGACY-SPEC.md) says what each command
+command's arguments are written. [scene-format.md](scene-format.md) says what each command
 *does*; [commands.md](commands.md) lists every command.
 
 A scene is read in four layers. Each layer's output feeds the next one, and the
-[conformance suite](../conformance) holds the expected output for each
+[conformance suite](../../conformance) holds the expected output for each
 layer. An implementation can stop at any layer and still be tested against it.
 
 | Layer | Input → output | Native reference | Suite file |
@@ -139,11 +137,11 @@ count is `index` (none outside a repeat):
 7. `include`, `repeat` or `define` in a version 1 file is a problem and the line
    is dropped; the lines after it, up to its `end`, are read as plain lines.
    `vim3d` is a problem and is dropped (§3).
-8. A line in Spec 2 (`expr`, `parent`, `add null`, `add gable`, `add hip`,
+8. A line with unsupported syntax (`expr`, `parent`, `add null`, `add gable`, `add hip`,
    `add baywindow`, a JSON `load channel`, or a
    `/obj` or `/ch` path, `ch()`, `chf()`, `cht()` read or expression variable
-   in a non-file command's arguments; [LEGACY-SPEC.md](LEGACY-SPEC.md) §1.2) is a problem
-   naming Spec 2, and is dropped.
+   in a non-file command's arguments; [scene-format.md](scene-format.md) §1.2) is reported as a problem
+   and dropped.
 9. Any other line with words is a line that runs.
 
 A problem is reported as `FILE:LINE: message`, using the source file and
@@ -208,13 +206,13 @@ for them.
 ## 6. Running
 
 What each command does to the scene, and how frames, channels and `at` work,
-is [LEGACY-SPEC.md](LEGACY-SPEC.md) §2 to §9. The reference for the result is the native
+is [scene-format.md](scene-format.md) §2 to §9. The reference for the result is the native
 engine's export (`export FILE 3 quit`, see [export.md](export.md)): a renderer or
 an evaluator conforms when its export of a scene matches the native one.
 
 ## 7. The conformance suite
 
-[`conformance/`](../conformance) is a test suite for any implementation:
+[`conformance/`](../../conformance) is a test suite for any implementation:
 
 - `conformance/cases/` has small scenes, one for each rule on this page.
 - `conformance/expected/cases/` and `conformance/expected/scenes/` hold the
@@ -235,8 +233,8 @@ conforms at a layer if it gives the same lines that run, the same problems at
 the same `FILE:LINE` (the message text is the native engine's, in English),
 and the same export.
 
-[`@vim3d/parser`](../packages/vim3d-parser) implements layers 1–3 with
-[Peggy](../packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
+[`@vim3d/parser`](../../packages/vim3d-parser) implements layers 1–3 with
+[Peggy](../../packages/vim3d-parser/src/grammar/vim3d.peggy) and TypeScript.
 Its Jest suite runs every `.expand` and `.check` case against the expected
 output, excluding runtime-only diagnostics. The suite also runs the fixtures in
 `conformance/parser-cases/`; older native engines can hang on those repeat

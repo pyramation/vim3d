@@ -16,7 +16,7 @@ pictures every kind it has:
 | `@vim3d/plants` | Trees, palms, shrubs, flowers, lawns, hedges and beds. | [plants](plants/README.md) |
 | `@vim3d/patterns` | Skies, clouds, water and surfaces. | [patterns](patterns/README.md) |
 
-`@vim3d/assets` is all of them in one call, and the `vim3d` commands have it built in: a scene uses any of these
+`@vim3d/assets` is all of them in one call, and the `vim3d-cli` commands have it built in: a scene uses any of these
 nodes with nothing to import. The [starter](../starter/README.md) is nine scenes that do.
 
 ## Four ways to say what you want

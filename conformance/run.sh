@@ -2,7 +2,7 @@
 # The scene format's conformance suite: what the native vim3d makes of each scene.
 #   conformance/run.sh [BIN]           compare BIN's output (default cpp/src/vim3d) with conformance/expected
 #   conformance/run.sh [BIN] --update  write BIN's output to conformance/expected
-# For each scene there are up to three files, as grammar.md says:
+# For each scene there are up to three files:
 #   NAME.expand  `vim3d --expand`: the lines that run, after include, repeat and define
 #   NAME.check   `vim3d --check`: the problems strict mode finds
 #   NAME.json    `export … 3 quit`: what is drawn, frame by frame (numbers compared to 1e-6)

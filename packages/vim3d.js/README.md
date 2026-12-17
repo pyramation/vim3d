@@ -1,6 +1,6 @@
 # vim3d.js
 
-[Vim3D](https://github.com/vim3d/vim3d), the vi-style 3D modeler and scene viewer, built for the browser with Emscripten. It mounts on a `<canvas>` and runs the same scenes and commands as the desktop app.
+A browser-based 3D modeler and scene viewer that mounts on a `<canvas>`.
 
 ```sh
 npm install vim3d.js
@@ -50,8 +50,6 @@ pnpm install
 pnpm build
 pnpm --filter vim3d.js demo   # then open http://localhost:8765/demo/
 ```
-
-The C++ sources compile unchanged. `native/` holds what WebGL and Emscripten's legacy GL emulation leave out: display lists, `glBegin`/`glEnd` on client arrays, polygon modes, bitmap fonts and the GLUT solids.
 
 ## License
 

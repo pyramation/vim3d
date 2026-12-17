@@ -1,4 +1,4 @@
-// Generated from docs/commands.md by pnpm run commands.
+// Generated from cpp/docs/commands.md by pnpm run commands.
 import type { CommandSpec } from './commands.js';
 
 export const commandTable: readonly CommandSpec[] = [

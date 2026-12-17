@@ -66,8 +66,6 @@ scene you last saved.
 - [`starter/`](../../starter/README.md): nine ready-to-run scenes and one command wrapper.
 - [`docs/`](../): language and asset guides, including runnable
   [scene examples](../examples/).
-- [`packages/`](../../packages/): the modern runtime, CLI, viewers, and asset libraries.
+- [`packages/`](../../packages/): the runtime, CLI, viewers, and asset libraries.
 - [`examples/`](../../examples/): app integrations, including the standalone
   [interactive paper](../../examples/interactive-paper/README.md).
-- [`cpp/`](../../cpp/README.md): the original vi-style OpenGL modeler, separate
-  from the pnpm workspace.

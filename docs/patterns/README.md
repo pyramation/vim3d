@@ -1442,7 +1442,6 @@ Colours: `deep` #0f2f4c, `shallow` #2b607c. Its ripples slide toward 90° at 0.6
 
 A sky by name is the weather in one line: how strong the sun is, how thick the air, and the cloud overhead.
 
-    vim3d 2
     world origin 37.7749 -122.4194 10
     world datetime 2026-06-18T16:30:00-07:00
     include skies/broken.vim3d
@@ -1450,7 +1449,7 @@ A sky by name is the weather in one line: how strong the sun is, how thick the a
 The time of day stays the scene's own, from `world datetime`, so every sky has its dawn, noon, dusk and night.
 
 Each sky is a small scene file, listed with it below: `world` lines for the sun, the light of the sky and the
-haze, then a `geo:clouds` node and an object for each layer of cloud. `vim3d` and `vim3d-blender` know them by
+haze, then a `geo:clouds` node and an object for each layer of cloud. `vim3d-cli` and `vim3d-blender` know them by
 name, so the file need not be there. To change a sky, write `world` lines after the include (the last one of a
 kind wins), set its clouds (they are `/geo/sky-NAME`, or `/geo/sky-NAME-1` and `-2` where there are two layers),
 or copy its file beside your scene as `skies/NAME.vim3d` and edit it: a file that is there is used first.
@@ -1475,7 +1474,6 @@ its coverage.
 
 Not a cloud: a strong sun, hard shadows and clear air to the horizon. [`skies/clear.vim3d`](skies/clear.vim3d):
 
-    vim3d 2
     # clear: Not a cloud: a strong sun, hard shadows and clear air to the horizon.
     world sky on
     world sky lighting on
@@ -1492,7 +1490,6 @@ Not a cloud: a strong sun, hard shadows and clear air to the horizon. [`skies/cl
 
 A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered. [`skies/fair.vim3d`](skies/fair.vim3d):
 
-    vim3d 2
     # fair: A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered.
     world sky on
     world sky lighting on
@@ -1524,7 +1521,6 @@ A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is sel
 
 Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud. [`skies/hazy.vim3d`](skies/hazy.vim3d):
 
-    vim3d 2
     # hazy: Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud.
     world sky on
     world sky lighting on
@@ -1549,7 +1545,6 @@ Warm, still air: the distance pales into haze, the sun is softened and the sky i
 
 A mackerel sky: rows of small high cloud from one side to the other, with the sun coming through them. [`skies/mackerel.vim3d`](skies/mackerel.vim3d):
 
-    vim3d 2
     # mackerel: A mackerel sky: rows of small high cloud from one side to the other, with the sun coming through them.
     world sky on
     world sky lighting on
@@ -1573,7 +1568,6 @@ A mackerel sky: rows of small high cloud from one side to the other, with the su
 
 More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out. [`skies/broken.vim3d`](skies/broken.vim3d):
 
-    vim3d 2
     # broken: More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out.
     world sky on
     world sky lighting on
@@ -1597,7 +1591,6 @@ More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in
 
 Grey from edge to edge: flat, even light with barely a shadow. [`skies/overcast.vim3d`](skies/overcast.vim3d):
 
-    vim3d 2
     # overcast: Grey from edge to edge: flat, even light with barely a shadow.
     world sky on
     world sky lighting on
@@ -1620,7 +1613,6 @@ Grey from edge to edge: flat, even light with barely a shadow. [`skies/overcast.
 
 Low cloud down to the rooftops and mist under it: things a street away are pale, and further off are gone. [`skies/mist.vim3d`](skies/mist.vim3d):
 
-    vim3d 2
     # mist: Low cloud down to the rooftops and mist under it: things a street away are pale, and further off are gone.
     world sky on
     world sky lighting on
@@ -1644,7 +1636,6 @@ Low cloud down to the rooftops and mist under it: things a street away are pale,
 
 Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk. [`skies/storm.vim3d`](skies/storm.vim3d):
 
-    vim3d 2
     # storm: Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk.
     world sky on
     world sky lighting on

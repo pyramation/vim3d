@@ -67,7 +67,7 @@ file (`fromFile`, `fromAudioBuffer`, `fromMediaElement`) or microphone
 `liveChannels: { music: audio }` to `Vim3DPlayer` (or `setLiveChannel`).
 It feeds `loudness`, `bass`, `mid`, `treble`, `onset`, and `travel` (plus
 optional custom frequency bands) into `/ch/<name>/*`, and can record them
-to a Spec 2 Tier-1 JSON channel table with `toChannelTable()`.
+to a Tier-1 JSON channel table with `toChannelTable()`.
 
 If you already have a snapshot, use `Vim3DThreeScene.applyFrameSnapshot` and
 render its `scene` yourself. Cameras use the snapshot's evaluated position,
@@ -78,7 +78,7 @@ shadows, or one centered, full-intensity sample with shadows to limit shadow
 sampler use. Shadow softness maps to an approximate PCF filter width around the
 scene bounds, not a physically traced penumbra.
 Surface diffuse alpha controls opacity; Phong specular RGB and shininess are
-mapped directly. Authored emission adds to the legacy ambient-as-emissive RGB;
+mapped directly. Authored emission adds to the ambient-as-emissive RGB;
 it does not illuminate other surfaces. Nulls and empty geometry do not draw.
 
 With positive `world haze density`, the renderer blends surfaces toward the
@@ -177,8 +177,8 @@ const renderer = createFrameRenderer(new WebGLRenderer({ canvas }), { plugins: [
 const player = new Vim3DPlayer(compiled.value, { renderer, shadows: false, ambientOcclusion: false });
 ```
 
-`onMaterial` receives `tags`, the surface's authored semantic tags (Spec 2
-`tag NAME ...`). Custom plugins should match on tags and add shader code with
+`onMaterial` receives `tags`, the surface's authored semantic tags
+(`tag NAME ...`). Custom plugins should match on tags and add shader code with
 `patchMaterialShader(material, key, patch)`, which chains `onBeforeCompile`
 and the program cache key so several plugins can patch one material and be
 removed in any order:

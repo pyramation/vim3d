@@ -100,7 +100,6 @@ node packages/cli/dist/cli.js --help
 | [`starter/`](../../starter/README.md) | Nine scenes and the starter command wrapper |
 | [`docs/`](../) | Specification, guides, and [example scene files](../examples/) |
 | [`examples/`](../../examples/) | App integrations, including the standalone [interactive paper](../../examples/interactive-paper/README.md) |
-| [`cpp/`](../../cpp/README.md) | Original C++/OpenGL application, scenes, and native tests |
 | [`conformance/`](../../conformance/) | Fixtures for comparing implementations |
 
 ## Next steps
@@ -109,5 +108,3 @@ node packages/cli/dist/cli.js --help
 - **Work with geographic data:** follow the [San Francisco guide](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md).
 - **Integrate:** start with the [React package](../../packages/react) for the
   browser or the [Blender package](../../packages/blender) for Cycles.
-- **Use the legacy app:** see the [native build instructions](../build.md) and
-  [legacy scene format](../LEGACY-SPEC.md).

@@ -2,10 +2,9 @@
 
 [![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
 
-Vim3D is a JavaScript and TypeScript toolkit for building and animating 3D
-scenes from plain text. Use procedural assets to build a street or a garden from
-a few lines, stream real-world map data, and preview in Three.js or render with
-Blender Cycles.
+Build and animate 3D scenes from a few lines of plain text. With Vim3D, you can
+make a street or a garden from procedural assets, bring in real-world map data,
+and see your scene take shape in Three.js or render it with Blender Cycles.
 
 **Start with the [scene starter](starter/README.md), read the [specification](docs/SPEC.md),
 or give your coding agent the [Vim3D skills](.agents/skills/README.md).**
@@ -63,12 +62,8 @@ The [pnpm workspace](pnpm-workspace.yaml) lives at the repository root.
 | [`@vim3d/assets`](packages/assets) and [`@vim3d/kit`](packages/kit) | Use the procedural asset library or write your own asset packages. |
 | [`@vim3d/geojson`](packages/geojson) and [`@vim3d/tiles`](packages/tiles) | Project map data and stream tiles or elevation as the camera moves. |
 
-## Legacy C++: where Vim3D began
+## History
 
-Vim3D started as a vi-style modeler and scene viewer written in C++ and OpenGL.
-You could type commands directly into the window or run the same commands from
-a scene file. The original application, bundled scenes, and native tests now
-live in [`cpp/`](cpp/README.md); see the [build instructions](docs/build.md)
-and the [legacy scene format](docs/LEGACY-SPEC.md).
-
-<img width="420" alt="The original Vim3D scene and editor in action" src="https://user-images.githubusercontent.com/545047/116325858-06630980-a778-11eb-83ca-dea22267ad7c.gif">
+Vim3D started as a vi-style modeler with a command line inside the 3D viewport.
+The [original C++ project](cpp/README.md) includes its build instructions and
+scene format.

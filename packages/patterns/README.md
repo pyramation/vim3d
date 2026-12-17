@@ -96,7 +96,6 @@ input. The water mirrors the sky; Cycles mirrors everything else in it too. Each
 A sky by name is the weather in one line: the strength of the sun, the haze, and the cloud overhead.
 
 ```
-vim3d 2
 world origin 37.7749 -122.4194 10
 world datetime 2026-06-18T16:30:00-07:00
 include skies/overcast.vim3d
@@ -107,7 +106,7 @@ stays the scene's own. Each is a small scene file of `world` lines and `geo:clou
 [the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md#skies); lines after the
 include change it, and a copy beside the scene (`skies/overcast.vim3d`) is used in place of the built-in one.
 
-The `vim3d` and `vim3d-blender` commands know the skies. A host of its own lets a scene include them by reading
+The `vim3d-cli` and `vim3d-blender` commands know the skies. A host of its own lets a scene include them by reading
 the scene's files through `withSkies`:
 
 ```ts
