@@ -1409,7 +1409,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:plaza` | `kind` (`square`; `court`, `terrace`) or `definition` (object), `width`, `depth`, `panel`, `band`, `border`, `raised`, `seed` (numbers: the kind's own), `paving` (`panels`; `checker`, `plain`), `color`, `bandColor`, `borderColor` (colours) | `geometry` |
 | `geo:person` | *input* `travel` (number); `kind` (`commuter`) or `definition` (object), `travel`, `stride`, `wander`, `seed` (numbers: walking, below), `path` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
-| `geo:blocks` | *inputs* `lots`, `eye` (objects); `lots` (list, required), `kinds`, `towers`, `houses` (lists), `floors` (3), `storey` (3.3), `tall` (7), `house` (10), `near` (120), `far` (420), `seed` (1), `detail` (`panels`; `full`, `mass`, `auto`, `lod`), `eye` (`[0, 0, 0]`), `fronts` (`all`; `facing`, `one`), `params`, `parts`, `colors` (objects), `paint` (string) | `geometry`, `glass` |
+| `geo:blocks` | *inputs* `lots`, `eye` (objects); `lots` (list, required), `kinds`, `towers`, `houses` (lists), `floors` (3), `storey` (3.3), `tall` (7), `house` (10), `base` (0), `near` (120), `far` (420), `seed` (1), `detail` (`panels`; `full`, `mass`, `auto`, `lod`), `eye` (`[0, 0, 0]`), `fronts` (`all`; `facing`, `one`), `params`, `parts`, `colors` (objects), `paint` (string) | `geometry`, `glass` |
 | `geo:lit` | *input* `glass` (geometry); `share` (0.4), `cool` (0.2), `reach` (1), `dim` (0.45), `seed` (0) (numbers), `warmColor` (`#ffcf8a`), `coolColor` (`#cfe3ff`) (colours) | `lit`, `warm`, `cool`, `dark` |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -3196,7 +3196,7 @@ only drawn by `@vim3d/threejs`.
 a setting or an input: a list of at most 4000, each a footprint as
 `geo:building` takes one (corners `[x, z]`, or the outline and then its
 courtyards), or an object with a `footprint` and any of `height`,
-`floors`, `kind` and `seed`.
+`floors`, `base`, `kind` and `seed`.
 
     node /geo/town geo:blocks
     set lots [{"footprint": [[0, 0], [24, 0], [24, 22], [0, 22]], "height": 62}, [[30, 0], [37, 0], [37, 14], [30, 14]]]
@@ -3204,6 +3204,9 @@ courtyards), or an object with a `footprint` and any of `height`,
 A building has the `floors` its outline gives; or, given a `height`,
 the floors that bring it nearest that height, found by measuring it,
 since each kind has floors of its own height; or `floors` of the node.
+It stands on its outline's `base`, the height of its ground, or the
+node's `base`: on a hill each outline gives its own, and a `height` is
+from there.
 Its kind is the outline's `kind`, or one drawn from a list: `towers`
 (`modern`, `contemporary`) when it has `tall` floors or more (a `height`
 is reckoned at `storey` a floor for this); `houses` (`italianate`,

@@ -489,7 +489,8 @@ near ones are whole.
 ## Blocks
 
 `geo:blocks` stands a building on every outline in `lots`, as map data has them: each a footprint, or an object
-with a `footprint` and what is known of the building, its `height` or its `floors`. Every wall of every outline
+with a `footprint` and what is known of the building: its `height` or its `floors`, and `base`, how high its
+ground is. Every wall of every outline
 is dressed as a wall of its kind, and a courtyard is left open.
 
 ![A town from outlines at dusk: houses, blocks and towers, some windows lit](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/buildings/blocks.jpg)
@@ -515,6 +516,7 @@ outline can name its own `kind` and `seed`.
 | `storey` | 3.3 | The height of a floor, to reckon how many floors an outline with a `height` has and so whether it is tall. Its building is then given the floors that bring it nearest that height, whatever the floors of its kind are. |
 | `tall` | 7 | A building of this many floors or more is one of `towers`, and a lower one is one of `kinds` or of `houses`. |
 | `house` | 10 | A lower building whose outline is no more than this across its shorter way, and no more than two and a half times this across its longer, is one of `houses`: a kind that is one house, and does not repeat along a long wall. 0: none are. |
+| `base` | 0 | How high the ground is under a building whose outline does not give its own `base`: the building stands on it. |
 | `near` | 120 | With `detail auto` or `lod`: from this far away, a building is flat panels. |
 | `far` | 420 | With `detail auto` or `lod`: from this far away, a plain box. |
 | `seed` | 1 | Another town on the same outlines: other kinds, and other buildings of each. |

@@ -488,7 +488,8 @@ near ones are whole.
 ## Blocks
 
 \`geo:blocks\` stands a building on every outline in \`lots\`, as map data has them: each a footprint, or an object
-with a \`footprint\` and what is known of the building, its \`height\` or its \`floors\`. Every wall of every outline
+with a \`footprint\` and what is known of the building: its \`height\` or its \`floors\`, and \`base\`, how high its
+ground is. Every wall of every outline
 is dressed as a wall of its kind, and a courtyard is left open.
 
 ![A town from outlines at dusk: houses, blocks and towers, some windows lit](${images}/blocks.jpg)
