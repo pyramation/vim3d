@@ -10,5 +10,8 @@
     "check": "node vim3d.mjs check",
     "view": "node vim3d.mjs view",
     "render": "node vim3d.mjs render"
+  },
+  "dependencies": {
+    "@vim3d/cli": "^0.20.0"
   }
 }

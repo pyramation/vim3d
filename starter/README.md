@@ -14,17 +14,25 @@ packages of digital assets, from a kind, a few numbers and a seed.
 
 ## The first five minutes
 
-Use Node.js 22 or newer and pnpm. The asset packages are not on npm yet, so for now the starter runs from a
-checkout of the Vim3D repository:
+Use Node.js 22 or newer. Copy this folder, and install Vim3D's command-line tool into it from npm:
 
 ```sh
 git clone https://github.com/vim3d/vim3d.git
-cd vim3d
-pnpm install --frozen-lockfile
-pnpm --filter "@vim3d/cli..." -r build
-cd starter
+cd vim3d/starter
+npm install
 node vim3d.mjs list
 node vim3d.mjs view street
+```
+
+That installs `@vim3d/cli`, which has every package of assets built in. The folder needs nothing else from the
+repository, so it can be copied anywhere and made a project of its own.
+
+To run the starter on Vim3D as it is in a checkout instead (to try a change to a package), build the tool from the
+repository root with pnpm, and do not run `npm install` here:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter "@vim3d/cli..." -r build
 ```
 
 `view` opens the scene in your browser. Open `scenes/street.vim3d` in an editor, change `set kind main` to
