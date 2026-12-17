@@ -1,0 +1,69 @@
+{
+  "name": "@vim3d/parser",
+  "version": "0.9.0",
+  "description": "A Peggy-based parser for Vim3D scenes",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/vim3d-parser",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./esm/index.d.ts",
+        "default": "./esm/index.js"
+      },
+      "require": {
+        "types": "./index.d.ts",
+        "default": "./index.js"
+      }
+    },
+    "./node": {
+      "import": {
+        "types": "./esm/node.d.ts",
+        "default": "./esm/node.js"
+      },
+      "require": {
+        "types": "./node.d.ts",
+        "default": "./node.js"
+      }
+    }
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vim3d/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/vim3d/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "npm run grammar && makage build && npm run copy:grammar",
+    "build:dev": "npm run grammar && makage build --dev && npm run copy:grammar",
+    "grammar": "peggy -c scripts/peggy.json -o src/grammar/generated/parser.js src/grammar/vim3d.peggy",
+    "copy:grammar": "mkdir -p dist/grammar && cp -r src/grammar/generated dist/grammar/ && peggy -c scripts/peggy.json --format es -o dist/esm/grammar/generated/parser.js src/grammar/vim3d.peggy && cp scripts/esm-package.json dist/esm/package.json",
+    "lint": "eslint . --fix",
+    "commands": "ts-node scripts/commands.ts",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "devDependencies": {
+    "makage": "^0.8.0",
+    "peggy": "^5.1.1"
+  },
+  "keywords": [
+    "vim3d",
+    "lexer",
+    "parser",
+    "scene",
+    "3d",
+    "vim"
+  ]
+}

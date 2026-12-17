@@ -127,7 +127,7 @@ end
   ```
 
   makes a cube `c1` that waits out of sight and lands at (−10, 30) on frame 27.
-  [`scenes/constructive-v2.vim3d`](../scenes/constructive-v2.vim3d) builds the
+  [`scenes/constructive-v2.vim3d`](../cpp/scenes/constructive-v2.vim3d) builds the
   Constructive mark with it, and draws frame for frame what
   `constructive.vim3d` draws.
 
@@ -149,9 +149,9 @@ or per-copy files, as above.
 ### 1.3 The command table
 
 Every command, with what it takes and what it needs as the current object, is
-in one table in the source, `src/Commands.cpp`. Vim3D runs each line from it,
+in one table in the source, `cpp/src/Commands.cpp`. Vim3D runs each line from it,
 strict mode checks each line against it, `help` lists it, and
-[commands.md](commands.md) is made from it (`./src/vim3d --commands`), so they
+[commands.md](commands.md) is made from it (`./cpp/src/vim3d --commands`), so they
 always agree. Arguments are checked as real numbers: `m 1 2 x` is a problem,
 where without strict mode `x` would quietly count as 0.
 
@@ -465,7 +465,7 @@ cubes: the brand kit's `MARK_GRID`, rows top to bottom.
 A filled cell at row `r`, column `c` is a cube at `x = −10 c`, `y = 10 (3 − r)`.
 Negative x puts the C's back on the left, seen from in front (§5). The
 camera sits up and to the side, toward the brand's isometric diagonal.
-See [`scenes/constructive.vim3d`](../scenes/constructive.vim3d):
+See [`scenes/constructive.vim3d`](../cpp/scenes/constructive.vim3d):
 
 ```
 # The Constructive mark: six cubes, the brand kit's MARK_GRID.
@@ -506,7 +506,7 @@ Since the command table (§1.3), lines are read more simply: tabs are spaces, CR
 line endings are fine, `"quotes"` hold spaces, a `#` starting a word anywhere is a
 comment, and only a leading `:` is dropped (a colon inside a line used to split
 words too). No bundled scene relied on the old way: every one records and exports
-byte for byte as before (`tests/regression.sh`).
+byte for byte as before (`cpp/tests/regression.sh`).
 
 Textures were read only from PPM, with red and blue swapped and the picture
 shifted by a header line it skipped; they are now read by stb_image, in their

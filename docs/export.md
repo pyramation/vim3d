@@ -30,7 +30,7 @@ the file cannot be written), for use as the last line of a scene file.
 
 Exporting needs no OpenGL. `vim3d --no-window scene` runs a scene's commands with
 no window, no OpenGL and no display at all, so an export runs on a server or in CI
-with nothing else installed:
+with nothing else installed. From `cpp/`:
 
 ```
 ./src/vim3d --no-window scene-ending-in-export.vim3d

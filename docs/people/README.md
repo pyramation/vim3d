@@ -3,7 +3,7 @@
 Everything here is made by `@vim3d/people`: a person is one node. Nothing is a stored model: a person is built from
 a kind and a few numbers when the scene is read, and any number, choice or colour can be set.
 
-This page is written by `js/packages/people/scripts/catalog.mjs` from the package's own data. Lengths are in scene
+This page is written by `packages/people/scripts/catalog.mjs` from the package's own data. Lengths are in scene
 units, which are metres. A person stands on the ground about the origin and faces +z, with the left hand toward +x.
 
 - [A person in three lines](#a-person-in-three-lines)

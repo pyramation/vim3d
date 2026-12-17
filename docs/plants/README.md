@@ -4,7 +4,7 @@ Everything `@vim3d/plants` grows by name: 19 kinds of plant, and the parts they 
 scene.
 
 This page is written by the package from its own data (`plantCatalog()`), so it lists what the code holds:
-`node js/packages/plants/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. How a plant
+`node packages/plants/scripts/catalog.mjs` writes it again, and `--render` makes the pictures. How a plant
 is grown, and how to write one of your own, is in the specification under [Plants](../SPEC.md#plants).
 
 - [Kinds](#kinds): [`tree`](#tree), [`oak`](#oak), [`conifer`](#conifer), [`palm`](#palm), [`shrub`](#shrub), [`willow`](#willow), [`blossom`](#blossom), [`citrus`](#citrus), [`flower`](#flower), [`grass`](#grass), [`tropical`](#tropical), [`bamboo`](#bamboo), [`boxwood`](#boxwood), [`lavender`](#lavender), [`hydrangea`](#hydrangea), [`fern`](#fern), [`agave`](#agave), [`rose`](#rose), [`fountain`](#fountain)

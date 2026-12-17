@@ -4,7 +4,7 @@ Everything here is made by `@vim3d/streets`: the ground between buildings. A who
 thing that stands in it. Nothing is a stored model: each is built from a few numbers when the scene is read, and a
 street makes each of its parts once and draws it at every place it stands.
 
-This page is written by `js/packages/streets/scripts/catalog.mjs` from the package's own data. Lengths are in
+This page is written by `packages/streets/scripts/catalog.mjs` from the package's own data. Lengths are in
 scene units, which are metres.
 
 - [A street in three lines](#a-street-in-three-lines): [`residential`](#residential), [`main`](#main), [`avenue`](#avenue), [`bikeway`](#bikeway), [`transit`](#transit), [`cable`](#cable), [`streetcar`](#streetcar), [`alley`](#alley), [`path`](#path)

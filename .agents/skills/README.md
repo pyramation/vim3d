@@ -15,7 +15,7 @@ Run from the downstream repository root and select the skills and agents
 you want:
 
 ~~~sh
-npx skills add pyramation/vim3d
+npx skills add vim3d/vim3d
 ~~~
 
 Or, for an agent that reads `.agents/skills/`, copy the skill directories
@@ -23,7 +23,7 @@ from a Vim3D checkout. For a first install:
 
 ~~~sh
 vim3d_src="$(mktemp -d)"
-git clone --depth 1 git@github.com:pyramation/vim3d.git "$vim3d_src/vim3d"
+git clone --depth 1 git@github.com:vim3d/vim3d.git "$vim3d_src/vim3d"
 mkdir -p .agents/skills
 for skill in vim3d-scenes vim3d-public-data vim3d-city-gis; do
   cp -R "$vim3d_src/vim3d/.agents/skills/$skill" .agents/skills/
@@ -51,5 +51,5 @@ how to get this city's data**, not how the Vim3D pipeline works:
 - Commit references and adapters, not downloads or generated scene data.
   Update the installed Vim3D skills independently of the local one.
 
-The [San Francisco walkthrough](https://github.com/pyramation/vim3d/blob/master/docs/sf-city.md) shows this pattern
+The [San Francisco walkthrough](https://github.com/vim3d/vim3d/blob/master/docs/sf-city.md) shows this pattern
 with real sources. It is a worked example, not an installable SF skill.

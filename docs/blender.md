@@ -94,7 +94,7 @@ scene and render again, rather than editing it in Blender.
 ## Example
 
 The Constructive intro was made this way: the mark from
-[`scenes/constructive.vim3d`](../scenes/constructive.vim3d) falling into place on
+[`scenes/constructive.vim3d`](../cpp/scenes/constructive.vim3d) falling into place on
 the hits of a sting, then CONSTRUCTIVE rising in the brand kit's cube alphabet,
 tuned in Vim3D at a second a try and rendered once in Blender's Cycles at
 1080p, 250 frames in ten minutes on an Apple M4 Max.

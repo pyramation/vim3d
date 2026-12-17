@@ -7,7 +7,7 @@ an authored `scene:orbit` block uses the same value as its frame. Try **2** and
 to right.
 
 This is a standalone, local-only Vite app. Installing or building Vim3D's
-`js/` workspace does not install or build this example.
+root workspace does not install or build this example.
 
 ## Run locally
 
@@ -29,7 +29,7 @@ packs="$(mktemp -d)"
   for package in utils latex2js react; do
     (cd "packages/$package" && pnpm --config.ignore-scripts=true pack --pack-destination "$packs") || exit
   done)
-(cd vim3d/js && pnpm install --frozen-lockfile && pnpm --filter @vim3d/react... build &&
+(cd vim3d && pnpm install --frozen-lockfile && pnpm --filter @vim3d/react... build &&
   for package in vim3d-parser core threejs react; do
     (cd "packages/$package" && pnpm --config.ignore-scripts=true pack --pack-destination "$packs") || exit
   done)

@@ -1,0 +1,47 @@
+{
+  "name": "@vim3d/threejs",
+  "version": "0.27.0",
+  "description": "A Three.js renderer for Vim3D scenes.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/threejs",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vim3d/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/vim3d/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json && node scripts/bundle-gtao.js",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json && node scripts/bundle-gtao.js",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@vim3d/core": "workspace:^",
+    "three-bvh-csg": "0.0.17",
+    "three-mesh-bvh": "~0.8.3"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.4",
+    "esbuild": "^0.25.0",
+    "jest-environment-jsdom": "^30.4.1",
+    "makage": "^0.8.0",
+    "three": "^0.185.1"
+  }
+}

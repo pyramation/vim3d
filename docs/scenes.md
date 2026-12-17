@@ -18,8 +18,8 @@ Check a scene with `./src/vim3d --check path/to/scene`: it prints each problem a
 scene makes a run with a problem stop before drawing. See [LEGACY-SPEC.md §1.1](LEGACY-SPEC.md#11-errors).
 
 Launch with `./src/vim3d path/to/scene` or use `load path/to/scene` inside an
-open session to run commands against the current scene. Run from the repository
-root for all bundled asset paths. Give objects explicit unique names before
+open session to run commands against the current scene. Run from `cpp/`
+for all bundled asset paths. Give objects explicit unique names before
 using them in later commands; most transforms and material commands act on
 the current object, so use `select <name>` when changing targets.
 
@@ -35,7 +35,7 @@ translate 10 15 10
 ```
 
 To script a curve instead of clicking points, wrap coordinates in
-`begin draw` and `end`, as in [`scenes/tutorial`](../scenes/tutorial). Each
+`begin draw` and `end`, as in [`scenes/tutorial`](../cpp/scenes/tutorial). Each
 three-value row is an `x y z` point. Apply `bspline 5`, `bezier 5`, or
 `bezier2 5` afterward to interpolate the curve.
 
@@ -57,17 +57,17 @@ three-value row is an `x y z` point. Apply `bspline 5`, `bezier 5`, or
 
 ## Bundled examples
 
-Run any of these with `./src/vim3d scenes/<name>` from the repository root:
+Run any of these with `./src/vim3d scenes/<name>` from `cpp/`:
 
 | Scene | What to look for |
 | --- | --- |
-| [`constructive.vim3d`](../scenes/constructive.vim3d) | The Constructive mark: six cubes from the brand kit's grid, a background colour, two lights and a camera. |
-| [`constructive-v2.vim3d`](../scenes/constructive-v2.vim3d) | The same mark in version 2, each cube made by a `define`d `dropcube` command that can land it on a chosen frame. |
-| [`tutorial`](../scenes/tutorial) | Scripted points, spline interpolation, extrusion, and copies along a curve. |
-| [`animate`](../scenes/animate) | Channels driving geometry, camera motion, and light properties. |
-| [`demoday`](../scenes/demoday) | A larger scene with OBJ assets, multiple cameras, and a channel. |
-| [`wolf`](../scenes/wolf) | Textures from `textures/`. |
-| [`record-demo`](../scenes/record-demo) | A lit sphere moving across the frame. This scene exits on its own; [create its output directory before launching it](recording.md#run-the-example). |
+| [`constructive.vim3d`](../cpp/scenes/constructive.vim3d) | The Constructive mark: six cubes from the brand kit's grid, a background colour, two lights and a camera. |
+| [`constructive-v2.vim3d`](../cpp/scenes/constructive-v2.vim3d) | The same mark in version 2, each cube made by a `define`d `dropcube` command that can land it on a chosen frame. |
+| [`tutorial`](../cpp/scenes/tutorial) | Scripted points, spline interpolation, extrusion, and copies along a curve. |
+| [`animate`](../cpp/scenes/animate) | Channels driving geometry, camera motion, and light properties. |
+| [`demoday`](../cpp/scenes/demoday) | A larger scene with OBJ assets, multiple cameras, and a channel. |
+| [`wolf`](../cpp/scenes/wolf) | Textures from `textures/`. |
+| [`record-demo`](../cpp/scenes/record-demo) | A lit sphere moving across the frame. This scene exits on its own; [create its output directory before launching it](recording.md#run-the-example). |
 
 Some older scenes are historical examples rather than standalone demos.
 `bscene` and `demoday2`, for example, reference assets under

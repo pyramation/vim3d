@@ -18,9 +18,9 @@ const here = dirname(fileURLToPath(import.meta.url)), scenes = join(here, 'scene
 
 function tool() {
   try { return createRequire(import.meta.url).resolve('@vim3d/cli/cli.js'); } catch { /* not installed here */ }
-  const built = resolve(here, '../js/packages/cli/dist/cli.js');
+  const built = resolve(here, '../packages/cli/dist/cli.js');
   if (existsSync(built)) return built;
-  throw new Error('Vim3D is not here. In a checkout of the Vim3D repository, build it first:\n  cd js && pnpm install && pnpm build');
+  throw new Error('Vim3D is not here. From the Vim3D repository root, build it first:\n  pnpm install && pnpm --filter "@vim3d/cli..." -r build');
 }
 
 /** A browser to render with: $CHROME, or Chrome or Chromium where they are usually installed. */

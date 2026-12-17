@@ -16,7 +16,7 @@ play the image sequence at 30 fps.
 
 ## Run the example
 
-From the repository root, choose an empty output directory (the demo is set to
+From `cpp/`, choose an empty output directory (the demo is set to
 `out`). Vim3D does not create it and can overwrite existing same-named frames:
 
 ```sh

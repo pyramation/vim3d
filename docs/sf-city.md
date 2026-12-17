@@ -15,15 +15,15 @@ Use Node.js 22+, pnpm 10.12.2, and, for the final render, Blender 4.2 LTS or
 newer. Build from the checkout so the CLI and data plugins match this guide.
 
 ~~~sh
-git clone git@github.com:pyramation/vim3d.git
-cd vim3d/js
+git clone git@github.com:vim3d/vim3d.git
+cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter @vim3d/cli... --filter @vim3d/blender... -r build
 cd packages/cli
 export SF_OUT="$(mktemp -d)"
 ~~~
 
-Run this from `js/packages/cli`. It fetches one Civic Center / Market Street
+Run this from `packages/cli`. It fetches one Civic Center / Market Street
 view, uses one terrain grid for the ground and building bases, and writes a
 disposable local Spec 2 file. The small building budget and simple-ring filter
 make this a massing preview, not a complete building survey.
@@ -162,7 +162,7 @@ async function* queryTrees([west, south, east, north], { signal, maxFeatures = 6
 ~~~
 
 Pass batches as a GeoJSON `{ type: 'FeatureCollection', features }` to
-[`@vim3d/geojson`](../js/packages/geojson/README.md). Use `toScenePoints` to
+[`@vim3d/geojson`](../packages/geojson/README.md). Use `toScenePoints` to
 place tree markers, `toSceneCurves` for boundaries, and `toSceneFills` for
 flat park polygons including holes. To drape points or curves, pass
 `{ drape: { heightfield: new Heightfield(dem.grid), onMissing: 'omit' } }`
@@ -190,7 +190,7 @@ the rings to `geo:extrude` as independent solids.
   views and a consistent DEM reference when switching zooms. The DEM query
   also needs the origin sample and interpolation neighbors; cap tiles and
   coarsen or narrow requests instead of raising the budget. If you use the
-  [`geo:terrarium` scene binding](../js/packages/tiles/README.md#bind-elevation-in-a-scene),
+  [`geo:terrarium` scene binding](../packages/tiles/README.md#bind-elevation-in-a-scene),
   its declared bbox is loaded once; for moving terrain the host must request a
   new bounded grid and update or replace the rendered terrain.
 - **Wire a reusable graph, not a downloader in frame evaluation.**
@@ -214,8 +214,8 @@ connect /geo/buildings-data/source /geo/buildings/source
 ~~~
 
 Run `node dist/cli.js view path/to/live.vim3d --builders path/to/builders.mjs`
-from `js/packages/cli`. The
-[builder module](../js/packages/cli/README.md#streamed-geometry-in-the-threejs-viewer)
+from `packages/cli`. The
+[builder module](../packages/cli/README.md#streamed-geometry-in-the-threejs-viewer)
 must be a self-contained ES module for both Node and the browser. Default-export
 an array of registrations like `{ type: 'geo:sf-buildings', build }`.
 `build({ features }, { origin, props })` maps a tile's features to a fresh
@@ -233,10 +233,10 @@ requests and owns the returned render resources. Named secondary
 when the builder needs them. Use the host tree reader for the numeric
 coordinate endpoint; it is not a built-in `kind: 'socrata'` spatial binding.
 
-In an embedded viewer, use [`Vim3DPlayer` and `Vim3DViewControls`](../js/packages/threejs/README.md).
+In an embedded viewer, use [`Vim3DPlayer` and `Vim3DViewControls`](../packages/threejs/README.md).
 Pass `builders.contexts()` to `compileScene` (or `fromStorageGraph`) and call
 `attachTileBuilders(player, scene, builders)` from
-[`@vim3d/tiles/three`](../js/packages/tiles/README.md#threejs-player).
+[`@vim3d/tiles/three`](../packages/tiles/README.md#threejs-player).
 For host-managed layers, use `TileLoader.fromSource` /
 `updateSourceView([{ bbox, zoom }])` or call the readers directly; don't run
 both request paths for the same layer. Dispose the controls, player, and
@@ -255,7 +255,7 @@ Three.js objects. It evaluates the baked geometry via core and renders with
 Cycles; the sun casts traced shadows and bounce light, and
 `world sky lighting on` illuminates the scene from a sampled environment.
 
-From `js/packages/cli`, render a small frame, verify framing, shadows and terrain
+From `packages/cli`, render a small frame, verify framing, shadows and terrain
 contact, and only then increase size and samples:
 
 ~~~sh
@@ -267,13 +267,13 @@ node ../blender/dist/cli.js "$SF_OUT/sf.vim3d" -o "$SF_OUT/final.png" \
 
 Set `BLENDER` or pass `--blender PATH` if Blender isn't on `PATH`.
 Use geometry and solid materials for matching previews:
-[`@vim3d/blender`](../js/packages/blender/README.md) does not render textures yet.
+[`@vim3d/blender`](../packages/blender/README.md) does not render textures yet.
 Keep the generated scene and fetched data out of git.
 
 ## Ready-to-paste agent brief
 
-> Use the [Vim3D city GIS skill](https://github.com/pyramation/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md)
-> and [San Francisco guide](https://github.com/pyramation/vim3d/blob/master/docs/sf-city.md)
+> Use the [Vim3D city GIS skill](https://github.com/vim3d/vim3d/blob/master/.agents/skills/vim3d-city-gis/SKILL.md)
+> and [San Francisco guide](https://github.com/vim3d/vim3d/blob/master/docs/sf-city.md)
 > to build me a small interactive 3D San Francisco app. Start at Civic Center
 > and fetch only the current view: AWS Terrarium elevation and DataSF building
 > footprints, street trees, parks, and analysis neighborhoods. Use one local
