@@ -191,4 +191,4 @@ compileScene(source, { contexts: streets() });
 `vehicles()` from `@vim3d/vehicles` too: `streets(vehicles())`. A street parks and drives them either way, and has
 people on its sidewalks whether or not `people()` from `@vim3d/people` is added.
 
-`streets(base, { kinds })` adds to contexts a host already has, and takes streets of its own by name. The `vim3d` and `vim3d-blender` commands have them installed. `streetParts` is the table the nodes are made from, and `streetCatalog()` describes everything as data.
+`streets(base, { kinds })` adds to contexts a host already has, and takes streets of its own by name. The `vim3d-cli` and `vim3d-blender` commands have them installed. `streetParts` is the table the nodes are made from, and `streetCatalog()` describes everything as data.

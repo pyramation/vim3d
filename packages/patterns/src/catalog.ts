@@ -393,7 +393,6 @@ The waves run with the node's \`time\` input. The edge of the water stays at its
 
 A sky by name is the weather in one line: how strong the sun is, how thick the air, and the cloud overhead.
 
-    vim3d 2
     world origin 37.7749 -122.4194 10
     world datetime 2026-06-18T16:30:00-07:00
     include skies/broken.vim3d
@@ -401,7 +400,7 @@ A sky by name is the weather in one line: how strong the sun is, how thick the a
 The time of day stays the scene's own, from \`world datetime\`, so every sky has its dawn, noon, dusk and night.
 
 Each sky is a small scene file, listed with it below: \`world\` lines for the sun, the light of the sky and the
-haze, then a \`geo:clouds\` node and an object for each layer of cloud. \`vim3d\` and \`vim3d-blender\` know them by
+haze, then a \`geo:clouds\` node and an object for each layer of cloud. \`vim3d-cli\` and \`vim3d-blender\` know them by
 name, so the file need not be there. To change a sky, write \`world\` lines after the include (the last one of a
 kind wins), set its clouds (they are \`/geo/sky-NAME\`, or \`/geo/sky-NAME-1\` and \`-2\` where there are two layers),
 or copy its file beside your scene as \`skies/NAME.vim3d\` and edit it: a file that is there is used first.
@@ -414,7 +413,8 @@ its coverage.
 
 `;
   for (const sky of catalog.skies) {
-    page += `### Sky: \`${sky.name}\`\n\n![${sky.name}](${images}/${sky.picture.name}.jpg)\n\n${sky.about} [\`${sky.file}\`](${sky.file}):\n\n${sky.text.trimEnd().split('\n').map(line => '    ' + line).join('\n')}\n\n`;
+    const lines = sky.text.replace(/^vim3d 2\n/, '').trimEnd().split('\n');
+    page += `### Sky: \`${sky.name}\`\n\n![${sky.name}](${images}/${sky.picture.name}.jpg)\n\n${sky.about} [\`${sky.file}\`](${sky.file}):\n\n${lines.map(line => '    ' + line).join('\n')}\n\n`;
   }
   page += `### At other times of day\n\n${catalog.skiesByDay.map(one => `![${one.shown[0].label}](${images}/${one.name}.jpg)\n`).join('\n')}`;
   return page;

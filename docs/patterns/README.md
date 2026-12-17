@@ -1449,7 +1449,7 @@ A sky by name is the weather in one line: how strong the sun is, how thick the a
 The time of day stays the scene's own, from `world datetime`, so every sky has its dawn, noon, dusk and night.
 
 Each sky is a small scene file, listed with it below: `world` lines for the sun, the light of the sky and the
-haze, then a `geo:clouds` node and an object for each layer of cloud. `vim3d` and `vim3d-blender` know them by
+haze, then a `geo:clouds` node and an object for each layer of cloud. `vim3d-cli` and `vim3d-blender` know them by
 name, so the file need not be there. To change a sky, write `world` lines after the include (the last one of a
 kind wins), set its clouds (they are `/geo/sky-NAME`, or `/geo/sky-NAME-1` and `-2` where there are two layers),
 or copy its file beside your scene as `skies/NAME.vim3d` and edit it: a file that is there is used first.

@@ -1789,7 +1789,7 @@ plant is in `about`, which nothing reads but the catalogue.
 The scenes of a catalogue are written by `showcase()` of `@vim3d/core`:
 given the things to show, it stands them in a row on the ground and
 sets a camera back so that the row just fills the picture, and gives the
-size to render the picture at (`vim3d render --size`). It can turn the
+size to render the picture at (`vim3d-cli render --size`). It can turn the
 things, rest them on the ground, and be taken from another side.
 `measureGeometry()` gives the box round any geometry value and its
 triangles, as drawn and as stored.
@@ -2092,7 +2092,7 @@ names the node and the setting.
 #### Patterns
 
 The pattern node (`geo:pattern`) is not built into `@vim3d/core`: the
-`@vim3d/patterns` package installs it, and `vim3d` commands install it
+`@vim3d/patterns` package installs it, and `vim3d-cli` commands install it
 for every scene. Every kind it knows is pictured, with its numbers,
 colours and definition, in [the catalogue](patterns/README.md).
 
@@ -2271,7 +2271,7 @@ No file need be there. `withSkies(read)` wraps the function a host reads
 a scene's files with: a file the host does not have whose path ends in
 `skies/NAME.vim3d`, for a sky of that name, is that sky's text. A file
 that is there comes first, so a scene may keep and change its own copy.
-The `vim3d` and `vim3d-blender` commands read through it. Since `world`
+The `vim3d-cli` and `vim3d-blender` commands read through it. Since `world`
 settings are last-one-wins, lines after the include change a sky.
 
 #### Water
@@ -2394,7 +2394,7 @@ patterns the same way.
 
 `@vim3d/streets` makes the ground between buildings: a whole street as
 one node, and each thing that stands in one as a node of its own. None
-is a stored model; each is built from its numbers. `vim3d` commands
+is a stored model; each is built from its numbers. `vim3d-cli` commands
 install the package. Every part and every kind is pictured, with its
 numbers, in [the catalogue](streets/README.md).
 
@@ -2748,7 +2748,7 @@ colour, a kind there is none of, or a part there is none of, is an
 `@vim3d/people` makes people. `geo:person` is a person standing on the
 ground about the origin, facing +z with the left hand toward +x: a
 low-poly figure of closed solids, about 1,500 triangles, with a face.
-None is a stored model. `vim3d` commands install the package. Every
+None is a stored model. `vim3d-cli` commands install the package. Every
 kind and every choice is pictured in
 [the people catalogue](people/README.md).
 

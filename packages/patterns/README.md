@@ -106,7 +106,7 @@ stays the scene's own. Each is a small scene file of `world` lines and `geo:clou
 [the catalogue](https://github.com/vim3d/vim3d/blob/master/docs/patterns/README.md#skies); lines after the
 include change it, and a copy beside the scene (`skies/overcast.vim3d`) is used in place of the built-in one.
 
-The `vim3d` and `vim3d-blender` commands know the skies. A host of its own lets a scene include them by reading
+The `vim3d-cli` and `vim3d-blender` commands know the skies. A host of its own lets a scene include them by reading
 the scene's files through `withSkies`:
 
 ```ts
