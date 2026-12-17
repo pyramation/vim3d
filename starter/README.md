@@ -66,8 +66,9 @@ connect /geo/houses/geometry /obj/houses/geometry
 - `add geo` adds an **object** to draw, and `connect` gives it the node's geometry.
 
 Some nodes give more than geometry. A street gives the places of its trees and its lamps, so the scene can stand
-any tree it likes at each and light each one. A row of houses gives its glass apart, so glass can shine. The
-scenes show each of these once.
+any tree it likes at each and light each one. A row of houses gives its glass apart, so glass can shine, and
+`geo:lit` turns that glass into lit windows and dark ones for a street after dark. The scenes show each of these
+once.
 
 ## What there is to build with
 

@@ -53,7 +53,7 @@ test('every kind is described: what it is, each number, each paint by name', () 
 });
 
 test('every part node is in the catalogue with the numbers, choices and colours the node takes', () => {
-  const nodes = buildingNodeTypes().filter(node => node.type !== 'geo:building' && node.type !== 'geo:grammar' && node.type !== 'geo:row');
+  const nodes = buildingNodeTypes().filter(node => node.type !== 'geo:building' && node.type !== 'geo:grammar' && node.type !== 'geo:row' && node.type !== 'geo:lit');
   expect(catalog.parts.map(part => part.type).sort()).toEqual(nodes.map(node => node.type).sort());
   for (const part of catalog.parts) {
     const node = nodes.find(one => one.type === part.type)!, props = node.props ?? [];
@@ -94,7 +94,9 @@ test('a row is in the catalogue with every setting its node takes', () => {
 test('every picture the page shows is there', () => {
   const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
   const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
-  expect(shown.length).toBe(pictures.length + catalog.paints.length);
+  // One more than the catalogue's own: the picture of lit windows.
+  expect(shown.length).toBe(pictures.length + catalog.paints.length + 1);
+  expect(shown.filter(link => link.endsWith('/lit.jpg'))).toHaveLength(1);
   expect(missingPictures(shown)).toEqual([]);
 });
 

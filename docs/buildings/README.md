@@ -486,6 +486,43 @@ the longest steps among them reach. From `near` a group of them is drawn as flat
 the groups are squares of ground `cell` wide, so the houses at the far end of a long street are light while the
 near ones are whole.
 
+## Lit windows
+
+`geo:lit` takes glass, of a building, a row or any part that gives it, and gives it back as windows that are lit and
+windows that are dark. The lit ones come as `warm` and `cool` (and both together as `lit`), to draw with an
+`emission` each; `dark` is the rest, as it was.
+
+![A row of houses after dark, some windows lit warm and a few cool](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/buildings/lit.jpg)
+
+    node /geo/row geo:row
+    node /geo/lit geo:lit
+    set share 0.45
+    connect /geo/row/glass /geo/lit/glass
+    add geo
+    name windows-warm
+    emission 1.7 0.95 0.35 1
+    connect /geo/lit/warm /obj/windows-warm/geometry
+    add geo
+    name windows-cool
+    emission 0.6 0.9 1.5 1
+    connect /geo/lit/cool /obj/windows-cool/geometry
+    add geo
+    name windows-dark
+    roughness 0.08
+    connect /geo/lit/dark /obj/windows-dark/geometry
+
+| Setting | As it comes | What it is |
+| --- | --- | --- |
+| `share` | 0.4 | How many of the windows are lit, from 0, none, to 1, all. |
+| `cool` | 0.2 | How many of the lit windows are the cool white of a screen or a tube, and not the warm light of a lamp, from 0 to 1. |
+| `reach` | 1 | Panes of glass whose middles are nearer than this, and that face the same way, are one window: lit or dark together. 0: each pane by itself. |
+| `dim` | 0.45 | How much dimmer some lit windows are than others, from 0, all alike, to 1. |
+| `seed` | 0 | Which windows are lit. |
+| `warmColor`, `coolColor` | `#ffcf8a`, `#cfe3ff` | The colours of the two lights. |
+
+A window is lit or dark by where it is and by `seed`, so the same windows are lit at every frame and when more
+houses are added to the street.
+
 ## Parts
 
 Each part is a node of its own, and a grammar builds one at every final piece that names it, to the piece's size:

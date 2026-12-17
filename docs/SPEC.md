@@ -1409,6 +1409,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:plaza` | `kind` (`square`; `court`, `terrace`) or `definition` (object), `width`, `depth`, `panel`, `band`, `border`, `raised`, `seed` (numbers: the kind's own), `paving` (`panels`; `checker`, `plain`), `color`, `bandColor`, `borderColor` (colours) | `geometry` |
 | `geo:person` | *input* `travel` (number); `kind` (`commuter`) or `definition` (object), `travel`, `stride`, `wander`, `seed` (numbers: walking, below), `path` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
+| `geo:lit` | *input* `glass` (geometry); `share` (0.4), `cool` (0.2), `reach` (1), `dim` (0.45), `seed` (0) (numbers), `warmColor` (`#ffcf8a`), `coolColor` (`#cfe3ff`) (colours) | `lit`, `warm`, `cool`, `dark` |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:deck`, `geo:fence`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront` | The parts of a building, from `@vim3d/buildings`; see "Buildings" below. | — (`geo:roof`: `footprint`) | `geometry` (object); a window, a door, a roof, a pediment, a turret and a storefront also `glass` |
@@ -3189,6 +3190,40 @@ between as the camera moves: `geometry` is a `lod` value with `full`
 from 0, `panels` from `near` and `mass` from `far`, and `glass` is one
 with nothing beyond `far`. It is three times the work to make and is
 only drawn by `@vim3d/threejs`.
+
+**Lit windows.** `geo:lit` takes glass and gives it back as windows
+that are lit and windows that are dark:
+
+    node /geo/houses geo:row
+    node /geo/lit geo:lit
+    set share 0.45
+    connect /geo/houses/glass /geo/lit/glass
+    add geo
+    name windows-warm
+    emission 1.7 0.95 0.35 1
+    connect /geo/lit/warm /obj/windows-warm/geometry
+    add geo
+    name windows-dark
+    roughness 0.08
+    connect /geo/lit/dark /obj/windows-dark/geometry
+
+Its `glass` input is the `glass` of a building, a row, a window or any
+part that gives one: a mesh, or meshes merged and drawn at many places,
+each taken where it stands at its nearest level of detail. Triangles
+that share corners are a pane; panes whose middles are within `reach`
+of each other and that face the same way are one window (0: each pane
+by itself). `share` of the windows are lit, `cool` of those with
+`coolColor`, the white of a screen, and the rest with `warmColor`, the
+light of a lamp; some are dimmer than others, by as much as `dim`.
+`lit` is the lit glass in the colours of its light, `warm` and `cool`
+the same in two parts, since an object has one `emission`, and `dark`
+is the rest, its colours as they were. Every triangle of the glass is
+in `lit` or in `dark`. Which windows are lit is settled by `seed` and by
+where each window is, so the same windows are lit when more buildings
+are added, and at every frame. The objects that draw them take the
+position of the object that draws the building. Glass that is not
+geometry of meshes, or a number out of range, is an `invalid-geometry`
+error.
 
 **Rows.** `geo:row` stands a building on every lot. Its lots are
 `points`: each a place, or an object with a `position` (the middle of
