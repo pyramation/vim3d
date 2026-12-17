@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/logo-dark.webp">
+    <img src="assets/readme/logo-light.webp" alt="Vim3D’s extruded V monogram" width="160" height="160">
+  </picture>
+</p>
+
 # Vim3D
 
 <p align="center">
