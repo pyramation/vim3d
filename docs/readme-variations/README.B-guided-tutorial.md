@@ -1,4 +1,4 @@
-# Vim3D 2: Build your first block
+# Vim3D: Build your first block
 
 Take a row of seven houses, turn it into nine, and save a picture of the
 result. This tutorial uses Vim3D's plain-text scene language, the built-in

@@ -1,4 +1,4 @@
-# Vim3D 2: Toolkit reference
+# Vim3D: Toolkit reference
 
 Vim3D is a JavaScript and TypeScript toolkit that compiles plain-text
 `.vim3d` files into scene graphs. Evaluate a frame for a Three.js preview, or

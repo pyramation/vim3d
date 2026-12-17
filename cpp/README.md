@@ -10,7 +10,7 @@ put the same commands in a text file and run them without keyboard input.
 
 ## Start here
 
-There are two Vim3Ds in this repository. The newer one is [Vim3D 2](../readme.md): scenes written as text and built from
+The [JavaScript and TypeScript toolkit](../readme.md) builds text scenes from
 packages of digital assets (streets, buildings, plants, cars, people, skies), drawn in a browser or rendered in Blender.
 **[The starter](../starter/README.md) is the quickest way in**: nine scenes of a few lines each, and commands to
 look at and render them.

@@ -1,8 +1,8 @@
-# Vim3D 2
+# Vim3D
 
 [![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
 
-Vim3D 2 is a JavaScript and TypeScript toolkit for building and animating 3D
+Vim3D is a JavaScript and TypeScript toolkit for building and animating 3D
 scenes from plain text. Use procedural assets to build a street or a garden from
 a few lines, stream real-world map data, and preview in Three.js or render with
 Blender Cycles.
@@ -37,7 +37,7 @@ the other scenes.
 - [Agent skills and installation](.agents/skills/README.md): reusable instructions
   for scene authoring, sourcing public data, and building cities. The
   [agent guide](docs/agent-skills.md) explains how to use them in another repository.
-- [Vim3D 2 specification](docs/SPEC.md): scene syntax, the node graph, channels,
+- [Vim3D specification](docs/SPEC.md): scene syntax, the node graph, channels,
   expressions, evaluation order, and [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
 - [Digital assets](docs/assets.md): customize and compose assets. See the illustrated
   catalogs for [buildings](docs/buildings/README.md), [plants](docs/plants/README.md),
