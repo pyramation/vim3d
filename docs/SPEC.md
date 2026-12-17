@@ -1399,6 +1399,14 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the first kind) or `definition` (object), the vehicle's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:tram` has `text` (string). From `@vim3d/vehicles`; see below. | | `geometry` (object); `geo:car` also `glass` |
 | `geo:bridge` | `kind` (`suspension`; `grand`, `footbridge`) or `definition` (object), `span`, `side`, `width`, `height`, `tower`, `clear`, `lanes`, `lane`, `walk`, `depth`, `leg`, `tiers`, `crossbars`, `cable`, `hanger`, `hangers`, `far` (numbers: the kind's own), `deck` (`girder`; `truss`), `ends` (`blocks`; `open`), `railing` (`bars`; `none`), `color`, `slab`, `road`, `line`, `center`, `paving`, `pier` (colours) | `geometry`, `lamps` (places) |
 | `geo:viaduct` | `kind` (`road`; `rail`, `arches`) or `definition` (object), `length`, `width`, `height`, `piers`, `pier`, `depth`, `lanes`, `lane`, `tracks`, `far` (numbers: the kind's own), `form` (`beams`; `arches`), `parapet` (`wall`; `bars`, `none`), `color`, `road`, `line`, `center`, `paving`, `ballast`, `rail`, `sleeper` (colours) | `geometry` |
+| `geo:playground` | `kind` (`neighbourhood`; `pocket`, `adventure`) or `definition` (object), `width`, `depth`, `swings`, `slides`, `climbers`, `pods`, `fence`, `gate`, `seed` (numbers: the kind's own), `surface` (`rubber`; `sand`, `bark`), `floor`, `track`, `podColor`, `color`, `fenceColor` (colours) | `geometry` |
+| `geo:swings` | *input* `swing` (number); `kind` (`pair`; `row`, `tot`) or `definition` (object), `seats`, `height`, `bay`, `swing` (numbers: the kind's own), `seat` (`belt`; `bucket`), `color`, `seatColor`, `chain` (colours) | `geometry` |
+| `geo:slide` | `kind` (`straight`; `wave`, `tot`) or `definition` (object), `height`, `length`, `width`, `bumps` (numbers: the kind's own), `color`, `chute`, `deck` (colours) | `geometry` |
+| `geo:climber` | `kind` (`dome`; `net`, `helix`) or `definition` (object), `radius`, `height`, `bars`, `rings` (numbers: the kind's own), `form` (`dome`; `net`, `helix`), `color`, `net` (colours) | `geometry` |
+| `geo:fountain` | `kind` (`basin`; `tiered`, `square`) or `definition` (object), `radius`, `rim`, `wall`, `tiers`, `jets`, `spray` (numbers: the kind's own), `plan` (`round`; `square`), `color`, `water`, `sprayColor` (colours) | `geometry`, `stone`, `water` |
+| `geo:monument` | `kind` (`statue`; `column`, `obelisk`) or `definition` (object), `height`, `base`, `width`, `steps`, `figure` (numbers: the kind's own), `form` (`block`; `column`, `obelisk`), `pose` (`idle`; `wave`, `look-up`, `stroll`), `color`, `bronze` (colours) | `geometry` |
+| `geo:steps` | `kind` (`flight`; `terrace`, `ramp`) or `definition` (object), `width`, `rise`, `steps`, `tread` (numbers: the kind's own), `sides` (`walls`; `open`, `rails`), `color`, `rail` (colours) | `geometry` |
+| `geo:plaza` | `kind` (`square`; `court`, `terrace`) or `definition` (object), `width`, `depth`, `panel`, `band`, `border`, `raised`, `seed` (numbers: the kind's own), `paving` (`panels`; `checker`, `plain`), `color`, `bandColor`, `borderColor` (colours) | `geometry` |
 | `geo:person` | *input* `travel` (number); `kind` (`commuter`) or `definition` (object), `travel`, `stride`, `wander`, `seed` (numbers: walking, below), `path` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2369,7 +2377,7 @@ the definition's, the kind's. So these three give the same mesh:
 
 A `definition` that is not an object, a `from` there is no kind of, a
 number the kind lacks, or a value of the wrong type is an error under
-the node's own code (`invalid-street`, `invalid-vehicle`, `invalid-structure`,
+the node's own code (`invalid-street`, `invalid-vehicle`, `invalid-structure`, `invalid-park`,
 `invalid-person`) that names the node and the setting. A number out of
 its range, a colour that is not a colour and a choice there is none of
 are errors as they are when set on the node.
@@ -2861,6 +2869,47 @@ level of detail without hangers, railing posts, road lines, sleepers
 and footings. A setting out of range is an `invalid-structure` error
 that names the node. Both take a `definition`
 ([Kinds and definitions](#kinds-and-definitions)).
+
+#### Parks
+
+`@vim3d/parks` makes what stands in a park and a square. Everything
+stands on the ground at y = 0, about the origin. Every kind, with its
+numbers and a picture, is in [the parks catalogue](parks/README.md).
+
+**`geo:playground`** is a floor `width` by `depth` of `surface`
+(`rubber`, `sand` or `bark`), a fence `fence` high round it (0: none)
+with a gate `gate` wide in the middle of its front, toward +z, and on
+it `swings`, `slides` and `climbers`, each on a round pad, set out from
+left to right in an order `seed` chooses, with `pods` stepping pods
+along the front. What does not fit is an error. Each thing in it is a
+node of its own: **`geo:swings`** (`seats` on a beam `height` high,
+each with `bay` of it, a `belt` or a `bucket`; `swing`, in degrees
+forward of straight down, is an input too, so that
+`expr /geo/swings/swing "sin($T * 2.4) * 30"` swings them),
+**`geo:slide`** (a platform `height` high at the origin, a ladder
+behind and a chute `length` toward +x with `bumps` rises) and
+**`geo:climber`** (`form` `dome`, a dome of bars; `net`, a mast with
+ropes to the ground; `helix`, two rails that wind upward; `radius`,
+`height`, `bars` round it and `rings` up it).
+
+**`geo:fountain`** is a pool of `radius` with a rim `rim` high and
+`wall` thick, round or (`plan` `square`) square, with `tiers` bowls on
+a stem and `jets` jets that rise `spray`. It gives `stone` and `water`
+apart as well as `geometry`, which is both. **`geo:monument`** is
+`steps` steps round a base `base` high and `width` wide, carrying
+(`form`) a figure, a `column` with a figure on top, or an `obelisk`,
+`height` in all. The figure is a person of `@vim3d/people`, `figure`
+tall, in `pose`, every part the colour `bronze`. **`geo:steps`** climb
+`rise` toward −z in `steps` treads each `tread` deep, `width` wide,
+with `sides` `walls`, `open` or `rails`; one tread is a ramp.
+**`geo:plaza`** is paving `width` by `depth`: `panels` about `panel`
+across with a `band` between them, `checker`, or `plain`, inside a
+`border`; `raised`, it has steps down across its front.
+
+A setting out of range is an `invalid-park` error that names the node.
+All of them take a `definition`
+([Kinds and definitions](#kinds-and-definitions)). A fence by itself is
+`geo:fence` of the buildings.
 
 #### Buildings
 
