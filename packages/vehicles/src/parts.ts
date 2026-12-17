@@ -15,6 +15,7 @@ export const vehicleNotes: Readonly<Record<string, Readonly<Record<string, strin
     steer: 'How far the front wheels are turned, in degrees: to the left with more than 0.', scoop: 'From 0.5, a scoop on the bonnet.', rearWheel: 'How much larger the back wheels are than the front.',
     rim: 'The radius of the rim of a wheel. 0: as its `wheels` have it.', noseLength: 'How long the nose is ahead of the bonnet. 0: 6% of the length; a bus has a short one for a flat front.',
     bed: 'From 0.5, the deck behind the cabin is an open bed.', board: 'From 0.5, an open car carries a surfboard in its other seat.',
+    people: 'How many people are aboard, the driver first: up to 4, or 2 in an open car, a van or a pickup. They show in an open car, or with `glass clear`.', seed: 'Who they are: another number, other people.',
   },
   'geo:motorcycle': {
     wheelbase: 'From the front axle to the back one.', wheel: 'The radius of a wheel.', tyre: 'The width of a wheel.', rake: 'How far its fork leans back, in degrees.', seat: 'The height of its seat.',

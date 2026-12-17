@@ -40,6 +40,33 @@ const sound = (mesh: Made): void => {
 const painted = (mesh: Made, [r, g, b]: number[]) => mesh.colors.filter((c, i) => i % 3 === 0 && c === r && mesh.colors[i + 1] === g && mesh.colors[i + 2] === b).length;
 const RED = { hex: '#ff0000', rgb: [1, 0, 0] };
 
+test('people aboard: a driver first, as many as there are seats for, and only where they show', () => {
+  const car = (props: Record<string, unknown>) => make<{ geometry: Made; glass: Made }>('geo:car', props).geometry;
+  const corners = (props: Record<string, unknown>) => car(props).positions.length / 3;
+  // Behind tinted glass nobody is made; with clear glass each one aboard adds to the mesh.
+  expect(corners({ kind: 'sedan', people: 4 })).toBe(corners({ kind: 'sedan' }));
+  const empty = corners({ kind: 'sedan', glass: 'clear' }), one = corners({ kind: 'sedan', glass: 'clear', people: 1 }), four = corners({ kind: 'sedan', glass: 'clear', people: 4 });
+  expect(one).toBeGreaterThan(empty + 300);
+  expect(four).toBeGreaterThan(one * 2 - empty);
+  // An open car shows its people as it comes, and seats two; so do a van and a pickup.
+  expect(corners({ kind: 'convertible', people: 2 })).toBeGreaterThan(corners({ kind: 'convertible' }) + 600);
+  for (const kind of ['convertible', 'van', 'pickup']) expect([kind, corners({ kind, glass: 'clear', people: 4 })]).toEqual([kind, corners({ kind, glass: 'clear', people: 2 })]);
+  // The same seed gives the same people; another gives others.
+  expect(car({ kind: 'sedan', glass: 'clear', people: 4, seed: 3 })).toEqual(car({ kind: 'sedan', glass: 'clear', people: 4, seed: 3 }));
+  expect(car({ kind: 'sedan', glass: 'clear', people: 4, seed: 3 }).colors).not.toEqual(car({ kind: 'sedan', glass: 'clear', people: 4, seed: 8 }).colors);
+  // They are inside it: no wider, no longer and no taller than the car, and nothing under its floor.
+  for (const kind of Object.keys(carKinds)) {
+    const bare = car({ kind, glass: 'clear' }), full = car({ kind, glass: 'clear', people: 4 });
+    sound(full);
+    for (const axis of [0, 1, 2]) {
+      expect([kind, axis, span(full, axis)[0]]).toEqual([kind, axis, span(bare, axis)[0]]);
+      // Only in an open car does anybody stand above it.
+      if (axis !== 1 || kind !== 'convertible') expect([kind, axis, span(full, axis)[1]]).toEqual([kind, axis, span(bare, axis)[1]]);
+    }
+  }
+  expect(refused('vim3d 2\nnode /geo/c geo:car\nset people 9\n')).toMatchObject({ code: 'invalid-vehicle', message: '/geo/c: people must be a number from 0 to 4' });
+});
+
 test('every vehicle is a node, and every kind of it is a sound mesh standing on the ground', () => {
   const nodes = vehicleNodeTypes();
   expect(nodes.map(node => node.type)).toEqual(['geo:car', 'geo:motorcycle', 'geo:tram']);

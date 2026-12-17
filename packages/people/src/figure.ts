@@ -481,6 +481,9 @@ function buildTote(addPart: Add, handM: M4, H: number): void {
  * Feet (or skateboard wheels) are automatically grounded cleanly at `baseY`.
 
 /** The solids of a figure, each with its slot, standing with its lowest point at y = 0 (on its board, if it rides one). */
+/** How high a figure's hips are when it stands: where it bends to sit, whatever its pose. */
+export const hipHeight = (heightM: number): number => (0.062 + 0.228 + 0.232) * heightM;
+
 export function figureSolids(spec: Figure): [string, Solid][] {
   const { build } = spec, rigged = false;
   const pose: Record<string, P> = Object.fromEntries(joints.map(joint => [joint, [...(spec.pose[joint] ?? [0, 0, 0])]]));

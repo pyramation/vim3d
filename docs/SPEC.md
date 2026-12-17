@@ -2468,6 +2468,15 @@ the windows are the `glass` output, a mesh of their own in
 `clearColor`: connect it to an object that is partly solid
 (`diffuse 1 1 1 0.25`) to see through them.
 
+`people` (0 to 4; 0) seats that many people in a car, the driver first
+with hands on the wheel (a car with `sensors` has no driver: all are
+passengers). An open car, a van, a cargo van and a car with a `bed`
+seat 2; more than there are seats for fills the seats. `seed` (0) says
+who they are. Each is a `geo:person` of `@vim3d/people` in the pose
+`sit`, made a little shorter where the roof is low, and part of
+`geometry`. They are made only where they show: in an open car, or
+with `glass clear`.
+
 `geo:motorcycle` is a motorcycle on its two wheels, its front toward
 +x: a `cruiser`, a `chopper` or a `standard`. Its numbers are
 `wheelbase`, `wheel`, `tyre`, `rake`, `seat`, `bars` and `steer`; its
