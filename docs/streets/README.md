@@ -35,6 +35,7 @@ The street runs along x with the middle of its road at z = 0.
 | `furniture` | | A list to stand along it in place of the kind's own. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `cars`, `traffic`, `people` | the kind's own | From 0 to 1: how many of the spaces along its curbs have a car in them, how busy its lanes are, and how many people are on its sidewalks. |
+| `time` | 0 | How many seconds have gone by. Those who walk have walked on, in step, and what drives has driven on, each along the street and round again from its other end. An expression drives it: `expr /geo/street/time "$T"`. The street itself is built once; only its people and cars are placed again at each frame. |
 | `seed` | 0 | Another shading of the paving, and other cars and people. |
 
 It gives `geometry`, and three more things: `lanterns`, the lit part of every lamp and signal; `trees`, a place
@@ -337,6 +338,7 @@ Where streets meet, about the origin: the asphalt where the roads cross, a sidew
 | `people` | -1 | How many people are on the sidewalks of its streets, from 0, none, to 1, crowded. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
+| `time` | 0 | How many seconds have gone by: those who walk have walked on and what drives has driven on, each along its own stretch of street and round again. An expression drives it: `expr /geo/town/time "$T"`. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
 | `control` | `none` | What stops traffic: a stop sign on each way in, or signals, green along x and red along z. One of `none`, `stop`, `signals`. |
 
@@ -411,6 +413,7 @@ Blocks of streets, about the origin: streets of one kind along x and of another 
 | `people` | -1 | How many people are on the sidewalks of its streets, from 0, none, to 1, crowded. -1: as the kinds have them. |
 | `far` | 0 | From further off than this, only the ground, lamps, signals and signs are drawn. 0: everything, always. |
 | `seed` | 0 | Another shading of the paving and scattering of wear. |
+| `time` | 0 | How many seconds have gone by: those who walk have walked on and what drives has driven on, each along its own stretch of street and round again. An expression drives it: `expr /geo/town/time "$T"`. |
 | `crossing` | `zebra` | The crossings over each way in. One of `zebra`, `ladder`, `lines`, `none`. |
 | `control` | `none` | What stops traffic: a stop sign on each way in, or signals, green along x and red along z. One of `none`, `stop`, `signals`. |
 | `edges` | `open` | Whether the streets run on past the outermost junctions, or stop at them. One of `open`, `closed`. |

@@ -175,7 +175,7 @@ you like. A street makes each kind once and draws it at every place one stands.
 
 ## People
 
-A street has people on its sidewalks (`people`, from 0 to 1): some walking one way or the other, some standing. With
+A street has people on its sidewalks (`people`, from 0 to 1): some walking one way or the other, some standing. With `time`, which an expression can drive (`expr /geo/street/time "$T"`), those who walk go along it in step and its traffic drives. With
 no sidewalk and no cars, a path, they walk on the road itself. Each is a `geo:person` from [`@vim3d/people`](../people/README.md); a few are made and each is drawn
 wherever one stands.
 

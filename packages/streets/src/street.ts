@@ -1,4 +1,5 @@
 import { fail } from '@vim3d/core';
+import { personKinds } from '@vim3d/people';
 import { carPaints } from '@vim3d/vehicles';
 
 import { chance, type Invalid, type Made, made, Mesh, type Places, type Props, type Vec3 } from './kit.js';
@@ -222,9 +223,9 @@ export interface BuiltStreet {
   width: number;
   far: number;
   /** Its cars for a number: each different car by name, with every place one of it stands. Another number, other cars. */
-  fleet: (salt: number) => Map<string, number[]>;
-  /** The car of a name `fleet` gave. */
-  car: (key: string) => Made;
+  fleet: (salt: number, time?: number) => Map<string, number[]>;
+  /** The car of a name `fleet` gave, and the person: at `time`, in the step of its walk it has got to. */
+  car: (key: string, time?: number) => Made;
   /**
    * What is strung along it (poles and their wires), for a street that is a way in to a junction: `lead` is how far
    * before its start the middle of the junction is, and `flip` stands what is on one side on the other.
@@ -234,8 +235,31 @@ export interface BuiltStreet {
 /** A thing strung along a street: one mesh and every place it stands, with its lantern and lights where it has them. */
 export interface Strung { key: string; geometry: Made; lantern?: Made; matrices: number[]; lights: Places['points']; points: Places['points'] }
 
-/** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. */
+/** How fast those who walk go, by pose, and what drives or runs in a lane, in scene units a second. */
+const paces: Readonly<Record<string, number>> = { walk: 1.4, stroll: 1.1, swagger: 1.2, jog: 3, 'carry-board': 1.3 };
+const pace = (kind: string, pose: string): number => (stands(kind, pose) ? 0 : paces[pose || String(personKinds[kind]?.choices?.pose ?? '')] ?? 0);
+const speeds = { car: 9, bus: 7, tram: 6 };
+const round = (x: number, from: number, to: number): number => from + ((((x - from) % (to - from)) + (to - from)) % (to - from));
+
+/**
+ * Streets that have been built, by what they were built from. A street through time is the same street with its
+ * people and cars somewhere else, so only they are made again at each frame.
+ */
+const builtBefore = new WeakMap<object, Map<string, BuiltStreet>>();
+
+/** Builds a street: see `streetOf`. `once` set to false leaves out what stands only at its ends. `time` is not part of it: `fleet` and `car` take one. */
 export function streetBuilt(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts, once = true): BuiltStreet {
+  if (!builtBefore.has(kinds)) builtBefore.set(kinds, new Map());
+  const kept = builtBefore.get(kinds)!, { time: _time, ...rest } = props, key = JSON.stringify([node, once, parts.length, rest]);
+  void _time;
+  if (!kept.has(key)) {
+    if (kept.size >= 48) kept.delete(kept.keys().next().value!);
+    kept.set(key, streetMade(rest, node, kinds, parts, once));
+  }
+  return kept.get(key)!;
+}
+
+function streetMade(props: Props, node: string, kinds: StreetKinds, parts: readonly StreetPart[], once: boolean): BuiltStreet {
   const invalid: Invalid = message => fail('invalid-street', `${node}: ${message}`);
   const { kind = 'residential', definition } = props;
   if (definition === undefined && (typeof kind !== 'string' || !Object.hasOwn(kinds, kind))) return invalid('kind must be one of ' + Object.keys(kinds).join(', '));
@@ -372,7 +396,7 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
   // path, a quiet alley) they walk on the road itself. A few are made, each drawn wherever one stands.
   const asked = number('people', typeof chosen.people === 'number' ? chosen.people : 0, 0, 1), crowd = walked || !(parked > 0 || busy > 0) ? asked : 0;
   let ways: ReturnType<typeof roadTraffic> | undefined;
-  const fleet = (salt: number): Map<string, number[]> => {
+  const fleet = (salt: number, time = 0): Map<string, number[]> => {
     const out = new Map<string, number[]>(), from = seed + salt * 7919;
     if (crowd > 0) {
       // A place every few steps along each sidewalk, clear of the curb and what stands by it where the sidewalk is wide enough.
@@ -385,16 +409,18 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
           const way = chance(i, 85 + s, from) < 0.5 ? 0 : Math.PI, turn = stands(kind, pose) ? chance(i, 87 + s, from) * 2 * Math.PI : way + (chance(i, 87 + s, from) - 0.5) * 0.3;
           const fx = Math.cos(turn), fz = Math.sin(turn);
           if (!out.has(key)) out.set(key, []);
-          out.get(key)!.push(fz, 0, -fx, 0, 0, 1, 0, 0, fx, 0, fz, 0, x + (chance(i, 89 + s, from) - 0.5) * 2, side ? curb : 0, side ? side * (half + near + chance(i, 90 + s, from) * (far2 - near)) : (chance(i, 90, from) - 0.5) * Math.max(0, width - 0.9), 1);
+          // Those who walk have gone on by `time`, and come round again from the other end.
+          const gone = pace(kind, pose) * time, at = x + (chance(i, 89 + s, from) - 0.5) * 2;
+          out.get(key)!.push(fz, 0, -fx, 0, 0, 1, 0, 0, fx, 0, fz, 0, gone ? round(at + Math.cos(way) * gone, x0 + 1, -x0 - 1) : at, side ? curb : 0, side ? side * (half + near + chance(i, 90 + s, from) * (far2 - near)) : (chance(i, 90, from) - 0.5) * Math.max(0, width - 0.9), 1);
         }
       });
     }
     if (!(parked > 0 || busy > 0)) return out;
     const { lanes, stalls, from: a, to: b } = ways ??= roadTraffic(road, node);
-    const put = (variant: readonly [string, number], x: number, z: number, way: number): void => {
+    const put = (variant: readonly [string, number], x: number, z: number, way: number, gone = 0): void => {
       const key = variant.join(' ');
       if (!out.has(key)) out.set(key, []);
-      out.get(key)!.push(way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, x, 0, z, 1);
+      out.get(key)!.push(way, 0, 0, 0, 0, 1, 0, 0, 0, 0, way, 0, gone ? round(x + way * gone, a, b) : x, 0, z, 1);
     };
     stalls.forEach((stall, i) => {
       if (chance(i, 91, from) < parked) put(parkedCars[Math.floor(chance(i, 92, from) * parkedCars.length)], stall.x + (chance(i, 93, from) - 0.5) * 0.3, stall.z, stall.way);
@@ -403,14 +429,21 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
       const rails = lane.type === 'drive' && (lane.kind === 'tracks' || lane.kind === 'cable'), bus = lane.type === 'bus' || rails, every = rails ? 70 : bus ? 40 : 16;
       if (!(lane.way && (lane.type === 'drive' || bus) && busy > 0)) return;
       for (let x = a + every / 2, i = 0; x < b - every / 2 + 1e-9; x += every, i++) {
-        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(rails ? [lane.kind === 'cable' ? 'tram:cablecar' : 'tram:streetcar', -1] : bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (rails ? 24 : bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way);
+        if (chance(i, 94 + l, from) < busy * (bus ? 0.6 : 1)) put(rails ? [lane.kind === 'cable' ? 'tram:cablecar' : 'tram:streetcar', -1] : bus ? ['bus', -1] : movingCars[Math.floor(chance(i, 95 + l, from) * movingCars.length)], x + (chance(i, 96 + l, from) - 0.5) * (every - (rails ? 24 : bus ? 13 : 6)), (lane.z0 + lane.z1) / 2, lane.way, (rails ? speeds.tram : bus ? speeds.bus : speeds.car) * time);
       }
     });
     return out;
   };
-  const car = (key: string): Made => {
+  // A car, and a person who stands, is the same whatever the time: each is made once.
+  const madeBefore = new Map<string, Made>();
+  const car = (key: string, time = 0): Made => {
+    const [name, , pose] = key.split(' '), still = time === 0 || !name.startsWith('person:') || pace(name.slice(7), pose ?? '') === 0;
+    if (still && !madeBefore.has(key)) madeBefore.set(key, carOf(key, 0));
+    return still ? madeBefore.get(key)! : carOf(key, time);
+  };
+  const carOf = (key: string, time: number): Made => {
     const [name, paint, pose] = key.split(' ');
-    if (name.startsWith('person:')) return part('geo:person').make({ kind: name.slice(7), ...(+paint >= 0 && { color: coats[+paint] }), ...(pose && { pose }) }, node).geometry as Made;
+    if (name.startsWith('person:')) return part('geo:person').make({ kind: name.slice(7), ...(+paint >= 0 && { color: coats[+paint] }), ...(pose && { pose }), ...(time !== 0 && pace(name.slice(7), pose ?? '') > 0 && { travel: pace(name.slice(7), pose ?? '') * time }) }, node).geometry as Made;
     if (name.startsWith('tram:')) return part('geo:tram').make({ kind: name.slice(5) }, node).geometry as Made;
     if (name.startsWith('moto:')) return part('geo:motorcycle').make({ kind: name.slice(5) }, node).geometry as Made;
     return part('geo:car').make({ kind: name, ...(+paint >= 0 && { color: carPaints[+paint] }) }, node).geometry as Made;
@@ -424,8 +457,6 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
       lamps.points.push(...one.lights);
     }
   }
-  // A street of a junction has its cars from the junction, which gives each of its streets cars of its own.
-  if (once) for (const [key, matrices] of fleet(0)) standing.push({ geometry: car(key), matrices, tall: false });
   return { ground: made(all), standing, lanterns, trees: places, lamps, road, ...(walked && { walk }), width, far, fleet, car, strings };
 }
 
@@ -434,7 +465,11 @@ export function streetBuilt(props: Props, node: string, kinds: StreetKinds = str
  * each side, and what stands along it. `trees` are places for trees and `lamps` where its lights are.
  */
 export function streetOf(props: Props, node: string, kinds: StreetKinds = streetKinds, parts: readonly StreetPart[] = standingParts): { geometry: unknown; lanterns: unknown; trees: Places; lamps: Places } {
-  const { ground, standing, lanterns, trees, lamps, far } = streetBuilt(props, node, kinds, parts);
+  const built = streetBuilt(props, node, kinds, parts), { ground, lanterns, trees, lamps, far } = built;
+  const time = props.time ?? 0;
+  if (typeof time !== 'number' || !Number.isFinite(time)) return fail('invalid-street', `${node}: time must be a number of seconds`);
+  // Its cars and its people, where they are at `time`.
+  const standing = [...built.standing, ...[...built.fleet(0, time)].map(([key, matrices]) => ({ geometry: built.car(key, time), matrices, tall: false }))];
   const drawn = (which: readonly Drawn[]): unknown[] => which.map(({ geometry, matrices }) => ({ kind: 'instances', matrices, geometry }));
   const full = { kind: 'merge', geometries: [ground, ...drawn(standing)] };
   return {
