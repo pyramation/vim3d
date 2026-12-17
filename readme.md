@@ -14,9 +14,7 @@ terrain and buildings for a city scene.
 
 [![Vim3D aerial render of San Francisco's Civic Center and Market Street](assets/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 
-*Rendered in Blender Cycles from [DataSF](https://datasf.org/opendata/)
-building, park, and street-tree data on
-[Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).*
+*Rendered in Blender Cycles from the [San Francisco data repo](https://github.com/san-francisco-data/vim3d-sf-starter).*
 
 ## Contents
 
@@ -39,13 +37,17 @@ building, park, and street-tree data on
 
 ## Install
 
-You need Node.js 22+ and pnpm. From a terminal:
+With Node.js 24 or newer, install the CLI globally:
+
+```sh
+npm install -g vim3d
+```
+
+Clone the repository for the example scenes:
 
 ```sh
 git clone https://github.com/vim3d/vim3d.git
 cd vim3d
-pnpm install --frozen-lockfile
-pnpm --filter "@vim3d/cli..." -r build
 ```
 
 ## Open your first scene
@@ -53,25 +55,26 @@ pnpm --filter "@vim3d/cli..." -r build
 From the repository root:
 
 ```sh
-node starter/vim3d.mjs check street
-node starter/vim3d.mjs view street
+vim3d check starter/scenes/street.vim3d
+vim3d view starter/scenes/street.vim3d
 ```
 
-`check` should print `ok    street`. The viewer opens in your browser. Try
+`check` exits silently if the scene is valid. The viewer opens in your browser. Try
 changing `set kind main` to `set kind avenue` in the
 [street scene](starter/scenes/street.vim3d). Save to see the street update.
 
 ## Render a PNG
 
-Install Chrome or Chromium (or point `CHROME` at its executable), then run this
-from a second terminal at the repository root, or stop the viewer with Ctrl+C:
+Install Chrome or Chromium, then run this from a second terminal at the
+repository root, or stop the viewer with Ctrl+C:
 
 ```sh
-node starter/vim3d.mjs render street --size 960x480
+vim3d render starter/scenes/street.vim3d --frames 0-0 --out starter/out/street --size 960x480
 ```
 
-Open `starter/out/street.png` to see the result. It reflects the version of the
-scene you last saved.
+Open `starter/out/street/shot-0001.png` to see the result. If the browser
+executable is not named `google-chrome`, add `--browser /path/to/executable`.
+To render again, choose a new output directory or remove the previous PNG.
 
 ## What to try next
 
@@ -82,7 +85,7 @@ scene you last saved.
 
 ## Find your way around the repo
 
-- [`starter/`](starter/README.md): nine ready-to-run scenes and one command wrapper.
+- [`starter/`](starter/README.md): nine ready-to-run scenes.
 - [`docs/`](docs/): language and asset guides, including runnable
   [scene examples](docs/examples/).
 - [`packages/`](packages/): the runtime, CLI, viewers, and asset libraries.

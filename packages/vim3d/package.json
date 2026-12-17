@@ -1,7 +1,7 @@
 {
   "name": "vim3d",
-  "version": "0.4.2",
-  "description": "Vim3D, the vi-style 3D modeler and scene viewer; in JavaScript this is vim3d.js",
+  "version": "0.5.0",
+  "description": "Vim3D command-line tools and browser API for 3D scenes",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/vim3d/vim3d",
   "license": "BSD-3-Clause",
@@ -9,6 +9,9 @@
   "main": "index.js",
   "module": "index.js",
   "types": "index.d.ts",
+  "bin": {
+    "vim3d": "cli.js"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
@@ -28,10 +31,11 @@
     "url": "https://github.com/vim3d/vim3d/issues"
   },
   "scripts": {
-    "build": "makage assets && cp src/index.js src/index.d.ts dist/",
+    "build": "tsc -p tsconfig.json && makage assets && cp src/index.js src/index.d.ts dist/",
     "clean": "makage clean"
   },
   "dependencies": {
+    "@vim3d/cli": "workspace:^",
     "vim3d.js": "workspace:^"
   },
   "devDependencies": {

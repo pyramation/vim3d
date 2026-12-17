@@ -437,6 +437,9 @@ importers:
 
   packages/vim3d:
     dependencies:
+      '@vim3d/cli':
+        specifier: workspace:^
+        version: link:../cli/dist
       vim3d.js:
         specifier: workspace:^
         version: link:../vim3d.js/dist

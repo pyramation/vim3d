@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.5.0](https://github.com/vim3d/vim3d/compare/vim3d@0.4.2...vim3d@0.5.0) (2026-12-17)
+
+### Features
+
+* Expose the Vim3D command-line tools as the `vim3d` binary.
+
 ## [0.4.2](https://github.com/pyramation/vim3d/compare/vim3d@0.4.1...vim3d@0.4.2) (2026-12-06)
 
 **Note:** Version bump only for package vim3d
