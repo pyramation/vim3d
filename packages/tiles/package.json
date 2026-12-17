@@ -3,6 +3,10 @@
   "version": "0.11.0",
   "description": "Stream spatial tiles for Vim3D scenes on demand.",
   "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vim3d/vim3d"
+  },
   "main": "index.js",
   "module": "esm/index.js",
   "types": "index.d.ts",
