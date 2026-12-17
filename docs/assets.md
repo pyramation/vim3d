@@ -14,6 +14,7 @@ pictures every kind it has:
 | `@vim3d/people` | People by kind, with builds, clothes, hair, hats, bags and poses. | [people](people/README.md) |
 | `@vim3d/buildings` | Buildings, rows of houses, and their windows, doors, roofs and ornament. | [buildings](buildings/README.md) |
 | `@vim3d/structures` | Suspension bridges and viaducts. | [structures](structures/README.md) |
+| `@vim3d/parks` | Playgrounds and what is in them, fountains, monuments, steps and paved squares. | [parks](parks/README.md) |
 | `@vim3d/plants` | Trees, palms, shrubs, flowers, lawns, hedges and beds. | [plants](plants/README.md) |
 | `@vim3d/patterns` | Skies, clouds, water and surfaces. | [patterns](patterns/README.md) |
 
@@ -64,7 +65,7 @@ out: the node's `kind`, or its first), so it says only what differs:
 A setting of the node is still laid over the definition, and what is wrong in one is an error that names the node
 and the setting.
 
-These nodes take a definition of this shape: `geo:car`, `geo:motorcycle`, `geo:tram`, `geo:person`, `geo:bridge`, `geo:viaduct`, and the things
+These nodes take a definition of this shape: `geo:car`, `geo:motorcycle`, `geo:tram`, `geo:person`, `geo:bridge`, `geo:viaduct`, `geo:playground`, `geo:swings`, `geo:slide`, `geo:climber`, `geo:fountain`, `geo:monument`, `geo:steps`, `geo:plaza`, and the things
 that stand in a street: `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`,
 `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`,
 `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox`, `geo:cover` and `geo:patch`.

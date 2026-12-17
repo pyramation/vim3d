@@ -31,7 +31,7 @@ terrain and buildings for a city scene.
 - 📝 **Plain-text scenes** — Describe geometry, lighting, cameras, and animation in [`.vim3d` files](docs/SPEC.md).
 - 🔄 **Live Three.js preview** — Open a scene in the browser and see your changes as you save.
 - 🎬 **Blender Cycles rendering** — Render frames with [`@vim3d/blender`](packages/blender/README.md).
-- 🏙️ **Procedural assets** — Generate buildings, streets, bridges, people, vehicles, and plants from the [asset library](docs/assets.md).
+- 🏙️ **Procedural assets** — Generate buildings, streets, bridges, parks, people, vehicles, and plants from the [asset library](docs/assets.md).
 - 🗺️ **Live public map data** — Stream terrain and city data into a scene, as in the [San Francisco walkthrough](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md).
 - 🤖 **Agent skills** — Give your coding agent [guides for authoring scenes and sourcing public data](.agents/skills/README.md).
 

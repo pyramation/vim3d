@@ -1,6 +1,6 @@
 # Vim3D starter
 
-A place to start with Vim3D: eleven scenes of a few lines each, and commands to check, look at and render
+A place to start with Vim3D: twelve scenes of a few lines each, and commands to check, look at and render
 them. Nothing here is a model file. Every street, house, car, person, tree and sky is made by a node from one of Vim3D's
 packages of digital assets, from a kind, a few numbers and a seed.
 
@@ -11,7 +11,7 @@ packages of digital assets, from a kind, a few numbers and a seed.
 | ![Cars](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cars.jpg) `cars` | ![The street after dark](https://raw.githubusercontent.com/vim3d/gallery/main/starter/night.jpg) `night` |
 | ![A street with a cable car](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cable-car.jpg) `cable-car` | ![A waterfront](https://raw.githubusercontent.com/vim3d/gallery/main/starter/waterfront.jpg) `waterfront` |
 | ![People on a sidewalk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/people.jpg) `people` | ![People walking](https://raw.githubusercontent.com/vim3d/gallery/main/starter/walkers.gif) `walkers` |
-| ![A bridge over a strait](https://raw.githubusercontent.com/vim3d/gallery/main/starter/bridge.jpg) `bridge` | |
+| ![A bridge over a strait](https://raw.githubusercontent.com/vim3d/gallery/main/starter/bridge.jpg) `bridge` | ![A park](https://raw.githubusercontent.com/vim3d/gallery/main/starter/park.jpg) `park` |
 
 ## The first five minutes
 
@@ -79,11 +79,12 @@ Each package has a page that shows every kind it has, with pictures and every se
 | `@vim3d/vehicles` | `geo:car`, `geo:motorcycle`, `geo:tram`; fourteen kinds of car, van and bus, three motorcycles, three trams | [vehicles](../docs/vehicles/README.md) |
 | `@vim3d/people` | `geo:person`; eight kinds of person, eleven poses, and their clothes, hair, hats, bags and what they carry | [people](../docs/people/README.md) |
 | `@vim3d/structures` | `geo:bridge`, `geo:viaduct`; three kinds of suspension bridge, and viaducts on piers or arches for a road, a railway or a path | [structures](../docs/structures/README.md) |
+| `@vim3d/parks` | `geo:playground`, `geo:swings`, `geo:slide`, `geo:climber`, `geo:fountain`, `geo:monument`, `geo:steps`, `geo:plaza` | [parks](../docs/parks/README.md) |
 | `@vim3d/buildings` | `geo:building`, `geo:row`; nine kinds of building, and their windows, doors, roofs and ornament as nodes of their own | [buildings](../docs/buildings/README.md) |
 | `@vim3d/plants` | `geo:plant`, `geo:lawn`, `geo:hedge`, `geo:bed`; trees, palms, shrubs, flowers, grass | [plants](../docs/plants/README.md) |
 | `@vim3d/patterns` | `geo:pattern`, `geo:water`, `geo:clouds`, and skies by name (`include skies/fair.vim3d`) | [patterns](../docs/patterns/README.md) |
 
-The command-line tool has all seven built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
+The command-line tool has all eight built in, through `@vim3d/assets`: a scene uses any of their nodes with nothing
 to import. [Digital assets](../docs/assets.md) says how kinds, settings and definitions work for all of them, and
 how to add your own. The whole
 language is in [the specification](../docs/SPEC.md).
