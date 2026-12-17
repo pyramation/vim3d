@@ -100,7 +100,7 @@ export function catalogPart(part: Part, notes: Readonly<Record<string, Readonly<
 
 const list = (names: readonly string[]): string => names.map(name => '`' + name + '`').join(', ');
 
-/** A part's section of its package's page, in Markdown, with its pictures from `images/`. */
+/** A part's section of its package's page, in Markdown, with its pictures from `images`: a folder, or an address. */
 export function partMarkdown(part: CatalogPart, images = 'images'): string {
   let text = `### \`${part.type}\`\n\n${part.pictures.map(picture => `![${picture.labels.join(', ')}](${images}/${picture.name}.jpg)\n\n`).join('')}${part.about}\n\n`;
   // A part with kinds and settings both (a road): its kinds are sections, and its settings are its own.

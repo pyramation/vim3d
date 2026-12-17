@@ -298,8 +298,8 @@ function shownAs(picture: PlantPicture, images: string): string {
 }
 const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 
-/** The catalogue as a page of Markdown, with its pictures at `images/<name>.jpg`. */
-export function plantCatalogMarkdown(catalog: PlantCatalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function plantCatalogMarkdown(catalog: PlantCatalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants'): string {
   let page = `# Plants: the catalogue
 
 Everything \`@vim3d/plants\` grows by name: ${catalog.kinds.length} kinds of plant, and the parts they are made of. Each is a node in a

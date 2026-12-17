@@ -5,6 +5,12 @@ import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
 import { buildingCatalog, buildingKinds, buildingNodeTypes, buildings, catalogMarkdown } from '../dist/index.js';
 
+// Pictures are in the gallery (github.com/vim3d/gallery). Where a checkout of it is at hand ($VIM3D_GALLERY, or a
+// folder named gallery beside this repository) each picture the page shows is looked for in it; CI has one.
+const pictureBase = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/buildings';
+const gallery = [process.env.VIM3D_GALLERY, resolve(__dirname, '../../../../gallery')].map(dir => dir && resolve(dir, 'catalog/buildings')).find(dir => dir && existsSync(dir));
+const missingPictures = (shown: readonly string[]): string[] => (gallery ? shown.filter(link => !existsSync(resolve(gallery, link.slice(pictureBase.length + 1)))) : []);
+
 const contexts = buildings();
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -17,7 +23,7 @@ const pictures = [...catalog.kinds, ...catalog.paints, ...catalog.parts].flatMap
 test('the catalogue page and the paint charts are what the package writes', () => {
   // Out of step? `node scripts/catalog.mjs` writes them again.
   expect(readFileSync(resolve(docs, 'README.md'), 'utf8')).toBe(catalogMarkdown(catalog));
-  for (const paints of catalog.paints) expect(readFileSync(resolve(docs, `images/paints-${paints.name}.svg`), 'utf8')).toBe(paints.chart);
+  if (gallery) for (const paints of catalog.paints) expect(readFileSync(resolve(gallery, `paints-${paints.name}.svg`), 'utf8')).toBe(paints.chart);
 });
 
 test('every kind is described: what it is, each number, each paint by name', () => {
@@ -87,9 +93,9 @@ test('a row is in the catalogue with every setting its node takes', () => {
 
 test('every picture the page shows is there', () => {
   const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
-  const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
+  const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
   expect(shown.length).toBe(pictures.length + catalog.paints.length);
-  expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
+  expect(missingPictures(shown)).toEqual([]);
 });
 
 test('every paint of every kind can be named, and a paint changes only the colours', () => {

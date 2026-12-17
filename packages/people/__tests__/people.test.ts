@@ -7,6 +7,12 @@ import { patterns, withSkies } from '@vim3d/patterns';
 
 import { figureSolids, joints, people, peopleCatalog, peopleCatalogMarkdown, peopleNodeTypes, personChoices, personColors, personKinds, personParts, poses } from '../dist/index.js';
 
+// Pictures are in the gallery (github.com/vim3d/gallery). Where a checkout of it is at hand ($VIM3D_GALLERY, or a
+// folder named gallery beside this repository) each picture the page shows is looked for in it; CI has one.
+const pictureBase = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people';
+const gallery = [process.env.VIM3D_GALLERY, resolve(__dirname, '../../../../gallery')].map(dir => dir && resolve(dir, 'catalog/people')).find(dir => dir && existsSync(dir));
+const missingPictures = (shown: readonly string[]): string[] => (gallery ? shown.filter(link => !existsSync(resolve(gallery, link.slice(pictureBase.length + 1)))) : []);
+
 const contexts = people(patterns());
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -145,9 +151,9 @@ describe('the catalogue', () => {
     // Out of step? `node scripts/catalog.mjs` writes it again.
     const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
     expect(page).toBe(peopleCatalogMarkdown(catalog));
-    const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
-    expect(shown.sort()).toEqual(pictures.map(picture => `images/${picture.name}.jpg`).sort());
-    expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
+    const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
+    expect(shown.sort()).toEqual(pictures.map(picture => `${pictureBase}/${picture.name}.jpg`).sort());
+    expect(missingPictures(shown)).toEqual([]);
   });
 
   test('a person is described: what it is, each number, each kind, and a picture of every choice', () => {

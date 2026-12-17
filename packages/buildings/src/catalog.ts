@@ -394,8 +394,8 @@ function shownAs(picture: Picture, images: string): string {
 const list = (names: readonly string[]): string => names.map(name => '`' + name + '`').join(', ');
 const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 
-/** The catalogue as a page of Markdown, with its pictures at `images/<name>.jpg` and its paint charts at `images/<name>.svg`. */
-export function catalogMarkdown(catalog: Catalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function catalogMarkdown(catalog: Catalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/buildings'): string {
   let page = `# Buildings: the catalogue
 
 Everything \`@vim3d/buildings\` makes: ${catalog.kinds.length} kinds of building, their paints, and the ${catalog.parts.length} parts they are built

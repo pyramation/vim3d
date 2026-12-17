@@ -3,6 +3,12 @@ import { resolve } from 'node:path';
 
 import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
+// Pictures are in the gallery (github.com/vim3d/gallery). Where a checkout of it is at hand ($VIM3D_GALLERY, or a
+// folder named gallery beside this repository) each picture the page shows is looked for in it; CI has one.
+const pictureBase = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants';
+const gallery = [process.env.VIM3D_GALLERY, resolve(__dirname, '../../../../gallery')].map(dir => dir && resolve(dir, 'catalog/plants')).find(dir => dir && existsSync(dir));
+const missingPictures = (shown: readonly string[]): string[] => (gallery ? shown.filter(link => !existsSync(resolve(gallery, link.slice(pictureBase.length + 1)))) : []);
+
 import {
   barkPatterns, bedKinds, crownShapes, hedgeKinds, lawnKinds, leafShapes, plantCatalogMarkdown, plantKinds, plantNodeTypes, plants, plantsCatalog, venations,
 } from '../dist/index.js';
@@ -76,9 +82,9 @@ test('every picture is a scene that builds, with one thing for each label', () =
 
 test('every picture the page shows is there', () => {
   const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
-  const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
+  const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
   expect(shown.length).toBe(pictures.length + 1);
-  expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
+  expect(missingPictures(shown)).toEqual([]);
 });
 
 test('a host that adds a kind gets it in its catalogue', () => {

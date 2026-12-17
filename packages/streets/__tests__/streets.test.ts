@@ -7,6 +7,12 @@ import { patterns, withSkies } from '@vim3d/patterns';
 import { plants } from '@vim3d/plants';
 import { vehicles } from '@vim3d/vehicles';
 
+// Pictures are in the gallery (github.com/vim3d/gallery). Where a checkout of it is at hand ($VIM3D_GALLERY, or a
+// folder named gallery beside this repository) each picture the page shows is looked for in it; CI has one.
+const pictureBase = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/streets';
+const gallery = [process.env.VIM3D_GALLERY, resolve(__dirname, '../../../../gallery')].map(dir => dir && resolve(dir, 'catalog/streets')).find(dir => dir && existsSync(dir));
+const missingPictures = (shown: readonly string[]): string[] => (gallery ? shown.filter(link => !existsSync(resolve(gallery, link.slice(pictureBase.length + 1)))) : []);
+
 import {
   arc, armNames, aside, barrierKinds, coneKinds, coverKinds, gridOf, junctionKinds, junctionOf,
   laneTypes, lettering, lineKinds, type Made, markingKinds, newsboxKinds, patchKinds, pavingKinds, pavingMost, type Places, poleKinds, roadKinds, roadTraffic, roadWidth,
@@ -915,9 +921,9 @@ describe('the catalogue', () => {
     // Out of step? `node scripts/catalog.mjs` writes it again.
     const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
     expect(page).toBe(streetCatalogMarkdown(catalog));
-    const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
-    expect(shown.sort()).toEqual(pictures.map(picture => `images/${picture.name}.jpg`).sort());
-    expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
+    const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
+    expect(shown.sort()).toEqual(pictures.map(picture => `${pictureBase}/${picture.name}.jpg`).sort());
+    expect(missingPictures(shown)).toEqual([]);
   });
 
   test('every part and every street is described: what it is, each number, each kind', () => {

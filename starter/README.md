@@ -6,11 +6,11 @@ packages of digital assets, from a kind, a few numbers and a seed.
 
 | | |
 |---|---|
-| ![A main street](images/street.jpg) `street` | ![A row of painted houses](images/houses.jpg) `houses` |
-| ![A neighbourhood](images/neighbourhood.jpg) `neighbourhood` | ![A garden](images/garden.jpg) `garden` |
-| ![Cars](images/cars.jpg) `cars` | ![The street after dark](images/night.jpg) `night` |
-| ![A street with a cable car](images/cable-car.jpg) `cable-car` | ![A waterfront](images/waterfront.jpg) `waterfront` |
-| ![People on a sidewalk](images/people.jpg) `people` | |
+| ![A main street](https://raw.githubusercontent.com/vim3d/gallery/main/starter/street.jpg) `street` | ![A row of painted houses](https://raw.githubusercontent.com/vim3d/gallery/main/starter/houses.jpg) `houses` |
+| ![A neighbourhood](https://raw.githubusercontent.com/vim3d/gallery/main/starter/neighbourhood.jpg) `neighbourhood` | ![A garden](https://raw.githubusercontent.com/vim3d/gallery/main/starter/garden.jpg) `garden` |
+| ![Cars](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cars.jpg) `cars` | ![The street after dark](https://raw.githubusercontent.com/vim3d/gallery/main/starter/night.jpg) `night` |
+| ![A street with a cable car](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cable-car.jpg) `cable-car` | ![A waterfront](https://raw.githubusercontent.com/vim3d/gallery/main/starter/waterfront.jpg) `waterfront` |
+| ![People on a sidewalk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/people.jpg) `people` | |
 
 ## The first five minutes
 

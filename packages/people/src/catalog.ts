@@ -47,8 +47,8 @@ export function peopleCatalog(parts: readonly Part[] = personParts): PeopleCatal
   return { parts: parts.map(part => catalogPart(part, personNotes, pictures(part))) };
 }
 
-/** The catalogue as a page of Markdown, with pictures from `images/`. */
-export function peopleCatalogMarkdown(catalog: PeopleCatalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function peopleCatalogMarkdown(catalog: PeopleCatalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people'): string {
   const person = catalog.parts[0], picture = (choice: string): string =>
     person.pictures.filter(one => one.name === `person-${choice}` || one.name.startsWith(`person-${choice}-`)).map(one => `![${one.labels.join(', ')}](${images}/${one.name}.jpg)\n\n`).join('');
   const choices = Object.keys(personChoices);

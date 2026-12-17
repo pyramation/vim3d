@@ -34,9 +34,9 @@ A kind is a whole person: a build, clothes, a pose and colours. Anything about i
 
 ### `geo:person`
 
-![commuter, skater, professional, tourist](images/person.jpg)
+![commuter, skater, professional, tourist](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person.jpg)
 
-![shopper, courier, jogger, child](images/person-2.jpg)
+![shopper, courier, jogger, child](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-2.jpg)
 
 A person, standing on the ground about the origin and facing +z, with the left hand toward +x.
 
@@ -63,45 +63,45 @@ Colours: `skinColor` #d49d79, `hairColor` #221b18, `hatColor` #9e3e2c, `color` #
 
 ## `pose`
 
-![idle, sit-ground, jog, walk, swagger, wave](images/person-pose.jpg)
+![idle, sit-ground, jog, walk, swagger, wave](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-pose.jpg)
 
-![stroll, carry-board, ride-board, sit, look-up](images/person-pose-2.jpg)
+![stroll, carry-board, ride-board, sit, look-up](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-pose-2.jpg)
 
 How the person stands, walks or sits. Pictured without what the kind carries. One of `idle`, `sit-ground`, `jog`, `walk`, `swagger`, `wave`, `stroll`, `carry-board`, `ride-board`, `sit`, `look-up`.
 
 ## `outerwear`
 
-![hoodie, jacket, puffer, coat, tee](images/person-outerwear.jpg)
+![hoodie, jacket, puffer, coat, tee](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-outerwear.jpg)
 
 What is worn on top. A `tee` has short sleeves and bare arms; a `coat` falls to the knee; a `puffer` is quilted. One of `hoodie`, `jacket`, `puffer`, `coat`, `tee`.
 
 ## `hair`
 
-![short, long, ponytail, afro, buzz, bob](images/person-hair.jpg)
+![short, long, ponytail, afro, buzz, bob](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-hair.jpg)
 
 The hair, pictured without a hat. Under a hat it is tucked in. One of `short`, `long`, `ponytail`, `afro`, `buzz`, `bob`.
 
 ## `hat`
 
-![none, beanie, cap, cap-backwards, bucket, helmet](images/person-hat.jpg)
+![none, beanie, cap, cap-backwards, bucket, helmet](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-hat.jpg)
 
 What is worn on the head. One of `none`, `beanie`, `cap`, `cap-backwards`, `bucket`, `helmet`.
 
 ## `bag`
 
-![none, daypack, courier, messenger](images/person-bag.jpg)
+![none, daypack, courier, messenger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-bag.jpg)
 
 What is carried on the back or across the body, pictured from behind. One of `none`, `daypack`, `courier`, `messenger`.
 
 ## `carries`
 
-![none, cup, tote, board, riding](images/person-carries.jpg)
+![none, cup, tote, board, riding](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-carries.jpg)
 
 What is in the hands, or under the feet. `board` is a skateboard under the arm, made for the pose `carry-board`; `riding` is one under the feet, made for `ride-board`. One of `none`, `cup`, `tote`, `board`, `riding`.
 
 ## `glasses`
 
-![none, sunglasses](images/person-glasses.jpg)
+![none, sunglasses](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/people/person-glasses.jpg)
 
 With `sunglasses` the eyes are covered. One of `none`, `sunglasses`.
 

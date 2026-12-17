@@ -55,19 +55,19 @@ The pictures of the kinds below are made this way.
 
 ### `geo:car`
 
-![sedan, taxi, hatchback](images/car.jpg)
+![sedan, taxi, hatchback](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car.jpg)
 
-![suv, crossover, robotaxi](images/car-2.jpg)
+![suv, crossover, robotaxi](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-2.jpg)
 
-![shuttle, convertible, lowrider](images/car-3.jpg)
+![shuttle, convertible, lowrider](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-3.jpg)
 
-![muscle, pickup, van](images/car-4.jpg)
+![muscle, pickup, van](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-4.jpg)
 
-![cargo-van, bus](images/car-5.jpg)
+![cargo-van, bus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-5.jpg)
 
-![none, stripes, pinstripe, two-tone, checker, band](images/car-livery.jpg)
+![none, stripes, pinstripe, two-tone, checker, band](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-livery.jpg)
 
-![sedan, crossover, cargo-van, shuttle](images/car-tinted.jpg)
+![sedan, crossover, cargo-van, shuttle](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/car-tinted.jpg)
 
 A vehicle, standing on the road with its front toward +x: a car, a van or a bus. A street parks them along its curbs and drives them in its lanes.
 
@@ -100,7 +100,7 @@ Besides `geometry` it gives `glass`: With `glass clear`: its windows, as a mesh 
 
 ### `geo:motorcycle`
 
-![cruiser, chopper, standard](images/motorcycle.jpg)
+![cruiser, chopper, standard](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/motorcycle.jpg)
 
 A motorcycle, standing on its wheels with its front toward +x. A street parks one in a space now and then.
 
@@ -122,11 +122,11 @@ Colours: `color` #1f4f8a, `bandColor` #d2a03a, `trimColor` #232428, `chromeColor
 
 ### `geo:tram`
 
-![cablecar](images/tram.jpg)
+![cablecar](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/tram.jpg)
 
-![streetcar](images/tram-2.jpg)
+![streetcar](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/tram-2.jpg)
 
-![tram](images/tram-3.jpg)
+![tram](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles/tram-3.jpg)
 
 A car that runs on rails in the street, its front toward +x. A street runs them in its lanes that have `tracks` or a `cable`.
 
