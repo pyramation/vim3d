@@ -62,13 +62,3 @@ The [pnpm workspace](pnpm-workspace.yaml) lives at the repository root.
 | [`@vim3d/blender`](packages/blender) | Export scene frames for Blender Cycles. |
 | [`@vim3d/assets`](packages/assets) and [`@vim3d/kit`](packages/kit) | Use the procedural asset library or write your own asset packages. |
 | [`@vim3d/geojson`](packages/geojson) and [`@vim3d/tiles`](packages/tiles) | Project map data and stream tiles or elevation as the camera moves. |
-
-## Legacy C++: where Vim3D began
-
-Vim3D started as a vi-style modeler and scene viewer written in C++ and OpenGL.
-You could type commands directly into the window or run the same commands from
-a scene file. The original application, bundled scenes, and native tests now
-live in [`cpp/`](cpp/README.md); see the [build instructions](docs/build.md)
-and the [legacy scene format](docs/LEGACY-SPEC.md).
-
-<img width="420" alt="The original Vim3D scene and editor in action" src="https://user-images.githubusercontent.com/545047/116325858-06630980-a778-11eb-83ca-dea22267ad7c.gif">

@@ -216,7 +216,7 @@ To use more than one dataset in a builder, declare named secondary object
 inputs with `builders.register('geo:buildings', build, props, ['streets'])`.
 For `vim3d-cli view --builders`, the equivalent registration is
 `{ type: 'geo:buildings', build, props, sourcePorts: ['streets'] }`. Use
-ordinary Spec 2 connections (and ordinary storage-graph connect edges):
+ordinary Vim3D connections (and ordinary storage-graph connect edges):
 
 ```vim3d
 connect /geo/footprints/source /geo/buildings/source

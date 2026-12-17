@@ -1,7 +1,5 @@
 # vim3d
 
-[Vim3D](https://github.com/vim3d/vim3d) is a vi-style 3D modeling, animation and scene viewer written in C++ and OpenGL.
-
 This package re-exports [`vim3d.js`](https://www.npmjs.com/package/vim3d.js), the Emscripten build that runs Vim3D on a canvas in the browser.
 
 ```js

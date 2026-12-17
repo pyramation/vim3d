@@ -17,14 +17,11 @@ Give a city repository its own skill for local endpoints, fields and quirks
 beside the installed skills. The [San Francisco guide](sf-city.md) is a
 worked example; none of the generic skills requires its datasets.
 
-With the scene skill, the agent writes the same plain-text commands a person
-can enter in the Vim3D window. For example, ask:
-“Create a scene with a sphere moving sideways, record it at 320×240, and show me
-the first, middle, and last frames.” The agent can start from
-[`scenes/record-demo`](../cpp/scenes/record-demo), set a fresh output directory,
-run the binary under Xvfb if necessary, and validate the files before
-reporting them.
+With the scene skill, the agent writes plain-text scene files. For example,
+ask: “Create a scene with a sphere moving sideways, render it at 320×240, and
+show me the first, middle, and last frames.” The agent can validate the scene
+with `vim3d-cli check` and render frames into a fresh output directory.
 
 Skills are instructions; they do not install a runtime or add an API.
-See the [scene format](scenes.md) and
-[recorder guide](recording.md) for the underlying interface.
+See the [Vim3D specification](SPEC.md) and
+[CLI rendering guide](../packages/cli/README.md#render) for details.

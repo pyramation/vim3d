@@ -6,7 +6,7 @@
 
 Add `--terrain 'https://example.com/terrarium/{z}/{x}/{y}.png'` to stream
 Terrarium XYZ tiles for the view. The command samples only intersecting tiles
-at zoom 12 (at most 24), builds a Spec 2 heightfield, and raises building
+at zoom 12 (at most 24), builds a heightfield, and raises building
 footprints to match where the DEM covers them. Footprints without any
 covered vertices are omitted. DEM heights are relative to the DEM sample at the EXIF
 location, not converted from a vertical datum to WGS84 ellipsoid heights.
@@ -52,7 +52,7 @@ vim3d-cli photo input.jpg \
   --source https://example.com/data/buildings.pmtiles --out preview
 ```
 
-The output directory contains a reusable Spec 2 massing scene with the refined
+The output directory contains a reusable Vim3D massing scene with the refined
 camera (`photo.vim3d`) and three PNGs:
 
 - `shot-1.png`: the photo projected onto the geometry from the refined pose.
@@ -104,8 +104,8 @@ it does not load 3D Tiles or implement interactive refinement.
 
 ## Scene commands
 
-The npm package `@vim3d/cli` provides the `vim3d-cli` executable for checking,
-evaluating, rendering and viewing Spec 2 scenes:
+Use `vim3d-cli` from the npm package `@vim3d/cli` to check, evaluate, render
+and view Vim3D scenes:
 
 ```sh
 npx --package @vim3d/cli vim3d-cli check path/to/scene.vim3d

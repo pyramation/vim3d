@@ -24,9 +24,7 @@ a comment to the end of the line; a `#` within a word or quoted operand is liter
 
 ### Text expansion
 
-Expansion happens before compilation. No header is required to enable it.
-The first nonblank, noncomment line may be `vim3d 1` or `vim3d 2`; this
-optional line does not change expansion or evaluation.
+Expansion happens before compilation. No header is required.
 
 - `include FILE` inserts FILE's lines at that point in the same scene scope.
   Relative include paths are resolved from the file containing the directive.
@@ -643,12 +641,10 @@ no host-language coercion is allowed.
 | `pow(x,y)`, `sqrt(x)`, `exp(x)`, `log(x)` | Real power, nonnegative square root, base-e exponent and natural log (positive argument). |
 | `noise(x[,seed])` | Deterministic one-dimensional value noise, defined below. |
 
-`@vim3d/core` also has the functions below, for patterns: values over a
-plane, from which textures, clouds and water are made. They are part of
-the JavaScript implementation and are defined by its
-`pattern-noise.ts`; the native application does not have them yet. Each
-is a pure function of its numbers on an integer hash, so a pattern is the
-same on every machine. A `seed` is a whole number (0 where left out). A
+`@vim3d/core` defines the functions below in `pattern-noise.ts`. They generate
+values over a plane for patterns such as textures, clouds and water. Each
+is a pure function based on an integer hash, so a pattern is the same on
+every machine. A `seed` is a whole number (0 where left out). A
 `period` above 0 makes the noise repeat every that many units both ways,
 so that an image of it can be laid edge to edge; a second period after
 it, where given, is the one along y.
@@ -929,8 +925,7 @@ writing the same component in overlapping ranges is a compile error.
   the tangent. This is a setup constraint for the whole timeline and
   cannot be combined with `path` or an object `lookat` on the same camera.
   To render PNGs from the [camera-path example](examples/camera-path.vim3d),
-  run from the repository root with the `vim3d-cli` executable from
-  [`@vim3d/cli`](../packages/cli/README.md):
+  run from the repository root with [`@vim3d/cli`](../packages/cli/README.md):
 
   ```sh
   npx --package @vim3d/cli vim3d-cli render docs/examples/camera-path.vim3d --t 0.05,0.55 --out shots
@@ -2253,7 +2248,6 @@ A sky by name is a scene file that sets the weather: `world` lines for
 the sun, the light of the sky and the haze, then a `geo:clouds` node and
 an object for each layer of cloud. A scene includes it:
 
-    vim3d 2
     world origin 37.7749 -122.4194 10
     world datetime 2026-06-18T16:30:00-07:00
     include skies/broken.vim3d

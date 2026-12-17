@@ -96,7 +96,6 @@ input. The water mirrors the sky; Cycles mirrors everything else in it too. Each
 A sky by name is the weather in one line: the strength of the sun, the haze, and the cloud overhead.
 
 ```
-vim3d 2
 world origin 37.7749 -122.4194 10
 world datetime 2026-06-18T16:30:00-07:00
 include skies/overcast.vim3d

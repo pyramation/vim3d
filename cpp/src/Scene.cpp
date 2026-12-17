@@ -952,7 +952,7 @@ int printExpanded(const char *file);
 
 int Scene::go(int argc, char* argv[]) {
 
-    /* vim3d --commands: the command table, as Markdown (docs/commands.md is made from it) */
+    /* vim3d --commands: the command table, as Markdown */
     if (argc == 2 && !strcmp(argv[1], "--commands")) {
         Commands::markdown(stdout);
         return 0;

@@ -47,7 +47,7 @@ function comparable(fixture: string, file: string, ignored: ReadonlySet<string>)
   });
 }
 
-test('command metadata is up to date with docs/commands.md', () => {
+test('command metadata is up to date with the command table snapshot', () => {
   expect(readFileSync(output, 'utf8')).toBe(generateCommands());
 });
 

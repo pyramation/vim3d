@@ -6,8 +6,6 @@ can be previewed in Three.js and baked into a scene for Blender Cycles. The
 data comes from the public sources at runtime; no city dump is needed.
 
 For an agent, use the [`vim3d-city-gis` skill](../.agents/skills/vim3d-city-gis/SKILL.md).
-This workflow uses the JavaScript [Spec 2 toolchain](SPEC.md), not the native
-Vim3D executable.
 
 ## Start with one view
 
@@ -25,7 +23,7 @@ export SF_OUT="$(mktemp -d)"
 
 Run this from `packages/cli`. It fetches one Civic Center / Market Street
 view, uses one terrain grid for the ground and building bases, and writes a
-disposable local Spec 2 file. The small building budget and simple-ring filter
+disposable local Vim3D scene file. The small building budget and simple-ring filter
 make this a massing preview, not a complete building survey.
 
 ~~~sh
@@ -48,7 +46,6 @@ async function main() {
     pageSize: 200, maxFeatures: 400,
   });
   const scene = [
-    'vim3d 2',
     `world origin ${origin.lat} ${origin.lon} ${origin.elevation}`,
     'world datetime 2026-06-15T16:00:00-07:00',
     'world sky lighting on',
@@ -194,7 +191,7 @@ the rings to `geo:extrude` as independent solids.
   its declared bbox is loaded once; for moving terrain the host must request a
   new bounded grid and update or replace the rendered terrain.
 - **Wire a reusable graph, not a downloader in frame evaluation.**
-  [Spec 2 geometry nodes](SPEC.md#geometry-nodes) and the
+  [Vim3D geometry nodes](SPEC.md#geometry-nodes) and the
   [FBP storage graph](SPEC.md#2-storing-the-graph) preserve typed ports and
   connections. Connect `geo:heightfield.heightfield` to `geo:height-sample`
   or `geo:drape`, and a height sample to `geo:extrude.base`. Keep data readers,
@@ -204,7 +201,7 @@ the rings to `geo:extrude` as independent solids.
 ### Stream vector tiles in the CLI or your own viewer
 
 For the CLI, register a host builder type (here `geo:sf-buildings`, not a
-built-in). Wire a bounded descriptor to it in a Spec 2 scene:
+built-in). Wire a bounded descriptor to it in a Vim3D scene:
 
 ~~~vim3d
 node /geo/buildings-data source:tiles
@@ -247,7 +244,7 @@ enforces the same bbox and budgets.
 ## Render the chosen view in Cycles
 
 Keep the camera, terrain, building base heights and world time from the chosen
-view. Bake its bounded geometry to a local Spec 2 scene (as in the quickstart):
+view. Bake its bounded geometry to a local Vim3D scene (as in the quickstart):
 `geo:heightfield` for the grid, `geo:extrude` or `geo:mesh` for buildings,
 and ordinary geo objects for the other layers. `vim3d-blender` does not run
 the interactive tile host, fetch a `geo:terrarium` binding, or see attached
