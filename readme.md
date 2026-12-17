@@ -12,7 +12,7 @@ scenes you can edit in a text editor, preview in your browser, and render in
 Blender. Build a street or garden with procedural assets, or bring in real
 terrain and buildings for a city scene.
 
-[![Vim3D aerial render of San Francisco's Civic Center and Market Street](assets/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
+[![Vim3D aerial render of San Francisco's Civic Center and Market Street](https://raw.githubusercontent.com/vim3d/gallery/main/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 
 *Rendered in Blender Cycles from the [San Francisco data repo](https://github.com/san-francisco-data/vim3d-sf-starter).*
 
