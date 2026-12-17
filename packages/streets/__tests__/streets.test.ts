@@ -274,6 +274,40 @@ test('cars: a street parks them in its spaces and drives them in its lanes', () 
   expect(row(-100)).not.toEqual(row(0));
 });
 
+test('through time: those who walk go along the street in step and traffic drives, and the street is built once', () => {
+  const places = (which: Instances[]) => which.flatMap(one => Array.from({ length: one.matrices.length / 16 }, (_, i) => one.matrices.slice(i * 16, i * 16 + 16)));
+  const at = (time: number | undefined, props: Record<string, unknown> = {}) => drawn(streetOf({ kind: 'main', length: 90, people: 1, ...props, ...(time !== undefined && { time }) }, '/geo/s')).filter(one => one.kind === 'instances');
+  // With no time, and at time 0, it is the street it was.
+  expect(at(0)).toEqual(at(undefined));
+  const then = at(0), now = at(2);
+  expect(now).toHaveLength(then.length);
+  // The same things stand at as many places: nobody is lost going round the end, and all are on the street.
+  expect(now.map(one => one.matrices.length)).toEqual(then.map(one => one.matrices.length));
+  for (const [, , , , , , , , , , , , x] of places(now)) expect(Math.abs(x)).toBeLessThanOrEqual(45);
+  // What has not moved is the very same mesh, kept: the ground, what stands along it, the cars.
+  const same = then.filter((one, i) => one.geometry === now[i].geometry), moved = then.filter((one, i) => one.geometry !== now[i].geometry);
+  expect(same.length).toBeGreaterThan(10);
+  // Those who walk are made again in another step of their walk, and each is 2 seconds of its pace further along.
+  expect(moved.length).toBeGreaterThan(3);
+  expect(moved.length).toBeLessThanOrEqual(16);
+  for (const one of moved) { sound(now[then.indexOf(one)].geometry); expect(span(now[then.indexOf(one)].geometry, 1)[0]).toBeCloseTo(0, 9); }
+  const steps = then.flatMap((one, i) => (one.geometry === now[i].geometry ? [] : places([one]).map((was, j) => Math.abs(places([now[i]])[j][12] - was[12]))));
+  expect(steps.filter(step => [1.4, 1.1, 1.2, 3, 1.3].some(pace => Math.abs(step - pace * 2) < 1e-6)).length).toBeGreaterThan(steps.length * 0.8);
+  // Cars in the lanes have driven on 18 (a bus 14); cars at the curb have stayed.
+  const drives = then.flatMap((one, i) => (one.geometry === now[i].geometry ? places([one]).map((was, j) => Math.abs(places([now[i]])[j][12] - was[12])) : []));
+  expect(drives.filter(step => Math.abs(step - 18) < 1e-6).length).toBeGreaterThan(2);
+  expect(drives.filter(step => step === 0).length).toBeGreaterThan(20);
+  expect(() => streetOf({ kind: 'main', time: 'noon' }, '/geo/s')).toThrow('/geo/s: time must be a number of seconds');
+
+  // As a node, time is an input an expression drives; a junction and a grid have it too.
+  const nodes = streetNodeTypes();
+  for (const type of ['geo:street', 'geo:junction', 'geo:grid']) expect([type, nodes.find(node => node.type === type)!.inputs]).toEqual([type, [{ name: 'time', type: 'number' }]]);
+  const scene = value(compileScene({ path: '/s/s.vim3d', text: 'vim3d 2\nnode /geo/g geo:grid\nset people 1\nexpr /geo/g/time "$T"\n' }, { contexts }));
+  const grid = (frame: number) => JSON.stringify((value(evaluateFrame(scene, frame)).contexts.geo![0].outputs.geometry as unknown as { geometries: Instances[] }).geometries.map(one => one.matrices ?? []));
+  expect(grid(0)).not.toBe(grid(30));
+  expect(grid(30)).toBe(grid(30));
+});
+
 test('people: a street has them on its sidewalks, a few made and each drawn wherever one stands', () => {
   const people = (props: Record<string, unknown>) => {
     const all = drawn(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, ...props }, '/geo/s')), bare = drawn(streetOf({ kind: 'main', length: 90, cars: 0, traffic: 0, ...props, people: 0 }, '/geo/s'));

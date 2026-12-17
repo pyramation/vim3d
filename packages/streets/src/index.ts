@@ -28,6 +28,9 @@ export interface StreetsOptions {
   readonly parts?: HostKinds;
 }
 
+/** `time` is an input as well as a setting: an expression drives it, and people walk and cars drive as it goes. */
+const clock = [{ name: 'time', type: 'number' as const }];
+const timed = (props: ContextValues, inputs: ContextValues): ContextValues => (typeof inputs.time === 'number' ? { ...props, time: inputs.time } : props);
 const object = (names: readonly string[]) => names.map(output => ({ name: output, type: 'object' as const }));
 
 /** The node types of the package: one for each part of a street, and `geo:street` for a whole one. */
@@ -37,29 +40,29 @@ export function streetNodeTypes(options: StreetsOptions = {}): ExtensionNodeType
   const own = withKinds(streetParts, options.parts), parts = [...own, ...vehicleParts, ...personParts];
   const nodes = partNodeTypes(own);
   return [...nodes, {
-    type: 'geo:street', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
+    type: 'geo:street', inputs: clock, outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
     props: [
       { name: 'kind', type: 'string', default: 'residential' }, { name: 'definition', type: 'object' }, { name: 'length', type: 'number', default: 60 },
       { name: 'trees', type: 'number', default: -1 }, { name: 'seed', type: 'number', default: 0 }, { name: 'far', type: 'number', default: 0 },
-      { name: 'road', type: 'object' }, { name: 'walk', type: 'object' }, { name: 'furniture', type: 'object' }, { name: 'cars', type: 'number' }, { name: 'traffic', type: 'number' }, { name: 'people', type: 'number' },
+      { name: 'road', type: 'object' }, { name: 'walk', type: 'object' }, { name: 'furniture', type: 'object' }, { name: 'cars', type: 'number' }, { name: 'traffic', type: 'number' }, { name: 'people', type: 'number' }, { name: 'time', type: 'number', default: 0 },
     ],
-    evaluate: ({ path, props }) => freeze(streetOf(props, path, kinds, parts)) as unknown as ContextValues,
+    evaluate: ({ path, props, inputs }) => freeze(streetOf(timed(props, inputs), path, kinds, parts)) as unknown as ContextValues,
   }, {
-    type: 'geo:junction', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
+    type: 'geo:junction', inputs: clock, outputs: object(['geometry', 'lanterns', 'trees', 'lamps']),
     props: [
       { name: 'kind', type: 'string', default: 'cross' }, { name: 'arms', type: 'object' }, { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
       ...Object.entries(junctionDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
       ...Object.entries(junctionChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
     ],
-    evaluate: ({ path, props }) => freeze(junctionOf(props, path, kinds, parts)) as unknown as ContextValues,
+    evaluate: ({ path, props, inputs }) => freeze(junctionOf(timed(props, inputs), path, kinds, parts)) as unknown as ContextValues,
   }, {
-    type: 'geo:grid', inputs: [], outputs: object(['geometry', 'lanterns', 'trees', 'lamps', 'lots', 'blocks']),
+    type: 'geo:grid', inputs: clock, outputs: object(['geometry', 'lanterns', 'trees', 'lamps', 'lots', 'blocks']),
     props: [
       { name: 'street', type: 'string', default: 'residential' }, { name: 'cross', type: 'string' },
       ...Object.entries(gridDefaults).map(([number, value]) => ({ name: number, type: 'number' as const, default: value })),
       ...Object.entries(gridChoices).map(([choice, [first]]) => ({ name: choice, type: 'string' as const, default: first })),
     ],
-    evaluate: ({ path, props }) => freeze(gridOf(props, path, kinds, parts)) as unknown as ContextValues,
+    evaluate: ({ path, props, inputs }) => freeze(gridOf(timed(props, inputs), path, kinds, parts)) as unknown as ContextValues,
   }];
 }
 
