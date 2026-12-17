@@ -1,0 +1,139 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T17:40:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# A bridge over a strait: one node, geo:bridge, with cars on its deck and a viaduct leading to it.
+# The top of the deck is at `height` (34 here), so a car stands on it when it is moved up by that much.
+# Try: set kind grand (and move the cars up to 60), set span 600, set deck truss, set color "#2f5d50",
+# set far 800 to leave out the hangers and railings from further off than that.
+
+s Cam0
+position -260 66 520
+camera lookat 0 46 0
+fovy 39
+zfar 20000
+
+node /geo/bed geo:pattern
+set kind sand
+set width 6000
+set depth 6000
+add geo
+name bed
+position 0 -6 0
+connect /geo/bed/geometry /obj/bed/geometry
+
+node /geo/water geo:water
+set kind harbour
+set width 6000
+set depth 6000
+set cuts 160
+add geo
+name water
+connect /geo/water/geometry /obj/water/geometry
+
+node /geo/bridge geo:bridge
+set kind suspension
+add geo
+name bridge
+connect /geo/bridge/geometry /obj/bridge/geometry
+
+# A viaduct carries the road on from each end: its deck is as high as the bridge's.
+node /geo/approach geo:viaduct
+set length 200
+set width 21
+set height 34
+set lanes 2
+add geo
+name approach-west
+position -440 0 0
+connect /geo/approach/geometry /obj/approach-west/geometry
+add geo
+name approach-east
+position 440 0 0
+connect /geo/approach/geometry /obj/approach-east/geometry
+
+# Cars on the deck: those on the near side drive toward +x, those on the far side toward -x.
+
+node /geo/car0 geo:car
+set kind sedan
+add geo
+name car0
+position -210 34.05 5.3
+rotate 90 0 1 0
+connect /geo/car0/geometry /obj/car0/geometry
+
+node /geo/car1 geo:car
+set kind taxi
+add geo
+name car1
+position -150 34.05 1.8
+rotate 90 0 1 0
+connect /geo/car1/geometry /obj/car1/geometry
+
+node /geo/car2 geo:car
+set kind van
+add geo
+name car2
+position -60 34.05 5.3
+rotate 90 0 1 0
+connect /geo/car2/geometry /obj/car2/geometry
+
+node /geo/car3 geo:car
+set kind bus
+add geo
+name car3
+position 30 34.05 5.3
+rotate 90 0 1 0
+connect /geo/car3/geometry /obj/car3/geometry
+
+node /geo/car4 geo:car
+set kind hatchback
+add geo
+name car4
+position 120 34.05 1.8
+rotate 90 0 1 0
+connect /geo/car4/geometry /obj/car4/geometry
+
+node /geo/car5 geo:car
+set kind pickup
+add geo
+name car5
+position -180 34.05 -1.8
+rotate -90 0 1 0
+connect /geo/car5/geometry /obj/car5/geometry
+
+node /geo/car6 geo:car
+set kind sedan
+add geo
+name car6
+position -90 34.05 -5.3
+rotate -90 0 1 0
+connect /geo/car6/geometry /obj/car6/geometry
+
+node /geo/car7 geo:car
+set kind convertible
+add geo
+name car7
+position 10 34.05 -1.8
+rotate -90 0 1 0
+connect /geo/car7/geometry /obj/car7/geometry
+
+node /geo/car8 geo:car
+set kind suv
+add geo
+name car8
+position 90 34.05 -5.3
+rotate -90 0 1 0
+connect /geo/car8/geometry /obj/car8/geometry
+
+node /geo/car9 geo:car
+set kind taxi
+add geo
+name car9
+position 200 34.05 -1.8
+rotate -90 0 1 0
+connect /geo/car9/geometry /obj/car9/geometry

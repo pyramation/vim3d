@@ -37,6 +37,7 @@
     "@vim3d/people": "workspace:^",
     "@vim3d/plants": "workspace:^",
     "@vim3d/streets": "workspace:^",
+    "@vim3d/structures": "workspace:^",
     "@vim3d/vehicles": "workspace:^"
   },
   "devDependencies": {

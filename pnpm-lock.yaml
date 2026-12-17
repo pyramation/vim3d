@@ -62,6 +62,9 @@ importers:
       '@vim3d/streets':
         specifier: workspace:^
         version: link:../streets/dist
+      '@vim3d/structures':
+        specifier: workspace:^
+        version: link:../structures/dist
       '@vim3d/vehicles':
         specifier: workspace:^
         version: link:../vehicles/dist
@@ -340,6 +343,26 @@ importers:
       '@vim3d/plants':
         specifier: workspace:^
         version: link:../plants/dist
+      makage:
+        specifier: ^0.8.0
+        version: 0.8.2
+    publishDirectory: dist
+
+  packages/structures:
+    dependencies:
+      '@vim3d/core':
+        specifier: workspace:^
+        version: link:../core/dist
+      '@vim3d/kit':
+        specifier: workspace:^
+        version: link:../kit/dist
+    devDependencies:
+      '@vim3d/patterns':
+        specifier: workspace:^
+        version: link:../patterns/dist
+      '@vim3d/vehicles':
+        specifier: workspace:^
+        version: link:../vehicles/dist
       makage:
         specifier: ^0.8.0
         version: 0.8.2

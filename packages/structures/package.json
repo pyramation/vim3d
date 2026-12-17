@@ -1,0 +1,41 @@
+{
+  "name": "@vim3d/structures",
+  "version": "0.21.0",
+  "description": "Structures for Vim3D scenes: suspension bridges and viaducts by kind, with every span, height and colour a setting.",
+  "author": "Dan Lynch <pyramation@gmail.com>",
+  "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/structures",
+  "license": "BSD-3-Clause",
+  "main": "index.js",
+  "module": "esm/index.js",
+  "types": "index.d.ts",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vim3d/vim3d"
+  },
+  "bugs": {
+    "url": "https://github.com/vim3d/vim3d/issues"
+  },
+  "scripts": {
+    "clean": "makage clean",
+    "prepack": "npm run build",
+    "build": "makage build && cp scripts/esm-package.json dist/esm/package.json",
+    "build:dev": "makage build --dev && cp scripts/esm-package.json dist/esm/package.json",
+    "lint": "eslint . --fix",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@vim3d/core": "workspace:^",
+    "@vim3d/kit": "workspace:^"
+  },
+  "devDependencies": {
+    "@vim3d/patterns": "workspace:^",
+    "@vim3d/vehicles": "workspace:^",
+    "makage": "^0.8.0"
+  }
+}
