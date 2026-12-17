@@ -6,11 +6,8 @@
   "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {
-    "check": "vim3d-cli check",
-    "view": "vim3d-cli view",
-    "render": "vim3d-cli render"
-  },
-  "dependencies": {
-    "@vim3d/cli": "^0.20.0"
+    "check": "vim3d check",
+    "view": "vim3d view",
+    "render": "vim3d render"
   }
 }

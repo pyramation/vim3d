@@ -37,22 +37,26 @@ terrain and buildings for a city scene.
 
 ## Install
 
-You need Node.js 24+ and npm. Clone the repository for the example scenes:
+With Node.js 24 or newer, install the CLI globally:
+
+```sh
+npm install -g vim3d
+```
+
+Clone the repository for the example scenes:
 
 ```sh
 git clone https://github.com/vim3d/vim3d.git
 cd vim3d
 ```
 
-The commands below run the published Vim3D CLI with `npx`; no local build is needed.
-
 ## Open your first scene
 
 From the repository root:
 
 ```sh
-npx @vim3d/cli check starter/scenes/street.vim3d
-npx @vim3d/cli view starter/scenes/street.vim3d
+vim3d check starter/scenes/street.vim3d
+vim3d view starter/scenes/street.vim3d
 ```
 
 `check` exits silently if the scene is valid. The viewer opens in your browser. Try
@@ -65,7 +69,7 @@ Install Chrome or Chromium, then run this from a second terminal at the
 repository root, or stop the viewer with Ctrl+C:
 
 ```sh
-npx @vim3d/cli render starter/scenes/street.vim3d --frames 0-0 --out starter/out/street --size 960x480
+vim3d render starter/scenes/street.vim3d --frames 0-0 --out starter/out/street --size 960x480
 ```
 
 Open `starter/out/street/shot-0001.png` to see the result. If the browser

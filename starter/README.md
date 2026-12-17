@@ -14,19 +14,18 @@ packages of digital assets, from a kind, a few numbers and a seed.
 
 ## The first five minutes
 
-Use Node.js 24 or newer. Run the published Vim3D CLI with `npx`:
+With Node.js 24 or newer, install the CLI globally and clone the example scenes:
 
 ```sh
+npm install -g vim3d
 git clone https://github.com/vim3d/vim3d.git
 cd vim3d/starter
-npx @vim3d/cli check scenes/street.vim3d
-npx @vim3d/cli view scenes/street.vim3d
+vim3d check scenes/street.vim3d
+vim3d view scenes/street.vim3d
 ```
 
 The CLI has the asset packages built in, so you can copy this folder anywhere
-and make it a project of its own. Run `npm install` in the starter folder if
-you prefer a local installation, then use `npm run check -- scenes/street.vim3d`
-or `npm run view -- scenes/street.vim3d`.
+and make it a project of its own.
 
 To test a change to Vim3D itself, build and run the local CLI from the repository root:
 
@@ -41,9 +40,9 @@ node packages/cli/dist/cli.js check starter/scenes/street.vim3d
 
 | Command | What it does |
 |---|---|
-| `npx @vim3d/cli check scenes/street.vim3d` | Compiles the scene and reports any errors. |
-| `npx @vim3d/cli view scenes/street.vim3d` | Opens the scene in a browser. Drag to look around. It is drawn again when the file is saved. |
-| `npx @vim3d/cli render scenes/street.vim3d --frames 0-0 --out out/street --size 960x480` | Writes `out/street/shot-0001.png`. Use `--frames 0-48` to render an animation. |
+| `vim3d check scenes/street.vim3d` | Compiles the scene and reports any errors. |
+| `vim3d view scenes/street.vim3d` | Opens the scene in a browser. Drag to look around. It is drawn again when the file is saved. |
+| `vim3d render scenes/street.vim3d --frames 0-0 --out out/street --size 960x480` | Writes `out/street/shot-0001.png`. Use `--frames 0-48` to render an animation. |
 
 Rendering needs Chrome or Chromium. If the executable is not named `google-chrome`,
 pass `--browser /path/to/executable`. Choose an output directory without existing shots.
