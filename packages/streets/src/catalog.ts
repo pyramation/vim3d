@@ -249,8 +249,8 @@ export function streetCatalog(kinds: StreetKinds = streetKinds, parts: readonly 
 
 const list = (names: readonly string[]): string => names.map(name => '`' + name + '`').join(', ');
 
-/** The catalogue as a page of Markdown, with pictures from `images/`. */
-export function streetCatalogMarkdown(catalog: StreetCatalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function streetCatalogMarkdown(catalog: StreetCatalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/streets'): string {
   const ground = catalog.parts.filter(part => part.group === 'ground'), lying = catalog.parts.filter(part => part.group === 'paint'), furniture = catalog.parts.filter(part => part.group === 'stands');
   let page = `# Streets
 

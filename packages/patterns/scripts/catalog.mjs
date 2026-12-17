@@ -4,9 +4,9 @@
 //
 //   node packages/patterns/scripts/catalog.mjs [--render [name-prefix]] [--browser <executable>]
 //
-// Pictures are saved as JPEGs with `sips` (macOS) or ImageMagick's `magick`.
+// Pictures go to the gallery, not this repository. They are saved as JPEGs with `sips` (macOS) or ImageMagick's `magick`.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,11 +14,15 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { patternsCatalog, patternCatalogMarkdown } = createRequire(import.meta.url)('../dist/index.js');
-const docs = resolve(here, '../../../docs/patterns'), images = join(docs, 'images');
+const docs = resolve(here, '../../../docs/patterns');
+// Pictures, and the scene of each, go in a checkout of the gallery (github.com/vim3d/gallery): $VIM3D_GALLERY, or
+// a folder named gallery beside this repository. Without one the page alone is written.
+const gallery = [process.env.VIM3D_GALLERY, resolve(here, '../../../../gallery')].find(dir => dir && existsSync(join(dir, 'catalog')));
+const images = gallery && join(gallery, 'catalog/patterns');
 const args = process.argv.slice(2), flag = name => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 const catalog = patternsCatalog();
-mkdirSync(images, { recursive: true });
+if (images) mkdirSync(images, { recursive: true });
 writeFileSync(join(docs, 'README.md'), patternCatalogMarkdown(catalog));
 // Each sky as the file a scene includes it by, to read or to copy.
 mkdirSync(join(docs, 'skies'), { recursive: true });
@@ -26,8 +30,11 @@ for (const sky of catalog.skies) writeFileSync(join(docs, sky.file), sky.text);
 
 const pictures = [...catalog.pictures, catalog.changed, ...catalog.clouds.map(cloud => cloud.picture), ...catalog.cloudsByDay, ...catalog.waters.map(water => water.picture), ...catalog.skies.map(sky => sky.picture), ...catalog.skiesByDay];
 console.log(`docs/patterns/README.md: ${catalog.kinds.length} kinds, ${catalog.clouds.length} kinds of cloud, ${catalog.waters.length} kinds of water, ${catalog.skies.length} skies, ${pictures.length} pictures`);
+if (images) for (const picture of pictures) writeFileSync(join(images, picture.name + '.vim3d'), picture.scene);
+else console.log('  no gallery checkout: pictures and scenes not written (set VIM3D_GALLERY)');
 
 if (args.includes('--render')) {
+  if (!images) throw new Error('--render needs a checkout of github.com/vim3d/gallery: set VIM3D_GALLERY, or clone it beside this repository');
   const only = flag('--render'), wanted = pictures.filter(picture => !only || only.startsWith('--') || picture.name.startsWith(only));
   const browser = flag('--browser') ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
   const cli = resolve(here, '../../cli/dist/cli.js'), work = mkdtempSync(join(tmpdir(), 'vim3d-patterns-'));

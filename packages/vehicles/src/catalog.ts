@@ -39,8 +39,8 @@ export function vehicleCatalog(parts: readonly Part[] = vehicleParts): VehicleCa
   return { parts: parts.map(part => catalogPart(part, vehicleNotes, pictures(part))) };
 }
 
-/** The catalogue as a page of Markdown, with pictures from `images/`. */
-export function vehicleCatalogMarkdown(catalog: VehicleCatalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function vehicleCatalogMarkdown(catalog: VehicleCatalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/vehicles'): string {
   const link = (part: CatalogVehicle): string => `[\`${part.type}\`](#${part.type.replace(':', '')})`;
   const road = catalog.parts.filter(part => part.group === 'road'), rails = catalog.parts.filter(part => part.group === 'rails');
   return `# Vehicles

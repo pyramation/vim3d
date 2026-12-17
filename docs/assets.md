@@ -104,6 +104,19 @@ A street can stand a kind of yours along itself (`"props": {"kind": "long"}` in 
 streets, buildings, plants and patterns take whole definitions of their own the same way: `streets(base, { kinds })`,
 `buildings(base, { kinds })`, `plants(base, { kinds })`, `patterns(base, { kinds })`.
 
+## Pictures and example scenes
+
+The pictures on these pages are not in this repository. They are in [the gallery](https://github.com/vim3d/gallery),
+each beside the scene that made it, so that the software stays small to clone. A package's page is written, and
+its pictures rendered, by its script:
+
+    VIM3D_GALLERY=../gallery node packages/people/scripts/catalog.mjs --render
+
+`VIM3D_GALLERY` is a checkout of the gallery (left out: a folder named `gallery` beside this repository). The script
+writes the page here and the pictures and scenes there, so a change to how something looks is a change to both.
+Without a checkout the page alone is written. The tests look for every picture a page shows wherever a checkout is
+at hand, as it is in CI.
+
 ## Many of one thing
 
 An asset is made once and drawn at many places. A street does this for you: it makes each lamp, bench, car and

@@ -10,6 +10,7 @@ is grown, and how to write one of your own, is in the specification under [Plant
 - [Kinds](#kinds): [`tree`](#tree), [`oak`](#oak), [`conifer`](#conifer), [`palm`](#palm), [`shrub`](#shrub), [`willow`](#willow), [`blossom`](#blossom), [`citrus`](#citrus), [`flower`](#flower), [`grass`](#grass), [`tropical`](#tropical), [`bamboo`](#bamboo), [`boxwood`](#boxwood), [`lavender`](#lavender), [`hydrangea`](#hydrangea), [`fern`](#fern), [`agave`](#agave), [`rose`](#rose), [`fountain`](#fountain)
 - [Parts](#parts): [`geo:leaf`](#geoleaf), [`geo:flower`](#geoflower), [`geo:fruit`](#geofruit)
 - [Planting that covers ground](#planting-that-covers-ground): [`geo:lawn`](#geolawn), [`geo:hedge`](#geohedge), [`geo:bed`](#geobed)
+- [A plant of your own](#a-plant-of-your-own): a `definition`, `geo:tube` and `geo:stamp`
 - [How heavy each kind is](#how-heavy-each-kind-is)
 
 ## Kinds
@@ -24,7 +25,7 @@ A kind is a skeleton, stems and leaves over a few numbers. The seed varies it: n
 
 ### `tree`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-tree.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-tree.jpg)
 
 Left to right:
 
@@ -46,7 +47,7 @@ A branching tree: a leader that carries on up, throwing a pair of forking boughs
 
 ### `oak`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-oak.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-oak.jpg)
 
 Left to right:
 
@@ -68,7 +69,7 @@ An oak: a broad crown on a short thick trunk. The crown is grown by its twigs co
 
 ### `conifer`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-conifer.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-conifer.jpg)
 
 Left to right:
 
@@ -90,7 +91,7 @@ A conifer: one straight leader with whorls of drooping boughs, shorter toward th
 
 ### `palm`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-palm.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-palm.jpg)
 
 Left to right:
 
@@ -112,7 +113,7 @@ A palm: a bare trunk with a crown of fronds, each a rib that arches over with le
 
 ### `shrub`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-shrub.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-shrub.jpg)
 
 Left to right:
 
@@ -134,7 +135,7 @@ A shrub: several stems from the ground, forking low, leafy all the way up.
 
 ### `willow`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-willow.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-willow.jpg)
 
 Left to right:
 
@@ -156,7 +157,7 @@ A weeping tree: boughs that reach out, then long thin withes that hang under the
 
 ### `blossom`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-blossom.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-blossom.jpg)
 
 Left to right:
 
@@ -178,7 +179,7 @@ A tree in flower: the branching tree, with blossom at every shoot and only a few
 
 ### `citrus`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-citrus.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-citrus.jpg)
 
 Left to right:
 
@@ -200,7 +201,7 @@ A fruit tree: a short trunk, a round leafy head, and fruit hanging in it.
 
 ### `flower`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-flower.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-flower.jpg)
 
 Left to right:
 
@@ -222,7 +223,7 @@ A flowering herb: a few leafy stalks from the ground that reach for the light, e
 
 ### `grass`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-grass.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-grass.jpg)
 
 Left to right:
 
@@ -244,7 +245,7 @@ Grass: a tuft of blades from one point, each arching over.
 
 ### `tropical`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-tropical.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-tropical.jpg)
 
 Left to right:
 
@@ -266,7 +267,7 @@ A tropical foliage plant: long stalks from the ground, each holding one big spli
 
 ### `bamboo`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-bamboo.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-bamboo.jpg)
 
 Left to right:
 
@@ -288,7 +289,7 @@ Bamboo: a clump of jointed canes, bare below and leafy above, that lean a little
 
 ### `boxwood`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-boxwood.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-boxwood.jpg)
 
 Left to right:
 
@@ -310,7 +311,7 @@ Boxwood: a small-leaved evergreen kept as a tight ball, dense to the ground. The
 
 ### `lavender`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-lavender.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-lavender.jpg)
 
 Left to right:
 
@@ -332,7 +333,7 @@ Lavender: a grey-green mound of narrow leaves, with a violet flower spike held a
 
 ### `hydrangea`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-hydrangea.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-hydrangea.jpg)
 
 Left to right:
 
@@ -354,7 +355,7 @@ Hydrangea: a rounded shrub of big toothed leaves, with a ball of small flowers a
 
 ### `fern`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-fern.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-fern.jpg)
 
 Left to right:
 
@@ -376,7 +377,7 @@ A fern: fronds from one crown that arch over, each a rib with leaflets down both
 
 ### `agave`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-agave.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-agave.jpg)
 
 Left to right:
 
@@ -398,7 +399,7 @@ An agave: a rosette of thick, stiff, blue-grey blades from the ground, the outer
 
 ### `rose`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-rose.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-rose.jpg)
 
 Left to right:
 
@@ -420,7 +421,7 @@ A rose bush: arching canes in leaf from the ground, forking as they go, with a f
 
 ### `fountain`
 
-![seed 1, seed 2, seed 3, shorter, wider, younger](images/plant-fountain.jpg)
+![seed 1, seed 2, seed 3, shorter, wider, younger](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/plant-fountain.jpg)
 
 Left to right:
 
@@ -446,7 +447,7 @@ Each part is a node of its own, and a plant puts one at every mark of its skelet
 
 ### `geo:leaf`
 
-![strap, sword, lance, ovate, heart, round](images/part-leaf-1.jpg)
+![strap, sword, lance, ovate, heart, round](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/part-leaf-1.jpg)
 
 Left to right:
 
@@ -457,7 +458,7 @@ Left to right:
 5. heart: `shape "heart"`, `width 0.5`, `arch 8`, `color "#3f7a34"`, `tipColor "#6f9a3c"`
 6. round: `shape "round"`, `width 0.5`, `arch 8`, `color "#3f7a34"`, `tipColor "#6f9a3c"`
 
-![needle, spoon, lobed, with veins from one point, toothed, with veins off the midrib, with holes between the veins](images/part-leaf-2.jpg)
+![needle, spoon, lobed, with veins from one point, toothed, with veins off the midrib, with holes between the veins](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/part-leaf-2.jpg)
 
 Left to right:
 
@@ -479,7 +480,7 @@ One leaf: a blade of a given shape along a midrib, arched, folded and twisted, w
 
 ### `geo:flower`
 
-![as it comes, tipped with pink, eight narrow petals in two rings, a cup, hardly open, wide open and curled back](images/part-flower.jpg)
+![as it comes, tipped with pink, eight narrow petals in two rings, a cup, hardly open, wide open and curled back](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/part-flower.jpg)
 
 Left to right:
 
@@ -498,7 +499,7 @@ One flower at the end of a stem: petals in one or more rings round a centre, ope
 
 ### `geo:fruit`
 
-![as it comes, long, flat](images/part-fruit.jpg)
+![as it comes, long, flat](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/part-fruit.jpg)
 
 Left to right:
 
@@ -517,13 +518,39 @@ One fruit hanging from a stalk: round, or longer than it is wide.
 
 **Crown shapes** (`skeleton.crown.shape` of a plant's definition, for a crown grown by competing for space): `round`, `dome`, `cone`, `column`, `vase`, `weeping`.
 
+## A plant of your own
+
+A kind is a **definition**: the numbers that can be set, a skeleton of stems that branch, and what grows at its marks. `definition` on `geo:plant` gives one in the scene in place of a `kind`, and `params` sets any of its numbers that are not `height`, `spread`, `age` or `thickness`:
+
+    node /geo/reed geo:plant
+    set definition {"params": {"height": {"default": 1.2, "min": 0.2, "max": 4}, "lean": 12}, "derive": {"leaf": "height*0.5"}, "skeleton": {"axiom": "^(90)[&(${lean})S]/(120)[&(${lean})S]/(120)[&(${lean})S]", "rules": ["S = !(0.012)F(${height})L"], "generations": 1, "angle": 25, "step": 1}, "stems": {"radius": 1, "sides": 5, "color": "#6a7a3a"}, "leaves": {"L": {"length": "leaf", "width": "leaf*0.08", "shape": "lance", "color": "#5d8a34"}}, "fit": false}
+    set params {"lean": 20}
+    set seed 3
+
+[The specification](../SPEC.md#plants) says what each part of a definition means. A program that reads scenes adds definitions by name, and they are then kinds like the ones above: `plants(contexts, { kinds: { reed: { ... } } })`. [Digital assets](../assets.md) says how kinds and definitions work across every package.
+
+Two more nodes are what a plant is made with, for a plant put together by hand. `geo:tube` wraps a tube round each curve of its `paths`, at `radius`, with `sides` sides; `bark` (0 to 1) cuts furrows that deep and `ridges` is how many run round the stem, in `barkColor`. `geo:stamp` makes a node of `type` at every point: `props` are the settings every copy shares, `bind` takes a setting from each point, and `orient` is how each copy is turned.
+
+    node /geo/shoots geo:lsystem
+    set axiom "^(90)!(0.06)A(6)"
+    set rules ["A(n) ? n > 0 = F(0.45)!(n*0.008)[+(48)F(0.3)K(n)]/(137.5)A(n-1)"]
+    set generations 7
+    set marks K
+    set seed 1
+    node /geo/wood geo:tube
+    connect /geo/shoots/polylines /geo/wood/paths
+    node /geo/foliage geo:stamp
+    set type geo:leaf
+    set bind {"length": {"from": "value", "scale": 0.16, "offset": 0.3}}
+    connect /geo/shoots/points /geo/foliage/points
+
 ## Planting that covers ground
 
 A lawn, a hedge and a bed are each one node. What repeats in them (a tuft of grass, a spray of leaves, a plant) is
 made a few times and drawn at every place it stands, so a lawn of a hundred thousand triangles is stored as a
 few hundred; and from further off than `far` only the ground or the body under it is drawn.
 
-![a garden](images/planting-garden.jpg)
+![a garden](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/planting-garden.jpg)
 
 That garden is a lawn, a hedge round three sides of it, two beds and a tree:
 
@@ -554,7 +581,7 @@ and many of one are `geo:copy` with `instances "on"`: the plant once, drawn at e
 
 ### `geo:lawn`
 
-![lawn, rough, meadow, dry, clover](images/planting-lawn.jpg)
+![lawn, rough, meadow, dry, clover](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/planting-lawn.jpg)
 
 Left to right:
 
@@ -593,7 +620,7 @@ Stored and drawn are triangles, for the one pictured.
 
 ### `geo:hedge`
 
-![box, low, round, tall, loose](images/planting-hedge.jpg)
+![box, low, round, tall, loose](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/planting-hedge.jpg)
 
 Left to right:
 
@@ -632,7 +659,7 @@ Stored and drawn are triangles, for the one pictured.
 
 ### `geo:bed`
 
-![border, roses, shade, dry, flowers](images/planting-bed.jpg)
+![border, roses, shade, dry, flowers](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/plants/planting-bed.jpg)
 
 Left to right:
 

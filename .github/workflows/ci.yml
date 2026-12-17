@@ -61,8 +61,15 @@ jobs:
   # The Emscripten and TypeScript builds, their checks, and npm package tarballs
   js:
     runs-on: ubuntu-latest
+    env:
+      VIM3D_GALLERY: ${{ github.workspace }}/.gallery
     steps:
       - uses: actions/checkout@v4
+      - name: The gallery, where the pictures the pages show are kept
+        uses: actions/checkout@v4
+        with:
+          repository: vim3d/gallery
+          path: .gallery
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

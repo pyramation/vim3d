@@ -248,8 +248,8 @@ function shownAs(one: PatternPicture, images: string): string {
 /** A definition without what the page says of it in words. */
 const definitionOf = (kind: CatalogPattern) => Object.fromEntries(Object.entries(kind.definition as PatternDefinition & Values).filter(([key]) => key !== 'about' && key !== 'notes'));
 
-/** The catalogue as a page of Markdown, with its pictures at `images/<name>.jpg`. */
-export function patternCatalogMarkdown(catalog: PatternCatalog, images = 'images'): string {
+/** The catalogue as a page of Markdown, with its pictures in the gallery (github.com/vim3d/gallery), or in `images`. */
+export function patternCatalogMarkdown(catalog: PatternCatalog, images = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns'): string {
   let page = `# Patterns: the catalogue
 
 Every texture \`@vim3d/patterns\` knows by name: ${catalog.kinds.length} kinds. Each is a few expressions over a place on a

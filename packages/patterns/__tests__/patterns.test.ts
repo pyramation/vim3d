@@ -5,6 +5,12 @@ import { compileScene, evaluateFrame, type Result } from '@vim3d/core';
 
 import { bakePattern, patternCatalogMarkdown, type PatternImage, patternKinds, patternNodeTypes, patterns, patternsCatalog } from '../dist/index.js';
 
+// Pictures are in the gallery (github.com/vim3d/gallery). Where a checkout of it is at hand ($VIM3D_GALLERY, or a
+// folder named gallery beside this repository) each picture the page shows is looked for in it; CI has one.
+const pictureBase = 'https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns';
+const gallery = [process.env.VIM3D_GALLERY, resolve(__dirname, '../../../../gallery')].map(dir => dir && resolve(dir, 'catalog/patterns')).find(dir => dir && existsSync(dir));
+const missingPictures = (shown: readonly string[]): string[] => (gallery ? shown.filter(link => !existsSync(resolve(gallery, link.slice(pictureBase.length + 1)))) : []);
+
 const contexts = patterns();
 function value<T>(result: Result<T>): T {
   if ('diagnostics' in result) throw new Error(JSON.stringify(result.diagnostics));
@@ -242,9 +248,9 @@ describe('the catalogue', () => {
 
   test('every picture is a scene that builds, with one thing for each label, and is there', () => {
     const page = readFileSync(resolve(docs, 'README.md'), 'utf8');
-    const shown = [...page.matchAll(/\]\((images\/[^)]+)\)/g)].map(match => match[1]);
-    expect(shown).toEqual([...pictures, ...skies].map(picture => `images/${picture.name}.jpg`));
-    expect(shown.filter(file => !existsSync(resolve(docs, file)))).toEqual([]);
+    const shown = [...page.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1]).filter(link => link.startsWith(pictureBase));
+    expect(shown).toEqual([...pictures, ...skies].map(picture => `${pictureBase}/${picture.name}.jpg`));
+    expect(missingPictures(shown)).toEqual([]);
     for (const picture of pictures) {
       const made = build(picture.scene).filter(entry => entry.type === 'geo:pattern');
       expect(made).toHaveLength(picture.shown.length);

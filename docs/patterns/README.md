@@ -37,7 +37,7 @@ With nothing connected, the node gives a piece of surface `width` by `depth`, ly
 
 ## Kinds
 
-![brick, stone, concrete, plaster, wood](images/patterns-1.jpg)
+![brick, stone, concrete, plaster, wood](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/patterns-1.jpg)
 
 Left to right:
 
@@ -47,7 +47,7 @@ Left to right:
 4. `plaster`
 5. `wood`
 
-![marble, tiles, shingles, asphalt, sand](images/patterns-2.jpg)
+![marble, tiles, shingles, asphalt, sand](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/patterns-2.jpg)
 
 Left to right:
 
@@ -57,7 +57,7 @@ Left to right:
 4. `asphalt`
 5. `sand`
 
-![grass, rust, fabric, checker](images/patterns-3.jpg)
+![grass, rust, fabric, checker](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/patterns-3.jpg)
 
 Left to right:
 
@@ -965,7 +965,7 @@ Colours: `one` #e8e4da, `two` #2c2f36.
 
 `params` changes its numbers and `colors` its colours, each by name; `seed` gives another of the same.
 
-![brick as it comes, another seed, longer bricks, wider joints, other colours, all alike](images/pattern-changed.jpg)
+![brick as it comes, another seed, longer bricks, wider joints, other colours, all alike](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/pattern-changed.jpg)
 
 Left to right:
 
@@ -1034,7 +1034,7 @@ behind everything else, lit by the time of day, and casts no shadow.
 
 ### `cumulus`
 
-![cumulus](images/clouds-cumulus.jpg)
+![cumulus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-cumulus.jpg)
 
 Fair-weather heaps: separate white clouds with firm edges and grey bases, with blue between them.
 
@@ -1083,7 +1083,7 @@ It floats at 1500, covers 0.4 of the sky and a tile of it is 6000 across. Colour
 
 ### `stratocumulus`
 
-![stratocumulus](images/clouds-stratocumulus.jpg)
+![stratocumulus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-stratocumulus.jpg)
 
 Low rolls and patches packed close, grey underneath, with gaps of sky between the rolls.
 
@@ -1132,7 +1132,7 @@ It floats at 1800, covers 0.7 of the sky and a tile of it is 7000 across. Colour
 
 ### `altocumulus`
 
-![altocumulus](images/clouds-altocumulus.jpg)
+![altocumulus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-altocumulus.jpg)
 
 A high field of small white puffs in rows: a mackerel sky.
 
@@ -1181,7 +1181,7 @@ It floats at 4500, covers 0.55 of the sky and a tile of it is 9000 across. Colou
 
 ### `cirrus`
 
-![cirrus](images/clouds-cirrus.jpg)
+![cirrus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-cirrus.jpg)
 
 High thin streaks of ice, combed out by the wind: white, and sky showing through them.
 
@@ -1229,7 +1229,7 @@ It floats at 9000, covers 0.5 of the sky and a tile of it is 14000 across. Colou
 
 ### `stratus`
 
-![stratus](images/clouds-stratus.jpg)
+![stratus](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-stratus.jpg)
 
 A low even sheet: grey, featureless, thinning here and there to let a paler patch through.
 
@@ -1276,7 +1276,7 @@ It floats at 700, covers 0.9 of the sky and a tile of it is 12000 across. Colour
 
 ### `overcast`
 
-![overcast](images/clouds-overcast.jpg)
+![overcast](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-overcast.jpg)
 
 A whole sky of cloud with no breaks: darker and lighter greys in slow swells.
 
@@ -1324,13 +1324,13 @@ It floats at 1200, covers 1 of the sky and a tile of it is 12000 across. Colours
 
 The same clouds at dawn, noon, dusk and night: `set kind cumulus`, `set coverage 0.5`.
 
-![cumulus at dawn](images/clouds-at-dawn.jpg)
+![cumulus at dawn](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-at-dawn.jpg)
 
-![cumulus at noon](images/clouds-at-noon.jpg)
+![cumulus at noon](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-at-noon.jpg)
 
-![cumulus at dusk](images/clouds-at-dusk.jpg)
+![cumulus at dusk](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-at-dusk.jpg)
 
-![cumulus at night](images/clouds-at-night.jpg)
+![cumulus at night](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/clouds-at-night.jpg)
 
 ## Water
 
@@ -1359,7 +1359,7 @@ The waves run with the node's `time` input. The edge of the water stays at its l
 
 ### `pond`
 
-![pond](images/water-pond.jpg)
+![pond](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-pond.jpg)
 
 Still water in a garden: dark and green, nearly a mirror, with the faintest ripple.
 
@@ -1369,7 +1369,7 @@ Colours: `deep` #1f3a33, `shallow` #3b5a4a. Its ripples slide toward 90° at 0.0
 
 ### `pool`
 
-![pool](images/water-pool.jpg)
+![pool](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-pool.jpg)
 
 A swimming pool: clear pale blue over a light floor, with small quick ripples.
 
@@ -1382,7 +1382,7 @@ Colours: `deep` #3aa0c0, `shallow` #7fd0e0. Its ripples slide toward 70° at 0.0
 
 ### `lake`
 
-![lake](images/water-lake.jpg)
+![lake](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-lake.jpg)
 
 Open fresh water under a light wind: blue-grey, with low waves a few steps apart.
 
@@ -1396,7 +1396,7 @@ Colours: `deep` #20435a, `shallow` #3c6f86. Its ripples slide toward 85° at 0.2
 
 ### `river`
 
-![river](images/water-river.jpg)
+![river](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-river.jpg)
 
 A river: brown-green water sliding one way, its surface drawn out along the current.
 
@@ -1409,7 +1409,7 @@ Colours: `deep` #3a4a35, `shallow` #66754f. Its ripples slide toward 90° at 1.2
 
 ### `harbour`
 
-![harbour](images/water-harbour.jpg)
+![harbour](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-harbour.jpg)
 
 Sheltered salt water: grey-green, in short steep chop from every side.
 
@@ -1424,7 +1424,7 @@ Colours: `deep` #1e3d44, `shallow` #3f6a68. Its ripples slide toward 75° at 0.3
 
 ### `sea`
 
-![sea](images/water-sea.jpg)
+![sea](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/water-sea.jpg)
 
 Open sea: deep blue, in a long swell with smaller waves crossing it.
 
@@ -1470,7 +1470,7 @@ its coverage.
 
 ### Sky: `clear`
 
-![clear](images/sky-clear.jpg)
+![clear](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-clear.jpg)
 
 Not a cloud: a strong sun, hard shadows and clear air to the horizon. [`skies/clear.vim3d`](skies/clear.vim3d):
 
@@ -1486,7 +1486,7 @@ Not a cloud: a strong sun, hard shadows and clear air to the horizon. [`skies/cl
 
 ### Sky: `fair`
 
-![fair](images/sky-fair.jpg)
+![fair](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-fair.jpg)
 
 A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is seldom covered. [`skies/fair.vim3d`](skies/fair.vim3d):
 
@@ -1517,7 +1517,7 @@ A fine day: scattered cumulus under a few wisps of cirrus, and a sun that is sel
 
 ### Sky: `hazy`
 
-![hazy](images/sky-hazy.jpg)
+![hazy](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-hazy.jpg)
 
 Warm, still air: the distance pales into haze, the sun is softened and the sky is milky with high cloud. [`skies/hazy.vim3d`](skies/hazy.vim3d):
 
@@ -1541,7 +1541,7 @@ Warm, still air: the distance pales into haze, the sun is softened and the sky i
 
 ### Sky: `mackerel`
 
-![mackerel](images/sky-mackerel.jpg)
+![mackerel](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-mackerel.jpg)
 
 A mackerel sky: rows of small high cloud from one side to the other, with the sun coming through them. [`skies/mackerel.vim3d`](skies/mackerel.vim3d):
 
@@ -1564,7 +1564,7 @@ A mackerel sky: rows of small high cloud from one side to the other, with the su
 
 ### Sky: `broken`
 
-![broken](images/sky-broken.jpg)
+![broken](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-broken.jpg)
 
 More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in and out. [`skies/broken.vim3d`](skies/broken.vim3d):
 
@@ -1587,7 +1587,7 @@ More cloud than sky: lumpy stratocumulus with gaps of blue, and a sun that is in
 
 ### Sky: `overcast`
 
-![overcast](images/sky-overcast.jpg)
+![overcast](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-overcast.jpg)
 
 Grey from edge to edge: flat, even light with barely a shadow. [`skies/overcast.vim3d`](skies/overcast.vim3d):
 
@@ -1609,7 +1609,7 @@ Grey from edge to edge: flat, even light with barely a shadow. [`skies/overcast.
 
 ### Sky: `mist`
 
-![mist](images/sky-mist.jpg)
+![mist](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-mist.jpg)
 
 Low cloud down to the rooftops and mist under it: things a street away are pale, and further off are gone. [`skies/mist.vim3d`](skies/mist.vim3d):
 
@@ -1632,7 +1632,7 @@ Low cloud down to the rooftops and mist under it: things a street away are pale,
 
 ### Sky: `storm`
 
-![storm](images/sky-storm.jpg)
+![storm](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-storm.jpg)
 
 Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk. [`skies/storm.vim3d`](skies/storm.vim3d):
 
@@ -1665,8 +1665,8 @@ Before the rain: a low, dark ceiling of cloud, and the day turned almost to dusk
 
 ### At other times of day
 
-![broken at dawn](images/sky-broken-at-dawn.jpg)
+![broken at dawn](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-broken-at-dawn.jpg)
 
-![mackerel at dusk](images/sky-mackerel-at-dusk.jpg)
+![mackerel at dusk](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-mackerel-at-dusk.jpg)
 
-![fair at night](images/sky-fair-at-night.jpg)
+![fair at night](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/patterns/sky-fair-at-night.jpg)
