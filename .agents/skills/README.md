@@ -51,5 +51,5 @@ how to get this city's data**, not how the Vim3D pipeline works:
 - Commit references and adapters, not downloads or generated scene data.
   Update the installed Vim3D skills independently of the local one.
 
-The [San Francisco walkthrough](https://github.com/vim3d/vim3d/blob/master/docs/sf-city.md) shows this pattern
+The [San Francisco walkthrough](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md) shows this pattern
 with real sources. It is a worked example, not an installable SF skill.

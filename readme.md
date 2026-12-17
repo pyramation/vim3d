@@ -43,7 +43,7 @@ the other scenes.
   catalogs for [buildings](docs/buildings/README.md), [plants](docs/plants/README.md),
   [patterns](docs/patterns/README.md), [streets](docs/streets/README.md),
   [vehicles](docs/vehicles/README.md), and [people](docs/people/README.md).
-- [San Francisco guide](docs/sf-city.md): stream public terrain and city data into
+- [San Francisco guide](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md): stream public terrain and city data into
   Three.js and render a selected view with Blender. The
   [San Francisco starter](https://github.com/san-francisco-data/vim3d-sf-starter)
   shows this workflow on real city data.

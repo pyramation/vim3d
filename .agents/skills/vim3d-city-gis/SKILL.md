@@ -20,7 +20,7 @@ default bbox, local quirks and attribution. Point that skill back to this
 workflow rather than copying it. Keep project-specific styling and scene code
 in the city app.
 
-See the [San Francisco walkthrough](https://github.com/vim3d/vim3d/blob/master/docs/sf-city.md)
+See the [San Francisco walkthrough](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 for a worked example, not a required dataset. Use
 [`vim3d-scenes`](https://github.com/vim3d/vim3d/blob/master/.agents/skills/vim3d-scenes/SKILL.md)
 for general scene authoring.
