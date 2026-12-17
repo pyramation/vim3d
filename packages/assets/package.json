@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/assets",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "description": "Every package of Vim3D's digital assets in one: streets, vehicles, buildings, plants, skies and surfaces, installed with one call.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/assets",
