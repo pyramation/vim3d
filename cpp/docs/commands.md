@@ -1,3 +1,33 @@
+# Commands
+
+Every command a scene can use, made from the table in
+[`cpp/src/Commands.cpp`](../src/Commands.cpp) by `./cpp/src/vim3d --commands`. That one
+table also runs each command, checks it (`--check`, `strict`) and answers
+`help`, so this page, the checker and Vim3D itself cannot disagree;
+`cpp/tests/docs.sh` checks that the generated table is up to date. [scene-format.md](scene-format.md) says what
+the commands mean.
+
+How the arguments are written:
+
+| Written | Means |
+| --- | --- |
+| `NAME` | the name of an object that exists |
+| `CHANNEL`, `CAMERA` | the name of a channel, or a camera, that exists |
+| `NEWNAME` | a name nothing else has |
+| `PARAM` | a value that can move: `tx ty tz rx ry rz`, `diffr diffg diffb diffa`, `specr` … `speca`, `ambr` … `amba`, `shine` |
+| `FLOAT`, `INT` | a number, a whole number |
+| `PATH`, `DIR` | a file, a folder, that is there (read from where vim3d started) |
+| `OUT` | a file to write |
+| `TEXT` | the rest of the line |
+| `word` | that word |
+| `(a\|b)` | one of those words |
+| `[ … ]` | what is inside, or nothing |
+| `X*` | any number of X, none included |
+| ` \| ` | between whole forms: any one of them |
+| `{camera}` | at the start of a form: that form needs a camera current |
+
+## Generated command table
+
 | Command | Also | Takes | Needs current | What it does |
 | --- | --- | --- | --- | --- |
 | `quit` | `q` |  |  | closes the window, and vim3d with it |

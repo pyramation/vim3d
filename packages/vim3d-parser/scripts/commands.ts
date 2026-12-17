@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const output = join(__dirname, '../src/command-table.ts');
-const source = 'conformance/command-table.txt';
+const source = 'cpp/docs/commands.md';
 
 export function generateCommands() {
   const markdown = readFileSync(join(__dirname, '../../..', source), 'utf8');

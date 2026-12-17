@@ -78,7 +78,7 @@ shadows, or one centered, full-intensity sample with shadows to limit shadow
 sampler use. Shadow softness maps to an approximate PCF filter width around the
 scene bounds, not a physically traced penumbra.
 Surface diffuse alpha controls opacity; Phong specular RGB and shininess are
-mapped directly. Authored emission adds to the legacy ambient-as-emissive RGB;
+mapped directly. Authored emission adds to the ambient-as-emissive RGB;
 it does not illuminate other surfaces. Nulls and empty geometry do not draw.
 
 With positive `world haze density`, the renderer blends surfaces toward the
