@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 246" width="896" height="246">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0v24" fill="none" stroke="#23435c" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="896" height="246" rx="16" fill="#0d2237"/>
+  <rect x="12" y="12" width="872" height="222" rx="10" fill="url(#grid)"/>
+  <g fill="none" stroke="#8de5f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M246 126h82m-8-8 8 8-8 8M546 126h40V70h52m-8-8 8 8-8 8m-44 56v48h52m-8-8 8 8-8 8"/>
+    <circle cx="586" cy="126" r="4" fill="#8de5f5"/>
+  </g>
+  <g fill="#142f47" stroke="#5ea6bf" stroke-width="1.5">
+    <rect x="40" y="86" width="206" height="80" rx="10"/>
+    <rect x="340" y="86" width="206" height="80" rx="10"/>
+    <rect x="650" y="32" width="206" height="76" rx="10"/>
+    <rect x="650" y="144" width="206" height="76" rx="10"/>
+  </g>
+  <g fill="#8de5f5" font-family="monospace" font-size="17" letter-spacing="1">
+    <text x="58" y="113">01 / AUTHOR</text>
+    <text x="358" y="113">02 / EVALUATE</text>
+    <text x="668" y="60">03A / PREVIEW</text>
+    <text x="668" y="172">03B / RENDER</text>
+  </g>
+  <g fill="#f1f9ff" font-family="sans-serif" font-weight="bold" font-size="21">
+    <text x="58" y="144">.vim3d source</text>
+    <text x="358" y="144">Scene graph</text>
+    <text x="668" y="90">Three.js</text>
+    <text x="668" y="202">Blender Cycles</text>
+  </g>
+</svg>
