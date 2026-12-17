@@ -486,6 +486,46 @@ the longest steps among them reach. From `near` a group of them is drawn as flat
 the groups are squares of ground `cell` wide, so the houses at the far end of a long street are light while the
 near ones are whole.
 
+## Blocks
+
+`geo:blocks` stands a building on every outline in `lots`, as map data has them: each a footprint, or an object
+with a `footprint` and what is known of the building, its `height` or its `floors`. Every wall of every outline
+is dressed as a wall of its kind, and a courtyard is left open.
+
+![A town from outlines at dusk: houses, blocks and towers, some windows lit](https://raw.githubusercontent.com/vim3d/gallery/main/catalog/buildings/blocks.jpg)
+
+    node /geo/town geo:blocks
+    set lots [{"footprint": [[0, 0], [24, 0], [24, 22], [0, 22]], "height": 62}, {"footprint": [[30, 0], [37, 0], [37, 14], [30, 14]], "floors": 3}, [[44, 0], [70, 2], [66, 24], [44, 22]]]
+    add geo
+    name town
+    connect /geo/town/geometry /obj/town/geometry
+    add geo
+    name glass
+    roughness 0.08
+    connect /geo/town/glass /obj/glass/geometry
+
+A building of `tall` floors or more is one of `towers` (`modern`, `contemporary`); a lower one on an
+outline the size of a house is one of `houses` (`italianate`, `victorian`, `queenanne`, `edwardian`); the rest are one of `kinds`
+(`warehouse`, `contemporary`, `georgian`), whose walls repeat along any length. Each list can be any kinds of building. An
+outline can name its own `kind` and `seed`.
+
+| Setting | As it comes | What it is |
+| --- | --- | --- |
+| `floors` | 3 | How many floors a building has whose outline gives neither `floors` nor `height`. |
+| `storey` | 3.3 | The height of a floor, to reckon how many floors an outline with a `height` has and so whether it is tall. Its building is then given the floors that bring it nearest that height, whatever the floors of its kind are. |
+| `tall` | 7 | A building of this many floors or more is one of `towers`, and a lower one is one of `kinds` or of `houses`. |
+| `house` | 10 | A lower building whose outline is no more than this across its shorter way, and no more than two and a half times this across its longer, is one of `houses`: a kind that is one house, and does not repeat along a long wall. 0: none are. |
+| `near` | 120 | With `detail auto` or `lod`: from this far away, a building is flat panels. |
+| `far` | 420 | With `detail auto` or `lod`: from this far away, a plain box. |
+| `seed` | 1 | Another town on the same outlines: other kinds, and other buildings of each. |
+| `detail` | `panels` | `panels`: every building as flat panels, light enough for a town. `full`: every part. `mass`: plain boxes. `auto`: whichever of the three suits how far each building is from `eye`, and only that one is made. `lod`: all three, for a renderer to change between. |
+| `eye` | `[0, 0, 0]` | With `detail auto`: where the buildings are seen from. A setting or an input. |
+| `fronts` | `all` | Which walls are fronts, as on `geo:building`. |
+| `params`, `parts`, `colors`, `paint` |  | Given to every building, as `geo:building` takes them. |
+
+A building is chosen by where its outline is and by `seed`, so it stays the same building when outlines are added
+or taken away. Its glass goes to `geo:lit` like any other.
+
 ## Lit windows
 
 `geo:lit` takes glass, of a building, a row or any part that gives it, and gives it back as windows that are lit and

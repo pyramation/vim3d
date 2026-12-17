@@ -1,6 +1,6 @@
 # Vim3D starter
 
-A place to start with Vim3D: twelve scenes of a few lines each, and commands to check, look at and render
+A place to start with Vim3D: thirteen scenes of a few lines each, and commands to check, look at and render
 them. Nothing here is a model file. Every street, house, car, person, tree and sky is made by a node from one of Vim3D's
 packages of digital assets, from a kind, a few numbers and a seed.
 
@@ -12,6 +12,7 @@ packages of digital assets, from a kind, a few numbers and a seed.
 | ![A street with a cable car](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cable-car.jpg) `cable-car` | ![A waterfront](https://raw.githubusercontent.com/vim3d/gallery/main/starter/waterfront.jpg) `waterfront` |
 | ![People on a sidewalk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/people.jpg) `people` | ![People walking](https://raw.githubusercontent.com/vim3d/gallery/main/starter/walkers.gif) `walkers` |
 | ![A bridge over a strait](https://raw.githubusercontent.com/vim3d/gallery/main/starter/bridge.jpg) `bridge` | ![A park](https://raw.githubusercontent.com/vim3d/gallery/main/starter/park.jpg) `park` |
+| ![A town from outlines at dusk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/town.jpg) `town` | |
 
 ## The first five minutes
 
@@ -81,7 +82,7 @@ Each package has a page that shows every kind it has, with pictures and every se
 | `@vim3d/people` | `geo:person`; eight kinds of person, eleven poses, and their clothes, hair, hats, bags and what they carry | [people](../docs/people/README.md) |
 | `@vim3d/structures` | `geo:bridge`, `geo:viaduct`; three kinds of suspension bridge, and viaducts on piers or arches for a road, a railway or a path | [structures](../docs/structures/README.md) |
 | `@vim3d/parks` | `geo:playground`, `geo:swings`, `geo:slide`, `geo:climber`, `geo:fountain`, `geo:monument`, `geo:steps`, `geo:plaza` | [parks](../docs/parks/README.md) |
-| `@vim3d/buildings` | `geo:building`, `geo:row`; nine kinds of building, and their windows, doors, roofs and ornament as nodes of their own | [buildings](../docs/buildings/README.md) |
+| `@vim3d/buildings` | `geo:building`, `geo:row`, `geo:blocks` (a building on every outline of a list), `geo:lit` (lit windows); nine kinds of building, and their windows, doors, roofs and ornament as nodes of their own | [buildings](../docs/buildings/README.md) |
 | `@vim3d/plants` | `geo:plant`, `geo:lawn`, `geo:hedge`, `geo:bed`; trees, palms, shrubs, flowers, grass | [plants](../docs/plants/README.md) |
 | `@vim3d/patterns` | `geo:pattern`, `geo:water`, `geo:clouds`, and skies by name (`include skies/fair.vim3d`) | [patterns](../docs/patterns/README.md) |
 

@@ -1,5 +1,6 @@
 import { type ContextValue, type ExtensionContextDefinition, type ExtensionNodeType, type ExtensionPropDefinition, freeze } from '@vim3d/core';
 
+import { blockChoices, blockDefaults, evaluateBlocks } from './blocks.js';
 import { gableDefaults, gableMesh, turretDefaults, turretMesh } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
@@ -16,6 +17,7 @@ import {
 import { evaluateRow, rowChoices, rowDefaults } from './row.js';
 
 export const name = '@vim3d/buildings';
+export { blockChoices, blockDefaults, blockHouses, blockKinds, blockMost, blockNotes, blockTowers, evaluateBlocks } from './blocks.js';
 export { buildingCatalog, type Catalog, type CatalogKind, catalogMarkdown, type CatalogPaints, type CatalogPart, type Picture, type Shown, type Weight } from './catalog.js';
 export { gableFields, gableMesh, turretMesh } from './crown.js';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
@@ -57,6 +59,16 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'footprint', type: 'object' }, { name: 'fronts', type: 'string', default: 'facing' },
       ],
       evaluate: ({ path, props, inputs }) => evaluateBuilding({ path, props: withFootprint(props, inputs) }, kinds),
+    },
+    {
+      // A building on every outline: see `evaluateBlocks`.
+      type: 'geo:blocks', inputs: [{ name: 'lots', type: 'object' as const }, { name: 'eye', type: 'object' as const }], outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }],
+      props: [
+        { name: 'lots', type: 'object' }, { name: 'eye', type: 'object' }, { name: 'kinds', type: 'object' }, { name: 'towers', type: 'object' }, { name: 'houses', type: 'object' }, ...numeric(blockDefaults),
+        ...Object.entries(blockChoices).map(([name, [first]]) => ({ name, type: 'string' as const, default: first })),
+        { name: 'params', type: 'object' }, { name: 'parts', type: 'object' }, { name: 'colors', type: 'object' }, { name: 'paint', type: 'string' },
+      ],
+      evaluate: ({ path, props, inputs }) => evaluateBlocks({ path, props, inputs }, kinds),
     },
     {
       // Glass as lit windows and dark ones: see `litGlass`.

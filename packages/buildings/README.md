@@ -22,6 +22,7 @@ set seed 7
 - `geo:grammar`: the rules themselves: `split`, repeat, `comp`, `extrude`, `bay`, `slope`, `inset`, `place`.
 - Both take a `footprint`: a lot of any shape, written out or wired from `geo:footprint`. Each edge is a wall, and the roof follows the outline (hip, gable, mansard, shed or flat, from its straight skeleton). A list of outlines is a lot with courtyards.
 - Both have a `glass` output beside `geometry`: connect it to an object with low `roughness` for windows that reflect.
+- `geo:blocks`: a building on every outline of a list, as map data has them, each with its height or floors: towers for the tall, houses for the house-sized, kinds whose walls repeat for the rest. Flat panels as it comes, or `detail auto` with an `eye` for whole buildings near and boxes far.
 - `geo:lit`: lit windows after dark. Connect any `glass` to it and it gives `warm`, `cool` (and both as `lit`) and `dark` glass: `share` of the windows lit, chosen by `seed`. Draw the lit ones with an `emission`.
 - `geo:window`, `geo:door`, `geo:roof`, `geo:siding`, `geo:cornice`, `geo:panel`, `geo:stairs`, `geo:portico`, `geo:chimney`, `geo:bracket`, `geo:frieze`, `geo:balustrade`, `geo:column`, `geo:shingles`, `geo:pediment`, `geo:turret`, `geo:storefront`: the parts, each a node of its own.
 

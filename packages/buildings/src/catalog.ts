@@ -1,5 +1,6 @@
 import { type ContextValues, measureGeometry, sceneValue, showcase } from '@vim3d/core';
 
+import { blockDefaults, blockHouses, blockKinds, blockNotes, blockTowers } from './blocks.js';
 import { gableDefaults, gableFields, turretDefaults } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
@@ -483,6 +484,39 @@ The buildings stand in one line: with \`setback -1\` their front walls are as fa
 the longest steps among them reach. From \`near\` a group of them is drawn as flat panels and from \`far\` as boxes;
 the groups are squares of ground \`cell\` wide, so the houses at the far end of a long street are light while the
 near ones are whole.
+
+## Blocks
+
+\`geo:blocks\` stands a building on every outline in \`lots\`, as map data has them: each a footprint, or an object
+with a \`footprint\` and what is known of the building, its \`height\` or its \`floors\`. Every wall of every outline
+is dressed as a wall of its kind, and a courtyard is left open.
+
+![A town from outlines at dusk: houses, blocks and towers, some windows lit](${images}/blocks.jpg)
+
+    node /geo/town geo:blocks
+    set lots [{"footprint": [[0, 0], [24, 0], [24, 22], [0, 22]], "height": 62}, {"footprint": [[30, 0], [37, 0], [37, 14], [30, 14]], "floors": 3}, [[44, 0], [70, 2], [66, 24], [44, 22]]]
+    add geo
+    name town
+    connect /geo/town/geometry /obj/town/geometry
+    add geo
+    name glass
+    roughness 0.08
+    connect /geo/town/glass /obj/glass/geometry
+
+A building of \`tall\` floors or more is one of \`towers\` (${blockTowers.map(kind => '`' + kind + '`').join(', ')}); a lower one on an
+outline the size of a house is one of \`houses\` (${blockHouses.map(kind => '`' + kind + '`').join(', ')}); the rest are one of \`kinds\`
+(${blockKinds.map(kind => '`' + kind + '`').join(', ')}), whose walls repeat along any length. Each list can be any kinds of building. An
+outline can name its own \`kind\` and \`seed\`.
+
+| Setting | As it comes | What it is |
+| --- | --- | --- |
+${Object.entries(blockDefaults).map(([name, value]) => `| \`${name}\` | ${value} | ${blockNotes[name]} |\n`).join('')}| \`detail\` | \`panels\` | \`panels\`: every building as flat panels, light enough for a town. \`full\`: every part. \`mass\`: plain boxes. \`auto\`: whichever of the three suits how far each building is from \`eye\`, and only that one is made. \`lod\`: all three, for a renderer to change between. |
+| \`eye\` | \`[0, 0, 0]\` | With \`detail auto\`: where the buildings are seen from. A setting or an input. |
+| \`fronts\` | \`all\` | Which walls are fronts, as on \`geo:building\`. |
+| \`params\`, \`parts\`, \`colors\`, \`paint\` |  | Given to every building, as \`geo:building\` takes them. |
+
+A building is chosen by where its outline is and by \`seed\`, so it stays the same building when outlines are added
+or taken away. Its glass goes to \`geo:lit\` like any other.
 
 ## Lit windows
 
