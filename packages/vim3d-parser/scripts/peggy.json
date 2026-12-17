@@ -1,9 +1,0 @@
-{
-  "allowedStartRules": ["Scene", "Words", "Signature"],
-  "dts": true,
-  "returnTypes": {
-    "Scene": "string[]",
-    "Words": "{ text: string; quoted: boolean }[]",
-    "Signature": "import('../../signatures.js').Item[][]"
-  }
-}

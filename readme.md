@@ -1,99 +1,58 @@
 # Vim3D
 
-<p align="center">
-  <a href="https://github.com/vim3d/vim3d/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg"></a>
-</p>
+[![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
 
-**Build and animate 3D scenes from plain text.**
+Vim3D is a vi-style 3D modeling, animation, and scene viewer written in C++ and
+OpenGL. Use the command line inside the window to build a scene interactively, or
+put the same commands in a text file and run them without keyboard input.
 
-Vim3D is a JavaScript and TypeScript toolkit for turning `.vim3d` files into
-scenes you can edit in a text editor, preview in your browser, and render in
-Blender. Build a street or garden with procedural assets, or bring in real
-terrain and buildings for a city scene.
+<img width="420" alt="Vim3D scene and editor in action" src="https://user-images.githubusercontent.com/545047/116325858-06630980-a778-11eb-83ca-dea22267ad7c.gif">
 
-[![Vim3D aerial render of San Francisco's Civic Center and Market Street](https://raw.githubusercontent.com/vim3d/gallery/main/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
+## Start here
 
-*Rendered in Blender Cycles from the [San Francisco data repo](https://github.com/san-francisco-data/vim3d-sf-starter).*
-
-## Contents
-
-- [Features](#features)
-- [Install](#install)
-- [Open your first scene](#open-your-first-scene)
-- [Render a PNG](#render-a-png)
-- [What to try next](#what-to-try-next)
-- [Find your way around the repo](#find-your-way-around-the-repo)
-- [History](#history)
-
-## Features
-
-- 📝 **Plain-text scenes** — Describe geometry, lighting, cameras, and animation in [`.vim3d` files](docs/SPEC.md).
-- 🔄 **Live Three.js preview** — Open a scene in the browser and see your changes as you save.
-- 🎬 **Blender Cycles rendering** — Render frames with [`@vim3d/blender`](packages/blender/README.md).
-- 🏙️ **Procedural assets** — Generate buildings, streets, bridges, parks, people, vehicles, and plants from the [asset library](docs/assets.md).
-- 🗺️ **Live public map data** — Stream terrain and city data into a scene, as in the [San Francisco walkthrough](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md).
-- 🤖 **Agent skills** — Give your coding agent [guides for authoring scenes and sourcing public data](.agents/skills/README.md).
-
-## Install
-
-With Node.js 24 or newer, install the CLI globally:
+On Ubuntu, install the build dependencies, then run these commands from the
+repository root:
 
 ```sh
-npm install -g vim3d
+sudo apt-get install build-essential freeglut3-dev libglu1-mesa-dev libgl1-mesa-dev
+make -C src CC="g++ -std=c++14"
+./src/vim3d scenes/tutorial
+./src/vim3d --check scenes/tutorial   # check a scene without opening a window
 ```
 
-Clone the repository for the example scenes:
+Press **:** to enter a command, **Enter** to run it, and **Esc** to cancel.
+Try `add cube`, then `translate 0 10 0`. Left-drag to orbit, middle-drag to
+zoom, or right-drag to pan.
 
-```sh
-git clone https://github.com/vim3d/vim3d.git
-cd vim3d
-```
+## Coordinate system and units
 
-## Open your first scene
+Vim3D uses a **right-handed, Y-up** coordinate system, with **1 scene unit = 1 meter**.
+In a geographically aligned scene, **+X is east, +Y is up, and −Z is north**
+(so +Z is south). For example, moving 10 meters north changes Z by −10.
+Author rotations and camera field of view in degrees.
 
-From the repository root:
+See the coordinate conventions in the [scene format](docs/SPEC.md#coordinate-system-and-units).
 
-```sh
-vim3d check starter/scenes/street.vim3d
-vim3d view starter/scenes/street.vim3d
-```
+## Guides
 
-`check` exits silently if the scene is valid. The viewer opens in your browser. Try
-changing `set kind main` to `set kind avenue` in the
-[street scene](starter/scenes/street.vim3d). Save to see the street update.
+- [The scene format](docs/SPEC.md): what a scene file is and what each command does, with
+  the core commands, time and channels, and the known pitfalls. Check scenes against it.
+- [Build and run](docs/build.md) — dependencies, platform notes, and launch paths.
+- [Interactive controls and commands](docs/basic-commands.md) — keyboard, mouse,
+  and a first modeling exercise; see also the [command cheat sheet](docs/cheet-sheet.md).
+- [Scene and channel format](docs/scenes.md) — commands, assets, animation, and
+  runnable examples.
+- [Unattended recording](docs/recording.md) — render numbered PPM (or PNG) frames on a
+  desktop or with a virtual display, then optionally encode them as video.
+- [Rendering in Blender](docs/blender.md): Vim3D works out the motion, Blender lights it;
+  how a scene gets there, the commands, and what carries over.
+- [Export for another renderer](docs/export.md) — write the drawn scene, frame
+  by frame, as JSON that a converter turns into glTF for Blender.
+- [Agent skills](docs/agent-skills.md) — how agents author, run, and validate
+  Vim3D scenes with the same interface as a person.
 
-## Render a PNG
+## Third-party code
 
-Install Chrome or Chromium, then run this from a second terminal at the
-repository root, or stop the viewer with Ctrl+C:
-
-```sh
-vim3d render starter/scenes/street.vim3d --frames 0-0 --out starter/out/street --size 960x480
-```
-
-Open `starter/out/street/shot-0001.png` to see the result. If the browser
-executable is not named `google-chrome`, add `--browser /path/to/executable`.
-To render again, choose a new output directory or remove the previous PNG.
-
-## What to try next
-
-- Pick another starter scene in the [starter guide](starter/README.md).
-- Change what a node builds using the [asset catalogs](docs/assets.md).
-- Learn the [scene language](docs/SPEC.md), or give your editor's coding agent
-  the [Vim3D skills](.agents/skills/README.md).
-
-## Find your way around the repo
-
-- [`starter/`](starter/README.md): ten ready-to-run scenes.
-- [`docs/`](docs/): language and asset guides, including runnable
-  [scene examples](docs/examples/).
-- [`packages/`](packages/): the runtime, CLI, viewers, and asset libraries.
-- [`examples/`](examples/): app integrations, including the standalone
-  [interactive paper](examples/interactive-paper/README.md).
-
-## History
-
-Vim3D started as a vi-style modeler with a command line inside the 3D viewport.
-The [original C++ project](cpp/README.md) includes its build instructions and
-scene format.
+[`src/third_party`](src/third_party) holds Sean Barrett's
+[stb_image and stb_image_write](https://github.com/nothings/stb), public domain or MIT
+([LICENSE-stb.txt](src/third_party/LICENSE-stb.txt)), for reading pictures and writing PNG frames.
