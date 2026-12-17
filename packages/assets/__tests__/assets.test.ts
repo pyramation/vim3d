@@ -122,7 +122,7 @@ test('every node of every package is on its package\'s page and in the specifica
 
 test('every package has a name, a line about it and a page that is there, and the README lists them all', () => {
   const root = resolve(__dirname, '../../..'), readme = readFileSync(resolve(__dirname, '../README.md'), 'utf8');
-  expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/people', '@vim3d/streets', '@vim3d/plants', '@vim3d/buildings']);
+  expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/people', '@vim3d/streets', '@vim3d/structures', '@vim3d/plants', '@vim3d/buildings']);
   for (const one of assetPackages) {
     expect(one.about.length).toBeGreaterThan(20);
     expect(readFileSync(resolve(root, one.page), 'utf8').length).toBeGreaterThan(500);

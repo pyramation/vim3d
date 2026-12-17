@@ -20,6 +20,7 @@ import.
 | `@vim3d/vehicles` | Cars, vans, a bus, motorcycles and trams. | [vehicles](../../docs/vehicles/README.md) |
 | `@vim3d/people` | People by kind, with builds, clothes, hair, hats, bags and poses. | [people](../../docs/people/README.md) |
 | `@vim3d/streets` | Streets, junctions and grids of blocks, and everything that lies or stands in a street. | [streets](../../docs/streets/README.md) |
+| `@vim3d/structures` | Suspension bridges and viaducts. | [structures](../../docs/structures/README.md) |
 | `@vim3d/plants` | Trees, palms, shrubs, flowers, lawns, hedges and beds. | [plants](../../docs/plants/README.md) |
 | `@vim3d/buildings` | Buildings, rows of houses, and their windows, doors, roofs and ornament. | [buildings](../../docs/buildings/README.md) |
 
