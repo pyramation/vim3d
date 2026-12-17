@@ -485,6 +485,19 @@ near ones are whole.
 
 ## Parts
 `);
+  page += `## A building from rules
+
+Every kind above is a short list of rules, run by \`geo:grammar\`. A rule replaces a named shape by others, mostly by cutting its box into parts; a name with no rule is a final piece, and a part stands in it. \`rules\` is the list and \`start\` names the shape to begin with (the first rule's, left out). \`params\` are numbers the rules use.
+
+    node /geo/house geo:grammar
+    set rules ["Lot = extrude(floors * 3 + 0.6) Mass", "Mass = comp { front: Front | side: Wall | top: Roof }", "Front = split(y) { ~3: Floor * | 0.6: Cornice }", "Floor = split(x) { 0.4: Wall | ~2.2: Bay * | 0.4: Wall }", "Bay = split(x) { ~1: Wall | 1.1: Opening | ~1: Wall }", "Opening = split(y) { 0.9: Wall | 1.5: Window | ~1: Wall }"]
+    set width 9
+    set depth 12
+    set params {"floors": 3}
+
+[The specification](../SPEC.md#buildings) has every rule there is. A \`definition\` on \`geo:building\` is such rules with the numbers, parts and colours that finish them, and a program adds its own by name with \`buildings(contexts, { kinds })\`. [Digital assets](../assets.md) says how kinds and definitions work across every package.
+
+`;
   page += `## What every building takes
 
 | Set | To |

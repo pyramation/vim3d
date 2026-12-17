@@ -92,6 +92,34 @@ test('the guide to digital assets: every scene on it builds, and it lists every 
   }
 });
 
+test('every node of every package is on its package\'s page and in the specification, and the scenes that show a definition build', () => {
+  const root = resolve(__dirname, '../../..'), spec = readFileSync(resolve(root, 'docs/SPEC.md'), 'utf8');
+  for (const one of assetPackages) {
+    const page = readFileSync(resolve(root, one.page), 'utf8');
+    for (const node of one.install([]).find(context => context.name === 'geo')!.nodeTypes) {
+      expect([one.name, node.type, page.includes(node.type)]).toEqual([one.name, node.type, true]);
+      expect([node.type, spec.includes('`' + node.type + '`')]).toEqual([node.type, true]);
+    }
+  }
+  const builds = (file: string, heading: string, count: number): void => {
+    const page = readFileSync(resolve(root, file), 'utf8'), section = page.slice(page.indexOf(heading));
+    expect(page).toContain(heading);
+    const scenes = [...section.matchAll(/(?:^ {4}\S.*\n)+/gm)].map(match => match[0].replace(/^ {4}/gm, '')).filter(text => text.startsWith('node ')).slice(0, count);
+    expect(scenes).toHaveLength(count);
+    for (const text of scenes) {
+      const compiled = compileScene({ path: '/s/s.vim3d', text: 'vim3d 2\n' + text }, { contexts: assets() });
+      if ('diagnostics' in compiled) throw new Error(text + JSON.stringify(compiled.diagnostics));
+      const frame = evaluateFrame(compiled.value, 0);
+      expect([text, 'diagnostics' in frame ? frame.diagnostics : []]).toEqual([text, []]);
+    }
+  };
+  builds('docs/plants/README.md', '## A plant of your own', 2);
+  builds('docs/buildings/README.md', '## A building from rules', 1);
+  builds('docs/vehicles/README.md', '## A kind of your own', 1);
+  builds('docs/people/README.md', '## A kind of your own', 1);
+  builds('docs/streets/README.md', '## A kind of your own', 1);
+});
+
 test('every package has a name, a line about it and a page that is there, and the README lists them all', () => {
   const root = resolve(__dirname, '../../..'), readme = readFileSync(resolve(__dirname, '../README.md'), 'utf8');
   expect(assetPackages.map(one => one.name)).toEqual(['@vim3d/patterns', '@vim3d/vehicles', '@vim3d/people', '@vim3d/streets', '@vim3d/plants', '@vim3d/buildings']);
