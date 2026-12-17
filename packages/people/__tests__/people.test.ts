@@ -143,6 +143,52 @@ test('in a scene: a kind by name, changed, and what is wrong said as an invalid-
   expect(wrong.message).toContain('/geo/someone: kind must be one of commuter');
 });
 
+test('walking: travel turns a stride and takes a person along a path and back, and an expression drives it through time', () => {
+  const centre = (mesh: Made) => [0, 2].map(axis => (span(mesh, axis)[0] + span(mesh, axis)[1]) / 2);
+  // With no travel and no path a person is exactly its pose.
+  expect(person({ pose: 'walk', travel: 0 })).toEqual(person({ pose: 'walk' }));
+  // A stride comes round: the same after one stride, another half way, and always standing on the ground.
+  const at = (travel: number, more: Record<string, unknown> = {}) => person({ kind: 'professional', pose: 'walk', carries: 'none', travel, ...more });
+  expect(at(0.3).positions).not.toEqual(at(1).positions);
+  const round = at(0.3 + 1.4).positions;
+  at(0.3).positions.forEach((value, i) => expect(value).toBeCloseTo(round[i], 9));
+  for (const travel of [0.1, 0.35, 0.7, 1.05, 1.3]) { sound(at(travel)); expect(span(at(travel), 1)[0]).toBeCloseTo(0, 9); }
+  // The body rises and falls: it is lower with the legs apart than with them together.
+  expect(span(at(0.001), 1)[1]).toBeLessThan(span(at(0.35), 1)[1] - 0.01);
+  expect(at(0.5, { stride: 2 })).toEqual(person({ kind: 'professional', pose: 'walk', carries: 'none', travel: 0.5, stride: 2 }));
+  // A pose that does not walk does not step.
+  expect(person({ pose: 'idle', travel: 0.5 })).toEqual(person({ pose: 'idle' }));
+
+  // Along a path: where it has got to, the way it faces, and back again from the end.
+  const path = [[0, 0], [10, 0], [10, 5]], on = (travel: number) => centre(at(travel, { path }));
+  expect(on(4)[0]).toBeCloseTo(4, 0);
+  expect(on(4)[1]).toBeCloseTo(0, 0);
+  expect(on(12)[0]).toBeCloseTo(10, 0);
+  expect(on(12)[1]).toBeCloseTo(2, 0);
+  expect(on(15 + 3)[1]).toBeCloseTo(2, 0);
+  expect(on(30 + 4)[0]).toBeCloseTo(4, 0);
+  // It faces the way it goes: the pack on its back is behind it on the way out and on the way back.
+  const pack = (travel: number) => { const mesh = at(travel, { path, bag: 'daypack', bagColor: RED.hex }); const xs = mesh.positions.filter((_, i) => i % 3 === 0 && mesh.colors[i] === 1 && mesh.colors[i + 1] === 0); const all = mesh.positions.filter((_, i) => i % 3 === 0), mean = (values: number[]) => values.reduce((sum, x) => sum + x, 0) / values.length; return mean(xs) - mean(all); };
+  expect(pack(4)).toBeLessThan(-0.02);
+  expect(pack(30 - 4)).toBeGreaterThan(0.02);
+  // Wandering is a path of its own, the same for the same seed.
+  expect(centre(at(3, { wander: 4, seed: 2 }))).not.toEqual(centre(at(0.01, { wander: 4, seed: 2 })));
+  expect(at(3, { wander: 4, seed: 2 })).toEqual(at(3, { wander: 4, seed: 2 }));
+  expect(at(3, { wander: 4, seed: 2 }).positions).not.toEqual(at(3, { wander: 4, seed: 5 }).positions);
+  expect(Math.hypot(...centre(at(3, { wander: 4, seed: 2 })))).toBeLessThan(4.5);
+  expect(() => person({ path: [[0, 0]] })).toThrow('/geo/p: path must be a list of at least two [x, z] points');
+  expect(() => person({ path: [[1, 1], [1, 1]] })).toThrow('/geo/p: path must go somewhere');
+
+  // In a scene `travel` is an input: an expression drives it, and the person is somewhere else at a later frame.
+  const text = 'vim3d 2\nnode /geo/w geo:person\nset pose walk\nset path [[0, 0], [20, 0]]\nexpr /geo/w/travel "$T * 1.5"\nadd geo\nname w\nconnect /geo/w/geometry /obj/w/geometry\n';
+  const scene = value(compileScene({ path: '/s/s.vim3d', text }, { contexts }));
+  const where = (frame: number) => centre(value(evaluateFrame(scene, frame)).contexts.geo![0].outputs.geometry as unknown as Made)[0];
+  expect(where(0)).toBeCloseTo(0, 0);
+  // Thirty frames a second: three seconds on, it is 4.5 further along.
+  expect(Math.abs(where(90) - where(0) - 4.5)).toBeLessThan(0.3);
+  expect(peopleNodeTypes()[0].inputs).toEqual([{ name: 'travel', type: 'number' }]);
+});
+
 describe('the catalogue', () => {
   const docs = resolve(__dirname, '../../../docs/people'), catalog = peopleCatalog();
   const pictures = catalog.parts.flatMap(one => one.pictures);

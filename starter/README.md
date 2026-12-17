@@ -1,6 +1,6 @@
 # Vim3D starter
 
-A place to start with Vim3D: nine scenes of a few lines each, and commands to check, look at and render
+A place to start with Vim3D: ten scenes of a few lines each, and commands to check, look at and render
 them. Nothing here is a model file. Every street, house, car, person, tree and sky is made by a node from one of Vim3D's
 packages of digital assets, from a kind, a few numbers and a seed.
 
@@ -10,7 +10,7 @@ packages of digital assets, from a kind, a few numbers and a seed.
 | ![A neighbourhood](https://raw.githubusercontent.com/vim3d/gallery/main/starter/neighbourhood.jpg) `neighbourhood` | ![A garden](https://raw.githubusercontent.com/vim3d/gallery/main/starter/garden.jpg) `garden` |
 | ![Cars](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cars.jpg) `cars` | ![The street after dark](https://raw.githubusercontent.com/vim3d/gallery/main/starter/night.jpg) `night` |
 | ![A street with a cable car](https://raw.githubusercontent.com/vim3d/gallery/main/starter/cable-car.jpg) `cable-car` | ![A waterfront](https://raw.githubusercontent.com/vim3d/gallery/main/starter/waterfront.jpg) `waterfront` |
-| ![People on a sidewalk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/people.jpg) `people` | |
+| ![People on a sidewalk](https://raw.githubusercontent.com/vim3d/gallery/main/starter/people.jpg) `people` | ![People walking](https://raw.githubusercontent.com/vim3d/gallery/main/starter/walkers.gif) `walkers` |
 
 ## The first five minutes
 

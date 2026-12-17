@@ -7,7 +7,7 @@ export const name = '@vim3d/people';
 export { type CatalogPerson, type PeopleCatalog, peopleCatalog, peopleCatalogMarkdown, type PersonPicture } from './catalog.js';
 export { type Figure, figureSolids, hipHeight, joints, type Pose } from './figure.js';
 export { personNotes, personParts } from './parts.js';
-export { personChoices, personColors, personKinds, personMesh } from './person.js';
+export { gaits, personChoices, personColors, personKinds, personMesh } from './person.js';
 export { poses } from './poses.js';
 
 export interface PeopleOptions {

@@ -85,7 +85,7 @@ To render again, choose a new output directory or remove the previous PNG.
 
 ## Find your way around the repo
 
-- [`starter/`](starter/README.md): nine ready-to-run scenes.
+- [`starter/`](starter/README.md): ten ready-to-run scenes.
 - [`docs/`](docs/): language and asset guides, including runnable
   [scene examples](docs/examples/).
 - [`packages/`](packages/): the runtime, CLI, viewers, and asset libraries.
