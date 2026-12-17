@@ -1,4 +1,5 @@
-import { type Made, made, Mesh, type PartKinds, type Props, type Rgb, shade, type Solid, type Vec3 } from '@vim3d/kit';
+import { chance, type Made, made, Mesh, type PartKinds, type Props, type Rgb, shade, type Solid, type Vec3 } from '@vim3d/kit';
+import { hipHeight, personKinds, personMesh } from '@vim3d/people';
 
 import { type Body, buildBike, buildCar, type Spec } from './cars/build.js';
 import { setUp } from './set-up.js';
@@ -22,7 +23,7 @@ const rigs: Readonly<Record<string, string>> = { dome: 'lidar-dome', pods: 'corn
 const sized = (length: number, width: number, height: number, wheelbase: number, wheel: number, tyre: number, clearance: number, hood: number, belt: number, deck: number,
   [cabinBack, roofBack, roofFront, cabinFront]: number[], nose: number, tail: number, roof: number, more: Record<string, number> = {}): Record<string, number> => ({
   length, width, height, wheelbase, wheel, tyre, clearance, hood, belt, deck, cabinBack, roofBack, roofFront, cabinFront, nose, tail, roof,
-  ride: 0, steer: 0, scoop: 0, rearWheel: 1, rim: 0, noseLength: 0, bed: 0, board: 0, ...more,
+  ride: 0, steer: 0, scoop: 0, rearWheel: 1, rim: 0, noseLength: 0, bed: 0, board: 0, people: 0, seed: 0, ...more,
 });
 const saloon = sized(4.7, 1.82, 1.42, 2.75, 0.33, 0.23, 0.2, 0.92, 0.98, 0.96, [0.2, 0.31, 0.6, 0.71], 0.9, 0.92, 0.8);
 const fastback = sized(4.75, 1.93, 1.66, 2.9, 0.43, 0.29, 0.27, 1, 0.95, 1.12, [0.025, 0.203, 0.59, 0.81], 0.93, 0.96, 0.84, { rim: 0.2794 });
@@ -127,7 +128,7 @@ export const motorcycleColors = {
  * The solids of a vehicle as meshes of the scene. They are drawn with their front toward +z and their left toward
  * +x: turned here to face +x, wheels on the ground. `apart` is the colour that is given as a mesh of its own.
  */
-function baked(solids: readonly (readonly [string, Solid])[], colors: Readonly<Record<string, Rgb>>, apart = ''): { geometry: Made; glass: Made } {
+function baked(solids: readonly (readonly [string, Solid])[], colors: Readonly<Record<string, Rgb>>, apart = '', aboard?: (mesh: Mesh, floor: number) => void): { geometry: Made; glass: Made } {
   let floor = Infinity;
   for (const [, solid] of solids) for (let i = 1; i < solid.positions.length; i += 3) floor = Math.min(floor, solid.positions[i]);
   const geometry = new Mesh(), glass = new Mesh();
@@ -140,7 +141,26 @@ function baked(solids: readonly (readonly [string, Solid])[], colors: Readonly<R
       into.face([a, b, c], color, [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
     }
   }
+  aboard?.(geometry, floor);
   return { geometry: made(geometry), glass: made(glass) };
+}
+
+/** Who rides: the kinds of person that sit in a car, and how a driver holds the wheel. */
+const riders = ['commuter', 'professional', 'tourist', 'shopper', 'courier', 'jogger'].filter(kind => Object.hasOwn(personKinds, kind));
+const driving = { head: [0, 0, 0], shoulderL: [-52, 0, 4], shoulderR: [-52, 0, -4], elbowL: [-29, 0, 0], elbowR: [-29, 0, 0] };
+
+/**
+ * The seats of a car, the driver's first: each a side (1 is the left) and where it is along the car, as the
+ * place a sitter's hips are, in the frame the car is built in (x to its left, y up, z to its front).
+ */
+function seats(body: Body, form: string, lift: number): Vec3[] {
+  const { rearBase, rearTop, frontBase, frontTop } = body.cabin!, belt = body.beltM! + lift, open = form === 'open';
+  const floor = Math.max(0.06, body.clearanceM + lift);
+  const front = open ? rearBase + (frontBase - rearBase) * 0.45 + 0.045 / body.lengthM : frontTop - Math.min(0.09, (frontTop - rearTop) * 0.21);
+  const rear = rearTop + Math.min(0.06, (frontTop - rearTop) * 0.2), y = open ? floor + (belt - floor) * 0.39 + 0.17 : belt - 0.24;
+  // Behind a van's panels and over a pickup's bed there are no seats.
+  const rows = open || form === 'cargo' || body.bed || body.windows === 'panel' ? [front] : [front, rear];
+  return rows.flatMap(row => [1, -1].map((side): Vec3 => [side * body.widthM * 0.225, y, (row - 0.5) * body.lengthM]));
 }
 
 /**
@@ -172,6 +192,7 @@ export function carParts(props: Props, node: string): { geometry: Made; glass: M
   };
   // Behind tinted glass nothing shows: a closed car is drawn without its seats.
   const unseen = !clear && form !== 'open' ? ['interior', 'seat', 'seatLight', 'cabinLight'] : [];
+  const count = Math.floor(read('people', 0, 4)), seed = read('seed', 0, 1e9);
   const solids: [string, Solid][] = [];
   buildCar((slot, solid) => { if (solid.indices.length && !unseen.includes(slot)) solids.push([slot, solid]); }, spec);
 
@@ -180,7 +201,28 @@ export function carParts(props: Props, node: string): { geometry: Made; glass: M
     paint, paintShade: shade(paint, 0.68), accent: band, trim: tone('trimColor'), chrome: tone('chromeColor'), glass: tone(clear ? 'clearColor' : 'glassColor'), tire: tone('tyreColor'), hub: tone('hubColor'),
     whitewall: tone('whitewallColor'), light, tail: tone('tailColor'), signal: tone('signalColor'), plate: tone('plateColor'), interior: tone('interiorColor'), seat, seatLight: shade(seat, 1.25),
     cabinLight: light, sign: tone('signColor'), shadow: tone('shadowColor'), vinyl: tone('vinylColor'), sensorShell: tone('sensorColor'), sensorLens: tone('lensColor'), board: tone('boardColor'), stringer: band,
-  }, clear ? 'glass' : '');
+  }, clear ? 'glass' : '', (mesh, ground) => {
+    // People sit where they can be seen: in an open car, or behind clear glass. The driver is the first aboard.
+    if (!count || (!clear && form !== 'open')) return;
+    const top = body.heightM + spec.rideHeightM - 0.035, low = ground + 0.025, open = form === 'open';
+    seats(body, form, spec.rideHeightM).slice(0, count).forEach(([x, y, z], seat) => {
+      const kind = riders[Math.floor(chance(seat, 7, seed) * riders.length)], height = Number(personKinds[kind].numbers?.height ?? 1.75);
+      const person = personMesh({ kind, pose: 'sit', bag: 'none', carries: 'none', ...(seat === 0 && sensors === 'none' && { turns: driving }) }, node);
+      let tall = 0;
+      for (let i = 1; i < person.positions.length; i += 3) tall = Math.max(tall, person.positions[i]);
+      // A tall sitter is made shorter to clear the roof, and nobody sits through the floor.
+      const scale = open ? 1 : Math.min(1, (top - low) / tall), base = Math.max(low, Math.min(y - hipHeight(height) * scale, open ? Infinity : top - tall * scale));
+      const from = mesh.positions.length, pan = body.clearanceM + spec.rideHeightM + 0.05;
+      mesh.place({ ...person, glass: [] }, [z, base - ground, -x], [0, 0, -1], [0, scale, 0], [1, 0, 0]);
+      // A sitter made shorter has its normals turned to suit, and made a unit long again.
+      for (let i = from; i < mesh.normals.length; i += 3) {
+        const nx = mesh.normals[i], ny = mesh.normals[i + 1] / (scale * scale), nz = mesh.normals[i + 2], long = Math.hypot(nx, ny, nz) || 1;
+        mesh.normals[i] = nx / long; mesh.normals[i + 1] = ny / long; mesh.normals[i + 2] = nz / long;
+      }
+      // Feet rest on the floor of the car, not under it.
+      for (let i = from + 1; i < mesh.positions.length; i += 3) mesh.positions[i] = Math.max(mesh.positions[i], pan);
+    });
+  });
 }
 
 /** `geo:motorcycle`: a motorcycle of a kind, standing on its wheels about the origin, its front toward +x. */

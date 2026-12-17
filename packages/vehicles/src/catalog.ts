@@ -28,6 +28,7 @@ function pictures(part: Part): VehiclePicture[] {
     // What is painted on a car, and a few of them as they come: glass tinted, nothing drawn behind it.
     const near: View = { ...view, gap: 5, eye: [0, 3, 19], look: [0, 0.7, 0], size: [1200, 340] }, dark: View = { ...near, gap: 7.2, eye: [0, 3, 17.5], set: '' };
     all.push(pictureRow(`${name}-livery`, part.type, near, part.choices?.livery ?? [], livery => `set livery ${livery}\nset color "#a8352b"\nset bandColor "#efe9da"\n`, `${part.type}, a sedan by livery`, false, true));
+    all.push(pictureRow(`${name}-people`, part.type, near, ['convertible', 'sedan', 'taxi', 'pickup'], kind => `set kind ${kind}\nset people 4\nset seed 3\n`, `${part.type} with \`people 4\`: a driver and who else there are seats for`, false, true));
     all.push(pictureRow(`${name}-tinted`, part.type, dark, ['sedan', 'crossover', 'cargo-van', 'shuttle'], kind => `set kind ${kind}\n`, `${part.type} as it comes, its glass tinted and nothing drawn behind it`));
   }
   return all;
@@ -55,6 +56,7 @@ scene units, which are metres. A vehicle stands on the ground about the origin w
 - [A car in three lines](#a-car-in-three-lines)
 - [On the road](#on-the-road): ${road.map(link).join(', ')}
 - [On rails](#on-rails): ${rails.map(link).join(', ')}
+- [People aboard](#people-aboard)
 - [A kind of your own](#a-kind-of-your-own)
 - [In a street](#in-a-street)
 
@@ -100,7 +102,17 @@ The pictures of the kinds below are made this way.
 
 ${road.map(part => partMarkdown(part, images)).join('')}## On rails
 
-${rails.map(part => partMarkdown(part, images)).join('')}## A kind of your own
+${rails.map(part => partMarkdown(part, images)).join('')}## People aboard
+
+\`people\` on \`geo:car\` seats that many in it, the driver first, hands on the wheel: up to 4, or 2 in an open car, a van or a pickup. \`seed\` says who they are. They are \`geo:person\`s from \`@vim3d/people\`, part of the car's own mesh, and they are made only where they show: in an open car, or with \`glass clear\`.
+
+    node /geo/cab geo:car
+    set kind taxi
+    set glass clear
+    set people 3
+    set seed 5
+
+## A kind of your own
 
 A \`definition\` is a kind written in the scene: laid over the kind it is \`from\`, it says only what differs, as \`numbers\`, \`choices\`, \`colors\` and \`words\`. A setting of the node is laid over it in turn.
 

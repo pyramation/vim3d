@@ -7,7 +7,8 @@ view transform agx
 display none
 
 # Cars: each is one node and a kind. With glass clear the seats show, through windows that are an object of their own.
-# Try: set color "#2c4a78", set livery stripes, set wheels wire, set top rack, set spoiler wing, set steer 20.
+# The taxi and the convertible have people aboard (`set people`).
+# Try: set people 4, set seed 2, set color "#2c4a78", set livery stripes, set wheels wire, set top rack, set spoiler wing, set steer 20.
 
 s Cam0
 position 1.3 3.2 23
@@ -27,6 +28,7 @@ connect /geo/ground/geometry /obj/ground/geometry
 node /geo/taxi geo:car
 set kind taxi
 set glass clear
+set people 3
 add geo
 name taxi
 position -10 0 0
@@ -58,6 +60,7 @@ connect /geo/lowrider/glass /obj/lowrider-glass/geometry
 
 node /geo/convertible geo:car
 set kind convertible
+set people 2
 add geo
 name convertible
 position 3 0 0
