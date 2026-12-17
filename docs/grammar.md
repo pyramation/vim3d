@@ -1,6 +1,6 @@
 # The scene grammar
 
-For frame evaluation, expressions, and channels, see the [Vim3D 2.0 Specification](SPEC.md).
+For frame evaluation, expressions, and channels, see the [Vim3D specification](SPEC.md).
 
 This page is for writing a Vim3D scene reader in another language. It gives the
 exact syntax of a scene, how `include`, `repeat` and `define` expand, and how a

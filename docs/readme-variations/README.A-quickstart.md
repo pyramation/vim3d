@@ -1,10 +1,10 @@
-# Vim3D 2
+# Vim3D
 
 **Build a 3D scene from text and see your edits live.** Vim3D is a JavaScript and
 TypeScript toolkit for building and animating 3D scenes. A few lines of
 `.vim3d` can generate a street, a row of houses, or a garden.
 
-![Vim3D render of the starter street with lanes, trees, and sidewalks](../../assets/readme/street.webp)
+[![Vim3D render of a row of painted houses inspired by San Francisco architecture](../../assets/readme/sf-painted-houses.webp)](../examples/painted-houses.vim3d)
 
 ## Contents
 

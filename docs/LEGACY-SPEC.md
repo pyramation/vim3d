@@ -1,6 +1,6 @@
 # The Vim3D scene format, versions 1 and 2
 
-For the new language and evaluator, see the [Vim3D 2.0 Specification](SPEC.md).
+For the new language and evaluator, see the [Vim3D specification](SPEC.md).
 
 This is the reference for what a Vim3D scene file is and what each line of it
 does. It describes the program as it behaves today. [Scene files and examples](scenes.md)
@@ -213,7 +213,7 @@ Vim3D uses a **right-handed, Y-up** coordinate system. Distances and dimensions
 are in scene units, with **1 scene unit = 1 meter**. For geographic alignment,
 **+X is east, +Y is up, and −Z is north** (so +Z is south).
 Rotations and camera field of view are specified in degrees.
-See also [geographic alignment in the Vim3D 2.0 specification](SPEC.md#coordinate-system-and-units).
+See also [geographic alignment in the Vim3D specification](SPEC.md#coordinate-system-and-units).
 
 - From a camera at negative z looking toward positive z, positive x is on the
   **left** of the picture.
