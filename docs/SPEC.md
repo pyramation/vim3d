@@ -1397,7 +1397,7 @@ for `add` and at evaluation for `/geo` nodes.
 | `geo:line`, `geo:marking`, `geo:cover`, `geo:patch` | `kind` (string: the part's first kind), the part's numbers (the kind's unless set) and colours (strings); `geo:cover` and `geo:patch` take a `definition` (object); `geo:line` has `path` (object), `geo:marking` has `text` (string). From `@vim3d/streets`; see below. | | `geometry` (object) |
 | `geo:bench`, `geo:lamp`, `geo:signal`, `geo:bollard`, `geo:bin`, `geo:hydrant`, `geo:bike-rack`, `geo:planter`, `geo:meter`, `geo:sign`, `geo:mailbox`, `geo:tree-grate`, `geo:shelter`, `geo:pole`, `geo:cone`, `geo:barrier`, `geo:newsbox` | `kind` (string: the part's first kind) or `definition` (object), the part's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:signal` has `lit` (`green`); `geo:sign` has `text` and `cross`, and `geo:newsbox` `text` (strings). From `@vim3d/streets`; see below. | | `geometry` (object); `geo:lamp` and `geo:signal` also `lantern` and `points`; `geo:planter` also `points` |
 | `geo:car`, `geo:motorcycle`, `geo:tram` | `kind` (string: the first kind) or `definition` (object), the vehicle's numbers (none with a value of its own: the kind's is used unless one is set) and colours (strings); `geo:car` and `geo:motorcycle` have their choices (strings: the kind's own); `geo:tram` has `text` (string). From `@vim3d/vehicles`; see below. | | `geometry` (object); `geo:car` also `glass` |
-| `geo:person` | `kind` (`commuter`) or `definition` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
+| `geo:person` | *input* `travel` (number); `kind` (`commuter`) or `definition` (object), `travel`, `stride`, `wander`, `seed` (numbers: walking, below), `path` (object), the build's numbers `height`, `shoulders`, `depth`, `limbs`, `head` (none with a value of its own: the kind's is used unless one is set), the choices `pose`, `outerwear`, `hair`, `hat`, `bag`, `carries`, `glasses` (strings: the kind's own), `turns` (object) and colours (strings). From `@vim3d/people`; see below. | | `geometry` (object) |
 | `geo:row` | `kinds` (list; the four San Francisco kinds), `count` (6), `lot` (8), `depth` (14), `gap` (0.3), `setback` (−1), `variety` (8), `detail` (`lod`; `full`, `panels`, `mass`), `near` (120), `far` (420), `cell` (64), `surfaces` (`mesh`), `seed` (1), and `params`, `parts`, `colors`, `paint`, `floors` for every building. See "Rows" under Buildings. | `points` (object, overrides prop) | `geometry`, `glass` (objects) |
 | `geo:building` | `kind` (string) or `definition` (object), `floors`, `width`, `depth` (numbers), `params`, `colors`, `parts` (objects), `paint` (string), `seed` (1), `detail` (`full`), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
 | `geo:grammar` | `rules` (object, required), `start` (string), `width` (10), `height` (0), `depth` (10), `params`, `colors` (objects), `seed` (1), `footprint` (object), `fronts` (`facing`). From `@vim3d/buildings`; see below. | `footprint` (object) | `geometry`, `glass`, `points` (objects) |
@@ -2785,6 +2785,27 @@ joints: `pelvis`, `torso`, `head`, `shoulderL`, `elbowL`, `shoulderR`,
 the pose. Whatever the pose, the lowest point of the person is at
 y = 0; with `carries riding` that is the wheels of the board under the
 feet.
+
+**Walking.** `travel` (0) is how far the person has walked, in scene
+units. In a pose that walks (`walk`, `stroll`, `swagger`, `jog`,
+`carry-board`) it turns the arms and legs through a stride, one every
+`stride` units (1.4; a jogger's is 2.4), and the lower foot is set on
+the ground. `path` is a list of at least two `[x, z]` points: with one,
+the person is also moved `travel` along it, facing the way it goes, and
+comes back from the end, turning there. With no `path`, `wander` (0)
+above 0 makes one: from the origin to five places within that distance,
+chosen by `seed` (0). In a pose that does not walk a person is moved
+along its path and does not step. `turns` are laid over the stride.
+
+`travel` is an input as well as a setting, so an expression or a
+channel drives it through time:
+
+    node /geo/walker geo:person
+    set pose walk
+    set path [[-6, 0], [6, 0]]
+    expr /geo/walker/travel "$T * 1.3"
+
+With `travel` 0 and no path a person is exactly its pose.
 
 A setting that is not a number in its range, a colour that is not a
 colour, a kind or a choice there is none of, or a joint there is none

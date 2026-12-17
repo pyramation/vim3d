@@ -1,0 +1,77 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T17:30:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# People walking: each has a path and a speed. `travel` is how far one has gone, and time drives it.
+# Render frames 0 to 120 to see them go: vim3d render scenes/walkers.vim3d --frames 0-120 --out out/walkers
+# Try: another speed in an `expr`, set pose stroll (or swagger, jog), set stride 1.8, set wander 6.
+
+s Cam0
+position 0 2 10
+camera lookat 0 0.95 -1
+fovy 34
+zfar 4000
+
+node /geo/ground geo:pattern
+set kind stone
+set width 200
+set depth 200
+add geo
+name ground
+position 0 -0.03 0
+connect /geo/ground/geometry /obj/ground/geometry
+
+# A walk: along a path and back, 1.4 units a second.
+node /geo/walker geo:person
+set kind professional
+set pose walk
+set path [[-5, 0.5], [5, 0.5]]
+expr /geo/walker/travel "$T * 1.4"
+add geo
+name walker
+connect /geo/walker/geometry /obj/walker/geometry
+
+# A run, the other way and faster.
+node /geo/runner geo:person
+set kind jogger
+set path [[5, 2.2], [-5, 2.2]]
+expr /geo/runner/travel "$T * 3.2"
+add geo
+name runner
+connect /geo/runner/geometry /obj/runner/geometry
+
+# Round a corner, with a cup of coffee.
+node /geo/commuter geo:person
+set kind commuter
+set path [[-5, -1.5], [1.5, -1.5], [1.5, -6]]
+expr /geo/commuter/travel "3 + $T * 1.2"
+add geo
+name commuter
+connect /geo/commuter/geometry /obj/commuter/geometry
+
+# Nowhere to go: wandering within 4 units of where they stand.
+node /geo/tourist geo:person
+set kind tourist
+set pose stroll
+set wander 4
+set seed 2
+expr /geo/tourist/travel "$T * 0.8"
+add geo
+name tourist
+position 4 0 -3.5
+connect /geo/tourist/geometry /obj/tourist/geometry
+
+node /geo/child geo:person
+set kind child
+set pose jog
+set wander 5
+set seed 7
+expr /geo/child/travel "$T * 2.2"
+add geo
+name child
+position -3 0 -4
+connect /geo/child/geometry /obj/child/geometry

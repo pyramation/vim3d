@@ -76,6 +76,14 @@ test('a definition is a kind written where it is used, and a host adds kinds of 
   expect(() => withKinds(parts, { 'geo:crate': { tea: { from: 'huge' } } })).toThrow('geo:crate tea: from must be one of small, large');
   expect(() => withKinds(parts, { 'geo:barrel': { oak: {} } })).toThrow('No part geo:barrel that has kinds: there are geo:crate');
   expect(withNodes([], partNodeTypes(parts))[0].nodeTypes.map(node => node.type)).toEqual(['geo:crate']);
+
+  // A driven number is an input as well as a setting: what drives it is used in place of the setting.
+  const [node] = partNodeTypes([{ ...parts[0], driven: ['size'] }]);
+  expect(node.inputs).toEqual([{ name: 'size', type: 'number' }]);
+  const run = (props: Props, inputs: Record<string, unknown>) => (node.evaluate({ path: '/geo/crate', frame: 0, time: 0, fps: 24, props, inputs } as never) as unknown as { geometry: Made }).geometry;
+  expect(span(run({ size: 1 }, {}), 0)).toBeCloseTo(1, 9);
+  expect(span(run({ size: 1 }, { size: 2.5 }), 0)).toBeCloseTo(2.5, 9);
+  expect(partNodeTypes(parts)[0].inputs).toEqual([]);
 });
 
 test('a mesh: every face flat and facing the way it is asked to', () => {

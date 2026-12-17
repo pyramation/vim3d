@@ -2,7 +2,7 @@ import { type CatalogPart, catalogPart, type CatalogPicture, type Part, partMark
 
 import { joints } from './figure.js';
 import { personNotes, personParts } from './parts.js';
-import { personChoices } from './person.js';
+import { gaits, personChoices } from './person.js';
 
 /**
  * The catalogue: every kind of person the package knows and every choice a person has, described as data, each
@@ -38,6 +38,9 @@ function pictures(part: Part): PersonPicture[] {
     all.push(...pictureRows(`${name}-${choice}`, from, choice === 'pose' ? 6 : 6, (called, labels) =>
       pictureRow(called, part.type, seen, labels, label => `set kind ${on}\n${set}set ${choice} ${label}\n${fitting[label] ?? ''}`, `${part.type}, a ${on} by ${choice}`)));
   }
+  // A stride, in six steps of it: seen from the side, walking to the right.
+  const steps = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6'];
+  all.push(pictureRow(`${name}-walking`, part.type, { ...wide, turn: 90, gap: 1.5 }, steps, step => `set kind professional\nset pose walk\nset carries none\nset travel ${+((steps.indexOf(step) + 0.5) / 6 * 1.4).toFixed(3)}\n`, `${part.type}, one stride of a walk: travel from 0.117 to 1.283 of a stride of 1.4`));
   return all;
 }
 
@@ -53,7 +56,8 @@ export function peopleCatalogMarkdown(catalog: PeopleCatalog, images = 'https://
     person.pictures.filter(one => one.name === `person-${choice}` || one.name.startsWith(`person-${choice}-`)).map(one => `![${one.labels.join(', ')}](${images}/${one.name}.jpg)\n\n`).join('');
   const choices = Object.keys(personChoices);
   // The section of the part, with only the pictures of its kinds: the pictures of its choices come after, each under its own heading.
-  const kinds = { ...person, pictures: person.pictures.filter(one => !choices.some(choice => one.name.startsWith(`person-${choice}`))) };
+  const kinds = { ...person, pictures: person.pictures.filter(one => one.name !== 'person-walking' && !choices.some(choice => one.name.startsWith(`person-${choice}`))) };
+  const walking = person.pictures.find(one => one.name === 'person-walking')!;
   const about: Readonly<Record<string, string>> = {
     pose: 'How the person stands, walks or sits. Pictured without what the kind carries.',
     outerwear: 'What is worn on top. A `tee` has short sleeves and bare arms; a `coat` falls to the knee; a `puffer` is quilted.',
@@ -74,7 +78,7 @@ units, which are metres. A person stands on the ground about the origin and face
 - [A person in three lines](#a-person-in-three-lines)
 - [\`geo:person\`](#geoperson): its kinds, its build and its colours
 - ${choices.map(choice => `[\`${choice}\`](#${choice})`).join(', ')}
-- [A pose of your own](#a-pose-of-your-own), [a kind of your own](#a-kind-of-your-own)
+- [A pose of your own](#a-pose-of-your-own), [walking](#walking), [a kind of your own](#a-kind-of-your-own)
 - [A crowd](#a-crowd)
 
 ## A person in three lines
@@ -109,6 +113,36 @@ forward; about y turns it to the person's left.
     add geo
     name someone
     connect /geo/someone/geometry /obj/someone/geometry
+
+## Walking
+
+![${walking.labels.join(', ')}](${images}/${walking.name}.jpg)
+
+\`travel\` is how far a person has walked. It turns the legs and arms through their stride, one stride every \`stride\` units, and sets the lower foot on the ground, so the body rises and falls as it goes. The poses that walk are ${Object.keys(gaits).map(gait => '`' + gait + '`').join(', ')}; in any other pose a person is moved and does not step.
+
+With a \`path\`, a list of \`[x, z]\` points, \`travel\` also takes the person along it, facing the way it goes, and back again from the end. Because the stride follows the distance, the feet do not slide. An expression drives \`travel\` through time: \`$T\` is the scene's time in seconds, so this is a walk at 1.3 units a second.
+
+    node /geo/walker geo:person
+    set kind professional
+    set pose walk
+    set path [[-6, 0], [6, 0], [6, 4]]
+    expr /geo/walker/travel "$T * 1.3"
+    add geo
+    name walker
+    connect /geo/walker/geometry /obj/walker/geometry
+
+![People walking](https://raw.githubusercontent.com/vim3d/gallery/main/starter/walkers.gif)
+
+That is the starter's \`walkers\` scene. With no path, \`wander\` is how far from where it stands a person wanders: to five places within that reach and back, chosen by \`seed\`.
+
+    node /geo/idler geo:person
+    set kind tourist
+    set pose stroll
+    set wander 4
+    set seed 2
+    expr /geo/idler/travel "$T * 0.9"
+
+The person is made again at each frame, so this is for the people a scene is about: tens, not thousands. A crowd that stands still costs nothing each frame.
 
 ## A kind of your own
 

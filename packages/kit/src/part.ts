@@ -88,6 +88,8 @@ export interface Part {
    * tells each how far the next is with `span`, and `ahead` or `back` where one way is another length.
    */
   readonly strung?: boolean;
+  /** Numbers that are inputs as well as settings, so that an expression or a channel can drive them through time (`expr /geo/walker/travel "$T * 1.3"`). */
+  readonly driven?: readonly string[];
   /** Its kinds are shapes of its own that it reads itself (a road's lanes, a painted sign): it takes no `definition`, and a host adds no kinds to it. */
   readonly fixed?: boolean;
   readonly make: (props: Props, node: string) => Record<string, unknown>;
@@ -114,8 +116,12 @@ export function partNodeTypes(parts: readonly Part[]): ExtensionNodeType[] {
       ...Object.keys(part.lists ?? {}).map(list => ({ name: list, type: 'object' as const })),
     ];
     return {
-      type: part.type, inputs: [], outputs: ['geometry', ...Object.keys(part.gives ?? {})].map(output => ({ name: output, type: 'object' as const })), props,
-      evaluate: ({ path, props: given }) => freeze(part.make(given, path)) as unknown as ContextValues,
+      type: part.type, inputs: (part.driven ?? []).map(input => ({ name: input, type: 'number' as const })), outputs: ['geometry', ...Object.keys(part.gives ?? {})].map(output => ({ name: output, type: 'object' as const })), props,
+      // A driven number that has something driving it is used in place of the setting.
+      evaluate: ({ path, props: given, inputs }) => {
+        const driven = (part.driven ?? []).filter(input => typeof inputs[input] === 'number');
+        return freeze(part.make(driven.length ? { ...given, ...Object.fromEntries(driven.map(input => [input, inputs[input]])) } : given, path)) as unknown as ContextValues;
+      },
     };
   });
 }
