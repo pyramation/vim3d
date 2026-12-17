@@ -115,7 +115,7 @@ Each is a node of its own, standing at the origin on the ground:
 | `geo:marking` | `arrow`, `left`, `right`, `left-straight`, `straight-right`, `bike`, `bike-lane`, `sharrow`, `diamond`, `stop-bar`, `yield`, `zebra`, `ladder`, `lines`, `hatch`, `word` |
 | `geo:cover` | `manhole`, `drain`, `utility`, `valve`, `vault` |
 | `geo:patch` | `patch`, `trench`, `crack`, `pothole`, `stain` |
-| `geo:lamp` | `acorn`, `lantern`, `globe`, `twin`, `crook`, `cobra`, `modern`, `path` |
+| `geo:lamp` | `acorn`, `lantern`, `globe`, `twin`, `triple`, `crook`, `cobra`, `modern`, `path` |
 | `geo:signal` | `post`, `mast`, `walk` |
 | `geo:bench` | `park`, `backless`, `modern`, `slab` |
 | `geo:bollard` | `post`, `dome`, `bell`, `stone` |

@@ -6,6 +6,7 @@ export const lampKinds: PartKinds = {
   lantern: { about: 'A gas lamp: a four-sided glass lantern with a little roof, on an iron post.', numbers: { height: 3.4, arm: 0, arms: 1, base: 0.18 } },
   globe: { about: 'A post with a round white globe: a park or a promenade.', numbers: { height: 3.6, arm: 0, arms: 1, base: 0.16 } },
   twin: { about: 'An iron post with globes on curved brackets: two as it comes, or three or four round it.', numbers: { height: 4.4, arm: 0.5, arms: 2, base: 0.22 } },
+  triple: { about: 'A tall ornate standard for a grand street: a lantern at its top and one on a bracket each side, or three or four round it.', numbers: { height: 7.6, arm: 0.6, arms: 2, base: 0.26 }, colors: { color: '#5c5935', lightColor: '#f1dda9' } },
   crook: { about: 'A post that bends over at the top like a shepherd\'s crook, with a lantern hanging from the end.', numbers: { height: 5, arm: 1.1, arms: 1, base: 0.18 } },
   cobra: { about: 'A highway light: a tall steel pole with an arm reaching over the road and a flat head. With two arms it stands in the middle of a road.', numbers: { height: 9, arm: 2.2, arms: 1, base: 0.16 }, colors: { color: '#8c9196' } },
   modern: { about: 'A square post with a flat head cantilevered from its top.', numbers: { height: 6, arm: 0.9, arms: 1, base: 0.14 }, colors: { color: '#3a3f44' } },
@@ -56,6 +57,23 @@ export function lampParts(props: Props, node: string): { geometry: Made; lantern
       mesh.lathe(way[0] * reach, way[2] * reach, [[top - 0.55, 0.03], [top - 0.5, 0.08], [top - 0.46, 0.08]], 10, post);
       glow.lathe(way[0] * reach, way[2] * reach, sphere(top - 0.3, 0.17, -75, 90, 7), 12, light);
       lit([way[0] * reach, top - 0.3, way[2] * reach]);
+    }
+  } else if (kind === 'triple') {
+    const reach = Math.max(arm, 0.3), neck = height - 0.9;
+    iron(neck);
+    mesh.lathe(0, 0, [[neck, 0.06], [height - 0.42, 0.05]], 10, post);
+    // A lantern: a cup, a glass that swells and narrows, and a finial. `y` is the foot of its glass.
+    const lantern = (x: number, z: number, y: number): void => {
+      mesh.lathe(x, z, [[y - 0.06, 0.03], [y, 0.1]], 10, post);
+      glow.lathe(x, z, [[y, 0.12], [y + 0.14, 0.15], [y + 0.23, 0.12], [y + 0.33, 0.035]], 10, light);
+      mesh.lathe(x, z, [[y + 0.33, 0.05], [y + 0.38, 0.012], [y + 0.38, 0]], 10, post);
+      lit([x, y + 0.15, z]);
+    };
+    lantern(0, 0, height - 0.38);
+    for (const way of ways) {
+      // A bracket that curves out and up to a lantern lower than the one at the top.
+      tube(mesh, [[0, neck - 0.32, 0], [way[0] * reach * 0.55, neck - 0.26, way[2] * reach * 0.55], [way[0] * reach, neck - 0.04, way[2] * reach]], 0.027, post, 6);
+      lantern(way[0] * reach, way[2] * reach, neck + 0.02);
     }
   } else if (kind === 'crook') {
     const r = Math.max(arm, 0.3) / 2, spring = height - r;
