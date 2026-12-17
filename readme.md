@@ -1,66 +1,75 @@
 # Vim3D
 
-[![CI](https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg)](https://github.com/vim3d/vim3d/actions/workflows/ci.yml)
+**Build a 3D scene from text and see your edits live.** Vim3D is a JavaScript and
+TypeScript toolkit for building and animating 3D scenes. A few lines of
+`.vim3d` can generate a street, a row of houses, or a garden.
 
-Build and animate 3D scenes from a few lines of plain text. With Vim3D, you can
-make a street or a garden from procedural assets, bring in real-world map data,
-and see your scene take shape in Three.js or render it with Blender Cycles.
+[![Vim3D aerial render of San Francisco's Civic Center and Market Street](assets/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 
-**Start with the [scene starter](starter/README.md), read the [specification](docs/SPEC.md),
-or give your coding agent the [Vim3D skills](.agents/skills/README.md).**
+*Rendered in Blender Cycles from [DataSF](https://datasf.org/opendata/)
+building, park, and street-tree data on
+[Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).*
 
-| Neighbourhood | Cable car | Night street |
-| :---: | :---: | :---: |
-| [![A neighbourhood of painted houses](assets/neighbourhood.webp)](starter/scenes/neighbourhood.vim3d) | [![A cable car on a city street](assets/cable-car.webp)](starter/scenes/cable-car.vim3d) | [![A street lit by lamps after dark](assets/night.webp)](starter/scenes/night.vim3d) |
+## Contents
 
-## Start with a scene
+- [Install](#install)
+- [Open your first scene](#open-your-first-scene)
+- [Render a PNG](#render-a-png)
+- [What to try next](#what-to-try-next)
+- [Find your way around the repo](#find-your-way-around-the-repo)
+- [History](#history)
 
-With Node.js 22+ and pnpm, build the CLI from the checkout and open one of the
-starter's nine scenes:
+## Install
+
+You need Node.js 22+ and pnpm. From a terminal:
 
 ```sh
 git clone https://github.com/vim3d/vim3d.git
 cd vim3d
 pnpm install --frozen-lockfile
 pnpm --filter "@vim3d/cli..." -r build
+```
+
+## Open your first scene
+
+From the repository root:
+
+```sh
+node starter/vim3d.mjs check street
 node starter/vim3d.mjs view street
 ```
 
-Open [`starter/scenes/street.vim3d`](starter/scenes/street.vim3d), change
-`set kind main` to `set kind avenue`, and save to update the browser preview.
-The [starter guide](starter/README.md) shows how to check, preview, and render
-the other scenes.
+`check` should print `ok    street`. The viewer opens in your browser. Try
+changing `set kind main` to `set kind avenue` in the
+[street scene](starter/scenes/street.vim3d). Save to see the street update.
 
-## Docs and agent skills
+## Render a PNG
 
-- [Agent skills and installation](.agents/skills/README.md): reusable instructions
-  for scene authoring, sourcing public data, and building cities. The
-  [agent guide](docs/agent-skills.md) explains how to use them in another repository.
-- [Vim3D specification](docs/SPEC.md): scene syntax, the node graph, channels,
-  expressions, evaluation order, and [coordinate conventions](docs/SPEC.md#coordinate-system-and-units).
-- [Digital assets](docs/assets.md): customize and compose assets. See the illustrated
-  catalogs for [buildings](docs/buildings/README.md), [plants](docs/plants/README.md),
-  [patterns](docs/patterns/README.md), [streets](docs/streets/README.md),
-  [vehicles](docs/vehicles/README.md), and [people](docs/people/README.md).
-- [San Francisco guide](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md): stream public terrain and city data into
-  Three.js and render a selected view with Blender. The
-  [San Francisco starter](https://github.com/san-francisco-data/vim3d-sf-starter)
-  shows this workflow on real city data.
-- [Documentation](docs/) and [conformance fixtures](conformance/): examples,
-  format references, and test cases for implementers.
+Install Chrome or Chromium (or point `CHROME` at its executable), then run this
+from a second terminal at the repository root, or stop the viewer with Ctrl+C:
 
-## Packages
+```sh
+node starter/vim3d.mjs render street --size 960x480
+```
 
-The [pnpm workspace](pnpm-workspace.yaml) lives at the repository root.
+Open `starter/out/street.png` to see the result. It reflects the version of the
+scene you last saved.
 
-| Package | Use it to |
-| --- | --- |
-| [`@vim3d/cli`](packages/cli) | Check scenes, preview them with live reload, and render images or frames. |
-| [`@vim3d/core`](packages/core) and [`@vim3d/parser`](packages/vim3d-parser) | Parse scenes, compile scene graphs, and evaluate frames. |
-| [`@vim3d/threejs`](packages/threejs) and [`@vim3d/react`](packages/react) | Embed a viewer or scene player on the web. |
-| [`@vim3d/blender`](packages/blender) | Export scene frames for Blender Cycles. |
-| [`@vim3d/assets`](packages/assets) and [`@vim3d/kit`](packages/kit) | Use the procedural asset library or write your own asset packages. |
-| [`@vim3d/geojson`](packages/geojson) and [`@vim3d/tiles`](packages/tiles) | Project map data and stream tiles or elevation as the camera moves. |
+## What to try next
+
+- Pick another starter scene in the [starter guide](starter/README.md).
+- Change what a node builds using the [asset catalogs](docs/assets.md).
+- Learn the [scene language](docs/SPEC.md), or give your editor's coding agent
+  the [Vim3D skills](.agents/skills/README.md).
+
+## Find your way around the repo
+
+- [`starter/`](starter/README.md): nine ready-to-run scenes and one command wrapper.
+- [`docs/`](docs/): language and asset guides, including runnable
+  [scene examples](docs/examples/).
+- [`packages/`](packages/): the runtime, CLI, viewers, and asset libraries.
+- [`examples/`](examples/): app integrations, including the standalone
+  [interactive paper](examples/interactive-paper/README.md).
 
 ## History
 
