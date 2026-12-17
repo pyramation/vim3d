@@ -1,8 +1,16 @@
 # Vim3D
 
-**Build a 3D scene from text and see your edits live.** Vim3D is a JavaScript and
-TypeScript toolkit for building and animating 3D scenes. A few lines of
-`.vim3d` can generate a street, a row of houses, or a garden.
+<p align="center">
+  <a href="https://github.com/vim3d/vim3d/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/vim3d/vim3d/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="BSD 3-Clause license" src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg"></a>
+</p>
+
+**Build and animate 3D scenes from plain text.**
+
+Vim3D is a JavaScript and TypeScript toolkit for turning `.vim3d` files into
+scenes you can edit in a text editor, preview in your browser, and render in
+Blender. Build a street or garden with procedural assets, or bring in real
+terrain and buildings for a city scene.
 
 [![Vim3D aerial render of San Francisco's Civic Center and Market Street](assets/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 
@@ -12,12 +20,22 @@ building, park, and street-tree data on
 
 ## Contents
 
+- [Features](#features)
 - [Install](#install)
 - [Open your first scene](#open-your-first-scene)
 - [Render a PNG](#render-a-png)
 - [What to try next](#what-to-try-next)
 - [Find your way around the repo](#find-your-way-around-the-repo)
 - [History](#history)
+
+## Features
+
+- 📝 **Plain-text scenes** — Describe geometry, lighting, cameras, and animation in [`.vim3d` files](docs/SPEC.md).
+- 🔄 **Live Three.js preview** — Open a scene in the browser and see your changes as you save.
+- 🎬 **Blender Cycles rendering** — Render frames with [`@vim3d/blender`](packages/blender/README.md).
+- 🏙️ **Procedural assets** — Generate buildings, streets, people, vehicles, and plants from the [asset library](docs/assets.md).
+- 🗺️ **Live public map data** — Stream terrain and city data into a scene, as in the [San Francisco walkthrough](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md).
+- 🤖 **Agent skills** — Give your coding agent [guides for authoring scenes and sourcing public data](.agents/skills/README.md).
 
 ## Install
 
