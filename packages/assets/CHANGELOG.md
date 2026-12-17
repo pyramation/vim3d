@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.21.3](https://github.com/vim3d/vim3d/compare/@vim3d/assets@0.21.2...@vim3d/assets@0.21.3) (2026-12-17)
+
+- Include park amenities from `@vim3d/parks` and bridges and viaducts from `@vim3d/structures`.
+
 ## [0.21.2](https://github.com/vim3d/vim3d/compare/@vim3d/assets@0.21.1...@vim3d/assets@0.21.2) (2026-12-17)
 
 **Note:** Version bump only for package @vim3d/assets
