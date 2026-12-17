@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/parks",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Parks for Vim3D scenes: playgrounds and what is in them, fountains, monuments, steps and paved squares, each a node with kinds.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/parks",

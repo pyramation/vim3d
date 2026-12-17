@@ -1,6 +1,6 @@
 {
   "name": "vim3d",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Vim3D command-line tools and browser API for 3D scenes",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/vim3d/vim3d",
