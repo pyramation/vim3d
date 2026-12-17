@@ -6,10 +6,9 @@
   "license": "BSD-3-Clause",
   "type": "module",
   "scripts": {
-    "scenes": "node vim3d.mjs list",
-    "check": "node vim3d.mjs check",
-    "view": "node vim3d.mjs view",
-    "render": "node vim3d.mjs render"
+    "check": "vim3d-cli check",
+    "view": "vim3d-cli view",
+    "render": "vim3d-cli render"
   },
   "dependencies": {
     "@vim3d/cli": "^0.20.0"

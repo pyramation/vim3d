@@ -1,6 +1,6 @@
 # Vim3D starter
 
-A place to start with Vim3D: nine scenes of a few lines each, and four commands to check, look at and render
+A place to start with Vim3D: nine scenes of a few lines each, and commands to check, look at and render
 them. Nothing here is a model file. Every street, house, car, person, tree and sky is made by a node from one of Vim3D's
 packages of digital assets, from a kind, a few numbers and a seed.
 
@@ -14,25 +14,26 @@ packages of digital assets, from a kind, a few numbers and a seed.
 
 ## The first five minutes
 
-Use Node.js 22 or newer. Copy this folder, and install Vim3D's command-line tool into it from npm:
+Use Node.js 24 or newer. Run the published Vim3D CLI with `npx`:
 
 ```sh
 git clone https://github.com/vim3d/vim3d.git
 cd vim3d/starter
-npm install
-node vim3d.mjs list
-node vim3d.mjs view street
+npx @vim3d/cli check scenes/street.vim3d
+npx @vim3d/cli view scenes/street.vim3d
 ```
 
-That installs `@vim3d/cli`, which has every package of assets built in. The folder needs nothing else from the
-repository, so it can be copied anywhere and made a project of its own.
+The CLI has the asset packages built in, so you can copy this folder anywhere
+and make it a project of its own. Run `npm install` in the starter folder if
+you prefer a local installation, then use `npm run check -- scenes/street.vim3d`
+or `npm run view -- scenes/street.vim3d`.
 
-To run the starter on Vim3D as it is in a checkout instead (to try a change to a package), build the tool from the
-repository root with pnpm, and do not run `npm install` here:
+To test a change to Vim3D itself, build and run the local CLI from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter "@vim3d/cli..." -r build
+node packages/cli/dist/cli.js check starter/scenes/street.vim3d
 ```
 
 `view` opens the scene in your browser. Open `scenes/street.vim3d` in an editor, change `set kind main` to
@@ -40,10 +41,12 @@ pnpm --filter "@vim3d/cli..." -r build
 
 | Command | What it does |
 |---|---|
-| `node vim3d.mjs list` | The scenes, and what each one is. |
-| `node vim3d.mjs check [name]` | Compiles a scene, or every scene, and says what is wrong with it. |
-| `node vim3d.mjs view <name>` | Opens it in a browser. Drag to look around. It is drawn again when the file is saved. |
-| `node vim3d.mjs render <name>` | Writes `out/<name>.png`. Needs Chrome or Chromium (set `CHROME` if it is not found). Add `--size 1920x1080`, or `--frames 0-48` for an animation's frames. |
+| `npx @vim3d/cli check scenes/street.vim3d` | Compiles the scene and reports any errors. |
+| `npx @vim3d/cli view scenes/street.vim3d` | Opens the scene in a browser. Drag to look around. It is drawn again when the file is saved. |
+| `npx @vim3d/cli render scenes/street.vim3d --frames 0-0 --out out/street --size 960x480` | Writes `out/street/shot-0001.png`. Use `--frames 0-48` to render an animation. |
+
+Rendering needs Chrome or Chromium. If the executable is not named `google-chrome`,
+pass `--browser /path/to/executable`. Choose an output directory without existing shots.
 
 ## How a scene is put together
 
