@@ -96,10 +96,10 @@ test('a kind is the numbers it comes with: one that is set is used, and what is 
 
 test('a lamp gives its post, its lantern and where its lights are', () => {
   type Lamp = { geometry: Made; lantern: Made; points: Places };
-  for (const kind of ['acorn', 'lantern', 'globe', 'twin', 'crook', 'cobra', 'modern', 'path']) {
+  for (const kind of ['acorn', 'lantern', 'globe', 'twin', 'triple', 'crook', 'cobra', 'modern', 'path']) {
     const lamp = make<Lamp>('geo:lamp', { kind });
     expect([kind, lamp.lantern.indices.length > 0]).toEqual([kind, true]);
-    expect(lamp.points.points).toHaveLength(kind === 'twin' ? 2 : 1);
+    expect(lamp.points.points).toHaveLength(kind === 'twin' ? 2 : kind === 'triple' ? 3 : 1);
     // Each light is inside the lantern it is the light of, and the post is as tall as it says.
     const [low, high] = span(lamp.lantern, 1);
     for (const light of lamp.points.points) {
@@ -111,6 +111,11 @@ test('a lamp gives its post, its lantern and where its lights are', () => {
   // More arms: lanterns set evenly round the post; a highway light with two reaches both ways.
   const four = make<Lamp>('geo:lamp', { kind: 'twin', arms: 4 }).points.points.map(point => point.position.map(v => Math.round(v * 1000) / 1000 + 0));
   expect(four).toEqual([[0, 3.9, 0.5], [-0.5, 3.9, 0], [0, 3.9, -0.5], [0.5, 3.9, 0]]);
+  // A standard with three lanterns: the one at its top is at its full height, and one more for each arm.
+  const triple = make<Lamp>('geo:lamp', { kind: 'triple' });
+  expect(Math.max(...ys(triple.geometry))).toBeCloseTo(7.6, 6);
+  expect(triple.points.points.map(point => +point.position[1].toFixed(2))).toEqual([7.37, 6.87, 6.87]);
+  expect(make<Lamp>('geo:lamp', { kind: 'triple', arms: 4 }).points.points).toHaveLength(5);
   const both = make<Lamp>('geo:lamp', { kind: 'cobra', arms: 2 });
   expect(both.points.points.map(point => Math.sign(point.position[2]))).toEqual([1, -1]);
   expect(span(both.geometry, 2)[0]).toBeCloseTo(-span(both.geometry, 2)[1], 6);
