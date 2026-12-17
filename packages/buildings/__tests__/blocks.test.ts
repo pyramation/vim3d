@@ -95,6 +95,25 @@ test('detail: panels as it comes, and with auto only the level its distance from
   expect(lod.levels.map(level => level.distance)).toEqual([0, 50, 200]);
 });
 
+test('a building stands on the ground its outline gives, its glass with it', () => {
+  const flat = blocks({ kinds: ['warehouse'], lots: [square(0, 0)] }), hill = blocks({ kinds: ['warehouse'], base: 4, lots: [square(0, 0), { footprint: square(60, 0), base: 31.5, height: 20 }] });
+  const [low, high] = hill.geometry.geometries as Mesh[], [level] = flat.geometry.geometries as Mesh[];
+  expect(span(low, 1)[0]).toBeCloseTo(4, 6);
+  expect(span(low, 1)[1]).toBeCloseTo(span(level, 1)[1] + 4, 6);
+  expect(span(high, 1)[0]).toBeCloseTo(31.5, 6);
+  // A height is from the building's own ground.
+  expect(Math.abs(span(high, 1)[1] - 51.5)).toBeLessThan(2.6);
+  expect(span(hill.glass.geometries[0] as Mesh, 1)[0]).toBeCloseTo(span(flat.glass.geometries[0] as Mesh, 1)[0] + 4, 6);
+  // Nothing else moves, and every level of detail is lifted.
+  expect(low.positions.filter((_, at) => at % 3 !== 1)).toEqual(level.positions.filter((_, at) => at % 3 !== 1));
+  const lod = blocks({ kinds: ['warehouse'], detail: 'lod', lots: [{ footprint: square(0, 0), base: 7 }] }).geometry.geometries[0] as Lod;
+  for (const each of lod.levels) expect(span(each.geometry!, 1)[0]).toBeCloseTo(7, 6);
+  // With auto, distance is from the eye to the building on its ground.
+  const far = blocks({ kinds: ['warehouse'], detail: 'auto', near: 50, eye: [12, 0, 12], lots: [{ footprint: square(0, 0), base: 300 }] }).geometry.geometries[0] as Mesh;
+  expect(triangles(far)).toBeLessThan(triangles(level) + 1);
+  expect(refused({ lots: [{ footprint: square(0, 0), base: 'high' }] })).toMatch(/lots\[0\]\.base must be a number/);
+});
+
 test('its glass can be lit, a courtyard is left open, and lots can be wired in', () => {
   const court = [[[0, 0], [40, 0], [40, 40], [0, 40]], [[12, 12], [28, 12], [28, 28], [12, 28]]];
   const built = blocks({ kinds: ['warehouse'] }, { lots: [court, square(60, 0)] });
