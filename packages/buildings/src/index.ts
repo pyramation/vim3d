@@ -3,6 +3,7 @@ import { type ContextValue, type ExtensionContextDefinition, type ExtensionNodeT
 import { gableDefaults, gableMesh, turretDefaults, turretMesh } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
+import { litColors, litDefaults, litGlass } from './lit.js';
 import { glassOf, type PartMesh } from './mesh.js';
 import {
   balustradeDefaults, balustradeMesh, bracketDefaults, bracketMesh, columnDefaults, columnMesh, corniceDefaults, corniceMesh, fenceDefaults, fenceMesh, friezeDefaults, friezeMesh,
@@ -19,6 +20,7 @@ export { buildingCatalog, type Catalog, type CatalogKind, catalogMarkdown, type 
 export { gableFields, gableMesh, turretMesh } from './crown.js';
 export { derive, type GrammarOptions, type Piece, type Scope } from './grammar.js';
 export { type BuildingKind, buildingKinds } from './kinds.js';
+export { litColors, litDefaults, litGlass, litNotes } from './lit.js';
 export { partMakers } from './makers.js';
 // The kit every part is built with, for other packages that make parts.
 export { colorOf, type Invalid, isOn, Mesh, oneOf, type PartMesh, type Props, reader, type Rgb, shade, type Vec3 } from './mesh.js';
@@ -55,6 +57,12 @@ export function buildingNodeTypes(kinds: Readonly<Record<string, BuildingKind>> 
         { name: 'footprint', type: 'object' }, { name: 'fronts', type: 'string', default: 'facing' },
       ],
       evaluate: ({ path, props, inputs }) => evaluateBuilding({ path, props: withFootprint(props, inputs) }, kinds),
+    },
+    {
+      // Glass as lit windows and dark ones: see `litGlass`.
+      type: 'geo:lit', inputs: [{ name: 'glass', type: 'object' as const }], outputs: [{ name: 'lit', type: 'object' }, { name: 'warm', type: 'object' }, { name: 'cool', type: 'object' }, { name: 'dark', type: 'object' }],
+      props: [...numeric(litDefaults), ...strings(...Object.keys(litColors))],
+      evaluate: ({ path, props, inputs }) => freeze(litGlass(props, path, inputs.glass)) as unknown as Record<string, ContextValue>,
     },
     {
       type: 'geo:row', inputs: [{ name: 'points', type: 'object' as const }], outputs: [{ name: 'geometry', type: 'object' }, { name: 'glass', type: 'object' }],

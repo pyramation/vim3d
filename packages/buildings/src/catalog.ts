@@ -3,6 +3,7 @@ import { type ContextValues, measureGeometry, sceneValue, showcase } from '@vim3
 import { gableDefaults, gableFields, turretDefaults } from './crown.js';
 import { evaluateBuilding, evaluateGrammar } from './grammar.js';
 import { type BuildingKind, buildingKinds } from './kinds.js';
+import { litColors, litDefaults, litNotes } from './lit.js';
 import { partMakers } from './makers.js';
 import {
   balusterKinds, balustradeDefaults, bracketDefaults, capitals, columnDefaults, corniceDefaults, fenceDefaults, fenceKinds,
@@ -482,6 +483,38 @@ The buildings stand in one line: with \`setback -1\` their front walls are as fa
 the longest steps among them reach. From \`near\` a group of them is drawn as flat panels and from \`far\` as boxes;
 the groups are squares of ground \`cell\` wide, so the houses at the far end of a long street are light while the
 near ones are whole.
+
+## Lit windows
+
+\`geo:lit\` takes glass, of a building, a row or any part that gives it, and gives it back as windows that are lit and
+windows that are dark. The lit ones come as \`warm\` and \`cool\` (and both together as \`lit\`), to draw with an
+\`emission\` each; \`dark\` is the rest, as it was.
+
+![A row of houses after dark, some windows lit warm and a few cool](${images}/lit.jpg)
+
+    node /geo/row geo:row
+    node /geo/lit geo:lit
+    set share 0.45
+    connect /geo/row/glass /geo/lit/glass
+    add geo
+    name windows-warm
+    emission 1.7 0.95 0.35 1
+    connect /geo/lit/warm /obj/windows-warm/geometry
+    add geo
+    name windows-cool
+    emission 0.6 0.9 1.5 1
+    connect /geo/lit/cool /obj/windows-cool/geometry
+    add geo
+    name windows-dark
+    roughness 0.08
+    connect /geo/lit/dark /obj/windows-dark/geometry
+
+| Setting | As it comes | What it is |
+| --- | --- | --- |
+${Object.entries(litDefaults).map(([name, value]) => `| \`${name}\` | ${value} | ${litNotes[name]} |\n`).join('')}| \`warmColor\`, \`coolColor\` | \`${litColors.warmColor}\`, \`${litColors.coolColor}\` | The colours of the two lights. |
+
+A window is lit or dark by where it is and by \`seed\`, so the same windows are lit at every frame and when more
+houses are added to the street.
 
 ## Parts
 `);
