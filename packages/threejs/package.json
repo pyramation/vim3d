@@ -1,6 +1,6 @@
 {
   "name": "@vim3d/threejs",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "description": "A Three.js renderer for Vim3D scenes.",
   "author": "Dan Lynch <pyramation@gmail.com>",
   "homepage": "https://github.com/vim3d/vim3d/tree/master/packages/threejs",
