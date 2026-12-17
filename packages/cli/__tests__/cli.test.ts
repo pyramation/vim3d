@@ -43,6 +43,31 @@ test('loads nested imports relative to their declaring files and reports missing
   }
 });
 
+test('--use adds a project\'s own asset package to check, eval and render', () => {
+  const own = resolve(__dirname, '../../../starter/own'), scene = join(own, 'crates.vim3d'), module = join(own, 'crates.mjs');
+  const check = (...args: string[]) => spawnSync(process.execPath, [cli, 'check', scene, ...args], { encoding: 'utf8' });
+  // Without it the node is not known; with it the scene compiles, and a setting out of range is the package's own error.
+  expect(check()).toMatchObject({ status: 1 });
+  expect(check().stderr).toContain('[unknown-extension-type] Unknown node type in /geo: geo:crate');
+  expect(check('--use', module)).toMatchObject({ status: 0, stderr: '' });
+  const evaluated = spawnSync(process.execPath, [cli, 'eval', scene, '--use', module, '--frame', '0'], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  expect(evaluated.status).toBe(0);
+  expect(evaluated.stdout).toContain('"positions"');
+  const directory = mkdtempSync(join(tmpdir(), 'vim3d-use-'));
+  try {
+    const bad = join(directory, 'bad.mjs'), far = join(directory, 'far.vim3d'), none = join(directory, 'none.mjs');
+    writeFileSync(far, 'vim3d 2\nnode /geo/c geo:crate\nset size 9\n');
+    expect(spawnSync(process.execPath, [cli, 'eval', far, '--use', module, '--frame', '0'], { encoding: 'utf8' }).stderr).toContain('[invalid-crate] /geo/c: size must be');
+    // Two packages are laid one over the other, in the order given.
+    writeFileSync(bad, 'export default (base, { kit }) => kit.withNodes(base, [{ type: "geo:crate", inputs: [], outputs: [], evaluate: () => ({}) }]);');
+    expect(check('--use', module, '--use', bad).stderr).toContain('Duplicate node type: geo:crate');
+    writeFileSync(none, 'export const crates = 1;');
+    expect(check('--use', none).stderr).toContain('a package for --use must export a default function (base, tools) => contexts');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('checks a root scene that starts with a UTF-8 BOM', () => {
   const directory = mkdtempSync(join(tmpdir(), 'vim3d-cli-'));
   try {

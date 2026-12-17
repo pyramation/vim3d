@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -95,6 +95,32 @@ test('serves a backslash-authored environment map at its browser URL', async () 
     expect(await response.text()).toBe(asset);
   }
   expect((await fetch(url + 'assets%5C..%5C..%5Cstudio.hdr')).status).toBe(404);
+  expect(await stop()).toBe(0);
+});
+
+test('--use adds a project\'s own asset package, serves it to the browser, and loads it again when it is saved', async () => {
+  const starter = resolve(__dirname, '../../../starter/own');
+  const module = join(directory, 'crates.mjs'), text = readFileSync(join(starter, 'crates.mjs'), 'utf8');
+  writeFileSync(module, text);
+  copyFileSync(join(starter, 'crates.vim3d'), join(directory, 'orbit.vim3d'));
+  const url = await serve('--use', module);
+  const scene = await (await fetch(url + 'scene.json')).json();
+  expect(scene).toMatchObject({ use: ['/use/0.mjs?v=1'], graph: { context: 'vim3d' } });
+  expect(JSON.stringify(scene.graph)).toContain('geo:crate');
+  expect(await (await fetch(url + 'use/0.mjs?v=1')).text()).toBe(text);
+  expect((await fetch(url + 'use/1.mjs')).status).toBe(404);
+  // Saved with its node under another name, the scene no longer compiles: the package was read again.
+  writeFileSync(module, text.replace("type: 'geo:crate'", "type: 'geo:chest'"));
+  utimesSync(module, new Date(), new Date(Date.now() + 5000));
+  const again = await (await fetch(url + 'scene.json')).json();
+  expect(JSON.stringify(again.diagnostics)).toContain('Unknown node type in /geo: geo:crate');
+  // A package that cannot be read is told in the picture's place, and read again once it is mended.
+  writeFileSync(module, 'export default function (');
+  utimesSync(module, new Date(), new Date(Date.now() + 9000));
+  expect((await (await fetch(url + 'scene.json')).json()).diagnostics[0]).toMatchObject({ code: 'invalid-package' });
+  writeFileSync(module, text);
+  utimesSync(module, new Date(), new Date(Date.now() + 13000));
+  expect(await (await fetch(url + 'scene.json')).json()).toMatchObject({ use: ['/use/0.mjs?v=3'], graph: { context: 'vim3d' } });
   expect(await stop()).toBe(0);
 });
 

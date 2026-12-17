@@ -189,6 +189,45 @@ Pass `--port PORT` (`0` picks a free port), `--host HOST`, `--no-open` to
 skip opening a browser, and `--fps`/`--frame-count` as for `eval`. Press
 Ctrl+C to stop the server.
 
+### A project's own asset packages
+
+```sh
+vim3d-cli check scene.vim3d --use ./crates.mjs
+vim3d-cli view scene.vim3d --use ./crates.mjs
+vim3d-cli render scene.vim3d --use ./crates.mjs --frames 0-0 --out out
+```
+
+`--use <module.mjs>` adds node types of your own to `check`, `eval`, `render` and `view`, over the asset
+packages the tool has built in. Give it more than once for more than one package; they are laid one over the
+other in the order given.
+
+The module's default export is a function `(base, tools) => contexts`. `base` is the contexts there are, and
+`tools` is `{ core, kit }`: `@vim3d/core` and [`@vim3d/kit`](../kit/README.md), which every asset package is
+written with. Because the module is given them, it imports nothing, and the same file runs in the tool and
+in the browser:
+
+```js
+export default function crates(base, { kit }) {
+  const { made, partNodeTypes, setUp, withNodes } = kit;
+  const kinds = { small: { about: 'A small crate.', numbers: { size: 0.4 } } };
+  const colors = { color: '#9a7b4f' };
+  return withNodes(base, partNodeTypes([{
+    type: 'geo:crate', group: 'boxes', about: 'A wooden crate.', kinds, colors,
+    make: (props, node) => {
+      const { read, tone, mesh } = setUp(props, node, kinds, colors, 'invalid-crate');
+      const size = read('size', 0.1, 5);
+      mesh.box([-size / 2, 0, -size / 2], [size / 2, size, size / 2], tone('color'));
+      return { geometry: made(mesh) };
+    },
+  }]));
+}
+```
+
+While `view` is open, saving the module draws the scene again with it. A module that cannot be read, or that
+adds a node type that is already there, is reported where the picture would be. The module is code and runs
+with your permissions: use only ones you trust. The tool never loads one that was not named on its command
+line. `--use` needs the Three.js viewer (not `--blocks`). [`starter/own`](../../starter/own) is a worked example.
+
 ### Streamed geometry in the Three.js viewer
 
 ```sh

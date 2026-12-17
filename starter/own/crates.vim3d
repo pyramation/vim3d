@@ -1,0 +1,72 @@
+vim3d 2
+world origin 37.7749 -122.4194 10
+world timezone America/Los_Angeles
+world datetime 2026-06-18T16:30:00-07:00
+include skies/fair.vim3d
+view transform agx
+display none
+
+# Crates on a quay: geo:crate is not one of Vim3D's nodes. It is this project's own, from crates.mjs beside this file,
+# and the tool is told to use it:
+#   vim3d view own/crates.vim3d --use own/crates.mjs
+# Try: set kind large, set size 1.4, set lid open, set color "#3f6f8f", or change crates.mjs itself while viewing.
+
+s Cam0
+position 4.6 2.6 6.4
+camera lookat 0.2 0.6 0
+fovy 38
+zfar 4000
+
+node /geo/ground geo:pattern
+set kind wood
+set width 60
+set depth 60
+add geo
+name ground
+connect /geo/ground/geometry /obj/ground/geometry
+
+node /geo/small geo:crate
+add geo
+name small
+position -1.6 0 0.6
+connect /geo/small/geometry /obj/small/geometry
+
+node /geo/large geo:crate
+set kind large
+add geo
+name large
+position 0 0 -0.2
+connect /geo/large/geometry /obj/large/geometry
+
+node /geo/stacked geo:crate
+set size 0.6
+add geo
+name stacked
+position 1.5 0 0.3
+rotate 24 0 1 0
+connect /geo/stacked/geometry /obj/stacked/geometry
+
+node /geo/top geo:crate
+set color "#3f6f8f"
+add geo
+name top
+position 1.5 0.6 0.3
+rotate -12 0 1 0
+connect /geo/top/geometry /obj/top/geometry
+
+# A definition lays a scene's own numbers and colours over a kind.
+node /geo/chest geo:crate
+set definition {"from": "large", "numbers": {"size": 1.3}, "choices": {"lid": "shut"}, "colors": {"color": "#7a3b2e", "band": "#d0b060"}}
+add geo
+name chest
+position -3.2 0 1.8
+rotate 40 0 1 0
+connect /geo/chest/geometry /obj/chest/geometry
+
+node /geo/person geo:person
+set kind courier
+add geo
+name person
+position 2.9 0 1.6
+rotate -120 0 1 0
+connect /geo/person/geometry /obj/person/geometry

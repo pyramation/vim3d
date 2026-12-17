@@ -12,11 +12,14 @@ import { createDocument, type UIDocument } from 'blocks-schema';
 
 import { assetIn, environmentTypes, imageTypes, resolveLocalAsset, sendVideo, videoTypes } from './assets.js';
 import { sceneReader } from './read-scene.js';
+import { loadUsed, type Used } from './use.js';
 
 export interface ViewOptions {
   scene: string;
   blocks?: boolean;
   builders?: string;
+  /** A project's own asset packages: modules whose default export adds node types (see `used.ts`). */
+  use?: readonly string[];
   tex?: string;
   host?: string;
   port?: number;
@@ -52,13 +55,13 @@ function sequenceMatcher(directory: string, { asset, first, count }: Extract<Sce
   };
 }
 
-function loadScene(path: string, options: ViewOptions, builders: TileBuilders, readFile: ReturnType<typeof sceneReader>,
+function loadScene(path: string, options: ViewOptions, builders: TileBuilders, used: Used, readFile: ReturnType<typeof sceneReader>,
   allowAsset: (asset: string, types: ReadonlyMap<string, string>) => void,
   allowSequence: (asset: Extract<SceneMediaAsset, { kind: 'sequence' }>) => void): ViewedScene {
   const text = new TextDecoder().decode(readFileSync(path));
   const result = compileScene({ path, text }, {
     fps: options.fps, frameCount: options.frameCount, readFile,
-    contexts: options.blocks ? builders.contexts(assets()) : new ElevationSources().contexts(builders.contexts(assets())),
+    contexts: options.blocks ? builders.contexts(assets()) : new ElevationSources().contexts(builders.contexts(used.contexts(assets()))),
   });
   if ('diagnostics' in result) return result;
   const { fps, frameCount, view, world } = result.value;
@@ -137,6 +140,7 @@ export async function view(options: ViewOptions): Promise<number> {
   const builderPath = options.builders === undefined ? undefined : resolve(options.builders);
   const builderModule = builderPath === undefined ? undefined : readFileSync(builderPath);
   const builders = new TileBuilders(builderPath === undefined ? [] : (await import(pathToFileURL(builderPath).href)).default);
+  const used = await loadUsed(options.use);
   const texPath = options.tex === undefined ? undefined : resolve(options.tex);
   const host = options.host ?? '127.0.0.1';
   const watchers = new Map<string, FSWatcher>();
@@ -175,8 +179,8 @@ export async function view(options: ViewOptions): Promise<number> {
   const load = () => {
     allowedAssets.clear();
     sequences.length = 0;
-    const read = new Set([path, ...(texPath ? [texPath] : [])]);
-    const scene = loadScene(path, options, builders, sceneReader(path, file => read.add(file)), (asset, types) => {
+    const read = new Set([path, ...(texPath ? [texPath] : []), ...used.paths]);
+    const scene = loadScene(path, options, builders, used, sceneReader(path, file => read.add(file)), (asset, types) => {
       if (/^(?:[a-z][a-z\d+.-]*:|[\\/]{2})/i.test(asset)) return;
       try {
         const pathname = asset.split(/[?#]/, 1)[0].replace(/^[\\/]/, '');
@@ -204,7 +208,7 @@ export async function view(options: ViewOptions): Promise<number> {
   const mode = options.blocks ? 'blocks' : 'threejs';
   const json = (response: ServerResponse, value: unknown) => send(response, 200, 'application/json', JSON.stringify(value));
 
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     try {
       if (!allowedHost(request.headers.host, host)) return send(response, 403, 'text/plain', 'Forbidden host');
       const { pathname } = new URL(request.url ?? '/', 'http://localhost');
@@ -217,11 +221,22 @@ export async function view(options: ViewOptions): Promise<number> {
       if (pathname === '/tile-builders.mjs' && builderModule) {
         return send(response, 200, 'text/javascript; charset=utf-8', builderModule);
       }
+      const usedAt = /^\/use\/(\d+)\.mjs$/.exec(pathname);
+      if (usedAt && used.paths[+usedAt[1]]) return send(response, 200, 'text/javascript; charset=utf-8', readFileSync(used.paths[+usedAt[1]]));
       if (pathname === '/scene.json') {
-        const scene = load();
+        // A package that has been saved since is loaded again, here and (by its new address) in the browser.
+        let scene: ViewedScene;
+        try {
+          await used.refresh();
+          scene = load();
+        } catch (error) {
+          if (!used.paths.length) throw error;
+          return json(response, { diagnostics: [{ code: 'invalid-package', message: error instanceof Error ? error.message : String(error) }] });
+        }
         return json(response, 'diagnostics' in scene ? scene : { ...scene,
           ...(options.controls === false && { controls: false }),
           ...(builderModule && { builders: '/tile-builders.mjs' }),
+          ...(used.paths.length && { use: used.paths.map((_, index) => `/use/${index}.mjs?v=${used.version}`) }),
         });
       }
       if (pathname === '/document.json') {

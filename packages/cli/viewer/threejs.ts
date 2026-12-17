@@ -8,11 +8,12 @@ import { TileBuilders } from '@vim3d/tiles/builders.js';
 import { attachTileBuilders } from '@vim3d/tiles/three.js';
 import { Color, WebGLRenderer } from 'three';
 
+import { withUsed } from '../src/used';
 import { capturePngs } from './render';
 import { addStyle, formatDiagnostics, onSceneChange, showDiagnostics } from './shared';
 
 type View = { camera?: string; backgroundColor?: [number, number, number] };
-type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph; builders?: string } | { diagnostics: { message: string }[] };
+type Payload = { name: string; fps: number; frameCount?: number; view?: View; controls?: false; graph: StorageGraph; builders?: string; use?: string[] } | { diagnostics: { message: string }[] };
 
 addStyle(`
   canvas { display: block; width: 100%; height: 100%; }
@@ -44,7 +45,9 @@ async function present(payload: Payload, signal: AbortSignal): Promise<void> {
   const builders = new TileBuilders(payload.builders ? (await import(payload.builders)).default : []);
   if (signal.aborted) return;
   const elevation = new ElevationSources();
-  const result = fromStorageGraph(payload.graph, { contexts: elevation.contexts(builders.contexts(assets())) });
+  const used = await Promise.all((payload.use ?? []).map(address => import(address)));
+  if (signal.aborted) return;
+  const result = fromStorageGraph(payload.graph, { contexts: elevation.contexts(builders.contexts(withUsed(assets(), used, payload.use ?? []))) });
   if ('diagnostics' in result) return showDiagnostics(root, result.diagnostics);
   await elevation.load(result.value, { signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) });
   if (signal.aborted) return;
