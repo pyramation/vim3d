@@ -105,6 +105,6 @@ node packages/cli/dist/cli.js --help
 ## Next steps
 
 - **Author scenes:** read the [specification](../SPEC.md) and [asset guide](../assets.md).
-- **Work with geographic data:** follow the [San Francisco guide](../sf-city.md).
+- **Work with geographic data:** follow the [San Francisco guide](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md).
 - **Integrate:** start with the [React package](../../packages/react) for the
   browser or the [Blender package](../../packages/blender) for Cycles.

@@ -14,7 +14,7 @@ agent to its `SKILL.md`.
   those layers in a Vim3D scene, preview in Three.js, and bake a view for Cycles.
 
 Give a city repository its own skill for local endpoints, fields and quirks
-beside the installed skills. The [San Francisco guide](sf-city.md) is a
+beside the installed skills. The [San Francisco guide](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md) is a
 worked example; none of the generic skills requires its datasets.
 
 With the scene skill, the agent writes plain-text scene files. For example,

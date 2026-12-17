@@ -4,7 +4,7 @@
 TypeScript toolkit for building and animating 3D scenes. A few lines of
 `.vim3d` can generate a street, a row of houses, or a garden.
 
-[![Vim3D aerial render of San Francisco's Civic Center and Market Street](../../assets/readme/sf-city.webp)](../sf-city.md)
+[![Vim3D aerial render of San Francisco's Civic Center and Market Street](../../assets/readme/sf-city.webp)](https://github.com/san-francisco-data/vim3d-sf-starter/blob/main/docs/sf-city.md)
 
 *Rendered in Blender Cycles from [DataSF](https://datasf.org/opendata/)
 building, park, and street-tree data on
