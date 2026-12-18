@@ -6,6 +6,8 @@ Vim3D is a vi-style 3D modeling, animation, and scene viewer written in C++ and
 OpenGL. Use the command line inside the window to build a scene interactively, or
 put the same commands in a text file and run them without keyboard input.
 
+> Vim3D continues as [Constructive 3D](https://github.com/constructive-io/constructive-3d), where a much more robust specification now lives.
+
 <img width="420" alt="Vim3D scene and editor in action" src="https://user-images.githubusercontent.com/545047/116325858-06630980-a778-11eb-83ca-dea22267ad7c.gif">
 
 ## Start here
